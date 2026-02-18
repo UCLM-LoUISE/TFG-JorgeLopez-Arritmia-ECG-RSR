@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# Variables de entorno
+.env
+
+# Datos (persistidos en volumen Docker, no en repo)
+data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ML models (se versionarán aparte)
+*.h5
+*.pkl
+*.pt
+*.onnx
