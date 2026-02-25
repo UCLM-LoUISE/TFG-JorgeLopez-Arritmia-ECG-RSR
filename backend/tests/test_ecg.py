@@ -1,10 +1,16 @@
 """
 Tests de la API ECG — Issue #4: Diseño de la API REST inicial.
 
-Cubre:
-  - Health check
-  - POST /api/v1/ecg  (caso exitoso, validaciones)
-  - GET  /api/v1/ecg/latest  (lectura, paginación)
+Organización por clases:
+    - ``TestHealthCheck``  —  Endpoint de disponibilidad.
+    - ``TestIngestECG``    —  POST /api/v1/ecg (happy path + validaciones).
+    - ``TestGetLatestECG`` —  GET /api/v1/ecg/latest (lectura + paginación).
+
+Convenciones:
+    - Cada test es autónomo gracias al fixture ``_clean_storage`` (autouse).
+    - Se usa ``TestClient`` (requests en memoria, sin servidor real).
+    - Los docstrings describen el comportamiento esperado, no la
+      implementación, siguiendo el estilo BDD (Given-When-Then implícito).
 """
 
 from fastapi.testclient import TestClient
@@ -14,7 +20,10 @@ from fastapi.testclient import TestClient
 
 
 class TestHealthCheck:
+    """Verifica que el endpoint ``/health`` responde correctamente."""
+
     def test_health_returns_ok(self, client: TestClient) -> None:
+        """El health check devuelve 200 con estado, nombre y versión."""
         response = client.get("/health")
         assert response.status_code == 200
         data = response.json()
@@ -27,6 +36,11 @@ class TestHealthCheck:
 
 
 class TestIngestECG:
+    """Verifica el endpoint ``POST /api/v1/ecg``.
+
+    Cubre el camino feliz (201) y múltiples validaciones de
+    Pydantic que deben resultar en HTTP 422.
+    """
     def test_ingest_valid_record(
         self, client: TestClient, sample_ecg_payload: dict
     ) -> None:
@@ -97,6 +111,11 @@ class TestIngestECG:
 
 
 class TestGetLatestECG:
+    """Verifica el endpoint ``GET /api/v1/ecg/latest``.
+
+    Cubre lectura con storage vacío, paginación, validación del
+    parámetro ``n`` y preservación íntegra de los datos.
+    """
     def test_latest_empty_storage(self, client: TestClient) -> None:
         """Sin registros almacenados → devuelve lista vacía."""
         response = client.get("/api/v1/ecg/latest")

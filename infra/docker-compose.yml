@@ -1,19 +1,28 @@
+# ── Orquestación de servicios para desarrollo local ──────────────────
+# Ejecutar desde la raíz del repositorio:
+#   docker compose -f infra/docker-compose.yml up --build -d
+#
+# Servicios definidos:
+#   api  → Backend FastAPI con hot-reload
+# ─────────────────────────────────────────────────────────────────────
+
 services:
   api:
     build:
-      context: ../backend
+      context: ../backend           # Contexto de build = carpeta backend/
       dockerfile: Dockerfile
     container_name: ecg-api
     ports:
-      - "8000:8000"
+      - "8000:8000"                  # Host:Contenedor
     volumes:
-      - ecg_data:/data
-      - ../backend:/app
+      - ecg_data:/data               # Volumen persistente para datos NDJSON
+      - ../backend:/app              # Bind mount para hot-reload en desarrollo
     environment:
-      - DATA_DIR=/data
-      - LOG_LEVEL=info
-    restart: unless-stopped
+      - DATA_DIR=/data               # Ruta interna del volumen de datos
+      - LOG_LEVEL=info               # Nivel de logging (debug|info|warning|error)
+    restart: unless-stopped          # Reiniciar salvo parada manual
 
+# ── Volúmenes con nombre (persisten entre docker compose down/up) ────
 volumes:
   ecg_data:
     driver: local
