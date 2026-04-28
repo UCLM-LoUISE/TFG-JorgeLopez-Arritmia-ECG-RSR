@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Datos pesados
+ml/data/raw/*
+ml/data/processed/*
+!ml/data/raw/.gitkeep
+!ml/data/processed/.gitkeep
+
+# Modelos entrenados pesados
+ml/models/*
+!ml/models/.gitkeep
+
+# Resultados generados
+ml/reports/*
+!ml/reports/.gitkeep
+
+# Entorno
+.env
+
+# Sistema
+.DS_Store
+Thumbs.db
