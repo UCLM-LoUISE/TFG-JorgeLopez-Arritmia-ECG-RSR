@@ -41,6 +41,27 @@ Los archivos originales se mantienen localmente en `ml/data/raw/` y no se suben 
 
 Estos archivos servirán como base para la exploración inicial, la preparación de datos y el entrenamiento de modelos clásicos de aprendizaje automático.
 
+## Notebook de exploración inicial
+
+El primer notebook del proyecto se encuentra en:
+
+```text
+ml/notebooks/01_exploracion_dataset_ecg.ipynb
+```
+
+Este notebook permite analizar la estructura inicial del dataset ECG, incluyendo:
+
+* carga de los archivos `mitbih_train.csv` y `mitbih_test.csv`;
+* dimensiones de los conjuntos de datos;
+* separación entre características de entrada y etiquetas;
+* identificación de la variable objetivo;
+* número de clases disponibles;
+* distribución de muestras por clase;
+* análisis inicial del desbalanceo;
+* comprobación del rango de valores de las señales;
+* visualización de ejemplos de señales ECG;
+* conclusiones iniciales sobre la adecuación del dataset para modelos clásicos.
+
 ## Organización de datos
 
 Los datos originales se almacenan en:
@@ -66,6 +87,18 @@ Los resultados, métricas y gráficas generadas se almacenarán en:
 ```text
 ml/reports/
 ```
+
+## Entorno de trabajo
+
+Para ejecutar los notebooks del proyecto se recomienda crear un entorno virtual de Python desde la raíz del repositorio:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+El entorno virtual `.venv/` no se sube al repositorio.
 
 ## Nota sobre los datos
 
