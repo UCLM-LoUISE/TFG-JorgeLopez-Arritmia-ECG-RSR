@@ -4,14 +4,14 @@ Este repositorio contiene el desarrollo del Trabajo Fin de Grado orientado a la 
 
 En esta primera fase del proyecto se trabajará con datasets públicos de ECG, comenzando por datos procedentes de Kaggle, con el objetivo de realizar una exploración inicial, preparar los datos y entrenar modelos clásicos de aprendizaje automático que sirvan como línea base.
 
-## Estructura inicial
+## Estructura del proyecto
 
 ```text
 ml/
 ├── data/
 │   ├── raw/          # Datasets originales sin modificar
-│   └── processed/    # Datos procesados
-├── notebooks/        # Notebooks de exploración y entrenamiento
+│   └── processed/    # Datos procesados generados a partir de los originales
+├── notebooks/        # Notebooks de exploración, preparación y entrenamiento
 ├── models/           # Modelos entrenados
 └── reports/          # Métricas, gráficas y resultados
 
@@ -62,6 +62,48 @@ Este notebook permite analizar la estructura inicial del dataset ECG, incluyendo
 * visualización de ejemplos de señales ECG;
 * conclusiones iniciales sobre la adecuación del dataset para modelos clásicos.
 
+## Notebook de preparación de datos
+
+El segundo notebook del proyecto se encuentra en:
+
+```text
+ml/notebooks/02_preparacion_datos_modelos_clasicos.ipynb
+```
+
+Este notebook prepara los datos ECG para su uso posterior con modelos clásicos de aprendizaje automático. Las operaciones realizadas son:
+
+* carga de los archivos originales desde `ml/data/raw/`;
+* separación explícita de variables predictoras (`X`) y variable objetivo (`y`);
+* creación de los conjuntos `X_train`, `y_train`, `X_test` e `y_test`;
+* conversión de las características a `float32`;
+* conversión de las etiquetas a valores enteros;
+* comprobación de valores nulos;
+* comprobación de valores no finitos;
+* verificación del rango de valores de las señales;
+* comprobación de que los valores de las señales se encuentran en un rango compatible con una normalización previa;
+* documentación del desbalanceo entre clases;
+* guardado de los datos preparados en formato `.npz`, `.csv` y `.json`.
+
+En esta fase no se aplica normalización adicional mediante `MinMaxScaler` ni `StandardScaler`, ya que el dataset utilizado contiene señales previamente segmentadas, preprocesadas y con valores en un rango compatible con normalización previa.
+
+## Datos procesados generados
+
+Al ejecutar el notebook de preparación se generan localmente los siguientes archivos:
+
+```text
+ml/data/processed/
+├── mitbih_prepared_classic_ml.npz
+├── mitbih_preparation_metadata.json
+├── X_train_classic.csv
+├── y_train_classic.csv
+├── X_test_classic.csv
+└── y_test_classic.csv
+```
+
+El archivo `.npz` permite cargar los arrays de forma eficiente desde Python. Los archivos `.csv` facilitan la inspección manual y la trazabilidad del proceso. El archivo `.json` almacena metadatos sobre la preparación realizada.
+
+Estos archivos no se suben al repositorio porque son datos derivados y pueden regenerarse ejecutando el notebook correspondiente.
+
 ## Organización de datos
 
 Los datos originales se almacenan en:
@@ -70,7 +112,7 @@ Los datos originales se almacenan en:
 ml/data/raw/
 ```
 
-Los datos procesados que se generen posteriormente se almacenarán en:
+Los datos procesados generados a partir de los originales se almacenan en:
 
 ```text
 ml/data/processed/
@@ -102,4 +144,6 @@ El entorno virtual `.venv/` no se sube al repositorio.
 
 ## Nota sobre los datos
 
-Los archivos CSV del dataset no se incluyen en el repositorio debido a su tamaño. Para reproducir los experimentos, será necesario descargar el dataset desde Kaggle y colocar los archivos correspondientes en `ml/data/raw/`.
+Los archivos CSV originales del dataset no se incluyen en el repositorio debido a su tamaño. Para reproducir los experimentos, será necesario descargar el dataset desde Kaggle y colocar los archivos correspondientes en `ml/data/raw/`.
+
+Los archivos procesados generados en `ml/data/processed/` tampoco se suben al repositorio, ya que pueden regenerarse ejecutando los notebooks del proyecto.
