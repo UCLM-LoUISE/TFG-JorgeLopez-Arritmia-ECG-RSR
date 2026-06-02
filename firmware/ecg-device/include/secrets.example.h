@@ -7,4 +7,7 @@
 #define WIFI_SSID "nombre_de_la_red_wifi"
 #define WIFI_PASSWORD "contrasena_de_la_red_wifi"
 
+#define MQTT_SERVER "ip_del_broker_mqtt"
+#define MQTT_PORT 1883
+
 #endif
