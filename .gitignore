@@ -31,6 +31,7 @@ Thumbs.db
 
 # PlatformIO
 .pio/
+firmware/**/include/secrets.h
 firmware/**/.pio/
 firmware/**/.vscode/
 .vscode/.browse.c_cpp.db*
