@@ -18,9 +18,14 @@ const int ECG_PIN = A0;
 const char* DEVICE_ID = "ecg_001";
 const char* MQTT_TOPIC = "ecg/devices/ecg_001/samples";
 
-// Huella SHA1 del certificado TLS del broker Mosquitto.
-// Se utiliza para validar que el ESP8266 se conecta al broker esperado.
+// Huella SHA1 del certificado TLS del broker Mosquitto de pruebas.
+// No es una credencial secreta: se utiliza para validar que el ESP8266
+// se conecta al broker esperado durante el prototipo del TFG.
 // Si se regenera el certificado del broker, esta huella debe actualizarse.
+//
+// Esta solución se considera adecuada para el prototipo académico.
+// En un despliegue real sería recomendable una gestión formal de certificados,
+// rotación de credenciales, control de acceso más completo y auditoría.
 static const uint8_t MQTT_SERVER_FINGERPRINT[20] = {
   0x54, 0x0C, 0xFB, 0x3A, 0x54,
   0xFC, 0x39, 0xC0, 0xE1, 0xFB,
