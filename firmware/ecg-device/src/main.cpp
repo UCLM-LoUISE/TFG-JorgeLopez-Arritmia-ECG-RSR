@@ -16,6 +16,9 @@
 const int ECG_PIN = A0;
 
 const char* DEVICE_ID = "ecg_001";
+const char* SESSION_ID = "session_001";
+const char* SUBJECT_ID = "subject_001";
+
 const char* MQTT_TOPIC = "ecg/devices/ecg_001/samples";
 
 // Huella SHA1 del certificado TLS del broker Mosquitto de pruebas.
@@ -283,19 +286,28 @@ void connectToMqtt() {
 // ===============================
 
 void publishEcgSample(unsigned long currentTime) {
-  char payload[300];
+  char payload[400];
 
   snprintf(
     payload,
     sizeof(payload),
-    "{\"device_id\":\"%s\",\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\",\"sample_index\":%lu,\"time_ms\":%lu,\"sampling_rate_hz\":100,\"value\":%d}",
+    "{\"device_id\":\"%s\",\"session_id\":\"%s\",\"subject_id\":\"%s\",\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\",\"sample_index\":%lu,\"time_ms\":%lu,\"acquisition_sampling_rate_hz\":100,\"publish_interval_ms\":100,\"value\":%d}",
     DEVICE_ID,
+    SESSION_ID,
+    SUBJECT_ID,
     sampleIndex,
     currentTime,
     lastEcgValue
   );
 
   lastPublishOk = mqttClient.publish(MQTT_TOPIC, payload);
+
+  if (!lastPublishOk) {
+    Serial.print("Error publicando MQTT. mqtt_connected=");
+    Serial.print(mqttClient.connected() ? "true" : "false");
+    Serial.print(", mqtt_state=");
+    Serial.println(mqttClient.state());
+  }
 
   Serial.print("mqtt_topic=");
   Serial.print(MQTT_TOPIC);
@@ -321,6 +333,12 @@ void setup() {
   Serial.println("Pantalla OLED: 0x3C");
   Serial.println("Protocolo: MQTT sobre TLS");
   Serial.println("Validacion TLS: fingerprint del broker");
+  Serial.print("Device ID: ");
+  Serial.println(DEVICE_ID);
+  Serial.print("Session ID: ");
+  Serial.println(SESSION_ID);
+  Serial.print("Subject ID: ");
+  Serial.println(SUBJECT_ID);
   Serial.println("=================================");
 
   initDisplay();
@@ -335,6 +353,11 @@ void setup() {
   // Esto evita usar setInsecure() y permite comprobar que se conecta
   // al broker esperado.
   secureClient.setFingerprint(MQTT_SERVER_FINGERPRINT);
+
+  // Aumenta el tamaño máximo del paquete MQTT.
+  // Es necesario porque el payload JSON incluye identificadores,
+  // metadatos de adquisición y parámetros de publicación.
+  mqttClient.setBufferSize(512);
 
   mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
 
