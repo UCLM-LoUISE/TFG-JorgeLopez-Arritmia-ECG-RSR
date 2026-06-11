@@ -1,6 +1,6 @@
 # Documentación Sprint 2
 
-**Fecha Sprint 02**: 3 de junio de 2026 - 8 de junio de 2026
+**Fecha Sprint 02**: 1 de junio de 2026 - 8 de junio de 2026
 
 ## Objetivo del sprint
 
