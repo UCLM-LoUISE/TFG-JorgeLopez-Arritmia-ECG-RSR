@@ -2,11 +2,27 @@
 
 Este repositorio contiene el desarrollo del Trabajo Fin de Grado orientado a la detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y al desarrollo posterior de una plataforma web interactiva.
 
-En esta primera fase del proyecto se trabaja con datasets públicos de ECG, comenzando por datos procedentes de Kaggle. El objetivo inicial es realizar una exploración del dataset, preparar los datos, entrenar una primera batería de modelos de aprendizaje automático tradicional y evaluar sus resultados iniciales como línea base para futuras mejoras.
+En la primera fase del proyecto se trabaja con datasets públicos de ECG, comenzando por datos procedentes de Kaggle. El objetivo inicial es realizar una exploración del dataset, preparar los datos, entrenar una primera batería de modelos de aprendizaje automático tradicional y evaluar sus resultados iniciales como línea base para futuras mejoras.
+
+En la segunda fase se incorpora el dispositivo físico ECG disponible para el TFG. Esta parte se centra en la programación inicial del firmware, la lectura analógica desde el sensor, la visualización local en pantalla OLED y la transmisión segura de muestras mediante MQTT sobre TLS hacia un broker Mosquitto local. Esta integración permite avanzar desde la experimentación con datos públicos hacia una primera cadena técnica real de adquisición y transmisión de señal.
 
 ## Estructura del proyecto
 
 ```text
+backend/              # Desarrollo posterior de servicios backend
+
+docs/                 # Documentación técnica y seguimiento del TFG
+├── architecture/     # Arquitectura del sistema y comunicación del dispositivo
+├── security/         # Documentación de seguridad
+├── sprints/          # Planificación, cierre y retrospectiva de sprints
+└── tests/            # Pruebas técnicas documentadas
+
+firmware/
+└── ecg-device/       # Firmware PlatformIO del dispositivo ECG
+    ├── include/      # Plantillas de configuración y credenciales locales
+    ├── src/          # Código fuente del firmware
+    └── test/         # Carpeta reservada para pruebas del firmware
+
 ml/
 ├── data/
 │   ├── raw/          # Datasets originales sin modificar
@@ -14,12 +30,11 @@ ml/
 ├── notebooks/        # Notebooks de exploración, preparación, entrenamiento y evaluación
 ├── models/           # Modelos entrenados generados localmente
 └── reports/          # Métricas, gráficas y resultados generados localmente
-
-docs/                 # Documentación técnica y seguimiento del TFG
-backend/              # Desarrollo posterior de servicios backend
 ```
 
 Las carpetas `ml/data/`, `ml/models/` y `ml/reports/` contienen archivos generados localmente durante la experimentación. Estos archivos no se suben al repositorio porque pueden regenerarse ejecutando los notebooks correspondientes.
+
+El archivo `firmware/ecg-device/include/secrets.h` y las capturas reales de señal ECG se mantienen fuera del repositorio. En su lugar, se proporciona `secrets.example.h` como plantilla de configuración sin credenciales reales.
 
 ## Dataset inicial
 
@@ -284,6 +299,179 @@ ml/reports/baseline_classic_models/evaluation/
 
 Estos archivos también son resultados derivados y no se suben al repositorio. Pueden regenerarse ejecutando el notebook de evaluación.
 
+
+## Firmware del dispositivo ECG
+
+A partir del Sprint 2 se incorpora el desarrollo del firmware del dispositivo ECG físico en:
+
+```text
+firmware/ecg-device/
+```
+
+El firmware está desarrollado con PlatformIO y el framework Arduino para ESP8266/Wemos D1. Su objetivo inicial es validar la cadena técnica de adquisición y transmisión de muestras desde el dispositivo físico.
+
+Las funcionalidades principales implementadas son:
+
+* lectura analógica desde el pin `A0`;
+* conexión WiFi mediante red compartida desde el teléfono móvil;
+* sincronización horaria mediante NTP;
+* comunicación MQTT sobre TLS con Mosquitto;
+* validación del broker mediante fingerprint del certificado TLS;
+* autenticación MQTT mediante usuario y contraseña;
+* publicación de muestras en formato JSON;
+* visualización de estado en pantalla OLED;
+* uso de identificadores pseudónimos de sesión y sujeto.
+
+La pantalla OLED muestra información básica del estado del dispositivo:
+
+```text
+ECG DEVICE
+WiFi:OK   TLS:OK
+MQTT:OK
+A0:520    PUB:OK
+IP:10.59.233.101
+```
+
+Esta visualización permite comprobar rápidamente si el dispositivo está conectado a la red, si la comunicación MQTT está activa y si las publicaciones se están realizando correctamente.
+
+## Formato de muestras ECG reales
+
+Las muestras publicadas por el dispositivo se envían al topic MQTT:
+
+```text
+ecg/devices/ecg_001/samples
+```
+
+El formato actual del payload es:
+
+```json
+{
+  "device_id": "ecg_001",
+  "session_id": "session_001",
+  "subject_id": "subject_001",
+  "protocol": "mqtt_tls",
+  "source": "A0",
+  "lead": "unknown",
+  "sample_index": 1,
+  "time_ms": 11529,
+  "acquisition_sampling_rate_hz": 100,
+  "publish_interval_ms": 100,
+  "value": 514
+}
+```
+
+El campo `source` se mantiene como `A0`, ya que la adquisición se realiza desde la entrada analógica del dispositivo.
+
+El campo `lead` se mantiene como `unknown`, porque todavía no se ha validado clínicamente la correspondencia exacta de la señal capturada con una derivación concreta como `Lead I` o `Lead II`.
+
+Los campos `session_id` y `subject_id` se utilizan como identificadores pseudónimos para diferenciar capturas sin incluir datos personales identificativos.
+
+El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware. El campo `publish_interval_ms` indica el intervalo de publicación MQTT utilizado en esta fase. Actualmente se publica una muestra aproximadamente cada 100 ms, por lo que no se publican todas las lecturas realizadas internamente por el firmware.
+
+## Comunicación MQTT sobre TLS
+
+Durante el Sprint 2 se reforzó la comunicación del dispositivo mediante MQTT sobre TLS. La comunicación MQTT sin cifrado se considera únicamente una prueba preliminar local, pero la versión final del sprint utiliza el puerto seguro `8883`.
+
+Las medidas aplicadas son:
+
+* uso de MQTT sobre TLS;
+* configuración de Mosquitto con certificado de servidor;
+* autenticación mediante usuario y contraseña MQTT;
+* desactivación de conexiones anónimas;
+* control de acceso básico mediante ACL;
+* validación del broker mediante fingerprint en el ESP8266;
+* exclusión de credenciales reales del repositorio.
+
+La configuración sensible, como credenciales WiFi, usuario MQTT, contraseña MQTT y dirección del broker, se guarda localmente en:
+
+```text
+firmware/ecg-device/include/secrets.h
+```
+
+Este archivo no debe subirse al repositorio. La plantilla disponible es:
+
+```text
+firmware/ecg-device/include/secrets.example.h
+```
+
+## Ejecución del firmware
+
+Para compilar y cargar el firmware se debe acceder al directorio:
+
+```bash
+cd firmware/ecg-device
+```
+
+Compilar el proyecto:
+
+```bash
+pio run
+```
+
+Subir el firmware al dispositivo:
+
+```bash
+pio run --target upload
+```
+
+Abrir el monitor serie:
+
+```bash
+pio device monitor
+```
+
+Antes de ejecutar el firmware, debe existir un archivo `secrets.h` local basado en `secrets.example.h`, con los valores reales de WiFi y MQTT del entorno de pruebas.
+
+## Pruebas realizadas con el dispositivo
+
+Durante el Sprint 2 se realizaron dos pruebas principales del dispositivo físico:
+
+### Prueba funcional integrada
+
+Se validó la cadena completa:
+
+```text
+ECG-SENSOR
+→ ESP8266/Wemos D1
+→ Lectura A0
+→ Pantalla OLED
+→ WiFi
+→ MQTT sobre TLS
+→ Mosquitto
+→ mosquitto_sub
+```
+
+Esta prueba confirmó que el dispositivo podía leer valores desde `A0`, conectarse a la red WiFi, establecer una conexión MQTT segura y publicar mensajes recibidos desde el portátil.
+
+### Primera captura técnica real con el Holter
+
+Se realizó una primera captura técnica real con electrodos colocados. La captura se realizó con identificadores pseudónimos:
+
+```text
+device_id = ecg_001
+session_id = session_001
+subject_id = subject_001
+```
+
+Los resultados resumidos fueron:
+
+| Métrica | Resultado aproximado |
+|---|---:|
+| Mensajes recibidos | 650 |
+| Duración aproximada | 73,1 s |
+| Frecuencia efectiva de publicación | 8,88 mensajes/s |
+| Valor mínimo observado | 185 |
+| Valor máximo observado | 715 |
+| Media aproximada | 518,16 |
+| Mediana aproximada | 511 |
+| Saturación a 0 | No observada |
+| Saturación cerca de 1023 | No observada |
+
+La captura valida técnicamente la cadena de adquisición y transmisión, pero no debe interpretarse como una señal ECG clínicamente validada ni permite realizar diagnóstico médico.
+
+El archivo completo de captura real se conserva únicamente en local y no se sube al repositorio.
+
+
 ## Organización de datos
 
 Los datos originales se almacenan en:
@@ -360,7 +548,7 @@ Antes de ejecutar los notebooks, los archivos `mitbih_train.csv` y `mitbih_test.
 
 El notebook de evaluación depende de los resultados generados por el notebook de entrenamiento, por lo que debe ejecutarse después del notebook `03_entrenamiento_modelos_clasicos_baseline.ipynb`.
 
-## Nota sobre los datos y resultados generados
+## Nota sobre los datos, credenciales y resultados generados
 
 Los archivos CSV originales del dataset no se incluyen en el repositorio debido a su tamaño. Para reproducir los experimentos, será necesario descargar el dataset desde Kaggle y colocar los archivos correspondientes en `ml/data/raw/`.
 
@@ -368,9 +556,15 @@ Los archivos procesados generados en `ml/data/processed/` tampoco se suben al re
 
 Los modelos entrenados y los resultados generados en `ml/models/` y `ml/reports/` tampoco se suben al repositorio, ya que son artefactos derivados de la ejecución experimental.
 
-## Estado actual del Sprint 1
+El archivo `firmware/ecg-device/include/secrets.h` no se sube al repositorio porque contiene credenciales reales de WiFi y MQTT. Para documentar los campos necesarios se utiliza `secrets.example.h`.
 
-En el estado actual del Sprint 1 se han completado las siguientes tareas:
+Las capturas reales obtenidas con el dispositivo ECG tampoco se suben al repositorio. Aunque se utilicen identificadores pseudónimos, se consideran datos reales de señal y deben tratarse de forma confidencial. En el repositorio solo se documentan resultados resumidos, procedimientos de prueba y limitaciones técnicas.
+
+## Estado actual del proyecto
+
+### Sprint 1
+
+En el Sprint 1 se completaron las siguientes tareas:
 
 * organización inicial del repositorio;
 * descarga y organización del dataset ECG;
@@ -379,4 +573,21 @@ En el estado actual del Sprint 1 se han completado las siguientes tareas:
 * entrenamiento de modelos baseline;
 * evaluación comparativa e interpretación de resultados iniciales.
 
-Las siguientes fases del TFG podrán centrarse en la mejora de los modelos, la optimización de hiperparámetros, el análisis de técnicas de balanceo de clases, la comparación con enfoques de aprendizaje profundo y la integración progresiva con la plataforma web interactiva.
+### Sprint 2
+
+En el Sprint 2 se completaron las siguientes tareas:
+
+* creación del proyecto de firmware para el dispositivo ECG;
+* lectura analógica desde `A0`;
+* conexión WiFi del ESP8266/Wemos D1;
+* visualización de estado en pantalla OLED;
+* publicación de muestras mediante MQTT;
+* evolución de la comunicación a MQTT sobre TLS;
+* autenticación MQTT y control básico mediante ACL;
+* inclusión de identificadores pseudónimos `session_id` y `subject_id`;
+* documentación de la arquitectura de comunicación;
+* documentación de seguridad;
+* prueba funcional integrada del dispositivo;
+* primera captura técnica real con electrodos colocados.
+
+Las siguientes fases del TFG podrán centrarse en la recepción de mensajes MQTT desde backend, almacenamiento temporal de muestras, estudio de InfluxDB, visualización de señal, filtrado básico, análisis de calidad de señal y mejora progresiva de la integración con modelos de aprendizaje automático.
