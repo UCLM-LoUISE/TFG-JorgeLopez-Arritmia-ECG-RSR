@@ -36,7 +36,7 @@ static const uint8_t MQTT_SERVER_FINGERPRINT[20] = {
   0x85, 0x55, 0x8C, 0x6D, 0x23
 };
 
-// 100 Hz aproximados: una lectura cada 10 ms
+// 100 Hz aproximados: una lectura cada 10 ms.
 const unsigned long SAMPLE_INTERVAL_MS = 10;
 
 // Publicación MQTT inicial: 10 mensajes por segundo.
@@ -44,7 +44,15 @@ const unsigned long SAMPLE_INTERVAL_MS = 10;
 // el prototipo durante las pruebas iniciales.
 const unsigned long PUBLISH_INTERVAL_MS = 100;
 
-// Actualización de pantalla OLED
+// Modo de visualización para Arduino Serial Plotter.
+// Si está activado, la salida serie muestra únicamente el valor leído desde A0.
+const bool SERIAL_PLOTTER_MODE = true;
+
+// Logs de depuración por serie.
+// Se desactivan automáticamente cuando se usa el modo Serial Plotter.
+const bool DEBUG_SERIAL_LOGS = !SERIAL_PLOTTER_MODE;
+
+// Actualización de pantalla OLED.
 const unsigned long DISPLAY_UPDATE_INTERVAL_MS = 250;
 
 const unsigned long WIFI_TIMEOUT_MS = 20000;
@@ -150,7 +158,10 @@ void initDisplay() {
   Wire.begin(D2, D1); // SDA = D2, SCL = D1 en Wemos D1 mini
 
   if (!display.begin(SSD1306_SWITCHCAPVCC, OLED_ADDRESS)) {
-    Serial.println("No se ha podido inicializar la pantalla OLED.");
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.println("No se ha podido inicializar la pantalla OLED.");
+    }
+
     while (true) {
       delay(1000);
     }
@@ -165,12 +176,14 @@ void initDisplay() {
 // ===============================
 
 void connectToWiFi() {
-  Serial.println();
-  Serial.println("=================================");
-  Serial.println("Conectando a WiFi...");
-  Serial.print("SSID: ");
-  Serial.println(WIFI_SSID);
-  Serial.println("=================================");
+  if (DEBUG_SERIAL_LOGS) {
+    Serial.println();
+    Serial.println("=================================");
+    Serial.println("Conectando a WiFi...");
+    Serial.print("SSID: ");
+    Serial.println(WIFI_SSID);
+    Serial.println("=================================");
+  }
 
   showBootMessage("WiFi...", WIFI_SSID);
 
@@ -181,24 +194,34 @@ void connectToWiFi() {
 
   while (WiFi.status() != WL_CONNECTED &&
          millis() - startAttemptTime < WIFI_TIMEOUT_MS) {
-    Serial.print(".");
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.print(".");
+    }
+
     delay(500);
   }
 
-  Serial.println();
+  if (DEBUG_SERIAL_LOGS) {
+    Serial.println();
+  }
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("Conexion WiFi establecida correctamente.");
-    Serial.print("Direccion IP: ");
-    Serial.println(WiFi.localIP());
-    Serial.print("Intensidad de senal RSSI: ");
-    Serial.print(WiFi.RSSI());
-    Serial.println(" dBm");
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.println("Conexion WiFi establecida correctamente.");
+      Serial.print("Direccion IP: ");
+      Serial.println(WiFi.localIP());
+      Serial.print("Intensidad de senal RSSI: ");
+      Serial.print(WiFi.RSSI());
+      Serial.println(" dBm");
+    }
 
     showBootMessage("WiFi: OK", WiFi.localIP().toString().c_str());
     delay(1000);
   } else {
-    Serial.println("No se pudo conectar a la red WiFi.");
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.println("No se pudo conectar a la red WiFi.");
+    }
+
     showBootMessage("WiFi: ERROR", "Revisar red");
     delay(2000);
   }
@@ -209,8 +232,10 @@ void connectToWiFi() {
 // ===============================
 
 void syncTimeForTLS() {
-  Serial.println();
-  Serial.println("Sincronizando hora mediante NTP para validar TLS...");
+  if (DEBUG_SERIAL_LOGS) {
+    Serial.println();
+    Serial.println("Sincronizando hora mediante NTP para validar TLS...");
+  }
 
   showBootMessage("NTP...", "Sincronizando");
 
@@ -222,24 +247,36 @@ void syncTimeForTLS() {
   while (now < 100000 &&
          millis() - startAttemptTime < NTP_TIMEOUT_MS) {
     delay(500);
-    Serial.print(".");
+
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.print(".");
+    }
+
     now = time(nullptr);
   }
 
-  Serial.println();
+  if (DEBUG_SERIAL_LOGS) {
+    Serial.println();
+  }
 
   if (now >= 100000) {
     timeSynced = true;
-    Serial.println("Hora sincronizada correctamente.");
-    Serial.print("Epoch: ");
-    Serial.println(now);
+
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.println("Hora sincronizada correctamente.");
+      Serial.print("Epoch: ");
+      Serial.println(now);
+    }
 
     showBootMessage("NTP: OK", "TLS preparado");
     delay(1000);
   } else {
     timeSynced = false;
-    Serial.println("No se pudo sincronizar la hora.");
-    Serial.println("TLS puede fallar si el certificado requiere fecha valida.");
+
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.println("No se pudo sincronizar la hora.");
+      Serial.println("TLS puede fallar si el certificado requiere fecha valida.");
+    }
 
     showBootMessage("NTP: ERROR", "TLS puede fallar");
     delay(1500);
@@ -252,25 +289,31 @@ void syncTimeForTLS() {
 
 void connectToMqtt() {
   while (!mqttClient.connected()) {
-    Serial.println();
-    Serial.print("Conectando a broker MQTT TLS: ");
-    Serial.print(MQTT_SERVER);
-    Serial.print(":");
-    Serial.println(MQTT_PORT);
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.println();
+      Serial.print("Conectando a broker MQTT TLS: ");
+      Serial.print(MQTT_SERVER);
+      Serial.print(":");
+      Serial.println(MQTT_PORT);
+    }
 
     showBootMessage("MQTT TLS...", MQTT_SERVER);
 
     String clientId = String("ecg-device-") + DEVICE_ID + "-" + String(ESP.getChipId());
 
     if (mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD)) {
-      Serial.println("Conexion MQTT TLS establecida correctamente.");
+      if (DEBUG_SERIAL_LOGS) {
+        Serial.println("Conexion MQTT TLS establecida correctamente.");
+      }
 
       showBootMessage("MQTT TLS: OK", "Broker conectado");
       delay(1000);
     } else {
-      Serial.print("Error MQTT TLS, rc=");
-      Serial.print(mqttClient.state());
-      Serial.println(". Reintentando en 5 segundos...");
+      if (DEBUG_SERIAL_LOGS) {
+        Serial.print("Error MQTT TLS, rc=");
+        Serial.print(mqttClient.state());
+        Serial.println(". Reintentando en 5 segundos...");
+      }
 
       char errorLine[24];
       snprintf(errorLine, sizeof(errorLine), "rc=%d", mqttClient.state());
@@ -302,19 +345,21 @@ void publishEcgSample(unsigned long currentTime) {
 
   lastPublishOk = mqttClient.publish(MQTT_TOPIC, payload);
 
-  if (!lastPublishOk) {
+  if (DEBUG_SERIAL_LOGS && !lastPublishOk) {
     Serial.print("Error publicando MQTT. mqtt_connected=");
     Serial.print(mqttClient.connected() ? "true" : "false");
     Serial.print(", mqtt_state=");
     Serial.println(mqttClient.state());
   }
 
-  Serial.print("mqtt_topic=");
-  Serial.print(MQTT_TOPIC);
-  Serial.print(", published=");
-  Serial.print(lastPublishOk ? "true" : "false");
-  Serial.print(", payload=");
-  Serial.println(payload);
+  if (DEBUG_SERIAL_LOGS) {
+    Serial.print("mqtt_topic=");
+    Serial.print(MQTT_TOPIC);
+    Serial.print(", published=");
+    Serial.print(lastPublishOk ? "true" : "false");
+    Serial.print(", payload=");
+    Serial.println(payload);
+  }
 }
 
 // ===============================
@@ -325,21 +370,30 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  Serial.println();
-  Serial.println("=================================");
-  Serial.println("Dispositivo ECG - MQTT TLS + A0 + OLED");
-  Serial.println("Placa: WeMos D1 R2 and mini");
-  Serial.println("Entrada analogica: A0");
-  Serial.println("Pantalla OLED: 0x3C");
-  Serial.println("Protocolo: MQTT sobre TLS");
-  Serial.println("Validacion TLS: fingerprint del broker");
-  Serial.print("Device ID: ");
-  Serial.println(DEVICE_ID);
-  Serial.print("Session ID: ");
-  Serial.println(SESSION_ID);
-  Serial.print("Subject ID: ");
-  Serial.println(SUBJECT_ID);
-  Serial.println("=================================");
+  if (DEBUG_SERIAL_LOGS) {
+    Serial.println();
+    Serial.println("=================================");
+    Serial.println("Dispositivo ECG - MQTT TLS + A0 + OLED");
+    Serial.println("Placa: WeMos D1 R2 and mini");
+    Serial.println("Entrada analogica: A0");
+    Serial.println("Pantalla OLED: 0x3C");
+    Serial.println("Protocolo: MQTT sobre TLS");
+    Serial.println("Validacion TLS: fingerprint del broker");
+    Serial.print("Device ID: ");
+    Serial.println(DEVICE_ID);
+    Serial.print("Session ID: ");
+    Serial.println(SESSION_ID);
+    Serial.print("Subject ID: ");
+    Serial.println(SUBJECT_ID);
+
+    if (SERIAL_PLOTTER_MODE) {
+      Serial.println("Modo Serial Plotter: ACTIVADO");
+    } else {
+      Serial.println("Modo Serial Plotter: DESACTIVADO");
+    }
+
+    Serial.println("=================================");
+  }
 
   initDisplay();
 
@@ -374,7 +428,10 @@ void setup() {
 
 void loop() {
   if (WiFi.status() != WL_CONNECTED) {
-    Serial.println("WiFi desconectado. Reintentando conexion...");
+    if (DEBUG_SERIAL_LOGS) {
+      Serial.println("WiFi desconectado. Reintentando conexion...");
+    }
+
     connectToWiFi();
 
     if (WiFi.status() == WL_CONNECTED) {
@@ -395,16 +452,20 @@ void loop() {
 
     lastEcgValue = analogRead(ECG_PIN);
 
-    Serial.print("sample=");
-    Serial.print(sampleIndex);
-    Serial.print(", time_ms=");
-    Serial.print(currentTime);
-    Serial.print(", A0=");
-    Serial.print(lastEcgValue);
-    Serial.print(", wifi_status=");
-    Serial.print(WiFi.status() == WL_CONNECTED ? "connected" : "disconnected");
-    Serial.print(", mqtt_tls_status=");
-    Serial.println(mqttClient.connected() ? "connected" : "disconnected");
+    if (SERIAL_PLOTTER_MODE) {
+      Serial.println(lastEcgValue);
+    } else {
+      Serial.print("sample=");
+      Serial.print(sampleIndex);
+      Serial.print(", time_ms=");
+      Serial.print(currentTime);
+      Serial.print(", A0=");
+      Serial.print(lastEcgValue);
+      Serial.print(", wifi_status=");
+      Serial.print(WiFi.status() == WL_CONNECTED ? "connected" : "disconnected");
+      Serial.print(", mqtt_tls_status=");
+      Serial.println(mqttClient.connected() ? "connected" : "disconnected");
+    }
 
     sampleIndex++;
   }
