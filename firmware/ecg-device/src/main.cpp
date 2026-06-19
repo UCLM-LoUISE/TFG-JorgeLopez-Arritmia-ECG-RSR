@@ -24,17 +24,23 @@ const char* MQTT_TOPIC = "ecg/devices/ecg_001/samples";
 // La huella SHA1 del certificado TLS del broker MQTT se define en secrets.h.
 // Si se regenera server.crt, debe actualizarse MQTT_SERVER_FINGERPRINT.
 
-// 100 Hz aproximados: una lectura cada 10 ms.
+// Frecuencia de adquisición aproximada: 100 Hz.
 const unsigned long SAMPLE_INTERVAL_MS = 10;
 
-// Publicación MQTT inicial: 10 mensajes por segundo.
-// Se publica menos que la frecuencia de lectura para no sobrecargar
-// el prototipo durante las pruebas iniciales.
+// Publicación MQTT: 10 mensajes por segundo.
+// La adquisición se mantiene a 100 Hz, pero MQTT publica con menor frecuencia
+// para no sobrecargar el prototipo durante las pruebas.
 const unsigned long PUBLISH_INTERVAL_MS = 100;
 
 // Modo de visualización para Arduino Serial Plotter.
-// Si está activado, la salida serie muestra únicamente el valor leído desde A0.
+// Si está activado, la salida serie muestra únicamente valores numéricos.
 const bool SERIAL_PLOTTER_MODE = true;
+
+// Intervalo de salida hacia Arduino Serial Plotter.
+// La adquisición se mantiene a 100 Hz, pero se reduce la frecuencia de impresión
+// para que el plotter muestre una ventana temporal mayor.
+// 40 ms ≈ 25 puntos/s. Si el plotter muestra unas 50 muestras, se ven ≈ 2 s.
+const unsigned long SERIAL_PLOTTER_INTERVAL_MS = 40;
 
 // Logs de depuración por serie.
 // Se desactivan automáticamente cuando se usa el modo Serial Plotter.
@@ -73,12 +79,14 @@ unsigned long lastSampleTime = 0;
 unsigned long lastPublishTime = 0;
 unsigned long lastDisplayUpdateTime = 0;
 unsigned long lastStatusTime = 0;
+unsigned long lastSerialPlotterTime = 0;
 
 unsigned long lastWifiReconnectAttempt = 0;
 unsigned long lastMqttReconnectAttempt = 0;
 unsigned long lastNtpCheckTime = 0;
 
 int lastEcgValue = 0;
+int lastSerialPlotterValue = 0;
 
 bool lastPublishOk = false;
 bool timeSynced = false;
@@ -329,10 +337,28 @@ void handleDeviceStatus(unsigned long currentTime) {
     Serial.println(timeSynced ? "true" : "false");
     Serial.print("last_ecg_value=");
     Serial.println(lastEcgValue);
+    Serial.print("last_serial_plotter_value=");
+    Serial.println(lastSerialPlotterValue);
     Serial.print("last_publish_ok=");
     Serial.println(lastPublishOk ? "true" : "false");
     Serial.println("==================================");
   }
+}
+
+// ===============================
+// Visualización Serial Plotter
+// ===============================
+
+void handleSerialPlotterOutput(unsigned long currentTime, int rawValue) {
+  if (currentTime - lastSerialPlotterTime < SERIAL_PLOTTER_INTERVAL_MS) {
+    return;
+  }
+
+  lastSerialPlotterTime = currentTime;
+  lastSerialPlotterValue = rawValue;
+
+  // Se imprime el valor crudo de A0, sin filtrado ni transformación.
+  Serial.println(lastSerialPlotterValue);
 }
 
 // ===============================
@@ -402,6 +428,9 @@ void setup() {
     Serial.print("Subject ID: ");
     Serial.println(SUBJECT_ID);
     Serial.println("Modo Serial Plotter: ACTIVADO");
+    Serial.println("Salida Serial Plotter: A0_CRUDO");
+    Serial.print("Intervalo Serial Plotter ms: ");
+    Serial.println(SERIAL_PLOTTER_INTERVAL_MS);
     Serial.println("Reconexiones WiFi/MQTT: no bloqueantes");
     Serial.println("=================================");
   }
@@ -420,8 +449,6 @@ void setup() {
   secureClient.setFingerprint(MQTT_SERVER_FINGERPRINT);
 
   // Aumenta el tamaño máximo del paquete MQTT.
-  // Es necesario porque el payload JSON incluye identificadores,
-  // metadatos de adquisición y parámetros de publicación.
   mqttClient.setBufferSize(512);
 
   // Reduce el tiempo de espera interno de PubSubClient.
@@ -453,10 +480,11 @@ void loop() {
   if (currentTime - lastSampleTime >= SAMPLE_INTERVAL_MS) {
     lastSampleTime = currentTime;
 
+    // Valor crudo de A0. Este es el dato base del sistema.
     lastEcgValue = analogRead(ECG_PIN);
 
     if (SERIAL_PLOTTER_MODE) {
-      Serial.println(lastEcgValue);
+      handleSerialPlotterOutput(currentTime, lastEcgValue);
     } else {
       Serial.print("sample=");
       Serial.print(sampleIndex);
@@ -464,6 +492,8 @@ void loop() {
       Serial.print(currentTime);
       Serial.print(", A0=");
       Serial.print(lastEcgValue);
+      Serial.print(", serial_plotter_value=");
+      Serial.print(lastSerialPlotterValue);
       Serial.print(", wifi_status=");
       Serial.print(WiFi.status() == WL_CONNECTED ? "connected" : "disconnected");
       Serial.print(", mqtt_tls_status=");
