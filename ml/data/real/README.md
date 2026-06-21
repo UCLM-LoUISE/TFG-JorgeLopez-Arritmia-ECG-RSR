@@ -73,6 +73,8 @@ El archivo `samples.csv` contiene las siguientes columnas:
 | `value`                        | Valor analógico leído en A0.                             |
 | `topic`                        | Topic MQTT desde el que se recibió la muestra.           |
 
+Cada fila del CSV representa un mensaje MQTT recibido. En la configuración actual, el dispositivo adquiere internamente la señal a una frecuencia aproximada de 100 Hz, pero publica muestras por MQTT con el intervalo configurado en el firmware. Por tanto, el número de filas del CSV depende del intervalo de publicación MQTT, no únicamente de la frecuencia interna de adquisición.
+
 ## Capturar una sesión
 
 La captura de sesiones reales se realiza mediante el script:
@@ -101,10 +103,48 @@ ml/data/real/processed/subject_001/session_001/samples.csv
 ml/data/real/metadata/subject_001/session_001.json
 ```
 
-Si se repite la captura para el mismo sujeto, se generará la siguiente sesión disponible:
+## Comportamiento al repetir una captura
+
+Si se ejecuta varias veces el comando de captura para el mismo sujeto, no se sobrescriben las sesiones anteriores. El script busca la siguiente sesión disponible y crea una nueva carpeta de sesión.
+
+Por ejemplo, la primera ejecución para `subject_001` crea:
+
+```text
+subject_001/session_001
+```
+
+Una segunda ejecución para el mismo sujeto crea:
 
 ```text
 subject_001/session_002
+```
+
+Y una tercera ejecución crea:
+
+```text
+subject_001/session_003
+```
+
+De esta forma, cada captura queda almacenada de forma independiente y se evita sobrescribir datos previos por error.
+
+Ejemplo:
+
+```bash
+./scripts/data/capturar_sesion_ecg_real.sh subject_001 30
+./scripts/data/capturar_sesion_ecg_real.sh subject_001 30
+```
+
+Resultado esperado:
+
+```text
+ml/data/real/raw/subject_001/session_001/
+ml/data/real/raw/subject_001/session_002/
+
+ml/data/real/processed/subject_001/session_001/
+ml/data/real/processed/subject_001/session_002/
+
+ml/data/real/metadata/subject_001/session_001.json
+ml/data/real/metadata/subject_001/session_002.json
 ```
 
 Para capturar datos de otro sujeto:
@@ -112,6 +152,8 @@ Para capturar datos de otro sujeto:
 ```bash
 ./scripts/data/capturar_sesion_ecg_real.sh subject_002 30
 ```
+
+En ese caso, se generará la primera sesión disponible para `subject_002`, empezando por `session_001`.
 
 ## Flujo recomendado de captura
 
@@ -141,6 +183,20 @@ import pandas as pd
 df = pd.read_csv("ml/data/real/processed/subject_001/session_001/samples.csv")
 print(df.head())
 print(df.info())
+PY
+```
+
+También puede revisarse un resumen básico de la captura con:
+
+```bash
+python - <<'PY'
+import pandas as pd
+
+df = pd.read_csv("ml/data/real/processed/subject_001/session_001/samples.csv")
+
+print("Filas:", len(df))
+print("Columnas:", list(df.columns))
+print(df[["sample_index", "time_ms", "time_s", "value"]].describe())
 PY
 ```
 
