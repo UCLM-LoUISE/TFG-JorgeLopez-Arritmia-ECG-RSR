@@ -14,6 +14,26 @@ ml/data/processed/*
 !ml/data/raw/.gitkeep
 !ml/data/processed/.gitkeep
 
+# Datos reales capturados con el dispositivo ECG
+# Se generan localmente mediante scripts y no se versionan por defecto.
+ml/data/real/raw/**
+ml/data/real/processed/**
+ml/data/real/metadata/**
+
+# Mantener estructura base de carpetas para datos reales
+!ml/data/real/
+!ml/data/real/raw/
+!ml/data/real/processed/
+!ml/data/real/metadata/
+!ml/data/real/**/.gitkeep
+!ml/data/real/README.md
+!ml/data/real/metadata/*.example.json
+
+# Datos privados o identificativos
+private/
+participants_mapping.csv
+*participants_mapping*.csv
+
 # Modelos entrenados pesados
 ml/models/*
 !ml/models/.gitkeep
