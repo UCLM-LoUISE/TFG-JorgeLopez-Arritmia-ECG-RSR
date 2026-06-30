@@ -24,11 +24,11 @@ const char* MQTT_TOPIC = "ecg/devices/ecg_001/samples";
 // La huella SHA1 del certificado TLS del broker MQTT se define en secrets.h.
 // Si se regenera server.crt, debe actualizarse MQTT_SERVER_FINGERPRINT.
 
-// Frecuencia de adquisición aproximada: 100 Hz.
-const unsigned long SAMPLE_INTERVAL_MS = 10;
+// Frecuencia de adquisición aproximada: 200 Hz.
+const unsigned long SAMPLE_INTERVAL_MS = 5;
 
 // Publicación MQTT: 10 mensajes por segundo.
-// La adquisición se mantiene a 100 Hz, pero MQTT publica con menor frecuencia
+// La adquisición se mantiene a 200 Hz, pero MQTT publica con menor frecuencia
 // para no sobrecargar el prototipo durante las pruebas.
 const unsigned long PUBLISH_INTERVAL_MS = 100;
 
@@ -37,7 +37,7 @@ const unsigned long PUBLISH_INTERVAL_MS = 100;
 const bool SERIAL_PLOTTER_MODE = true;
 
 // Intervalo de salida hacia Arduino Serial Plotter.
-// La adquisición se mantiene a 100 Hz, pero se reduce la frecuencia de impresión
+// La adquisición se mantiene a 200 Hz, pero se reduce la frecuencia de impresión
 // para que el plotter muestre una ventana temporal mayor.
 // 40 ms ≈ 25 puntos/s. Si el plotter muestra unas 50 muestras, se ven ≈ 2 s.
 const unsigned long SERIAL_PLOTTER_INTERVAL_MS = 40;
@@ -376,7 +376,7 @@ void publishEcgSample(unsigned long currentTime) {
   snprintf(
     payload,
     sizeof(payload),
-    "{\"device_id\":\"%s\",\"session_id\":\"%s\",\"subject_id\":\"%s\",\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\",\"sample_index\":%lu,\"time_ms\":%lu,\"acquisition_sampling_rate_hz\":100,\"publish_interval_ms\":100,\"value\":%d}",
+    "{\"device_id\":\"%s\",\"session_id\":\"%s\",\"subject_id\":\"%s\",\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\",\"sample_index\":%lu,\"time_ms\":%lu,\"acquisition_sampling_rate_hz\":200,\"publish_interval_ms\":100,\"value\":%d}",
     DEVICE_ID,
     SESSION_ID,
     SUBJECT_ID,
