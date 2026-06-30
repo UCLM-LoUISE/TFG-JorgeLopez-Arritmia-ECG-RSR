@@ -25,7 +25,9 @@ const char* MQTT_TOPIC = "ecg/devices/ecg_001/samples";
 // Si se regenera server.crt, debe actualizarse MQTT_SERVER_FINGERPRINT.
 
 // Frecuencia de adquisición aproximada: 200 Hz.
+// 5 ms entre lecturas equivale aproximadamente a 200 muestras por segundo.
 const unsigned long SAMPLE_INTERVAL_MS = 5;
+const unsigned long ACQUISITION_SAMPLING_RATE_HZ = 1000UL / SAMPLE_INTERVAL_MS;
 
 // Publicación MQTT: 10 mensajes por segundo.
 // La adquisición se mantiene a 200 Hz, pero MQTT publica con menor frecuencia
@@ -87,6 +89,12 @@ unsigned long lastNtpCheckTime = 0;
 
 int lastEcgValue = 0;
 int lastSerialPlotterValue = 0;
+
+// Última muestra adquirida realmente.
+// Se usan en MQTT para que sample_index y time_ms correspondan a la muestra,
+// no al instante posterior de publicación.
+unsigned long lastEcgSampleIndex = 0;
+unsigned long lastEcgTimeMs = 0;
 
 bool lastPublishOk = false;
 bool timeSynced = false;
@@ -337,6 +345,10 @@ void handleDeviceStatus(unsigned long currentTime) {
     Serial.println(timeSynced ? "true" : "false");
     Serial.print("last_ecg_value=");
     Serial.println(lastEcgValue);
+    Serial.print("last_ecg_sample_index=");
+    Serial.println(lastEcgSampleIndex);
+    Serial.print("last_ecg_time_ms=");
+    Serial.println(lastEcgTimeMs);
     Serial.print("last_serial_plotter_value=");
     Serial.println(lastSerialPlotterValue);
     Serial.print("last_publish_ok=");
@@ -365,23 +377,25 @@ void handleSerialPlotterOutput(unsigned long currentTime, int rawValue) {
 // Publicación MQTT
 // ===============================
 
-void publishEcgSample(unsigned long currentTime) {
+void publishEcgSample() {
   if (!mqttClient.connected()) {
     lastPublishOk = false;
     return;
   }
 
-  char payload[400];
+  char payload[512];
 
   snprintf(
     payload,
     sizeof(payload),
-    "{\"device_id\":\"%s\",\"session_id\":\"%s\",\"subject_id\":\"%s\",\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\",\"sample_index\":%lu,\"time_ms\":%lu,\"acquisition_sampling_rate_hz\":200,\"publish_interval_ms\":100,\"value\":%d}",
+    "{\"device_id\":\"%s\",\"session_id\":\"%s\",\"subject_id\":\"%s\",\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\",\"sample_index\":%lu,\"time_ms\":%lu,\"acquisition_sampling_rate_hz\":%lu,\"publish_interval_ms\":%lu,\"value\":%d}",
     DEVICE_ID,
     SESSION_ID,
     SUBJECT_ID,
-    sampleIndex,
-    currentTime,
+    lastEcgSampleIndex,
+    lastEcgTimeMs,
+    ACQUISITION_SAMPLING_RATE_HZ,
+    PUBLISH_INTERVAL_MS,
     lastEcgValue
   );
 
@@ -427,6 +441,12 @@ void setup() {
     Serial.println(SESSION_ID);
     Serial.print("Subject ID: ");
     Serial.println(SUBJECT_ID);
+    Serial.print("Frecuencia adquisicion Hz: ");
+    Serial.println(ACQUISITION_SAMPLING_RATE_HZ);
+    Serial.print("Intervalo adquisicion ms: ");
+    Serial.println(SAMPLE_INTERVAL_MS);
+    Serial.print("Intervalo publicacion MQTT ms: ");
+    Serial.println(PUBLISH_INTERVAL_MS);
     Serial.println("Modo Serial Plotter: ACTIVADO");
     Serial.println("Salida Serial Plotter: A0_CRUDO");
     Serial.print("Intervalo Serial Plotter ms: ");
@@ -481,15 +501,17 @@ void loop() {
     lastSampleTime = currentTime;
 
     // Valor crudo de A0. Este es el dato base del sistema.
+    lastEcgSampleIndex = sampleIndex;
+    lastEcgTimeMs = currentTime;
     lastEcgValue = analogRead(ECG_PIN);
 
     if (SERIAL_PLOTTER_MODE) {
       handleSerialPlotterOutput(currentTime, lastEcgValue);
     } else {
       Serial.print("sample=");
-      Serial.print(sampleIndex);
+      Serial.print(lastEcgSampleIndex);
       Serial.print(", time_ms=");
-      Serial.print(currentTime);
+      Serial.print(lastEcgTimeMs);
       Serial.print(", A0=");
       Serial.print(lastEcgValue);
       Serial.print(", serial_plotter_value=");
@@ -507,7 +529,7 @@ void loop() {
     lastPublishTime = currentTime;
 
     if (mqttClient.connected()) {
-      publishEcgSample(currentTime);
+      publishEcgSample();
     } else {
       lastPublishOk = false;
     }
