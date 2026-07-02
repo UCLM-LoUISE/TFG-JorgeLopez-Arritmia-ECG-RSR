@@ -1,0 +1,26 @@
+{
+  "name": "ecg-backend",
+  "version": "0.1.0",
+  "description": "Backend inicial para recibir muestras ECG desde MQTT y reenviarlas al frontend mediante WebSocket.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "audit": "npm audit"
+  },
+  "keywords": [
+    "ecg",
+    "mqtt",
+    "websocket",
+    "tfg"
+  ],
+  "author": "Jorge López Gómez",
+  "license": "MIT",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "mqtt": "^5.15.1",
+    "ws": "^8.21.0"
+  }
+}
