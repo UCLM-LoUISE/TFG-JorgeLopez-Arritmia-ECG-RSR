@@ -1,0 +1,394 @@
+# Backend ECG
+
+Backend inicial del TFG para recibir muestras ECG desde MQTT y reenviarlas al futuro frontend mediante WebSocket.
+
+Este componente forma parte del Sprint 04 del proyecto **Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva**.
+
+## Objetivo
+
+El objetivo de este backend es actuar como puente entre el broker MQTT y la futura interfaz web React.
+
+El dispositivo ECG publica muestras en Mosquitto mediante MQTT sobre TLS. El backend se conecta como cliente MQTT, recibe las muestras publicadas por el dispositivo y las reenvía a los clientes WebSocket conectados.
+
+De esta forma, la plataforma web podrá visualizar la señal ECG en directo sin conectarse directamente al broker MQTT ni exponer credenciales en el navegador.
+
+## Flujo inicial
+
+```text
+ecg-device → MQTT/TLS → Broker Mosquitto → Backend Node.js → WebSocket → Frontend React
+```
+
+En esta fase el backend no realiza todavía filtrado, almacenamiento persistente ni inferencia mediante modelos de machine learning. Su función principal es validar el flujo de comunicación en tiempo real entre el dispositivo y la futura plataforma web.
+
+## Estructura del backend
+
+```text
+backend/
+├── .env.example
+├── .gitignore
+├── package.json
+├── package-lock.json
+├── README.md
+└── src/
+    ├── config/
+    │   └── env.js
+    ├── mqtt/
+    │   └── mqttClient.js
+    ├── utils/
+    │   └── normalizeEcgMessage.js
+    ├── websocket/
+    │   └── websocketServer.js
+    └── server.js
+```
+
+## Componentes principales
+
+### `src/server.js`
+
+Punto de entrada del backend.
+
+Sus responsabilidades principales son:
+
+* iniciar el servidor HTTP con Express;
+* crear el servidor WebSocket;
+* inicializar el puente MQTT;
+* exponer endpoints básicos de comprobación;
+* gestionar el cierre ordenado del servidor.
+
+### `src/config/env.js`
+
+Carga y centraliza la configuración del backend desde variables de entorno.
+
+Permite configurar:
+
+* puerto HTTP;
+* ruta WebSocket;
+* host y puerto del broker MQTT;
+* usuario y contraseña MQTT;
+* topic MQTT;
+* certificado CA para TLS;
+* validación TLS.
+
+### `src/mqtt/mqttClient.js`
+
+Implementa el cliente MQTT del backend.
+
+Sus responsabilidades son:
+
+* conectarse al broker Mosquitto mediante MQTT sobre TLS;
+* suscribirse al topic de muestras ECG;
+* recibir mensajes publicados por el dispositivo;
+* normalizar los mensajes recibidos;
+* reenviar las muestras al servidor WebSocket.
+
+### `src/websocket/websocketServer.js`
+
+Implementa el servidor WebSocket.
+
+Sus responsabilidades son:
+
+* aceptar conexiones de clientes WebSocket;
+* enviar el estado inicial de conexión;
+* reenviar mensajes ECG a todos los clientes conectados;
+* gestionar conexiones y desconexiones.
+
+### `src/utils/normalizeEcgMessage.js`
+
+Normaliza los mensajes recibidos desde MQTT antes de enviarlos al frontend.
+
+Añade metadatos como:
+
+* tipo de mensaje;
+* modo de funcionamiento;
+* topic de origen;
+* instante de recepción en el backend.
+
+## Configuración
+
+Crear un archivo `.env` a partir del archivo de ejemplo:
+
+```bash
+cp .env.example .env
+```
+
+Editar `.env` con los datos reales del broker MQTT:
+
+```env
+# Servidor backend
+PORT=4000
+WS_PATH=/ws/ecg
+
+# MQTT broker
+MQTT_PROTOCOL=mqtts
+MQTT_HOST=127.0.0.1
+MQTT_PORT=8883
+MQTT_USERNAME=ecg_device
+MQTT_PASSWORD=change_me
+MQTT_TOPIC=ecg/devices/ecg_001/samples
+
+# TLS
+MQTT_CA_PATH=/home/jorgegmen/mqtt-certs/ca.crt
+MQTT_REJECT_UNAUTHORIZED=true
+```
+
+El archivo `.env` contiene credenciales y configuración local, por lo que no debe subirse al repositorio.
+
+## Variables de entorno
+
+| Variable                   | Descripción                                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PORT`                     | Puerto HTTP donde se ejecuta el backend.                                                                   |
+| `WS_PATH`                  | Ruta del WebSocket utilizado para enviar muestras ECG al frontend.                                         |
+| `MQTT_PROTOCOL`            | Protocolo MQTT. Para TLS se utiliza `mqtts`.                                                               |
+| `MQTT_HOST`                | Dirección IP o nombre del broker Mosquitto.                                                                |
+| `MQTT_PORT`                | Puerto del broker MQTT. En TLS se utiliza normalmente `8883`.                                              |
+| `MQTT_USERNAME`            | Usuario MQTT configurado en Mosquitto.                                                                     |
+| `MQTT_PASSWORD`            | Contraseña MQTT. No debe versionarse.                                                                      |
+| `MQTT_TOPIC`               | Topic desde el que se reciben las muestras ECG.                                                            |
+| `MQTT_CA_PATH`             | Ruta local al certificado CA usado para validar TLS.                                                       |
+| `MQTT_REJECT_UNAUTHORIZED` | Indica si se rechazan certificados TLS no válidos. Debe mantenerse en `true` durante las pruebas normales. |
+
+## Instalación
+
+Desde la carpeta `backend/`:
+
+```bash
+npm install
+```
+
+Si se parte de un repositorio ya clonado con `package-lock.json`, puede utilizarse:
+
+```bash
+npm ci
+```
+
+## Ejecución
+
+Modo normal:
+
+```bash
+npm start
+```
+
+Modo desarrollo:
+
+```bash
+npm run dev
+```
+
+El backend debería mostrar una salida similar a:
+
+```text
+[backend] Backend ECG iniciado.
+[backend] HTTP: http://localhost:4000
+[backend] WebSocket: ws://localhost:4000/ws/ecg
+[mqtt] Broker: mqtts://<IP_BROKER>:8883
+[mqtt] Topic: ecg/devices/ecg_001/samples
+```
+
+Si la conexión MQTT funciona correctamente, también aparecerá:
+
+```text
+[mqtt] Conectado al broker MQTT.
+[mqtt] Suscrito al topic: ecg/devices/ecg_001/samples
+```
+
+## Endpoints disponibles
+
+### Comprobación general
+
+```text
+GET http://localhost:4000/
+```
+
+Respuesta esperada:
+
+```json
+{
+  "service": "ecg-backend",
+  "status": "ok",
+  "websocket_path": "/ws/ecg",
+  "mqtt_topic": "ecg/devices/ecg_001/samples"
+}
+```
+
+### Estado del backend
+
+```text
+GET http://localhost:4000/health
+```
+
+Este endpoint permite comprobar el estado del backend, la conexión MQTT y los clientes WebSocket conectados.
+
+Ejemplo de respuesta:
+
+```json
+{
+  "status": "ok",
+  "mqtt": {
+    "connected": true,
+    "host": "127.0.0.1",
+    "port": 8883,
+    "topic": "ecg/devices/ecg_001/samples",
+    "last_message_at": "2026-06-30T10:00:00.000Z",
+    "last_error": null
+  },
+  "websocket": {
+    "path": "/ws/ecg",
+    "clients": 1
+  }
+}
+```
+
+## WebSocket
+
+El WebSocket queda disponible en:
+
+```text
+ws://localhost:4000/ws/ecg
+```
+
+Cuando un cliente se conecta, recibe un mensaje inicial con el estado de conexión:
+
+```json
+{
+  "type": "connection_status",
+  "websocket_connected": true,
+  "mqtt_connected": true,
+  "mqtt_topic": "ecg/devices/ecg_001/samples",
+  "last_mqtt_message_at": null,
+  "last_mqtt_error": null,
+  "timestamp": "2026-06-30T10:00:00.000Z"
+}
+```
+
+## Formato enviado al frontend
+
+Ejemplo de mensaje individual enviado al frontend:
+
+```json
+{
+  "type": "ecg_sample",
+  "mode": "live",
+  "topic": "ecg/devices/ecg_001/samples",
+  "received_at": "2026-06-30T10:00:00.000Z",
+  "device_id": "ecg_001",
+  "session_id": "session_001",
+  "subject_id": "subject_001",
+  "protocol": "mqtt_tls",
+  "source": "A0",
+  "lead": "unknown",
+  "sample_index": 125,
+  "time_ms": 12345,
+  "acquisition_sampling_rate_hz": 200,
+  "publish_interval_ms": 100,
+  "value": 532
+}
+```
+
+El campo `mode` se establece inicialmente como `live`, ya que esta issue implementa la ruta de visualización en directo desde MQTT.
+
+En futuras fases, el mismo visor web podrá recibir mensajes con:
+
+```json
+{
+  "mode": "replay"
+}
+```
+
+para diferenciar capturas guardadas de señal recibida en tiempo real.
+
+## Prueba del endpoint de estado
+
+Con el backend en ejecución:
+
+```bash
+curl http://localhost:4000/health
+```
+
+## Prueba del WebSocket sin frontend
+
+En otra terminal, desde la carpeta `backend/`:
+
+```bash
+node -e "const WebSocket=require('ws');const ws=new WebSocket('ws://localhost:4000/ws/ecg');ws.on('message',m=>console.log(m.toString()));"
+```
+
+Debe recibirse al menos un mensaje de tipo `connection_status`.
+
+Si el broker MQTT está conectado y recibe muestras, también deberán llegar mensajes de tipo `ecg_sample`.
+
+## Prueba manual con MQTT
+
+Si el dispositivo físico no está publicando o se quiere validar el puente manualmente, puede enviarse un mensaje de prueba al broker:
+
+```bash
+mosquitto_pub \
+  -h <IP_BROKER> \
+  -p 8883 \
+  --cafile ~/mqtt-certs/ca.crt \
+  -u ecg_device \
+  -P "<PASSWORD_MQTT>" \
+  -t "ecg/devices/ecg_001/samples" \
+  -m '{"device_id":"ecg_001","session_id":"session_001","subject_id":"subject_001","protocol":"mqtt_tls","source":"A0","lead":"unknown","sample_index":1,"time_ms":1000,"acquisition_sampling_rate_hz":200,"publish_interval_ms":100,"value":532}' \
+  -V mqttv311
+```
+
+Si el puente funciona correctamente, el backend deberá mostrar una salida similar a:
+
+```text
+[mqtt] sample_index=1, time_ms=1000, value=532
+```
+
+Y cualquier cliente WebSocket conectado deberá recibir el mensaje normalizado.
+
+## Seguridad
+
+El frontend no se conecta directamente al broker MQTT.
+
+Las credenciales MQTT se gestionan en el backend mediante variables de entorno locales. Esto evita exponer usuario, contraseña o configuración sensible en el navegador.
+
+No deben subirse al repositorio:
+
+* `.env`
+* `node_modules/`
+* certificados privados;
+* claves privadas;
+* contraseñas MQTT;
+* credenciales de red;
+* archivos con secretos locales.
+
+El archivo `.env.example` sí puede versionarse porque no contiene credenciales reales.
+
+## Auditoría de dependencias
+
+Para revisar vulnerabilidades conocidas en las dependencias:
+
+```bash
+npm audit
+```
+
+En caso de que se detecten vulnerabilidades, se deberán revisar antes de continuar con la integración del backend.
+
+## Limitaciones actuales
+
+Esta primera versión del backend presenta varias limitaciones:
+
+* no almacena muestras en base de datos;
+* no realiza filtrado ni suavizado de la señal;
+* no calcula intervalo R-R ni pulso;
+* no ejecuta modelos de machine learning;
+* no implementa autenticación de usuarios;
+* no implementa todavía modo replay;
+* reenvía al frontend las muestras recibidas desde MQTT en tiempo real.
+
+Estas limitaciones son aceptables para el objetivo de la Issue #61, ya que esta tarea se centra únicamente en validar el puente MQTT a WebSocket.
+
+## Relación con siguientes issues
+
+Este backend será utilizado por las siguientes tareas del Sprint 04:
+
+* Issue #62: implementar visor ECG web con ventana temporal deslizante.
+* Issue #63: añadir modo replay y carga de capturas ECG guardadas.
+
+En sprints posteriores, este componente podrá ampliarse para incorporar almacenamiento, procesamiento de señal, cálculo de características e integración con modelos predictivos.
