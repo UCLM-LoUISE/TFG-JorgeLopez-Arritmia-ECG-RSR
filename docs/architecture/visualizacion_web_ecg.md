@@ -31,7 +31,7 @@ En este modo, la señal seguirá el siguiente flujo:
 
 ```text
 ecg-device → MQTT/TLS → Broker Mosquitto → Backend/API → WebSocket → Frontend React
-````
+```
 
 El objetivo de este modo es que la señal ECG se refleje directamente en la web sin necesidad de guardarse previamente en un archivo.
 
@@ -48,7 +48,7 @@ El formato principal para esta fase será CSV, ya que es el formato más adecuad
 El flujo general del modo replay será:
 
 ```text
-Captura ECG guardada → Backend o módulo de carga → Frontend React → Visor ECG web
+Captura ECG guardada → Backend / módulo de carga → Frontend React → Visor ECG web
 ```
 
 Este modo será secundario respecto a la visualización en directo, pero resulta útil para pruebas, demostraciones y generación de evidencias.
@@ -189,6 +189,212 @@ Visor ECG web
 ```
 
 El almacenamiento no será obligatorio para visualizar la señal en directo. La ruta principal del Sprint 04 será la visualización en vivo desde el dispositivo hasta la web.
+
+## Arquitectura MQTT, backend y frontend
+
+La visualización web de señal ECG requiere una arquitectura que permita transportar las muestras desde el dispositivo físico hasta el navegador de forma ordenada, segura y ampliable.
+
+El dispositivo ECG publica las muestras en un broker MQTT mediante MQTT sobre TLS. Sin embargo, el frontend web no se conectará directamente al broker MQTT. En su lugar, se utilizará un backend intermedio encargado de recibir los mensajes MQTT, normalizar el formato de datos y reenviar las muestras al frontend mediante WebSocket.
+
+Esta separación evita exponer credenciales MQTT en el navegador y permite que el backend actúe como punto central para futuras funciones, como almacenamiento, filtrado, cálculo de intervalo R-R, estimación de pulso o inferencia mediante modelos de machine learning.
+
+### Ruta principal de visualización en directo
+
+La ruta principal del Sprint 04 corresponde a la visualización en directo de la señal ECG mientras el usuario lleva colocado el dispositivo.
+
+El flujo previsto es el siguiente:
+
+```text
+Electrodos
+    ↓
+ECG-SENSOR
+    ↓ señal analógica
+ESP8266 / WeMos D1 mini
+    ↓ MQTT/TLS
+Broker Mosquitto
+    ↓ cliente MQTT
+Backend / API
+    ↓ WebSocket
+Frontend React
+    ↓
+Visor ECG web
+```
+
+En esta ruta, el almacenamiento no es obligatorio para poder visualizar la señal. El objetivo es que las muestras publicadas por el `ecg-device` lleguen al backend y se reenvíen al frontend para su representación en una ventana temporal deslizante.
+
+### Ruta secundaria de replay o carga de capturas
+
+Además de la visualización en directo, el sistema deberá permitir visualizar capturas ECG guardadas previamente.
+
+Esta ruta será secundaria respecto al flujo en directo, pero resultará útil para pruebas, demostraciones y generación de evidencias cuando el dispositivo físico no esté conectado.
+
+El flujo previsto para el modo replay será:
+
+```text
+Capturas ECG guardadas
+    ↓
+CSV / JSON / TXT estructurado
+    ↓
+Backend o módulo de carga
+    ↓
+Frontend React
+    ↓
+Visor ECG web
+```
+
+El formato principal para esta fase será CSV, ya que facilita el análisis posterior y la integración con procesos de machine learning. No obstante, también se podrá valorar el uso de JSON o TXT estructurado cuando proceda de capturas MQTT.
+
+### Papel del backend
+
+El backend actuará como puente entre la adquisición de datos y la interfaz web.
+
+Sus responsabilidades iniciales serán:
+
+- conectarse al broker Mosquitto como cliente MQTT;
+- suscribirse al topic de muestras ECG;
+- recibir los mensajes publicados por el dispositivo;
+- validar o normalizar el formato mínimo de las muestras;
+- reenviar las muestras al frontend mediante WebSocket;
+- gestionar el estado de conexión;
+- evitar que el frontend tenga acceso directo a credenciales MQTT.
+
+En fases posteriores, el backend podrá ampliarse para incorporar almacenamiento, preprocesamiento, cálculo de características, integración con modelos de machine learning o consulta de sesiones anteriores.
+
+### Papel del frontend
+
+El frontend React será responsable de representar la señal ECG recibida desde el backend.
+
+Sus responsabilidades iniciales serán:
+
+- conectarse al backend mediante WebSocket;
+- recibir muestras ECG en tiempo real;
+- mantener un buffer temporal de muestras;
+- representar la señal mediante una ventana temporal deslizante;
+- mostrar el estado de conexión;
+- mostrar metadatos básicos del dispositivo y de la sesión;
+- diferenciar entre modo directo y modo replay;
+- indicar que la señal corresponde a valores ADC crudos no calibrados en mV.
+
+El componente de visualización deberá diseñarse de forma que pueda reutilizarse tanto para señal recibida en directo como para capturas cargadas previamente.
+
+### Formato mínimo de mensaje hacia el frontend
+
+El backend enviará al frontend mensajes con una estructura compatible con el payload MQTT actual.
+
+Un ejemplo de mensaje individual será:
+
+```json
+{
+  "mode": "live",
+  "device_id": "ecg_001",
+  "session_id": "session_001",
+  "subject_id": "subject_001",
+  "source": "A0",
+  "lead": "unknown",
+  "sample_index": 125,
+  "time_ms": 12345,
+  "acquisition_sampling_rate_hz": 200,
+  "publish_interval_ms": 100,
+  "value": 532
+}
+```
+
+El campo `mode` permitirá diferenciar si la señal procede del modo directo o del modo replay.
+
+En modo replay, el mensaje podrá mantener la misma estructura, cambiando únicamente el valor de `mode`:
+
+```json
+{
+  "mode": "replay",
+  "device_id": "ecg_001",
+  "session_id": "session_001",
+  "subject_id": "subject_001",
+  "source": "A0",
+  "lead": "unknown",
+  "sample_index": 125,
+  "time_ms": 12345,
+  "acquisition_sampling_rate_hz": 200,
+  "publish_interval_ms": 100,
+  "value": 532
+}
+```
+
+Mantener una estructura común permitirá que el visor web no dependa de si la señal procede del dispositivo en directo o de una captura guardada.
+
+### Topics MQTT iniciales
+
+El topic principal utilizado para muestras individuales será:
+
+```text
+ecg/devices/ecg_001/samples
+```
+
+Este topic representa las muestras ECG publicadas por el dispositivo `ecg_001`.
+
+Como mejora futura, si se implementa publicación por lotes de muestras, se podrá utilizar un topic específico:
+
+```text
+ecg/devices/ecg_001/batches
+```
+
+Durante el Sprint 04, la arquitectura se centrará en el topic de muestras individuales, dejando el soporte por lotes como ampliación posterior.
+
+### Separación entre visualización y almacenamiento
+
+El almacenamiento de datos será una rama opcional y paralela dentro del sistema.
+
+La visualización en directo no deberá depender de que los datos se guarden previamente en TXT, JSON, CSV o InfluxDB. Esta decisión es importante para que el visor web pueda mostrar la señal en tiempo real cuando el usuario lleve colocado el dispositivo ECG.
+
+El almacenamiento se utilizará para:
+
+- conservar capturas experimentales;
+- generar evidencias;
+- analizar sesiones posteriormente;
+- preparar datos reales para machine learning;
+- permitir el modo replay o carga de capturas.
+
+Por tanto, se diferencian dos rutas:
+
+```text
+Ruta directa:
+ecg-device → MQTT/TLS → Backend/API → WebSocket → Frontend React
+
+Ruta de almacenamiento/replay:
+MQTT/Backend → TXT/JSON/CSV/InfluxDB → Replay/Carga → Frontend React
+```
+
+### Relación con machine learning
+
+La integración con modelos de machine learning no forma parte del núcleo de esta issue.
+
+No obstante, la arquitectura se plantea de forma que en sprints posteriores pueda incorporarse un servicio de inferencia conectado al backend. Este servicio podrá recibir fragmentos de señal, aplicar preprocesamiento y devolver una predicción o resultado al frontend.
+
+La ruta futura podría ser:
+
+```text
+Backend/API → Servicio ML → Predicción → Frontend React
+```
+
+Durante el Sprint 04, esta parte queda documentada como fase futura para no bloquear la visualización web inicial.
+
+### Decisión de arquitectura adoptada
+
+Para el Sprint 04 se adopta la siguiente decisión técnica:
+
+```text
+El frontend no se conectará directamente al broker MQTT.
+```
+
+En su lugar, se utilizará un backend intermedio que actuará como cliente MQTT y servidor WebSocket.
+
+Esta decisión permite:
+
+- proteger credenciales MQTT;
+- separar adquisición y presentación;
+- centralizar la normalización de mensajes;
+- facilitar el modo replay;
+- preparar futuras fases de almacenamiento, procesamiento e inferencia;
+- mantener un visor web reutilizable para señal en directo y capturas guardadas.
 
 ## Criterios mínimos de funcionamiento
 
