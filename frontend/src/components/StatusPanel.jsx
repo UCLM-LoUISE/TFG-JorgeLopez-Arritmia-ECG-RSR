@@ -1,100 +1,178 @@
-export function StatusPanel({ connection, lastSample, wsUrl, onClear }) {
+function formatNumber(value, unit = "") {
+  if (!Number.isFinite(value)) {
+    return "--";
+  }
+
+  return `${Math.round(value)}${unit}`;
+}
+
+function formatDuration(milliseconds) {
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
+    return "--";
+  }
+
+  return `${(milliseconds / 1000).toFixed(1)}s`;
+}
+
+function formatTimestamp(value) {
+  if (!value) {
+    return "--";
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "--";
+  }
+
+  return date.toLocaleTimeString("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit"
+  });
+}
+
+function ConnectionPill({ connected, label }) {
   return (
-    <aside className="status-panel">
-      <section className="panel-section">
-        <h2>Estado</h2>
+    <span className={connected ? "connection-pill ok" : "connection-pill error"}>
+      <span className="status-light" />
+      {label}
+    </span>
+  );
+}
 
-        <div className="status-row">
-          <span>WebSocket</span>
-          <strong className={connection.websocketConnected ? "ok" : "error"}>
-            {connection.websocketConnected ? "Conectado" : "Desconectado"}
-          </strong>
+function StatusRow({ label, value, tone = "default" }) {
+  return (
+    <div className={`status-row ${tone}`}>
+      <span>{label}</span>
+      <strong>{value ?? "--"}</strong>
+    </div>
+  );
+}
+
+export function StatusPanel({
+  connection,
+  lastSample,
+  monitorStats,
+  wsUrl,
+  onClear
+}) {
+  const currentValue = Number.isFinite(lastSample?.value)
+    ? Math.round(lastSample.value)
+    : "--";
+  const publishRate = Number.isFinite(monitorStats.publishIntervalMs)
+    ? 1000 / monitorStats.publishIntervalMs
+    : null;
+  const spreadTone =
+    Number.isFinite(monitorStats.spread) && monitorStats.spread < 12
+      ? "warning"
+      : "default";
+
+  return (
+    <aside className="status-panel" aria-label="Telemetría de la señal ECG">
+      <section className="panel-section vital-section">
+        <div className="section-title-row">
+          <h2>Lectura actual</h2>
+          <ConnectionPill
+            connected={connection.websocketConnected && connection.mqttConnected}
+            label={connection.websocketConnected && connection.mqttConnected ? "LIVE" : "PAUSA"}
+          />
         </div>
-
-        <div className="status-row">
-          <span>MQTT</span>
-          <strong className={connection.mqttConnected ? "ok" : "error"}>
-            {connection.mqttConnected ? "Conectado" : "Desconectado"}
-          </strong>
-        </div>
-
-        <div className="status-row small">
-          <span>WS URL</span>
-          <code>{wsUrl}</code>
-        </div>
-      </section>
-
-      <section className="panel-section">
-        <h2>Muestra actual</h2>
 
         <div className="main-value">
-          {lastSample ? lastSample.value : "--"}
+          {currentValue}
           <span>ADC</span>
         </div>
 
-        <div className="status-row">
-          <span>sample_index</span>
-          <strong>{lastSample?.sample_index ?? "--"}</strong>
-        </div>
-
-        <div className="status-row">
-          <span>time_ms</span>
-          <strong>{lastSample?.time_ms ?? "--"}</strong>
-        </div>
-      </section>
-
-      <section className="panel-section">
-        <h2>Sesión</h2>
-
-        <div className="status-row">
-          <span>device_id</span>
-          <strong>{lastSample?.device_id ?? "--"}</strong>
-        </div>
-
-        <div className="status-row">
-          <span>session_id</span>
-          <strong>{lastSample?.session_id ?? "--"}</strong>
-        </div>
-
-        <div className="status-row">
-          <span>source</span>
-          <strong>{lastSample?.source ?? "--"}</strong>
-        </div>
-
-        <div className="status-row">
-          <span>lead</span>
-          <strong>{lastSample?.lead ?? "--"}</strong>
+        <div className="range-meter">
+          <div>
+            <span>Rango reciente</span>
+            <strong>
+              {formatNumber(monitorStats.minValue)} - {formatNumber(monitorStats.maxValue)}
+            </strong>
+          </div>
+          <div>
+            <span>Variación</span>
+            <strong className={spreadTone}>
+              {formatNumber(monitorStats.spread, " ADC")}
+            </strong>
+          </div>
         </div>
       </section>
 
       <section className="panel-section">
-        <h2>Configuración</h2>
-
-        <div className="status-row">
-          <span>Adquisición</span>
-          <strong>
-            {lastSample?.acquisition_sampling_rate_hz
-              ? `${lastSample.acquisition_sampling_rate_hz} Hz`
-              : "--"}
-          </strong>
+        <h2>Conectividad</h2>
+        <div className="connection-grid">
+          <ConnectionPill
+            connected={connection.websocketConnected}
+            label="WebSocket"
+          />
+          <ConnectionPill connected={connection.mqttConnected} label="MQTT" />
         </div>
-
-        <div className="status-row">
-          <span>Publicación</span>
-          <strong>
-            {lastSample?.publish_interval_ms
-              ? `${lastSample.publish_interval_ms} ms`
-              : "--"}
-          </strong>
-        </div>
+        <StatusRow label="Topic" value={connection.mqttTopic || "--"} />
+        <StatusRow label="WS URL" value={wsUrl} />
+        <StatusRow
+          label="Ultimo mensaje"
+          value={formatTimestamp(connection.lastMqttMessageAt)}
+        />
       </section>
 
-      {connection.error && (
-        <section className="panel-section">
+      <section className="panel-section">
+        <h2>Sesion</h2>
+        <StatusRow label="device_id" value={lastSample?.device_id} />
+        <StatusRow label="session_id" value={lastSample?.session_id} />
+        <StatusRow label="subject_id" value={lastSample?.subject_id} />
+        <StatusRow label="source" value={lastSample?.source} />
+        <StatusRow label="lead" value={lastSample?.lead || "unknown"} />
+      </section>
+
+      <section className="panel-section">
+        <h2>Adquisicion</h2>
+        <StatusRow
+          label="Modo"
+          value={monitorStats.mode === "live" ? "Directo" : monitorStats.mode}
+        />
+        <StatusRow
+          label="Adquisicion"
+          value={formatNumber(monitorStats.acquisitionSamplingRateHz, " Hz")}
+        />
+        <StatusRow
+          label="Publicacion"
+          value={
+            Number.isFinite(publishRate)
+              ? `${publishRate.toFixed(1)} msg/s`
+              : "--"
+          }
+        />
+        <StatusRow
+          label="Buffer visible"
+          value={`${monitorStats.bufferCount} muestras`}
+        />
+        <StatusRow
+          label="Duracion buffer"
+          value={formatDuration(monitorStats.bufferDurationMs)}
+        />
+        <StatusRow
+          label="sample_index"
+          value={formatNumber(lastSample?.sample_index)}
+        />
+        <StatusRow label="time_ms" value={formatNumber(lastSample?.time_ms, " ms")} />
+      </section>
+
+      {(connection.error || connection.lastMqttError) && (
+        <section className="panel-section alert-section">
           <h2>Aviso</h2>
-          <p className="error-message">{connection.error}</p>
+          <p>{connection.error || connection.lastMqttError}</p>
         </section>
       )}
+
+      <section className="panel-section safety-section">
+        <h2>Uso experimental</h2>
+        <p>
+          Visualizacion academica sin finalidad diagnostica. La escala vertical
+          representa valores ADC crudos de A0.
+        </p>
+      </section>
 
       <button className="clear-button" type="button" onClick={onClear}>
         Limpiar ventana

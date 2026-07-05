@@ -3,66 +3,103 @@ import { StatusPanel } from "./components/StatusPanel";
 import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
 import "./styles/app.css";
 
-const WINDOW_SECONDS = 10;
+const WINDOW_SECONDS = 8;
+
+const SIGNAL_CHAIN = [
+  "Electrodos R/L/F",
+  "ECG-SENSOR",
+  "ESP8266 A0",
+  "MQTT/TLS",
+  "Backend WS",
+  "React"
+];
 
 function App() {
   const {
     wsUrl,
-    samples,
+    sampleBufferRef,
+    sampleCount,
     lastSample,
+    monitorStats,
     connection,
     clearSamples
   } = useEcgWebSocket();
 
+  const isLive = connection.websocketConnected && connection.mqttConnected;
+
   return (
     <main className="app-shell">
-      <header className="app-header">
-        <div>
-          <p className="eyebrow">TFG ECG Monitor</p>
-          <h1>Visualización web de señal ECG real</h1>
-          <p className="subtitle">
-            Ventana temporal deslizante · Valores ADC crudos · Prototipo experimental
-          </p>
+      <section className="monitor-console" aria-label="Monitor ECG experimental">
+        <header className="console-header">
+          <div className="brand-block">
+            <span className="eyebrow">TFG ECG Monitor</span>
+            <h1>Plataforma web de señal ECG real</h1>
+            <p>
+              Visualización en directo desde dispositivo portátil de 3 derivaciones,
+              con escala ADC cruda y trazabilidad MQTT/WebSocket.
+            </p>
+          </div>
+
+          <div className="header-readouts" aria-label="Estado operativo">
+            <div className={isLive ? "live-badge live" : "live-badge offline"}>
+              <span className="pulse-dot" />
+              {isLive ? "LIVE" : "OFFLINE"}
+            </div>
+            <div className="header-metric">
+              <span>Muestras</span>
+              <strong>{sampleCount}</strong>
+            </div>
+            <div className="header-metric">
+              <span>Ventana</span>
+              <strong>{WINDOW_SECONDS}s</strong>
+            </div>
+          </div>
+        </header>
+
+        <div className="signal-chain" aria-label="Cadena de señal del sistema">
+          {SIGNAL_CHAIN.map((step, index) => (
+            <div className="chain-step" key={step}>
+              <span>{step}</span>
+              {index < SIGNAL_CHAIN.length - 1 && <b aria-hidden="true" />}
+            </div>
+          ))}
         </div>
 
-        <div className="live-badge">
-          <span
-            className={
-              connection.websocketConnected
-                ? "pulse-dot ok-bg"
-                : "pulse-dot error-bg"
-            }
-          />
-          {connection.websocketConnected ? "LIVE" : "OFFLINE"}
-        </div>
-      </header>
-
-      <section className="warning-banner">
-        Prototipo académico sin finalidad diagnóstica. La señal se muestra como valor ADC crudo procedente de A0, no como medición clínica calibrada en mV.
-      </section>
-
-      <section className="monitor-layout">
-        <div className="monitor-card">
-          <div className="monitor-card-header">
-            <div>
-              <span className="lead-label">ECG / A0</span>
-              <strong>Ventana visible: {WINDOW_SECONDS}s</strong>
+        <section className="monitor-layout">
+          <div className="wave-column">
+            <div className="wave-toolbar">
+              <div>
+                <span className="lead-label">Canal principal</span>
+                <strong>ECG / entrada analógica A0</strong>
+              </div>
+              <div className="toolbar-tags">
+                <span>Escala adaptativa</span>
+                <span>RAW ADC 0-1023</span>
+                <span>{monitorStats.mode === "live" ? "Directo" : monitorStats.mode}</span>
+              </div>
             </div>
 
-            <div className="sample-counter">
-              {samples.length} muestras en buffer
+            <EcgMonitor
+              sampleBufferRef={sampleBufferRef}
+              sampleCount={sampleCount}
+              lastSample={lastSample}
+              windowSeconds={WINDOW_SECONDS}
+            />
+
+            <div className="clinical-disclaimer">
+              Prototipo académico sin finalidad diagnóstica. La derivación clínica no
+              está confirmada y la señal no está calibrada en mV.
             </div>
           </div>
 
-          <EcgMonitor samples={samples} windowSeconds={WINDOW_SECONDS} />
-        </div>
-
-        <StatusPanel
-          connection={connection}
-          lastSample={lastSample}
-          wsUrl={wsUrl}
-          onClear={clearSamples}
-        />
+          <StatusPanel
+            connection={connection}
+            lastSample={lastSample}
+            monitorStats={monitorStats}
+            wsUrl={wsUrl}
+            onClear={clearSamples}
+          />
+        </section>
       </section>
     </main>
   );
