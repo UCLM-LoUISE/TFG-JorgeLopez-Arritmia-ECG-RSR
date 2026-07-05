@@ -43,10 +43,12 @@ export function EcgMonitor({
   sampleBufferRef,
   sampleCount,
   lastSample,
+  connection,
   windowSeconds = 8
 }) {
   const canvasRef = useRef(null);
   const lastSampleRef = useRef(lastSample);
+  const emptyState = getEmptyState(connection);
 
   useEffect(() => {
     lastSampleRef.current = lastSample;
@@ -103,11 +105,6 @@ export function EcgMonitor({
     <div className="ecg-monitor" aria-label="Trazado ECG en tiempo real">
       <canvas ref={canvasRef} className="ecg-canvas" />
 
-      <div className="monitor-overlay top-left">
-        <span>ECG / A0</span>
-        <strong>ADC crudo</strong>
-      </div>
-
       <div className="monitor-overlay top-right">
         <span>Ventana</span>
         <strong>{windowSeconds}s</strong>
@@ -115,12 +112,35 @@ export function EcgMonitor({
 
       {sampleCount < 2 && (
         <div className="ecg-empty-state">
-          <strong>Esperando señal</strong>
-          <span>Conecta el dispositivo o reproduce una captura ECG.</span>
+          <strong>{emptyState.title}</strong>
+          <span>{emptyState.detail}</span>
         </div>
       )}
     </div>
   );
+}
+
+function getEmptyState(connection) {
+  if (!connection?.websocketConnected) {
+    return {
+      title: "Backend WebSocket sin conexion",
+      detail: "Arranca el backend en el puerto 4000 y recarga el visor."
+    };
+  }
+
+  if (!connection.mqttConnected) {
+    return {
+      title: "Backend conectado, MQTT sin señal",
+      detail:
+        connection.lastMqttError ||
+        "Comprueba Mosquitto, la IP del broker, TLS y que el ecg-device publique en el topic esperado."
+    };
+  }
+
+  return {
+    title: "Esperando primeras muestras",
+    detail: "El canal esta conectado; esperando lecturas de A0 desde el dispositivo ECG."
+  };
 }
 
 function resizeCanvas(canvas, width, height) {
@@ -182,7 +202,7 @@ function drawMonitor(
     lineWidth: 2.35
   });
 
-  drawAxisLabels(ctx, trendRect, { min: ADC_MIN, max: ADC_MAX }, "RAW ADC");
+  drawAxisLabels(ctx, trendRect, { min: ADC_MIN, max: ADC_MAX }, "A0 0-1023");
   drawSignal(ctx, trendRect, samples, startTime, windowSeconds, {
     min: ADC_MIN,
     max: ADC_MAX
@@ -248,7 +268,7 @@ function drawCanvasReadouts(ctx, width, height, samples, lastSample, timestamp) 
   ctx.save();
   ctx.font = "700 12px Inter, system-ui, sans-serif";
   ctx.fillStyle = "rgba(236, 255, 245, 0.72)";
-  ctx.fillText("VALOR", width - 150, height - 22);
+  ctx.fillText("A0", width - 150, height - 22);
 
   ctx.font = "900 28px Inter, system-ui, sans-serif";
   ctx.fillStyle = "#35ff86";

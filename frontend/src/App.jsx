@@ -6,13 +6,34 @@ import "./styles/app.css";
 const WINDOW_SECONDS = 8;
 
 const SIGNAL_CHAIN = [
-  "Electrodos R/L/F",
-  "ECG-SENSOR",
-  "ESP8266 A0",
+  "Electrodos",
+  "Sensor ECG",
+  "Entrada A0",
   "MQTT/TLS",
-  "Backend WS",
-  "React"
+  "Backend",
+  "Web"
 ];
+
+function getRuntimeState(connection) {
+  if (!connection.websocketConnected) {
+    return {
+      label: "SIN WS",
+      tone: "offline"
+    };
+  }
+
+  if (!connection.mqttConnected) {
+    return {
+      label: "SIN MQTT",
+      tone: "standby"
+    };
+  }
+
+  return {
+    label: "DIRECTO",
+    tone: "live"
+  };
+}
 
 function App() {
   const {
@@ -25,7 +46,7 @@ function App() {
     clearSamples
   } = useEcgWebSocket();
 
-  const isLive = connection.websocketConnected && connection.mqttConnected;
+  const runtimeState = getRuntimeState(connection);
 
   return (
     <main className="app-shell">
@@ -33,20 +54,20 @@ function App() {
         <header className="console-header">
           <div className="brand-block">
             <span className="eyebrow">TFG ECG Monitor</span>
-            <h1>Plataforma web de señal ECG real</h1>
+            <h1>Monitor web de señal ECG experimental</h1>
             <p>
-              Visualización en directo desde dispositivo portátil de 3 derivaciones,
-              con escala ADC cruda y trazabilidad MQTT/WebSocket.
+              Visualización en directo desde un prototipo portátil. La señal se
+              presenta como valor digital de A0, en escala cruda 0-1023.
             </p>
           </div>
 
           <div className="header-readouts" aria-label="Estado operativo">
-            <div className={isLive ? "live-badge live" : "live-badge offline"}>
+            <div className={`live-badge ${runtimeState.tone}`}>
               <span className="pulse-dot" />
-              {isLive ? "LIVE" : "OFFLINE"}
+              {runtimeState.label}
             </div>
             <div className="header-metric">
-              <span>Muestras</span>
+              <span>Buffer</span>
               <strong>{sampleCount}</strong>
             </div>
             <div className="header-metric">
@@ -70,11 +91,11 @@ function App() {
             <div className="wave-toolbar">
               <div>
                 <span className="lead-label">Canal principal</span>
-                <strong>ECG / entrada analógica A0</strong>
+                <strong>ECG experimental / entrada A0</strong>
               </div>
               <div className="toolbar-tags">
                 <span>Escala adaptativa</span>
-                <span>RAW ADC 0-1023</span>
+                <span>A0 crudo 0-1023</span>
                 <span>{monitorStats.mode === "live" ? "Directo" : monitorStats.mode}</span>
               </div>
             </div>
@@ -83,12 +104,13 @@ function App() {
               sampleBufferRef={sampleBufferRef}
               sampleCount={sampleCount}
               lastSample={lastSample}
+              connection={connection}
               windowSeconds={WINDOW_SECONDS}
             />
 
             <div className="clinical-disclaimer">
-              Prototipo académico sin finalidad diagnóstica. La derivación clínica no
-              está confirmada y la señal no está calibrada en mV.
+              Prototipo académico sin finalidad diagnóstica. La derivación clínica
+              no está confirmada y A0 no está calibrado en mV.
             </div>
           </div>
 
@@ -97,6 +119,7 @@ function App() {
             lastSample={lastSample}
             monitorStats={monitorStats}
             wsUrl={wsUrl}
+            windowSeconds={WINDOW_SECONDS}
             onClear={clearSamples}
           />
         </section>

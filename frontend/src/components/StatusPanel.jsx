@@ -32,9 +32,9 @@ function formatTimestamp(value) {
   });
 }
 
-function ConnectionPill({ connected, label }) {
+function ConnectionPill({ label, tone }) {
   return (
-    <span className={connected ? "connection-pill ok" : "connection-pill error"}>
+    <span className={`connection-pill ${tone}`}>
       <span className="status-light" />
       {label}
     </span>
@@ -50,11 +50,41 @@ function StatusRow({ label, value, tone = "default" }) {
   );
 }
 
+function formatLead(value) {
+  if (!value || value === "unknown") {
+    return "No confirmada";
+  }
+
+  return value;
+}
+
+function getStreamState(connection) {
+  if (!connection.websocketConnected) {
+    return {
+      label: "SIN WS",
+      tone: "error"
+    };
+  }
+
+  if (!connection.mqttConnected) {
+    return {
+      label: "SIN MQTT",
+      tone: "standby"
+    };
+  }
+
+  return {
+    label: "DIRECTO",
+    tone: "ok"
+  };
+}
+
 export function StatusPanel({
   connection,
   lastSample,
   monitorStats,
   wsUrl,
+  windowSeconds,
   onClear
 }) {
   const currentValue = Number.isFinite(lastSample?.value)
@@ -67,77 +97,92 @@ export function StatusPanel({
     Number.isFinite(monitorStats.spread) && monitorStats.spread < 12
       ? "warning"
       : "default";
+  const streamState = getStreamState(connection);
 
   return (
     <aside className="status-panel" aria-label="Telemetría de la señal ECG">
       <section className="panel-section vital-section">
         <div className="section-title-row">
-          <h2>Lectura actual</h2>
-          <ConnectionPill
-            connected={connection.websocketConnected && connection.mqttConnected}
-            label={connection.websocketConnected && connection.mqttConnected ? "LIVE" : "PAUSA"}
-          />
+          <h2>Valor digital A0</h2>
+          <ConnectionPill label={streamState.label} tone={streamState.tone} />
         </div>
 
         <div className="main-value">
           {currentValue}
-          <span>ADC</span>
+          <span>0-1023</span>
         </div>
+        <p className="metric-note">
+          Lectura cruda de la entrada A0. No equivale a frecuencia cardiaca ni a mV.
+        </p>
 
         <div className="range-meter">
           <div>
-            <span>Rango reciente</span>
+            <span>Rango A0</span>
             <strong>
               {formatNumber(monitorStats.minValue)} - {formatNumber(monitorStats.maxValue)}
             </strong>
           </div>
           <div>
-            <span>Variación</span>
+            <span>Actividad</span>
             <strong className={spreadTone}>
-              {formatNumber(monitorStats.spread, " ADC")}
+              {formatNumber(monitorStats.spread, " niveles")}
             </strong>
           </div>
         </div>
       </section>
 
+      {(connection.error || connection.lastMqttError) && (
+        <section className="panel-section alert-section">
+          <h2>Aviso de comunicación</h2>
+          <p>{connection.error || connection.lastMqttError}</p>
+        </section>
+      )}
+
       <section className="panel-section">
-        <h2>Conectividad</h2>
+        <h2>Comunicación</h2>
         <div className="connection-grid">
           <ConnectionPill
-            connected={connection.websocketConnected}
             label="WebSocket"
+            tone={connection.websocketConnected ? "ok" : "error"}
           />
-          <ConnectionPill connected={connection.mqttConnected} label="MQTT" />
+          <ConnectionPill
+            label="MQTT"
+            tone={connection.mqttConnected ? "ok" : "error"}
+          />
         </div>
         <StatusRow label="Topic" value={connection.mqttTopic || "--"} />
         <StatusRow label="WS URL" value={wsUrl} />
         <StatusRow
-          label="Ultimo mensaje"
+          label="Último MQTT"
           value={formatTimestamp(connection.lastMqttMessageAt)}
+        />
+        <StatusRow
+          label="Última muestra"
+          value={formatTimestamp(monitorStats.lastReceivedAt)}
         />
       </section>
 
       <section className="panel-section">
-        <h2>Sesion</h2>
-        <StatusRow label="device_id" value={lastSample?.device_id} />
-        <StatusRow label="session_id" value={lastSample?.session_id} />
-        <StatusRow label="subject_id" value={lastSample?.subject_id} />
-        <StatusRow label="source" value={lastSample?.source} />
-        <StatusRow label="lead" value={lastSample?.lead || "unknown"} />
+        <h2>Registro</h2>
+        <StatusRow label="Dispositivo" value={lastSample?.device_id} />
+        <StatusRow label="Sesión" value={lastSample?.session_id} />
+        <StatusRow label="Sujeto prueba" value={lastSample?.subject_id} />
+        <StatusRow label="Fuente" value={lastSample?.source || "A0"} />
+        <StatusRow label="Derivación" value={formatLead(lastSample?.lead)} />
       </section>
 
       <section className="panel-section">
-        <h2>Adquisicion</h2>
+        <h2>Adquisición</h2>
         <StatusRow
           label="Modo"
           value={monitorStats.mode === "live" ? "Directo" : monitorStats.mode}
         />
         <StatusRow
-          label="Adquisicion"
+          label="Frecuencia entrada"
           value={formatNumber(monitorStats.acquisitionSamplingRateHz, " Hz")}
         />
         <StatusRow
-          label="Publicacion"
+          label="Envío MQTT"
           value={
             Number.isFinite(publishRate)
               ? `${publishRate.toFixed(1)} msg/s`
@@ -145,32 +190,29 @@ export function StatusPanel({
           }
         />
         <StatusRow
-          label="Buffer visible"
+          label="Ventana"
+          value={Number.isFinite(windowSeconds) ? `${windowSeconds}s` : "--"}
+        />
+        <StatusRow
+          label="Muestras"
           value={`${monitorStats.bufferCount} muestras`}
         />
         <StatusRow
-          label="Duracion buffer"
+          label="Tiempo buffer"
           value={formatDuration(monitorStats.bufferDurationMs)}
         />
         <StatusRow
-          label="sample_index"
+          label="Índice"
           value={formatNumber(lastSample?.sample_index)}
         />
-        <StatusRow label="time_ms" value={formatNumber(lastSample?.time_ms, " ms")} />
+        <StatusRow label="Tiempo firmware" value={formatNumber(lastSample?.time_ms, " ms")} />
       </section>
-
-      {(connection.error || connection.lastMqttError) && (
-        <section className="panel-section alert-section">
-          <h2>Aviso</h2>
-          <p>{connection.error || connection.lastMqttError}</p>
-        </section>
-      )}
 
       <section className="panel-section safety-section">
         <h2>Uso experimental</h2>
         <p>
-          Visualizacion academica sin finalidad diagnostica. La escala vertical
-          representa valores ADC crudos de A0.
+          Visualización académica sin finalidad diagnóstica. La escala vertical
+          representa el valor digital de A0, no una señal calibrada en mV.
         </p>
       </section>
 

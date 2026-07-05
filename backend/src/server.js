@@ -62,33 +62,55 @@ app.get("/health", (_req, res) => {
 
 const server = http.createServer(app);
 
-websocketServer = createEcgWebSocketServer(
-  server,
-  config.server.wsPath,
-  getStatus
-);
-
-const mqttClient = createMqttBridge({
-  mqttConfig: config.mqtt,
-  websocketServer,
-  updateStatus
-});
+let mqttClient = null;
 
 function shutdown() {
   console.log("[backend] Cerrando backend...");
 
-  mqttClient.end(true, () => {
+  function closeServer() {
     server.close(() => {
       console.log("[backend] Servidor cerrado.");
       process.exit(0);
     });
-  });
+  }
+
+  if (mqttClient) {
+    mqttClient.end(true, closeServer);
+    return;
+  }
+
+  closeServer();
 }
 
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
+server.on("error", (error) => {
+  if (error.code === "EADDRINUSE") {
+    console.error(`[backend] El puerto ${config.server.port} ya está en uso.`);
+    console.error("[backend] Probablemente hay otro backend antiguo ejecutándose.");
+    console.error(`[backend] Comprueba el proceso con: lsof -nP -iTCP:${config.server.port} -sTCP:LISTEN`);
+    console.error("[backend] Detén ese proceso o cambia PORT en backend/.env.");
+    process.exit(1);
+  }
+
+  console.error("[backend] Error al iniciar el servidor:", error.message);
+  process.exit(1);
+});
+
 server.listen(config.server.port, () => {
+  websocketServer = createEcgWebSocketServer(
+    server,
+    config.server.wsPath,
+    getStatus
+  );
+
+  mqttClient = createMqttBridge({
+    mqttConfig: config.mqtt,
+    websocketServer,
+    updateStatus
+  });
+
   console.log("[backend] Backend ECG iniciado.");
   console.log(`[backend] HTTP: http://localhost:${config.server.port}`);
   console.log(`[backend] WebSocket: ws://localhost:${config.server.port}${config.server.wsPath}`);

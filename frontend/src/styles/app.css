@@ -39,6 +39,8 @@ button {
 }
 
 .monitor-console {
+  display: flex;
+  flex-direction: column;
   min-height: calc(100vh - 36px);
   border: 1px solid rgba(236, 255, 245, 0.12);
   border-radius: 8px;
@@ -52,9 +54,9 @@ button {
 .console-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 24px;
+  gap: 20px;
   align-items: center;
-  padding: 18px 20px;
+  padding: 14px 20px;
   border-bottom: 1px solid rgba(236, 255, 245, 0.1);
   background: #111513;
 }
@@ -76,7 +78,7 @@ button {
 h1 {
   margin: 2px 0 6px;
   color: #f2fff8;
-  font-size: clamp(1.45rem, 2.3vw, 2.55rem);
+  font-size: clamp(1.38rem, 2vw, 2.25rem);
   line-height: 1.04;
   letter-spacing: 0;
 }
@@ -127,6 +129,11 @@ h1 {
   color: #ff6b7d;
 }
 
+.live-badge.standby {
+  border-color: rgba(255, 209, 102, 0.42);
+  color: #ffd166;
+}
+
 .pulse-dot,
 .status-light {
   width: 10px;
@@ -140,6 +147,12 @@ h1 {
 .ok .status-light {
   background: #35ff86;
   box-shadow: 0 0 16px rgba(53, 255, 134, 0.72);
+}
+
+.standby .pulse-dot,
+.standby .status-light {
+  background: #ffd166;
+  box-shadow: 0 0 16px rgba(255, 209, 102, 0.72);
 }
 
 .header-metric {
@@ -169,7 +182,7 @@ h1 {
   display: flex;
   gap: 8px;
   align-items: center;
-  padding: 12px 20px;
+  padding: 10px 20px;
   border-bottom: 1px solid rgba(236, 255, 245, 0.1);
   background: #0b0e0d;
   overflow-x: auto;
@@ -203,10 +216,13 @@ h1 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 388px;
   gap: 0;
-  min-height: 690px;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .wave-column {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   border-right: 1px solid rgba(236, 255, 245, 0.1);
   background: #020403;
@@ -217,7 +233,7 @@ h1 {
   justify-content: space-between;
   gap: 18px;
   align-items: center;
-  padding: 14px 18px;
+  padding: 12px 18px;
   border-bottom: 1px solid rgba(236, 255, 245, 0.1);
   background: #0a0d0c;
 }
@@ -245,9 +261,10 @@ h1 {
 
 .ecg-monitor {
   position: relative;
+  flex: 1 1 auto;
   width: 100%;
-  height: clamp(500px, 64vh, 760px);
-  min-height: 500px;
+  height: clamp(500px, calc(100vh - 300px), 820px);
+  min-height: 460px;
   background: #020403;
   overflow: hidden;
 }
@@ -283,11 +300,6 @@ h1 {
   font-size: 0.95rem;
 }
 
-.top-left {
-  top: 14px;
-  left: 14px;
-}
-
 .top-right {
   top: 14px;
   right: 14px;
@@ -319,6 +331,7 @@ h1 {
 }
 
 .clinical-disclaimer {
+  flex: 0 0 auto;
   min-height: 48px;
   border-top: 1px solid rgba(255, 209, 102, 0.22);
   padding: 13px 18px;
@@ -329,9 +342,13 @@ h1 {
 }
 
 .status-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   padding: 16px;
   background: #090c0b;
+  overflow-y: auto;
 }
 
 .panel-section {
@@ -388,6 +405,11 @@ h1 {
   color: #35ff86;
 }
 
+.connection-pill.standby {
+  border-color: rgba(255, 209, 102, 0.34);
+  color: #ffd166;
+}
+
 .connection-pill.error {
   border-color: rgba(255, 77, 100, 0.32);
 }
@@ -396,9 +418,9 @@ h1 {
   display: flex;
   align-items: baseline;
   gap: 9px;
-  margin: 8px 0 12px;
+  margin: 8px 0 6px;
   color: #35ff86;
-  font-size: clamp(3.6rem, 7vw, 5.75rem);
+  font-size: clamp(2.9rem, 4.8vw, 4.25rem);
   font-variant-numeric: tabular-nums;
   font-weight: 930;
   line-height: 0.9;
@@ -407,8 +429,15 @@ h1 {
 
 .main-value span {
   color: #8fa299;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 850;
+}
+
+.metric-note {
+  margin: 0 0 12px;
+  color: #a7b9af;
+  font-size: 0.84rem;
+  line-height: 1.4;
 }
 
 .range-meter {
@@ -512,6 +541,7 @@ h1 {
 
   .monitor-layout {
     grid-template-columns: 1fr;
+    flex: none;
   }
 
   .wave-column {
@@ -566,6 +596,7 @@ h1 {
 
   .ecg-monitor {
     height: 460px;
+    flex: none;
     min-height: 460px;
   }
 
@@ -576,7 +607,7 @@ h1 {
   }
 
   .main-value {
-    font-size: 3.4rem;
+    font-size: 3.1rem;
   }
 
   .status-row {

@@ -1,16 +1,57 @@
-# React + Vite
+# Frontend ECG Monitor
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Frontend React/Vite para visualizar en tiempo real la senal ECG recibida desde el backend mediante WebSocket.
 
-Currently, two official plugins are available:
+Esta primera version corresponde al visor web del Sprint 04 y al issue `#62`: ventana temporal deslizante, estado de conexion, metadatos basicos de sesion y representacion visual de la lectura de `A0`.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Alcance actual
 
-## React Compiler
+- Visualizacion en directo desde el backend WebSocket.
+- Buffer en memoria con limite de muestras.
+- Ventana temporal deslizante de 8 segundos.
+- Renderizado en `canvas` con cuadricula tipo ECG.
+- Panel de telemetria con estado WebSocket/MQTT, dispositivo, sesion, fuente, derivacion y frecuencia de adquisicion.
+- Aviso visible de prototipo experimental sin finalidad diagnostica.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+La interfaz muestra el valor digital devuelto por `analogRead(A0)` en escala 0-1023. No se presenta como mV ni como medicion clinica calibrada.
 
-## Expanding the Oxlint configuration
+## Configuracion
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Crear un archivo `.env` a partir de `.env.example` si se necesita cambiar la URL del WebSocket:
+
+```bash
+VITE_ECG_WS_URL=ws://localhost:4000/ws/ecg
+```
+
+## Ejecucion local
+
+```bash
+npm install
+npm run dev
+```
+
+Por defecto, Vite expone la web en:
+
+```text
+http://localhost:5173/
+```
+
+Para validar el flujo completo en directo debe estar levantado el backend y el dispositivo debe publicar muestras MQTT hacia el broker configurado.
+
+## Evidencia recomendada para el issue #62
+
+Para cerrar la tarea, guardar una captura de pantalla con:
+
+- estado `DIRECTO` visible;
+- trazado ECG moviendose en la ventana de 8 segundos;
+- panel lateral con `device_id`, `session_id`, `source`, `lead` y frecuencia de adquisicion;
+- aviso de uso experimental visible.
+
+La captura debe documentarse como evidencia tecnica del visor funcionando, sin interpretacion diagnostica.
+
+## Comprobaciones
+
+```bash
+npm run lint
+npm run build
+```

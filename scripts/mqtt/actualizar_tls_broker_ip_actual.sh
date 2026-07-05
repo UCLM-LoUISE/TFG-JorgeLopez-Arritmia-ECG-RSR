@@ -6,6 +6,8 @@ REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 CERT_DIR="$HOME/mqtt-certs"
 MOSQ_CERT_DIR="/etc/mosquitto/certs/tfg-ecg"
 SECRETS_FILE="$REPO_ROOT/firmware/ecg-device/include/secrets.h"
+BACKEND_ENV_FILE="$REPO_ROOT/backend/.env"
+BACKEND_ENV_EXAMPLE="$REPO_ROOT/backend/.env.example"
 
 if [ ! -d "$CERT_DIR" ]; then
   echo "No existe la carpeta de certificados: $CERT_DIR"
@@ -22,6 +24,18 @@ if [ ! -f "$SECRETS_FILE" ]; then
   echo "No se encuentra $SECRETS_FILE"
   echo "Ejecuta este script desde la raíz del repositorio."
   exit 1
+fi
+
+if [ ! -f "$BACKEND_ENV_FILE" ]; then
+  if [ ! -f "$BACKEND_ENV_EXAMPLE" ]; then
+    echo "No se encuentra $BACKEND_ENV_FILE ni $BACKEND_ENV_EXAMPLE"
+    echo "No se puede preparar la configuración MQTT del backend."
+    exit 1
+  fi
+
+  cp "$BACKEND_ENV_EXAMPLE" "$BACKEND_ENV_FILE"
+  echo "Creado $BACKEND_ENV_FILE a partir de $BACKEND_ENV_EXAMPLE"
+  echo
 fi
 
 CURRENT_IP=$(ip -4 route get 1.1.1.1 | awk '{print $7; exit}')
@@ -177,6 +191,35 @@ else:
 secrets_path.write_text(text)
 PY
 
+python3 - <<PY
+from pathlib import Path
+import re
+
+env_path = Path("$BACKEND_ENV_FILE")
+text = env_path.read_text()
+
+values = {
+    "MQTT_PROTOCOL": "mqtts",
+    "MQTT_HOST": "127.0.0.1",
+    "MQTT_PORT": "8883",
+    "MQTT_CA_PATH": "$CERT_DIR/ca.crt",
+    "MQTT_REJECT_UNAUTHORIZED": "true",
+}
+
+for key, value in values.items():
+    line = f"{key}={value}"
+    pattern = re.compile(rf"^{re.escape(key)}=.*$", re.M)
+
+    if pattern.search(text):
+        text = pattern.sub(line, text)
+    else:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += line + "\n"
+
+env_path.write_text(text)
+PY
+
 echo
 echo "Fingerprint SHA1 nuevo:"
 echo "$FINGERPRINT"
@@ -184,6 +227,15 @@ echo
 echo "Actualizado $SECRETS_FILE con:"
 echo "- MQTT_SERVER = $CURRENT_IP"
 echo "- MQTT_SERVER_FINGERPRINT actualizado"
+echo
+echo "Actualizado $BACKEND_ENV_FILE con:"
+echo "- MQTT_HOST = 127.0.0.1"
+echo "- MQTT_PROTOCOL = mqtts"
+echo "- MQTT_PORT = 8883"
+echo "- MQTT_CA_PATH = $CERT_DIR/ca.crt"
+echo
+echo "Nota: el backend usa 127.0.0.1 porque se ejecuta en el mismo portátil que Mosquitto."
+echo "La IP dinámica $CURRENT_IP solo se usa en secrets.h para que el ESP8266 alcance el broker."
 echo
 echo "Comando de prueba sin --insecure:"
 echo
@@ -196,3 +248,9 @@ echo "  -P \"<PASSWORD_MQTT>\" \\"
 echo "  -t \"ecg/devices/ecg_001/samples\" \\"
 echo "  -v \\"
 echo "  -V mqttv311"
+echo
+echo "Si el backend estaba arrancado con una configuración antigua, reinícialo una vez:"
+echo
+echo "cd backend && npm start"
+echo
+echo "En ejecuciones futuras, el backend seguirá usando 127.0.0.1 y no dependerá de la IP del hotspot."

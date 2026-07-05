@@ -193,6 +193,29 @@ Si la conexión MQTT funciona correctamente, también aparecerá:
 [mqtt] Suscrito al topic: ecg/devices/ecg_001/samples
 ```
 
+## IP dinámica del hotspot móvil
+
+Durante las pruebas con datos móviles, la IP local del portátil puede cambiar al reconectar el hotspot o cambiar de red. Esa IP dinámica afecta al ESP8266, porque el dispositivo necesita alcanzar el broker Mosquitto desde la red WiFi.
+
+El backend, en cambio, se ejecuta en el mismo portátil que Mosquitto. Por tanto, no necesita usar la IP dinámica del hotspot: puede conectarse siempre al broker mediante `127.0.0.1:8883`.
+
+Para automatizarlo, ejecutar desde la raíz del repositorio:
+
+```bash
+./scripts/mqtt/actualizar_tls_broker_ip_actual.sh
+```
+
+El script detecta la IP local actual, regenera el certificado TLS del broker, reinicia Mosquitto y actualiza:
+
+```text
+MQTT_SERVER en secrets.h con la IP dinámica actual
+MQTT_SERVER_FINGERPRINT en secrets.h
+MQTT_HOST=127.0.0.1 en backend/.env
+MQTT_PROTOCOL / MQTT_PORT / MQTT_CA_PATH en backend/.env
+```
+
+Después de ejecutar el script hay que volver a subir el firmware al dispositivo para que el ESP8266 use la nueva IP y el nuevo fingerprint. El backend queda configurado contra `127.0.0.1`, por lo que no depende de futuros cambios de IP del hotspot.
+
 ## Endpoints disponibles
 
 ### Comprobación general
