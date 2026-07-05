@@ -1,122 +1,71 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { EcgMonitor } from "./components/EcgMonitor";
+import { StatusPanel } from "./components/StatusPanel";
+import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
+import "./styles/app.css";
+
+const WINDOW_SECONDS = 10;
 
 function App() {
-  const [count, setCount] = useState(0)
+  const {
+    wsUrl,
+    samples,
+    lastSample,
+    connection,
+    clearSamples
+  } = useEcgWebSocket();
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
+    <main className="app-shell">
+      <header className="app-header">
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
+          <p className="eyebrow">TFG ECG Monitor</p>
+          <h1>Visualización web de señal ECG real</h1>
+          <p className="subtitle">
+            Ventana temporal deslizante · Valores ADC crudos · Prototipo experimental
           </p>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+
+        <div className="live-badge">
+          <span
+            className={
+              connection.websocketConnected
+                ? "pulse-dot ok-bg"
+                : "pulse-dot error-bg"
+            }
+          />
+          {connection.websocketConnected ? "LIVE" : "OFFLINE"}
+        </div>
+      </header>
+
+      <section className="warning-banner">
+        Prototipo académico sin finalidad diagnóstica. La señal se muestra como valor ADC crudo procedente de A0, no como medición clínica calibrada en mV.
       </section>
 
-      <div className="ticks"></div>
+      <section className="monitor-layout">
+        <div className="monitor-card">
+          <div className="monitor-card-header">
+            <div>
+              <span className="lead-label">ECG / A0</span>
+              <strong>Ventana visible: {WINDOW_SECONDS}s</strong>
+            </div>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+            <div className="sample-counter">
+              {samples.length} muestras en buffer
+            </div>
+          </div>
+
+          <EcgMonitor samples={samples} windowSeconds={WINDOW_SECONDS} />
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
+
+        <StatusPanel
+          connection={connection}
+          lastSample={lastSample}
+          wsUrl={wsUrl}
+          onClear={clearSamples}
+        />
       </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+    </main>
+  );
 }
 
-export default App
+export default App;
