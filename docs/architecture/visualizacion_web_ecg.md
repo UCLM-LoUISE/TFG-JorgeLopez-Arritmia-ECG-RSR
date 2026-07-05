@@ -89,9 +89,9 @@ El modo de visualización deberá diferenciar claramente si la señal procede de
 
 ## Representación de la señal
 
-En esta fase, la señal se representará como valor ADC crudo procedente de la entrada analógica `A0`.
+En esta fase, la señal se representará como el valor digital devuelto por `analogRead(A0)`, es decir, la conversión ADC cruda de la entrada analógica `A0`.
 
-Por tanto, la interfaz no deberá indicar que la señal está calibrada en milivoltios ni presentar los valores como mediciones clínicas. La escala vertical corresponderá inicialmente a valores digitales obtenidos mediante `analogRead(A0)`.
+Por tanto, la interfaz no deberá indicar que la señal está calibrada en milivoltios ni presentar los valores como mediciones clínicas. La escala vertical corresponderá inicialmente a valores digitales en rango 0-1023 obtenidos desde `A0`.
 
 La visualización podrá inspirarse en la estética de un monitor ECG, por ejemplo mediante una cuadrícula de fondo y una línea de señal claramente visible, pero siempre dejando claro que se trata de un prototipo experimental.
 
@@ -119,7 +119,7 @@ Los requisitos funcionales mínimos del visor ECG web son los siguientes:
 * mostrar el estado de conexión;
 * mostrar metadatos básicos del dispositivo y de la sesión;
 * diferenciar entre modo directo y modo replay;
-* indicar que la señal se muestra como valor ADC crudo;
+* indicar que la señal se muestra como lectura digital `analogRead(A0)` / ADC crudo;
 * incluir aviso de finalidad experimental y no diagnóstica.
 
 ## Requisitos no funcionales iniciales
@@ -139,7 +139,7 @@ La señal capturada procede de un prototipo experimental y se obtiene mediante l
 
 En esta fase existen varias limitaciones:
 
-* la señal se representa como valor ADC crudo;
+* la señal se representa como lectura digital `analogRead(A0)` / ADC crudo;
 * no existe calibración en milivoltios;
 * la derivación clínica exacta no está confirmada de forma definitiva;
 * no se realiza todavía filtrado digital avanzado;
