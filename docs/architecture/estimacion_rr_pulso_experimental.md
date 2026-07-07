@@ -93,7 +93,7 @@ bpm = 60000 / intervalo_rr_ms
 
 Para reducir pequeñas oscilaciones, la utilidad calcula el pulso usando la media de los últimos intervalos R-R aceptados. En la primera versión se usa una ventana corta de tres intervalos.
 
-La interfaz muestra:
+La interfaz muestra, en la tarjeta `Pulso cardíaco estimado`:
 
 - número de picos detectados;
 - último intervalo R-R aproximado;

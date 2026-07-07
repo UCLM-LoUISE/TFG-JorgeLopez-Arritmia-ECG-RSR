@@ -193,6 +193,14 @@ export function StatusPanel({
     : "--";
   const communicationAlert = connection.error || connection.lastMqttError;
   const signalQuality = getSignalQuality(monitorStats, peakCount);
+  const sourceTone =
+    streamState.tone === "ok"
+      ? "ok"
+      : streamState.tone === "error"
+        ? "error"
+        : "standby";
+  const sourceTitle = isReplay ? "Captura CSV local" : "Transmisión en vivo";
+  const contextTitle = lastSample?.session_id || "Sesión no iniciada";
 
   return (
     <aside className="status-panel" aria-label="Telemetría de la señal ECG">
@@ -200,7 +208,7 @@ export function StatusPanel({
         <section className="clinical-card pulse-card" aria-label="Pulso experimental">
           <div className="clinical-card-header">
             <div>
-              <span>Pulso estimado</span>
+              <span>Pulso cardíaco estimado</span>
               <strong>Referencia rápida</strong>
             </div>
             <span className="non-diagnostic-pill">No diagnóstica</span>
@@ -261,72 +269,89 @@ export function StatusPanel({
           </div>
         </section>
 
-        {isReplay ? (
-          <section className="panel-section">
-            <h2>Fuente de datos</h2>
-            <div className="status-mosaic replay-mosaic">
+        <section className="clinical-card data-source-card" aria-label="Fuente de datos">
+          <div className="clinical-card-header">
+            <div>
+              <span>Fuente de datos</span>
+              <strong>{sourceTitle}</strong>
+            </div>
+            <span className={`quality-pill ${sourceTone}`}>{streamState.label}</span>
+          </div>
+
+          {isReplay ? (
+            <div className="source-card-body">
               <StatusMetric
                 compact
                 label="Archivo"
                 value={replayState.fileName || "--"}
               />
-              <StatusMetric
-                compact
-                label="Estado"
-                value={formatReplayStatus(replayState.status)}
-              />
-              <StatusMetric compact label="Progreso" value={replayProgress} />
-              <StatusMetric
-                compact
-                label="Velocidad"
-                value={`${replayState.speed}x`}
-              />
+              <div className="source-kpi-grid">
+                <StatusMetric
+                  compact
+                  label="Estado"
+                  value={formatReplayStatus(replayState.status)}
+                />
+                <StatusMetric compact label="Progreso" value={replayProgress} />
+                <StatusMetric
+                  compact
+                  label="Velocidad"
+                  value={`${replayState.speed}x`}
+                />
+              </div>
             </div>
-          </section>
-        ) : (
-          <section className="panel-section">
-            <h2>Fuente de datos</h2>
-            <div className="connection-grid compact">
-              <ConnectionPill
-                label="WebSocket"
-                tone={connection.websocketConnected ? "ok" : "error"}
-              />
-              <ConnectionPill
-                label="MQTT"
-                tone={connection.mqttConnected ? "ok" : "error"}
-              />
+          ) : (
+            <div className="source-card-body">
+              <div className="connection-grid compact">
+                <ConnectionPill
+                  label="WebSocket"
+                  tone={connection.websocketConnected ? "ok" : "error"}
+                />
+                <ConnectionPill
+                  label="MQTT"
+                  tone={connection.mqttConnected ? "ok" : "error"}
+                />
+              </div>
+              <div className="source-kpi-grid live-kpi-grid">
+                <StatusMetric compact label="WS URL" value={wsUrl} />
+                <StatusMetric compact label="Topic" value={connection.mqttTopic || "--"} />
+                <StatusMetric
+                  compact
+                  label="Últ. muestra"
+                  value={formatTimestamp(monitorStats.lastReceivedAt)}
+                />
+                <StatusMetric
+                  compact
+                  label="Últ. MQTT"
+                  value={formatTimestamp(connection.lastMqttMessageAt)}
+                />
+              </div>
+              {communicationAlert && (
+                <p className="connection-alert">{communicationAlert}</p>
+              )}
             </div>
-            <div className="status-mosaic communication-mosaic">
-              <StatusMetric compact label="WS URL" value={wsUrl} />
-              <StatusMetric compact label="Topic" value={connection.mqttTopic || "--"} />
-              <StatusMetric
-                compact
-                label="Última muestra"
-                value={formatTimestamp(monitorStats.lastReceivedAt)}
-              />
-              <StatusMetric
-                compact
-                label="Último MQTT"
-                value={formatTimestamp(connection.lastMqttMessageAt)}
-              />
-            </div>
-            {communicationAlert && (
-              <p className="connection-alert">{communicationAlert}</p>
-            )}
-          </section>
-        )}
+          )}
+        </section>
 
-        <section className="panel-section">
-          <h2>Contexto de captura</h2>
-          <div className="status-mosaic session-mosaic">
+        <section className="clinical-card capture-card" aria-label="Contexto de captura">
+          <div className="clinical-card-header">
+            <div>
+              <span>Contexto de captura</span>
+              <strong>{contextTitle}</strong>
+            </div>
+            <span className="quality-pill standby">A0 digital</span>
+          </div>
+
+          <div className="capture-identity-grid">
             <StatusMetric compact label="Dispositivo" value={lastSample?.device_id} />
-            <StatusMetric compact label="Sesión" value={lastSample?.session_id} />
             <StatusMetric compact label="Sujeto" value={lastSample?.subject_id} />
             <StatusMetric
               compact
               label="Derivación"
               value={formatLead(lastSample?.lead)}
             />
+          </div>
+
+          <div className="capture-kpi-grid">
             <StatusMetric
               compact
               label="Modo"
@@ -365,13 +390,6 @@ export function StatusPanel({
           </div>
         </section>
 
-        <section className="panel-section safety-section">
-          <h2>Seguridad de uso</h2>
-          <p>
-            Visualización académica sin finalidad diagnóstica. La escala vertical
-            representa el valor digital de A0, no una señal calibrada en mV.
-          </p>
-        </section>
       </div>
 
       <button className="clear-button" type="button" onClick={onClear}>

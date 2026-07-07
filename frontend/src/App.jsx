@@ -76,10 +76,12 @@ function getRuntimeState(dataSourceMode, connection, replayState) {
 
 function App() {
   const [dataSourceMode, setDataSourceMode] = useState("live");
+  const [colorMode, setColorMode] = useState("dark");
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live" });
   const replayStream = useEcgReplay();
   const activeStream = dataSourceMode === "live" ? liveStream : replayStream;
+  const isLightMode = colorMode === "light";
   const signalFlow =
     dataSourceMode === "live" ? LIVE_SIGNAL_FLOW : REPLAY_SIGNAL_FLOW;
 
@@ -124,8 +126,11 @@ function App() {
   }
 
   return (
-    <main className="app-shell">
-      <section className="monitor-console" aria-label="Monitor ECG experimental">
+    <main className={`app-shell ${isLightMode ? "light-theme" : "dark-theme"}`}>
+      <section
+        className={`monitor-console ${isLightMode ? "light-mode" : "dark-mode"}`}
+        aria-label="Monitor ECG experimental"
+      >
         {capture.captureState.lastAction && (
           <div className="app-toast success" role="status" aria-live="polite">
             <span className="toast-dot" />
@@ -149,6 +154,15 @@ function App() {
               <span className="pulse-dot" />
               {runtimeState.label}
             </div>
+            <button
+              className={`theme-toggle ${isLightMode ? "light" : "dark"}`}
+              type="button"
+              aria-label={`Cambiar a modo ${isLightMode ? "oscuro" : "claro"}`}
+              onClick={() => setColorMode(isLightMode ? "dark" : "light")}
+            >
+              <span>Modo visual</span>
+              <strong>{isLightMode ? "Claro" : "Oscuro"}</strong>
+            </button>
             <div className="header-metric">
               <span>Buffer</span>
               <strong>{activeStream.sampleCount}</strong>
@@ -228,6 +242,7 @@ function App() {
               sampleCount={activeStream.sampleCount}
               lastSample={activeStream.lastSample}
               connection={activeStream.connection}
+              colorMode={colorMode}
               dataSourceMode={dataSourceMode}
               replayState={replayStream.replayState}
               windowSeconds={WINDOW_SECONDS}
