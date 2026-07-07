@@ -476,7 +476,7 @@ Esta primera versión del backend presenta varias limitaciones:
 
 * almacena capturas locales en CSV/JSON, pero no en base de datos;
 * no realiza filtrado ni suavizado de la señal;
-* no calcula intervalo R-R ni pulso;
+* no calcula intervalo R-R ni pulso en backend;
 * no ejecuta modelos de machine learning;
 * no implementa autenticación de usuarios;
 * el replay de CSV se ejecuta en el frontend; el backend solo lista, guarda, sirve y elimina capturas locales.
