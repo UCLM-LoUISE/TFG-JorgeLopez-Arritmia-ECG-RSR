@@ -1,20 +1,46 @@
 # TFG - Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva
 
-Este repositorio contiene el desarrollo del Trabajo Fin de Grado orientado a la detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y al desarrollo posterior de una plataforma web interactiva.
+Este repositorio documenta el desarrollo del Trabajo Fin de Grado de Jorge López Gómez, estudiante del Grado en Ingeniería Informática de la Universidad de Castilla-La Mancha en Talavera de la Reina. El proyecto está tutorizado por Roberto Sánchez Reolid y cotutorizado por Carlos Blanco Martín, y se integra en el entorno académico e investigador del grupo LOUISE del I3A.
 
-En la primera fase del proyecto se trabaja con datasets públicos de ECG, comenzando por datos procedentes de Kaggle. El objetivo inicial es realizar una exploración del dataset, preparar los datos, entrenar una primera batería de modelos de aprendizaje automático tradicional y evaluar sus resultados iniciales como línea base para futuras mejoras.
+El trabajo aborda dos líneas complementarias: por un lado, el análisis y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático; por otro, la construcción de una plataforma web interactiva para adquirir, visualizar y reproducir señal ECG de manera trazable. El repositorio evoluciona desde el uso de datasets públicos hasta una cadena técnica completa que integra firmware, comunicación segura, backend, frontend y gestión de capturas reales.
 
-En la segunda fase se incorpora el dispositivo físico ECG disponible para el TFG. Esta parte se centra en la programación inicial del firmware, la lectura analógica desde el sensor, la visualización local en pantalla OLED y la transmisión segura de muestras mediante MQTT sobre TLS hacia un broker Mosquitto local. Esta integración permite avanzar desde la experimentación con datos públicos hacia una primera cadena técnica real de adquisición y transmisión de señal.
+## Resumen ejecutivo
+
+El proyecto se encuentra en desarrollo activo y combina investigación, ingeniería de software y prototipado de sistema embebido. A día de hoy el repositorio incluye:
+
+* una primera línea experimental con datos públicos ECG y modelos clásicos de aprendizaje automático;
+* un firmware funcional para ESP8266/Wemos D1 con lectura analógica, pantalla OLED y publicación MQTT sobre TLS;
+* un backend Node.js que actúa como puente entre MQTT y WebSocket;
+* un frontend React/Vite para visualización en directo y reproducción de capturas;
+* documentación técnica de arquitectura, seguridad, pruebas y cierres de sprint;
+* capturas reales organizadas de forma local para preservar trazabilidad y privacidad.
+
+Todo el sistema se mantiene como prototipo experimental y no tiene finalidad diagnóstica.
+
+## Contexto institucional
+
+Este TFG se enmarca en la Universidad de Castilla-La Mancha, en el campus de Talavera de la Reina, y se apoya en la actividad investigadora del grupo LOUISE.
+
+* Autor: Jorge López Gómez.
+* Tutor: Roberto Sánchez Reolid.
+* Cotutor: Carlos Blanco Martín.
+* Titulación: Grado en Ingeniería Informática.
+* Ámbito del proyecto: análisis de señal ECG, aprendizaje automático y plataforma web interactiva.
+
+## Estado del repositorio
+
+El repositorio no está cerrado; sigue evolucionando de forma iterativa hasta la memoria final del TFG. La documentación, las pruebas y los componentes de software se actualizan conforme avanza el desarrollo, por lo que este README debe entenderse como una guía viva del estado actual del proyecto.
 
 ## Estructura del proyecto
 
 ```text
-backend/              # Desarrollo posterior de servicios backend
-
-docs/                 # Documentación técnica y seguimiento del TFG
+backend/              # Servidor Node.js para MQTT, WebSocket y capturas
+docs/                 # Documentación técnica, de sprints, pruebas y seguridad
 ├── architecture/     # Arquitectura del sistema y comunicación del dispositivo
+├── data/             # Análisis de datos y diferencias entre fuentes
+├── hardware/         # Documentación del dispositivo ECG
 ├── security/         # Documentación de seguridad
-├── sprints/          # Planificación, cierre y retrospectiva de sprints
+├── sprint/           # Planificación y cierre de sprints
 └── tests/            # Pruebas técnicas documentadas
 
 firmware/
@@ -23,16 +49,21 @@ firmware/
     ├── src/          # Código fuente del firmware
     └── test/         # Carpeta reservada para pruebas del firmware
 
+frontend/             # Visor web React/Vite para señal en directo y replay
+
 ml/
 ├── data/
 │   ├── raw/          # Datasets originales sin modificar
-│   └── processed/    # Datos procesados generados a partir de los originales
+│   ├── processed/    # Datos procesados generados a partir de los originales
+│   └── real/         # Capturas reales organizadas por sujeto y sesión
 ├── notebooks/        # Notebooks de exploración, preparación, entrenamiento y evaluación
 ├── models/           # Modelos entrenados generados localmente
 └── reports/          # Métricas, gráficas y resultados generados localmente
+
+scripts/              # Utilidades auxiliares del proyecto
 ```
 
-Las carpetas `ml/data/`, `ml/models/` y `ml/reports/` contienen archivos generados localmente durante la experimentación. Estos archivos no se suben al repositorio porque pueden regenerarse ejecutando los notebooks correspondientes.
+Las carpetas `ml/data/`, `ml/models/`, `ml/reports/` y las capturas reales guardadas en `ml/data/real/` contienen archivos generados localmente durante la experimentación. Estos archivos no se suben al repositorio porque pueden regenerarse ejecutando los notebooks y las herramientas correspondientes.
 
 El archivo `firmware/ecg-device/include/secrets.h` y las capturas reales de señal ECG se mantienen fuera del repositorio. En su lugar, se proporciona `secrets.example.h` como plantilla de configuración sin credenciales reales.
 
@@ -368,6 +399,27 @@ Los campos `session_id` y `subject_id` se utilizan como identificadores pseudón
 
 El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware. El campo `publish_interval_ms` indica el intervalo de publicación MQTT utilizado en esta fase. Actualmente se publica una muestra aproximadamente cada 100 ms, por lo que no se publican todas las lecturas realizadas internamente por el firmware.
 
+## Plataforma web ECG
+
+Durante el Sprint 04 se incorporó la primera plataforma web funcional del proyecto. Esta capa conecta el dispositivo físico con una interfaz visual accesible desde navegador y permite trabajar tanto con señal en directo como con capturas guardadas.
+
+La arquitectura actual queda organizada de la siguiente forma:
+
+```text
+ecg-device -> MQTT/TLS -> backend Node.js -> WebSocket -> frontend React/Vite
+```
+
+El backend recibe las muestras publicadas por el dispositivo mediante MQTT sobre TLS, las normaliza y las reenvía al navegador mediante WebSocket. Además, gestiona la creación, listado, carga y borrado de capturas reales almacenadas en `ml/data/real/` para poder reproducir sesiones y conservar evidencias experimentales.
+
+El frontend ofrece dos modos principales de trabajo:
+
+* `Directo`, para visualizar la señal recibida en tiempo real desde el backend.
+* `Replay CSV`, para reproducir capturas locales o sesiones ya guardadas.
+
+La interfaz también incorpora un panel de telemetría, una rejilla tipo ECG en `canvas`, una ventana temporal deslizante, un sistema de guardado local de capturas y una primera lógica experimental para estimar picos compatibles con complejos R, intervalos R-R y pulso aproximado.
+
+Todo este bloque se mantiene explícitamente como funcionalidad experimental y no diagnóstica.
+
 ## Comunicación MQTT sobre TLS
 
 Durante el Sprint 2 se reforzó la comunicación del dispositivo mediante MQTT sobre TLS. La comunicación MQTT sin cifrado se considera únicamente una prueba preliminar local, pero la versión final del sprint utiliza el puerto seguro `8883`.
@@ -421,6 +473,28 @@ pio device monitor
 ```
 
 Antes de ejecutar el firmware, debe existir un archivo `secrets.h` local basado en `secrets.example.h`, con los valores reales de WiFi y MQTT del entorno de pruebas.
+
+## Ejecución del backend y del frontend
+
+Para levantar la plataforma web del proyecto en desarrollo local se recomienda iniciar primero el backend y después el frontend.
+
+Backend:
+
+```bash
+cd backend
+npm install
+npm run dev
+```
+
+Frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Si se prefiere una ejecución sin recarga automática en el backend, también puede utilizarse `npm start`.
 
 ## Pruebas realizadas con el dispositivo
 
@@ -590,4 +664,30 @@ En el Sprint 2 se completaron las siguientes tareas:
 * prueba funcional integrada del dispositivo;
 * primera captura técnica real con electrodos colocados.
 
-Las siguientes fases del TFG podrán centrarse en la recepción de mensajes MQTT desde backend, almacenamiento temporal de muestras, estudio de InfluxDB, visualización de señal, filtrado básico, análisis de calidad de señal y mejora progresiva de la integración con modelos de aprendizaje automático.
+### Sprint 3
+
+En el Sprint 3 se consolidó la validación técnica de la señal real y la organización de las capturas experimentales:
+
+* visualización limpia de la señal ECG real mediante Arduino Serial Plotter;
+* separación entre muestras ECG y logs de estado del firmware;
+* reducción de mensajes de depuración periódicos;
+* mantenimiento de la adquisición aunque MQTT no esté disponible;
+* creación de una estructura específica para capturas reales en `ml/data/real/`;
+* generación de ficheros brutos, CSV estructurados y metadatos JSON por sujeto y sesión;
+* documentación de las diferencias entre datos reales continuos y el dataset público Kaggle/MIT-BIH;
+* documentación de pruebas y del cierre del sprint.
+
+### Sprint 4
+
+En el Sprint 4 se construyó la primera plataforma web funcional del TFG:
+
+* implementación de un backend Node.js como puente entre MQTT/TLS y WebSocket;
+* implementación de un frontend React/Vite para visualizar la señal ECG;
+* visualización en directo con modo `Directo`;
+* reproducción de capturas con modo `Replay CSV`;
+* guardado, listado y borrado local de capturas desde el dashboard;
+* panel de estado con información de conexión, sesión, fuente y frecuencia;
+* primera lógica experimental de picos R, intervalo R-R y estimación aproximada de pulso;
+* documentación de la arquitectura web y de las pruebas realizadas.
+
+Las siguientes fases del TFG podrán centrarse en robustecer el tratamiento de señal, ampliar la validación experimental, integrar modelos más avanzados y consolidar el almacenamiento y análisis de capturas reales.
