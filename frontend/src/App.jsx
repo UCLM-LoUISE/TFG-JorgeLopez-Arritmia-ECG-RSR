@@ -1,20 +1,58 @@
+import { useState } from "react";
+import { CaptureControls } from "./components/CaptureControls";
+import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
 import { StatusPanel } from "./components/StatusPanel";
+import { useEcgCapture } from "./hooks/useEcgCapture";
+import { useEcgReplay } from "./hooks/useEcgReplay";
 import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
 import "./styles/app.css";
 
 const WINDOW_SECONDS = 8;
 
-const SIGNAL_CHAIN = [
-  "Electrodos",
-  "Sensor ECG",
+const LIVE_SIGNAL_FLOW = [
+  "Captación",
   "Entrada A0",
-  "MQTT/TLS",
-  "Backend",
-  "Web"
+  "Transmisión",
+  "Monitor web"
 ];
 
-function getRuntimeState(connection) {
+const REPLAY_SIGNAL_FLOW = [
+  "Captura CSV",
+  "Validación",
+  "Replay",
+  "Monitor web"
+];
+
+function getRuntimeState(dataSourceMode, connection, replayState) {
+  if (dataSourceMode === "replay") {
+    if (replayState.status === "playing") {
+      return {
+        label: "REPLAY",
+        tone: "replay"
+      };
+    }
+
+    if (replayState.status === "finished") {
+      return {
+        label: "FIN CSV",
+        tone: "standby"
+      };
+    }
+
+    if (replayState.status === "error") {
+      return {
+        label: "CSV ERROR",
+        tone: "offline"
+      };
+    }
+
+    return {
+      label: replayState.loadedCount > 0 ? "CSV LISTO" : "REPLAY CSV",
+      tone: "standby"
+    };
+  }
+
   if (!connection.websocketConnected) {
     return {
       label: "SIN WS",
@@ -36,28 +74,62 @@ function getRuntimeState(connection) {
 }
 
 function App() {
-  const {
-    wsUrl,
-    sampleBufferRef,
-    sampleCount,
-    lastSample,
-    monitorStats,
-    connection,
-    clearSamples
-  } = useEcgWebSocket();
+  const [dataSourceMode, setDataSourceMode] = useState("live");
+  const capture = useEcgCapture();
+  const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live" });
+  const replayStream = useEcgReplay();
+  const activeStream = dataSourceMode === "live" ? liveStream : replayStream;
+  const signalFlow =
+    dataSourceMode === "live" ? LIVE_SIGNAL_FLOW : REPLAY_SIGNAL_FLOW;
 
-  const runtimeState = getRuntimeState(connection);
+  const runtimeState = getRuntimeState(
+    dataSourceMode,
+    activeStream.connection,
+    replayStream.replayState
+  );
+  const modeLabel = dataSourceMode === "live" ? "Directo" : "Replay CSV";
+
+  function handleDataSourceModeChange(nextMode) {
+    if (nextMode === "replay" && capture.captureState.activeCapture) {
+      return;
+    }
+
+    if (nextMode === "live") {
+      replayStream.pause();
+    }
+
+    setDataSourceMode(nextMode);
+  }
+
+  async function handleLoadSavedCapture(session) {
+    const loadedCapture = await capture.loadSessionCsv(session);
+
+    if (!loadedCapture) {
+      return;
+    }
+
+    replayStream.loadCsvText(loadedCapture.csvText, loadedCapture.fileName);
+    setDataSourceMode("replay");
+  }
 
   return (
     <main className="app-shell">
       <section className="monitor-console" aria-label="Monitor ECG experimental">
+        {capture.captureState.lastAction && (
+          <div className="app-toast success" role="status" aria-live="polite">
+            <span className="toast-dot" />
+            <strong>{capture.captureState.lastAction}</strong>
+          </div>
+        )}
+
         <header className="console-header">
           <div className="brand-block">
             <span className="eyebrow">TFG ECG Monitor</span>
             <h1>Monitor web de señal ECG experimental</h1>
             <p>
-              Visualización en directo desde un prototipo portátil. La señal se
-              presenta como valor digital de A0, en escala cruda 0-1023.
+              Visualización académica de señal ECG experimental. La lectura se
+              presenta como valor digital A0 en rango 0-1023, sin calibración
+              clínica en mV.
             </p>
           </div>
 
@@ -68,7 +140,7 @@ function App() {
             </div>
             <div className="header-metric">
               <span>Buffer</span>
-              <strong>{sampleCount}</strong>
+              <strong>{activeStream.sampleCount}</strong>
             </div>
             <div className="header-metric">
               <span>Ventana</span>
@@ -77,14 +149,54 @@ function App() {
           </div>
         </header>
 
-        <div className="signal-chain" aria-label="Cadena de señal del sistema">
-          {SIGNAL_CHAIN.map((step, index) => (
-            <div className="chain-step" key={step}>
-              <span>{step}</span>
-              {index < SIGNAL_CHAIN.length - 1 && <b aria-hidden="true" />}
+        <div className="system-strip" aria-label="Resumen operativo del sistema">
+          <div className="workflow-rail" aria-label="Flujo de señal">
+            {signalFlow.map((step, index) => (
+              <div className="flow-step" key={step}>
+                <span>{step}</span>
+                {index < signalFlow.length - 1 && <b aria-hidden="true" />}
+              </div>
+            ))}
+          </div>
+
+          <div className="source-context" aria-label="Contexto de visualización">
+            <div className="context-metric">
+              <span>Fuente activa</span>
+              <strong>{modeLabel}</strong>
             </div>
-          ))}
+            <div className="context-metric">
+              <span>Canal</span>
+              <strong>A0 digital</strong>
+            </div>
+            <div className="context-metric accent">
+              <span>Uso</span>
+              <strong>No diagnóstico</strong>
+            </div>
+          </div>
         </div>
+
+        <DataSourceControls
+          mode={dataSourceMode}
+          replayState={replayStream.replayState}
+          captureActive={Boolean(capture.captureState.activeCapture)}
+          onModeChange={handleDataSourceModeChange}
+          onLoadCsv={replayStream.loadCsvFile}
+          onPlay={replayStream.play}
+          onPause={replayStream.pause}
+          onRestart={replayStream.restart}
+          onSpeedChange={replayStream.setSpeed}
+        />
+
+        <CaptureControls
+          mode={dataSourceMode}
+          captureState={capture.captureState}
+          onStartCapture={capture.startCapture}
+          onStopCapture={capture.stopCapture}
+          onLoadSavedCapture={handleLoadSavedCapture}
+          onDeleteSession={capture.deleteSession}
+          onDeleteSubject={capture.deleteSubject}
+          onRefresh={capture.refreshCaptures}
+        />
 
         <section className="monitor-layout">
           <div className="wave-column">
@@ -96,15 +208,17 @@ function App() {
               <div className="toolbar-tags">
                 <span>Escala adaptativa</span>
                 <span>A0 crudo 0-1023</span>
-                <span>{monitorStats.mode === "live" ? "Directo" : monitorStats.mode}</span>
+                <span>{modeLabel}</span>
               </div>
             </div>
 
             <EcgMonitor
-              sampleBufferRef={sampleBufferRef}
-              sampleCount={sampleCount}
-              lastSample={lastSample}
-              connection={connection}
+              sampleBufferRef={activeStream.sampleBufferRef}
+              sampleCount={activeStream.sampleCount}
+              lastSample={activeStream.lastSample}
+              connection={activeStream.connection}
+              dataSourceMode={dataSourceMode}
+              replayState={replayStream.replayState}
               windowSeconds={WINDOW_SECONDS}
             />
 
@@ -115,12 +229,14 @@ function App() {
           </div>
 
           <StatusPanel
-            connection={connection}
-            lastSample={lastSample}
-            monitorStats={monitorStats}
-            wsUrl={wsUrl}
+            connection={activeStream.connection}
+            dataSourceMode={dataSourceMode}
+            lastSample={activeStream.lastSample}
+            monitorStats={activeStream.monitorStats}
+            replayState={replayStream.replayState}
+            wsUrl={liveStream.wsUrl}
             windowSeconds={WINDOW_SECONDS}
-            onClear={clearSamples}
+            onClear={activeStream.clearSamples}
           />
         </section>
       </section>

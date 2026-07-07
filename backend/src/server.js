@@ -1,13 +1,20 @@
 const http = require("http");
+const path = require("path");
 
 const cors = require("cors");
 const express = require("express");
 
+const { CaptureStore } = require("./captures/captureStore");
 const { config } = require("./config/env");
 const { createMqttBridge } = require("./mqtt/mqttClient");
 const { createEcgWebSocketServer } = require("./websocket/websocketServer");
 
 const app = express();
+const repoRoot = path.resolve(__dirname, "../..");
+const captureStore = new CaptureStore({
+  outputRoot: config.captures.outputRoot,
+  repoRoot
+});
 
 app.use(cors());
 app.use(express.json());
@@ -27,8 +34,25 @@ function getStatus() {
     mqtt_connected: runtimeStatus.mqttConnected,
     mqtt_topic: config.mqtt.topic,
     last_mqtt_message_at: runtimeStatus.lastMqttMessageAt,
-    last_mqtt_error: runtimeStatus.lastMqttError
+    last_mqtt_error: runtimeStatus.lastMqttError,
+    active_capture: captureStore.getActiveCapture()
   };
+}
+
+function requireDeleteConfirmation(req) {
+  if (req.body?.confirm !== "ELIMINAR") {
+    const error = new Error("Confirmación requerida. Envía confirm: \"ELIMINAR\".");
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
+function handleApiError(error, res) {
+  const statusCode = error.statusCode || 500;
+
+  res.status(statusCode).json({
+    error: error.message || "Error interno del backend."
+  });
 }
 
 app.get("/", (_req, res) => {
@@ -56,8 +80,88 @@ app.get("/health", (_req, res) => {
     websocket: {
       path: config.server.wsPath,
       clients: websocketServer ? websocketServer.clients.size : 0
+    },
+    captures: {
+      output_root: config.captures.outputRoot,
+      active_capture: captureStore.getActiveCapture()
     }
   });
+});
+
+app.get("/api/captures", (_req, res) => {
+  res.json(captureStore.listCaptures());
+});
+
+app.get("/api/captures/active", (_req, res) => {
+  res.json({
+    active_capture: captureStore.getActiveCapture()
+  });
+});
+
+app.post("/api/captures/start", (req, res) => {
+  try {
+    const activeCapture = captureStore.startCapture({
+      subjectId: req.body?.subject_id,
+      sessionId: req.body?.session_id || null,
+      topic: config.mqtt.topic
+    });
+
+    res.status(201).json({
+      active_capture: activeCapture
+    });
+  } catch (error) {
+    handleApiError(error, res);
+  }
+});
+
+app.post("/api/captures/stop", (_req, res) => {
+  try {
+    const metadata = captureStore.stopCapture();
+
+    res.json({
+      capture: metadata
+    });
+  } catch (error) {
+    handleApiError(error, res);
+  }
+});
+
+app.get("/api/captures/subjects/:subjectId/sessions/:sessionId/csv", (req, res) => {
+  try {
+    const csv = captureStore.readSessionCsv(
+      req.params.subjectId,
+      req.params.sessionId
+    );
+
+    res
+      .type("text/csv")
+      .send(csv);
+  } catch (error) {
+    handleApiError(error, res);
+  }
+});
+
+app.delete("/api/captures/subjects/:subjectId/sessions/:sessionId", (req, res) => {
+  try {
+    requireDeleteConfirmation(req);
+
+    res.json(captureStore.deleteSession(
+      req.params.subjectId,
+      req.params.sessionId
+    ));
+  } catch (error) {
+    handleApiError(error, res);
+  }
+});
+
+app.delete("/api/captures/subjects/:subjectId", (req, res) => {
+  try {
+    requireDeleteConfirmation(req);
+
+    res.json(captureStore.deleteSubject(req.params.subjectId));
+  } catch (error) {
+    handleApiError(error, res);
+  }
 });
 
 const server = http.createServer(app);
@@ -66,6 +170,15 @@ let mqttClient = null;
 
 function shutdown() {
   console.log("[backend] Cerrando backend...");
+
+  try {
+    if (captureStore.getActiveCapture()) {
+      captureStore.stopCapture();
+      console.log("[backend] Captura activa finalizada.");
+    }
+  } catch (error) {
+    console.error("[backend] Error al finalizar la captura activa:", error.message);
+  }
 
   function closeServer() {
     server.close(() => {
@@ -108,10 +221,14 @@ server.listen(config.server.port, () => {
   mqttClient = createMqttBridge({
     mqttConfig: config.mqtt,
     websocketServer,
-    updateStatus
+    updateStatus,
+    onEcgMessage: (message, rawPayload) => {
+      captureStore.recordMessage(message, rawPayload);
+    }
   });
 
   console.log("[backend] Backend ECG iniciado.");
   console.log(`[backend] HTTP: http://localhost:${config.server.port}`);
   console.log(`[backend] WebSocket: ws://localhost:${config.server.port}${config.server.wsPath}`);
+  console.log(`[backend] Capturas ECG: ${config.captures.outputRoot}`);
 });

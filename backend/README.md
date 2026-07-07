@@ -1,12 +1,12 @@
 # Backend ECG
 
-Backend inicial del TFG para recibir muestras ECG desde MQTT y reenviarlas al futuro frontend mediante WebSocket.
+Backend del TFG para recibir muestras ECG desde MQTT, reenviarlas al frontend mediante WebSocket y gestionar capturas locales usadas por el dashboard web.
 
 Este componente forma parte del Sprint 04 del proyecto **Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva**.
 
 ## Objetivo
 
-El objetivo de este backend es actuar como puente entre el broker MQTT y la futura interfaz web React.
+El objetivo de este backend es actuar como puente entre el broker MQTT y la interfaz web React.
 
 El dispositivo ECG publica muestras en Mosquitto mediante MQTT sobre TLS. El backend se conecta como cliente MQTT, recibe las muestras publicadas por el dispositivo y las reenvía a los clientes WebSocket conectados.
 
@@ -18,7 +18,7 @@ De esta forma, la plataforma web podrá visualizar la señal ECG en directo sin 
 ecg-device → MQTT/TLS → Broker Mosquitto → Backend Node.js → WebSocket → Frontend React
 ```
 
-En esta fase el backend no realiza todavía filtrado, almacenamiento persistente ni inferencia mediante modelos de machine learning. Su función principal es validar el flujo de comunicación en tiempo real entre el dispositivo y la futura plataforma web.
+En esta fase el backend no realiza todavía filtrado ni inferencia mediante modelos de machine learning. Sí permite almacenar capturas locales experimentales en `ml/data/real/` para replay, evidencias y análisis posterior.
 
 ## Estructura del backend
 
@@ -32,6 +32,8 @@ backend/
 └── src/
     ├── config/
     │   └── env.js
+    ├── captures/
+    │   └── captureStore.js
     ├── mqtt/
     │   └── mqttClient.js
     ├── utils/
@@ -53,6 +55,7 @@ Sus responsabilidades principales son:
 * crear el servidor WebSocket;
 * inicializar el puente MQTT;
 * exponer endpoints básicos de comprobación;
+* exponer endpoints locales para capturas reales;
 * gestionar el cierre ordenado del servidor.
 
 ### `src/config/env.js`
@@ -79,7 +82,20 @@ Sus responsabilidades son:
 * suscribirse al topic de muestras ECG;
 * recibir mensajes publicados por el dispositivo;
 * normalizar los mensajes recibidos;
-* reenviar las muestras al servidor WebSocket.
+* reenviar las muestras al servidor WebSocket;
+* entregar las muestras normalizadas al módulo de capturas cuando hay un guardado activo.
+
+### `src/captures/captureStore.js`
+
+Gestiona las capturas locales iniciadas desde el dashboard.
+
+Sus responsabilidades son:
+
+* crear sesiones bajo `ml/data/real/`;
+* guardar el mensaje MQTT bruto;
+* generar `samples.csv` con cabecera estable;
+* generar metadatos JSON de la sesión;
+* listar, cargar y eliminar sesiones o sujetos anonimizados.
 
 ### `src/websocket/websocketServer.js`
 
@@ -129,6 +145,9 @@ MQTT_TOPIC=ecg/devices/ecg_001/samples
 # TLS
 MQTT_CA_PATH=/home/jorgegmen/mqtt-certs/ca.crt
 MQTT_REJECT_UNAUTHORIZED=true
+
+# Capturas locales desde el dashboard web
+ECG_CAPTURE_ROOT=../ml/data/real
 ```
 
 El archivo `.env` contiene credenciales y configuración local, por lo que no debe subirse al repositorio.
@@ -147,6 +166,7 @@ El archivo `.env` contiene credenciales y configuración local, por lo que no de
 | `MQTT_TOPIC`               | Topic desde el que se reciben las muestras ECG.                                                            |
 | `MQTT_CA_PATH`             | Ruta local al certificado CA usado para validar TLS.                                                       |
 | `MQTT_REJECT_UNAUTHORIZED` | Indica si se rechazan certificados TLS no válidos. Debe mantenerse en `true` durante las pruebas normales. |
+| `ECG_CAPTURE_ROOT`         | Directorio local donde el dashboard guarda capturas reales. Por defecto apunta a `ml/data/real`.           |
 
 ## Instalación
 
@@ -259,9 +279,66 @@ Ejemplo de respuesta:
   "websocket": {
     "path": "/ws/ecg",
     "clients": 1
+  },
+  "captures": {
+    "output_root": "/ruta/al/repositorio/ml/data/real",
+    "active_capture": null
   }
 }
 ```
+
+### Capturas reales desde la web
+
+El backend permite que el dashboard web guarde la señal recibida por MQTT en la estructura local:
+
+```text
+ml/data/real/
+├── raw/<subject_id>/<session_id>/captura_mqtt_original.txt
+├── processed/<subject_id>/<session_id>/samples.csv
+└── metadata/<subject_id>/<session_id>.json
+```
+
+El navegador no escribe directamente en disco ni conoce las credenciales MQTT. El backend recibe las muestras, las reenvía por WebSocket y, si hay una captura activa, también las persiste localmente.
+
+Iniciar una captura:
+
+```bash
+curl -X POST http://localhost:4000/api/captures/start \
+  -H "Content-Type: application/json" \
+  -d '{"subject_id":"subject_001"}'
+```
+
+Si no se indica `session_id`, el backend genera la siguiente sesión disponible para ese sujeto (`session_001`, `session_002`, etc.).
+
+Finalizar la captura activa:
+
+```bash
+curl -X POST http://localhost:4000/api/captures/stop
+```
+
+Listar capturas locales:
+
+```bash
+curl http://localhost:4000/api/captures
+```
+
+Eliminar una sesión:
+
+```bash
+curl -X DELETE http://localhost:4000/api/captures/subjects/subject_001/sessions/session_001 \
+  -H "Content-Type: application/json" \
+  -d '{"confirm":"ELIMINAR"}'
+```
+
+Eliminar todas las sesiones de un sujeto anonimizado:
+
+```bash
+curl -X DELETE http://localhost:4000/api/captures/subjects/subject_001 \
+  -H "Content-Type: application/json" \
+  -d '{"confirm":"ELIMINAR"}'
+```
+
+Usar siempre identificadores anonimizados. No introducir nombres, DNI, números de historia clínica ni ningún dato personal en `subject_id` o `session_id`.
 
 ## WebSocket
 
@@ -309,9 +386,9 @@ Ejemplo de mensaje individual enviado al frontend:
 }
 ```
 
-El campo `mode` se establece inicialmente como `live`, ya que esta issue implementa la ruta de visualización en directo desde MQTT.
+El campo `mode` se establece como `live` en mensajes procedentes de MQTT.
 
-En futuras fases, el mismo visor web podrá recibir mensajes con:
+El modo replay del frontend normaliza los CSV cargados con el mismo contrato lógico y usa:
 
 ```json
 {
@@ -397,15 +474,14 @@ En caso de que se detecten vulnerabilidades, se deberán revisar antes de contin
 
 Esta primera versión del backend presenta varias limitaciones:
 
-* no almacena muestras en base de datos;
+* almacena capturas locales en CSV/JSON, pero no en base de datos;
 * no realiza filtrado ni suavizado de la señal;
 * no calcula intervalo R-R ni pulso;
 * no ejecuta modelos de machine learning;
 * no implementa autenticación de usuarios;
-* no implementa todavía modo replay;
-* reenvía al frontend las muestras recibidas desde MQTT en tiempo real.
+* el replay de CSV se ejecuta en el frontend; el backend solo lista, guarda, sirve y elimina capturas locales.
 
-Estas limitaciones son aceptables para el objetivo de la Issue #61, ya que esta tarea se centra únicamente en validar el puente MQTT a WebSocket.
+Estas limitaciones son aceptables para el objetivo del Sprint 04, ya que el foco es validar la visualización en directo y la reutilización de capturas guardadas.
 
 ## Relación con siguientes issues
 

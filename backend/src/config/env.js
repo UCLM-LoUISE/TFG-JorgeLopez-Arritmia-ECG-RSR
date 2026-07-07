@@ -32,10 +32,29 @@ function readBoolean(value, defaultValue = true) {
   return String(value).toLowerCase() === "true";
 }
 
+const backendRoot = path.resolve(__dirname, "../..");
+
+function resolveBackendPath(filePath) {
+  const expandedPath = expandHome(filePath);
+
+  if (!expandedPath) {
+    return expandedPath;
+  }
+
+  if (path.isAbsolute(expandedPath)) {
+    return expandedPath;
+  }
+
+  return path.resolve(backendRoot, expandedPath);
+}
+
 const config = {
   server: {
     port: Number(process.env.PORT || 4000),
     wsPath: process.env.WS_PATH || "/ws/ecg"
+  },
+  captures: {
+    outputRoot: resolveBackendPath(process.env.ECG_CAPTURE_ROOT || "../ml/data/real")
   },
   mqtt: {
     protocol: process.env.MQTT_PROTOCOL || "mqtts",

@@ -44,11 +44,13 @@ export function EcgMonitor({
   sampleCount,
   lastSample,
   connection,
+  dataSourceMode = "live",
+  replayState = null,
   windowSeconds = 8
 }) {
   const canvasRef = useRef(null);
   const lastSampleRef = useRef(lastSample);
-  const emptyState = getEmptyState(connection);
+  const emptyState = getEmptyState(connection, dataSourceMode, replayState);
 
   useEffect(() => {
     lastSampleRef.current = lastSample;
@@ -120,7 +122,35 @@ export function EcgMonitor({
   );
 }
 
-function getEmptyState(connection) {
+function getEmptyState(connection, dataSourceMode, replayState) {
+  if (dataSourceMode === "replay") {
+    if (replayState?.status === "error") {
+      return {
+        title: "CSV no válido",
+        detail: replayState.error || "Selecciona una captura CSV con columna value."
+      };
+    }
+
+    if (replayState?.status === "ready" || replayState?.status === "paused") {
+      return {
+        title: "Replay CSV listo",
+        detail: "Pulsa Play para reproducir la captura en la ventana temporal."
+      };
+    }
+
+    if (replayState?.status === "finished") {
+      return {
+        title: "Replay finalizado",
+        detail: "Reinicia la captura para volver a visualizarla desde el inicio."
+      };
+    }
+
+    return {
+      title: "Carga una captura CSV",
+      detail: "El modo replay no requiere backend, broker MQTT ni dispositivo conectado."
+    };
+  }
+
   if (!connection?.websocketConnected) {
     return {
       title: "Backend WebSocket sin conexion",
@@ -139,7 +169,7 @@ function getEmptyState(connection) {
 
   return {
     title: "Esperando primeras muestras",
-    detail: "El canal esta conectado; esperando lecturas de A0 desde el dispositivo ECG."
+    detail: "El canal está conectado; esperando lecturas de A0 desde el dispositivo ECG."
   };
 }
 
