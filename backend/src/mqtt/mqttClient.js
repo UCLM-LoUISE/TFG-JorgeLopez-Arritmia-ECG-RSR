@@ -8,7 +8,12 @@ function buildMqttUrl(mqttConfig) {
   return `${mqttConfig.protocol}://${mqttConfig.host}:${mqttConfig.port}`;
 }
 
-function createMqttBridge({ mqttConfig, websocketServer, updateStatus }) {
+function createMqttBridge({
+  mqttConfig,
+  websocketServer,
+  updateStatus,
+  onEcgMessage
+}) {
   const mqttOptions = {
     clientId: `ecg-backend-${Date.now()}`,
     clean: true,
@@ -65,6 +70,7 @@ function createMqttBridge({ mqttConfig, websocketServer, updateStatus }) {
 
   mqttClient.on("message", (topic, payload) => {
     const receivedAt = new Date().toISOString();
+    const rawPayload = payload.toString("utf8");
 
     updateStatus({
       lastMqttMessageAt: receivedAt
@@ -72,6 +78,7 @@ function createMqttBridge({ mqttConfig, websocketServer, updateStatus }) {
 
     const normalizedMessage = normalizeEcgMessage(payload, topic);
     broadcastJson(websocketServer, normalizedMessage);
+    onEcgMessage?.(normalizedMessage, rawPayload);
 
     if (normalizedMessage.type === "ecg_sample") {
       console.log(

@@ -48,10 +48,12 @@ El formato principal para esta fase será CSV, ya que es el formato más adecuad
 El flujo general del modo replay será:
 
 ```text
-Captura ECG guardada → Backend / módulo de carga → Frontend React → Visor ECG web
+Captura ECG guardada → Parser CSV en Frontend React → Buffer replay → Visor ECG web
 ```
 
 Este modo será secundario respecto a la visualización en directo, pero resulta útil para pruebas, demostraciones y generación de evidencias.
+
+La primera implementación del replay se realiza en el frontend mediante un parser CSV reutilizable. Puede cargar un CSV manual desde el navegador sin depender de backend activo, y también puede pedir al backend una captura previamente guardada en `ml/data/real/`. En ambos casos las capturas reales no se suben al repositorio. La separación del parser permite valorar más adelante JSON o TXT estructurado sin duplicar el visor.
 
 ## Comportamiento de la visualización
 

@@ -103,6 +103,41 @@ ml/data/real/processed/subject_001/session_001/samples.csv
 ml/data/real/metadata/subject_001/session_001.json
 ```
 
+## Capturar desde el dashboard web
+
+El visor web tambien puede iniciar y finalizar una captura local desde el panel `Guardado local`.
+
+En este flujo:
+
+1. El dispositivo publica muestras MQTT.
+2. El backend recibe las muestras.
+3. El frontend muestra la señal por WebSocket.
+4. Si hay una captura activa, el backend guarda simultáneamente `raw`, `samples.csv` y `metadata`.
+
+El navegador no escribe directamente en disco. La escritura se realiza en el backend mediante endpoints locales:
+
+```text
+POST   /api/captures/start
+POST   /api/captures/stop
+GET    /api/captures
+DELETE /api/captures/subjects/<subject_id>/sessions/<session_id>
+DELETE /api/captures/subjects/<subject_id>
+```
+
+Si se inicia una captura sin indicar `session_id`, el backend genera automáticamente la siguiente sesión disponible para el sujeto indicado.
+
+También es posible usar el mismo identificador de sesión para varios sujetos, siempre que cada sujeto tenga su propio directorio:
+
+```text
+subject_001/session_prueba_01
+subject_002/session_prueba_01
+subject_003/session_prueba_01
+```
+
+Esto puede ser util si varias capturas pertenecen a una misma jornada o protocolo de prueba.
+
+No introducir nombres, DNI, números de historia clínica ni ningún dato personal. Usar siempre identificadores anonimizados.
+
 ## Comportamiento al repetir una captura
 
 Si se ejecuta varias veces el comando de captura para el mismo sujeto, no se sobrescriben las sesiones anteriores. El script busca la siguiente sesión disponible y crea una nueva carpeta de sesión.
@@ -210,6 +245,8 @@ Si una sesión se ha generado por error o la captura no es válida, puede elimin
 
 El script muestra las rutas afectadas y solicita confirmación antes de borrar.
 
+La misma operación puede hacerse desde el dashboard web seleccionando la captura y pulsando `Eliminar sesión`.
+
 ## Eliminar un sujeto completo
 
 Para eliminar todas las sesiones asociadas a un sujeto anonimizado:
@@ -225,6 +262,8 @@ ml/data/real/raw/subject_001/
 ml/data/real/processed/subject_001/
 ml/data/real/metadata/subject_001/
 ```
+
+La misma operación puede hacerse desde el dashboard web seleccionando cualquier sesión del sujeto y pulsando `Eliminar sujeto`.
 
 ## Relación con el análisis posterior
 
