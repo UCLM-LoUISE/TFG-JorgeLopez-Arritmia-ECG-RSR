@@ -146,7 +146,7 @@ En esta fase existen varias limitaciones:
 * la derivación clínica exacta no está confirmada de forma definitiva;
 * no se realiza todavía filtrado digital avanzado;
 * no se realiza detección automática robusta de complejos QRS;
-* no se calcula todavía el intervalo R-R de forma validada;
+* la estimación de intervalo R-R y pulso es experimental y no validada;
 * no se integra todavía el modelo de machine learning en la web;
 * el visor no tiene finalidad diagnóstica.
 
@@ -420,8 +420,8 @@ En sprints posteriores se podrán incorporar mejoras como:
 
 * publicación por lotes de muestras MQTT;
 * filtrado o suavizado de la señal;
-* cálculo experimental de intervalo R-R;
-* estimación de pulso;
+* mejora de la estimación experimental de intervalo R-R;
+* mejora de la estimación de pulso aproximado;
 * almacenamiento temporal en InfluxDB;
 * carga avanzada de sesiones;
 * integración con modelos de machine learning;

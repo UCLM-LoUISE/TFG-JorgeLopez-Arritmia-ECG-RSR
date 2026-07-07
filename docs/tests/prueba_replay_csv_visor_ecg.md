@@ -139,7 +139,7 @@ En modo replay no debe mostrarse error `SIN WS` ni error de backend desconectado
 - La derivación clínica puede no estar confirmada en capturas experimentales.
 - El replay reproduce muestras segun `time_ms`, `time_s` o un intervalo generado si el CSV no aporta tiempo.
 - El fixture incluido es sintetico y no sustituye a una captura real del dispositivo.
-- No se calcula intervalo R-R ni pulso en esta tarea.
+- La estimación R-R/pulso pertenece al issue `#64` y debe interpretarse como experimental no diagnóstica.
 - No se realiza filtrado digital avanzado en el frontend.
 
 ## Evidencia

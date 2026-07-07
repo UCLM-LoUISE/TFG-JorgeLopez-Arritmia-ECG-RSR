@@ -14,6 +14,22 @@ function formatDuration(milliseconds) {
   return `${(milliseconds / 1000).toFixed(1)}s`;
 }
 
+function formatMilliseconds(milliseconds) {
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
+    return "--";
+  }
+
+  return `${Math.round(milliseconds)} ms`;
+}
+
+function formatPulseValue(value) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return "--";
+  }
+
+  return Math.round(value);
+}
+
 function formatTimestamp(value) {
   if (!value) {
     return "--";
@@ -115,11 +131,40 @@ function getStreamState(connection, dataSourceMode, replayState) {
   };
 }
 
+function getSignalQuality(monitorStats, peakCount) {
+  if (!Number.isFinite(monitorStats.bufferCount) || monitorStats.bufferCount < 6) {
+    return {
+      label: "Esperando señal",
+      tone: "standby"
+    };
+  }
+
+  if (!Number.isFinite(monitorStats.spread) || monitorStats.spread < 12) {
+    return {
+      label: "Baja variación",
+      tone: "warning"
+    };
+  }
+
+  if (!Number.isFinite(peakCount) || peakCount < 2) {
+    return {
+      label: "Sin picos suficientes",
+      tone: "standby"
+    };
+  }
+
+  return {
+    label: "Señal útil",
+    tone: "ok"
+  };
+}
+
 export function StatusPanel({
   connection,
   dataSourceMode = "live",
   lastSample,
   monitorStats,
+  pulseEstimate,
   replayState,
   wsUrl,
   windowSeconds,
@@ -139,23 +184,66 @@ export function StatusPanel({
   const isReplay = dataSourceMode === "replay";
   const replayProgress = `${replayState.playedCount}/${replayState.loadedCount} muestras`;
   const sourceValue = lastSample?.source || "A0";
+  const hasExperimentalThreshold = Number.isFinite(pulseEstimate?.detection?.threshold);
+  const peakCount = hasExperimentalThreshold && Number.isFinite(pulseEstimate?.peakCount)
+    ? pulseEstimate.peakCount
+    : null;
+  const detectedPeaks = Number.isFinite(peakCount)
+    ? peakCount
+    : "--";
+  const communicationAlert = connection.error || connection.lastMqttError;
+  const signalQuality = getSignalQuality(monitorStats, peakCount);
 
   return (
     <aside className="status-panel" aria-label="Telemetría de la señal ECG">
       <div className="status-content">
-        <section className="panel-section vital-section">
-          <div className="section-title-row">
-            <h2>Valor digital A0</h2>
-            <ConnectionPill label={streamState.label} tone={streamState.tone} />
+        <section className="clinical-card pulse-card" aria-label="Pulso experimental">
+          <div className="clinical-card-header">
+            <div>
+              <span>Pulso estimado</span>
+              <strong>Referencia rápida</strong>
+            </div>
+            <span className="non-diagnostic-pill">No diagnóstica</span>
           </div>
 
-          <div className="main-value">
-            {currentValue}
-            <span>0-1023</span>
+          <div className="pulse-reading">
+            <strong>{formatPulseValue(pulseEstimate?.pulseBpm)}</strong>
+            <span>bpm</span>
           </div>
-          <p className="metric-note">
-            Lectura cruda de la entrada A0. No equivale a frecuencia cardiaca ni a mV.
+
+          <div className="pulse-support-grid">
+            <StatusMetric
+              compact
+              label="R-R aprox."
+              value={formatMilliseconds(pulseEstimate?.latestRrMs)}
+            />
+            <StatusMetric compact label="Picos R" value={detectedPeaks} />
+            <StatusMetric compact label="Confianza" value="Experimental" />
+          </div>
+
+          <p className="clinical-card-note">
+            Estimación experimental sobre A0 crudo. No equivale a medición clínica.
           </p>
+        </section>
+
+        <section className="clinical-card signal-card" aria-label="Estado de señal A0">
+          <div className="clinical-card-header">
+            <div>
+              <span>Señal A0</span>
+              <strong>Entrada digital cruda</strong>
+            </div>
+            <span className={`quality-pill ${signalQuality.tone}`}>
+              {signalQuality.label}
+            </span>
+          </div>
+
+          <div className="signal-reading-row">
+            <div className="main-value compact-value">
+              {currentValue}
+              <span>0-1023</span>
+            </div>
+            <ConnectionPill label={streamState.label} tone={streamState.tone} />
+          </div>
 
           <div className="range-meter">
             <div>
@@ -173,16 +261,9 @@ export function StatusPanel({
           </div>
         </section>
 
-        {!isReplay && (connection.error || connection.lastMqttError) && (
-          <section className="panel-section alert-section">
-            <h2>Aviso de comunicación</h2>
-            <p>{connection.error || connection.lastMqttError}</p>
-          </section>
-        )}
-
         {isReplay ? (
           <section className="panel-section">
-            <h2>Replay CSV</h2>
+            <h2>Fuente de datos</h2>
             <div className="status-mosaic replay-mosaic">
               <StatusMetric
                 compact
@@ -204,7 +285,7 @@ export function StatusPanel({
           </section>
         ) : (
           <section className="panel-section">
-            <h2>Comunicación</h2>
+            <h2>Fuente de datos</h2>
             <div className="connection-grid compact">
               <ConnectionPill
                 label="WebSocket"
@@ -217,44 +298,41 @@ export function StatusPanel({
             </div>
             <div className="status-mosaic communication-mosaic">
               <StatusMetric compact label="WS URL" value={wsUrl} />
-              <StatusMetric compact label="Topic MQTT" value={connection.mqttTopic || "--"} />
+              <StatusMetric compact label="Topic" value={connection.mqttTopic || "--"} />
               <StatusMetric
                 compact
-                label="Últ. MQTT"
-                value={formatTimestamp(connection.lastMqttMessageAt)}
-              />
-              <StatusMetric
-                compact
-                label="Últ. muestra"
+                label="Última muestra"
                 value={formatTimestamp(monitorStats.lastReceivedAt)}
               />
+              <StatusMetric
+                compact
+                label="Último MQTT"
+                value={formatTimestamp(connection.lastMqttMessageAt)}
+              />
             </div>
+            {communicationAlert && (
+              <p className="connection-alert">{communicationAlert}</p>
+            )}
           </section>
         )}
 
         <section className="panel-section">
-          <h2>Identificación</h2>
-          <div className="status-mosaic identity-mosaic">
+          <h2>Contexto de captura</h2>
+          <div className="status-mosaic session-mosaic">
             <StatusMetric compact label="Dispositivo" value={lastSample?.device_id} />
             <StatusMetric compact label="Sesión" value={lastSample?.session_id} />
             <StatusMetric compact label="Sujeto" value={lastSample?.subject_id} />
-            <StatusMetric compact label="Fuente" value={sourceValue} />
             <StatusMetric
               compact
               label="Derivación"
               value={formatLead(lastSample?.lead)}
             />
-          </div>
-        </section>
-
-        <section className="panel-section">
-          <h2>Captura</h2>
-          <div className="status-mosaic capture-mosaic">
             <StatusMetric
               compact
               label="Modo"
               value={isReplay ? "Replay CSV" : "Directo"}
             />
+            <StatusMetric compact label="Fuente" value={sourceValue} />
             <StatusMetric
               compact
               label="Frecuencia"
@@ -262,7 +340,7 @@ export function StatusPanel({
             />
             <StatusMetric
               compact
-              label={isReplay ? "Intervalo" : "Ritmo"}
+              label={isReplay ? "Intervalo" : "Recepción"}
               value={
                 Number.isFinite(publishRate)
                   ? `${publishRate.toFixed(1)} msg/s`
@@ -284,21 +362,11 @@ export function StatusPanel({
               label="Tiempo"
               value={formatDuration(monitorStats.bufferDurationMs)}
             />
-            <StatusMetric
-              compact
-              label="N. muestra"
-              value={formatNumber(lastSample?.sample_index)}
-            />
-            <StatusMetric
-              compact
-              label="T. dispositivo"
-              value={formatNumber(lastSample?.time_ms, " ms")}
-            />
           </div>
         </section>
 
         <section className="panel-section safety-section">
-          <h2>Uso experimental</h2>
+          <h2>Seguridad de uso</h2>
           <p>
             Visualización académica sin finalidad diagnóstica. La escala vertical
             representa el valor digital de A0, no una señal calibrada en mV.

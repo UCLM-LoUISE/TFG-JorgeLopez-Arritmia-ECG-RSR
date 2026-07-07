@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CaptureControls } from "./components/CaptureControls";
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
@@ -6,6 +6,7 @@ import { StatusPanel } from "./components/StatusPanel";
 import { useEcgCapture } from "./hooks/useEcgCapture";
 import { useEcgReplay } from "./hooks/useEcgReplay";
 import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
+import { estimateExperimentalPulse } from "./lib/ecgPulse";
 import "./styles/app.css";
 
 const WINDOW_SECONDS = 8;
@@ -88,6 +89,16 @@ function App() {
     replayStream.replayState
   );
   const modeLabel = dataSourceMode === "live" ? "Directo" : "Replay CSV";
+  const pulseEstimate = useMemo(
+    () => ({
+      ...estimateExperimentalPulse(activeStream.sampleBufferRef.current, {
+        lookbackMs: WINDOW_SECONDS * 1000
+      }),
+      inputMode: dataSourceMode,
+      inputSampleCount: activeStream.sampleCount
+    }),
+    [activeStream.sampleBufferRef, activeStream.sampleCount, dataSourceMode]
+  );
 
   function handleDataSourceModeChange(nextMode) {
     if (nextMode === "replay" && capture.captureState.activeCapture) {
@@ -233,6 +244,7 @@ function App() {
             dataSourceMode={dataSourceMode}
             lastSample={activeStream.lastSample}
             monitorStats={activeStream.monitorStats}
+            pulseEstimate={pulseEstimate}
             replayState={replayStream.replayState}
             wsUrl={liveStream.wsUrl}
             windowSeconds={WINDOW_SECONDS}

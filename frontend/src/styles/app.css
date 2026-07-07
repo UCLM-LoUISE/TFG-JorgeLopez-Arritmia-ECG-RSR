@@ -1,5 +1,5 @@
 :root {
-  --shell-padding: clamp(8px, 1.1vh, 14px);
+  --shell-padding: clamp(6px, 0.8vh, 10px);
   color: #ecfff5;
   background: #050605;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -44,7 +44,7 @@ select:focus-visible {
 
 .app-shell {
   display: flex;
-  width: min(1680px, 100%);
+  width: min(1920px, calc(100vw - 12px));
   height: 100svh;
   height: 100dvh;
   min-height: 0;
@@ -760,7 +760,7 @@ h1 {
 
 .monitor-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(360px, 24vw, 390px);
+  grid-template-columns: minmax(0, 1fr) clamp(460px, 30vw, 600px);
   gap: 0;
   flex: 1 1 auto;
   min-height: 0;
@@ -891,10 +891,10 @@ h1 {
 .status-panel {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   min-width: 0;
   min-height: 0;
-  padding: 12px 13px;
+  padding: 12px 14px;
   background:
     linear-gradient(180deg, rgba(10, 15, 13, 0.98), rgba(5, 8, 7, 1));
   overflow: hidden;
@@ -903,11 +903,170 @@ h1 {
 .status-content {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: rgba(111, 232, 255, 0.42) transparent;
+  scrollbar-width: thin;
+}
+
+.status-content::-webkit-scrollbar {
+  width: 5px;
+}
+
+.status-content::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(111, 232, 255, 0.34);
+}
+
+.clinical-card {
+  position: relative;
   overflow: hidden;
+  margin-bottom: 10px;
+  border: 1px solid rgba(236, 255, 245, 0.12);
+  border-radius: 8px;
+  padding: 13px 14px;
+  background:
+    linear-gradient(180deg, rgba(13, 20, 17, 0.98), rgba(3, 7, 5, 0.98));
+}
+
+.clinical-card::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: rgba(111, 232, 255, 0.58);
+  content: "";
+}
+
+.pulse-card {
+  border-color: rgba(53, 255, 134, 0.24);
+  background:
+    radial-gradient(circle at 85% 22%, rgba(53, 255, 134, 0.14), transparent 34%),
+    linear-gradient(180deg, rgba(8, 23, 15, 0.98), rgba(3, 8, 5, 0.98));
+  box-shadow: inset 0 0 32px rgba(53, 255, 134, 0.045);
+}
+
+.pulse-card::before {
+  background: #35ff86;
+  box-shadow: 0 0 18px rgba(53, 255, 134, 0.48);
+}
+
+.signal-card {
+  border-color: rgba(111, 232, 255, 0.18);
+}
+
+.clinical-card-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.clinical-card-header span {
+  display: block;
+  color: #6fe8ff;
+  font-size: 0.72rem;
+  font-weight: 880;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.clinical-card-header strong {
+  display: block;
+  margin-top: 5px;
+  color: #f2fff8;
+  font-size: 1rem;
+  line-height: 1.05;
+}
+
+.pulse-reading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 12px 0 10px;
+  color: #35ff86;
+  text-shadow: 0 0 28px rgba(53, 255, 134, 0.44);
+}
+
+.pulse-reading strong {
+  font-size: clamp(4.2rem, 6.3vw, 6.2rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 940;
+  letter-spacing: 0;
+  line-height: 0.78;
+}
+
+.pulse-reading span {
+  color: #bdf9d5;
+  font-size: 1.12rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pulse-support-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.clinical-card .status-metric {
+  border-color: rgba(236, 255, 245, 0.12);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.clinical-card-note {
+  margin: 10px 0 0;
+  color: #bdd0c6;
+  font-size: 0.82rem;
+  line-height: 1.34;
+}
+
+.quality-pill {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 209, 102, 0.3);
+  border-radius: 999px;
+  padding: 5px 9px;
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.07);
+  font-size: 0.66rem;
+  font-weight: 880;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.quality-pill.ok {
+  border-color: rgba(53, 255, 134, 0.34);
+  color: #35ff86;
+  background: rgba(53, 255, 134, 0.08);
+}
+
+.quality-pill.warning {
+  border-color: rgba(255, 209, 102, 0.34);
+  color: #ffd166;
+}
+
+.quality-pill.standby {
+  border-color: rgba(111, 232, 255, 0.24);
+  color: #b9ebf5;
+  background: rgba(111, 232, 255, 0.06);
+}
+
+.signal-reading-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  align-items: center;
+  margin: 12px 0 10px;
+}
+
+.main-value.compact-value {
+  margin: 0;
+  font-size: clamp(2.55rem, 3.8vw, 4rem);
 }
 
 .panel-section {
-  padding: 8px 0;
+  padding: 7px 0;
   border-bottom: 1px solid rgba(236, 255, 245, 0.1);
 }
 
@@ -918,7 +1077,7 @@ h1 {
 .panel-section h2 {
   margin: 0 0 7px;
   color: #6fe8ff;
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 860;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -927,20 +1086,37 @@ h1 {
 .section-title-row {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   align-items: center;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
+}
+
+.section-title-row.compact {
+  margin-bottom: 7px;
 }
 
 .section-title-row h2 {
   margin: 0;
 }
 
+.non-diagnostic-pill {
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 209, 102, 0.28);
+  border-radius: 999px;
+  padding: 3px 8px;
+  color: #ffd166;
+  background: rgba(255, 209, 102, 0.06);
+  font-size: 0.64rem;
+  font-weight: 860;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
 .connection-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 7px;
+  margin-bottom: 7px;
 }
 
 .connection-grid.compact {
@@ -953,9 +1129,9 @@ h1 {
   justify-content: center;
   gap: 8px;
   min-height: 30px;
-  padding: 6px 8px;
+  padding: 6px 9px;
   color: #ff7b8b;
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 850;
 }
 
@@ -976,10 +1152,10 @@ h1 {
 .main-value {
   display: flex;
   align-items: baseline;
-  gap: 9px;
-  margin: 7px 0 5px;
+  gap: 8px;
+  margin: 6px 0 5px;
   color: #35ff86;
-  font-size: clamp(2.65rem, 4.4vw, 3.8rem);
+  font-size: clamp(3rem, 4.2vw, 4.8rem);
   font-variant-numeric: tabular-nums;
   font-weight: 930;
   line-height: 0.9;
@@ -988,15 +1164,15 @@ h1 {
 
 .main-value span {
   color: #8fa299;
-  font-size: 0.86rem;
+  font-size: 0.9rem;
   font-weight: 850;
 }
 
 .metric-note {
   margin: 0 0 8px;
   color: #a7b9af;
-  font-size: 0.76rem;
-  line-height: 1.32;
+  font-size: 0.78rem;
+  line-height: 1.3;
 }
 
 .range-meter {
@@ -1011,22 +1187,22 @@ h1 {
 
 .range-meter div {
   min-width: 0;
-  padding: 7px 8px;
+  padding: 8px 10px;
   background: #060807;
 }
 
 .range-meter strong {
   display: block;
-  margin-top: 3px;
+  margin-top: 4px;
   color: #f2fff8;
-  font-size: 0.84rem;
+  font-size: 0.92rem;
   overflow-wrap: anywhere;
 }
 
 .status-mosaic {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
   min-width: 0;
 }
 
@@ -1034,14 +1210,14 @@ h1 {
   min-width: 0;
   border: 1px solid rgba(236, 255, 245, 0.09);
   border-radius: 6px;
-  padding: 7px 8px;
+  padding: 8px 10px;
   background: rgba(2, 4, 3, 0.58);
 }
 
 .status-metric span {
   display: block;
   color: #8fa299;
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 820;
   line-height: 1;
   text-transform: uppercase;
@@ -1050,9 +1226,9 @@ h1 {
 .status-metric strong {
   display: block;
   min-width: 0;
-  margin-top: 4px;
+  margin-top: 5px;
   color: #f2fff8;
-  font-size: 0.82rem;
+  font-size: 0.9rem;
   font-weight: 800;
   line-height: 1.08;
   overflow: hidden;
@@ -1061,19 +1237,19 @@ h1 {
 }
 
 .status-metric.compact {
-  padding: 6px 7px;
+  padding: 7px 9px;
 }
 
 .replay-mosaic .status-metric:first-child {
   grid-column: 1 / -1;
 }
 
-.communication-mosaic .status-metric:nth-child(-n + 2) {
-  grid-column: 1 / -1;
+.communication-mosaic .status-metric:first-child {
+  grid-column: auto;
 }
 
 .communication-mosaic .status-metric strong {
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   line-height: 1.16;
   overflow: visible;
   overflow-wrap: anywhere;
@@ -1081,8 +1257,8 @@ h1 {
   white-space: normal;
 }
 
-.identity-mosaic .status-metric:last-child {
-  grid-column: 1 / -1;
+.session-mosaic {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .warning {
@@ -1098,11 +1274,26 @@ h1 {
 }
 
 .alert-section p,
-.safety-section p {
+.safety-section p,
+.estimate-note,
+.connection-alert {
   margin: 0;
   color: #c8d6cf;
   font-size: 0.78rem;
   line-height: 1.34;
+}
+
+.estimate-note {
+  margin-top: 6px;
+  color: #a7b9af;
+  font-size: 0.76rem;
+}
+
+.connection-alert {
+  margin-top: 5px;
+  border-left: 2px solid rgba(255, 77, 100, 0.7);
+  padding-left: 7px;
+  color: #ff9aa6;
 }
 
 .safety-section {
@@ -1116,7 +1307,7 @@ h1 {
 .clear-button {
   flex: 0 0 auto;
   width: 100%;
-  min-height: 38px;
+  min-height: 40px;
   margin-top: 0;
   border: 1px solid rgba(111, 232, 255, 0.36);
   border-radius: 6px;
