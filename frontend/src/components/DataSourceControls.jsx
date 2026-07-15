@@ -1,32 +1,69 @@
+import { useId, useState } from "react";
+import { Icon } from "./Icons";
+
 const SPEED_OPTIONS = [0.5, 1, 2];
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) {
+    return "Tamaño desconocido";
+  }
+
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatClock(milliseconds) {
+  if (!Number.isFinite(milliseconds) || milliseconds < 0) {
+    return "00:00.0";
+  }
+
+  const totalSeconds = milliseconds / 1000;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds - minutes * 60;
+
+  return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
+}
 
 function formatReplayStatus(status) {
   const labels = {
-    idle: "Sin CSV",
-    ready: "CSV listo",
+    idle: "Sin archivo",
+    loading: "Validando CSV",
+    ready: "Preparado",
     playing: "Reproduciendo",
     paused: "Pausado",
     finished: "Finalizado",
-    error: "Error CSV"
+    error: "Archivo no válido"
   };
 
   return labels[status] || status;
 }
 
 export function DataSourceControls({
-  mode,
-  onModeChange,
   replayState,
-  captureActive = false,
   onLoadCsv,
   onPlay,
   onPause,
   onRestart,
-  onSpeedChange
+  onSpeedChange,
+  onSeek,
+  onSkip
 }) {
-  const replayEnabled = replayState.loadedCount > 0;
-  const isReplayMode = mode === "replay";
+  const inputId = useId();
+  const [dragging, setDragging] = useState(false);
+  const hasFile = replayState.loadedCount > 0;
   const isPlaying = replayState.status === "playing";
+  const progress = hasFile && replayState.durationMs > 0
+    ? Math.min(100, replayState.currentTimeMs / replayState.durationMs * 100)
+    : replayState.status === "finished"
+      ? 100
+      : 0;
 
   function handleFileChange(event) {
     const file = event.target.files?.[0];
@@ -38,109 +75,184 @@ export function DataSourceControls({
     event.target.value = "";
   }
 
+  function handleDrop(event) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files?.[0];
+
+    if (file) {
+      onLoadCsv(file);
+    }
+  }
+
   return (
-    <section className="data-source-panel" aria-label="Fuente de datos ECG">
-      <div className="source-tabs" role="group" aria-label="Modo de visualización">
-        <button
-          className={mode === "live" ? "source-tab active" : "source-tab"}
-          type="button"
-          onClick={() => onModeChange("live")}
-        >
-          <strong>Directo</strong>
-          <span>Dispositivo</span>
-        </button>
-        <button
-          className={isReplayMode ? "source-tab active" : "source-tab"}
-          disabled={captureActive}
-          title={captureActive ? "Finaliza el guardado local antes de abrir replay." : undefined}
-          type="button"
-          onClick={() => onModeChange("replay")}
-        >
-          <strong>Replay CSV</strong>
-          <span>Captura local</span>
-        </button>
+    <section
+      className="source-workbench replay-workbench"
+      aria-busy={replayState.loading}
+      aria-labelledby="replay-workbench-title"
+    >
+      <div
+        className={`csv-dropzone ${dragging ? "is-dragging" : ""} ${replayState.status === "error" ? "has-error" : ""}`}
+        onDragEnter={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setDragging(false);
+          }
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={handleDrop}
+      >
+        <Icon name="upload" size={22} />
+        <div>
+          <h2 id="replay-workbench-title">
+            {replayState.fileName || "Abrir una captura CSV"}
+          </h2>
+          <p>
+            {replayState.fileName
+              ? `${formatBytes(replayState.fileSize)} · ${replayState.loadedCount} muestras válidas`
+              : "Arrastra el archivo aquí o selecciónalo desde tu equipo"}
+          </p>
+        </div>
+        <label className="file-button" htmlFor={inputId}>
+          Seleccionar CSV
+          <input
+            className="visually-hidden"
+            id={inputId}
+            accept=".csv,text/csv"
+            type="file"
+            onChange={handleFileChange}
+          />
+        </label>
       </div>
 
-      {isReplayMode ? (
-        <div className="replay-controls">
-          <div className="control-cluster">
-            <span className="control-label">Captura</span>
-            <label className="file-picker">
-              <span>Cargar CSV</span>
-              <input accept=".csv,text/csv" type="file" onChange={handleFileChange} />
-            </label>
-          </div>
+      <div className="replay-transport">
+        <div className="transport-buttons" role="group" aria-label="Controles de reproducción">
+          <button
+            className="transport-button"
+            disabled={!hasFile}
+            type="button"
+            aria-label="Retroceder 5 segundos"
+            onClick={() => onSkip(-5000)}
+          >
+            <Icon name="back" size={18} />
+            <span>5 s</span>
+          </button>
+          <button
+            aria-label={isPlaying
+              ? "Pausar reproducción"
+              : replayState.status === "paused"
+                ? "Reanudar reproducción"
+                : "Iniciar reproducción"}
+            className="transport-button primary"
+            disabled={!hasFile}
+            type="button"
+            onClick={isPlaying ? onPause : onPlay}
+          >
+            <Icon name={isPlaying ? "pause" : "play"} size={18} />
+            <span>{isPlaying ? "Pausar" : replayState.status === "paused" ? "Reanudar" : "Reproducir"}</span>
+          </button>
+          <button
+            aria-label="Reiniciar replay desde el principio"
+            className="transport-button"
+            disabled={!hasFile}
+            type="button"
+            onClick={onRestart}
+          >
+            <Icon name="refresh" size={18} />
+            <span>Reiniciar</span>
+          </button>
+          <button
+            className="transport-button"
+            disabled={!hasFile}
+            type="button"
+            aria-label="Avanzar 5 segundos"
+            onClick={() => onSkip(5000)}
+          >
+            <span>5 s</span>
+            <Icon name="forward" size={18} />
+          </button>
+        </div>
 
-          <div className="control-cluster">
-            <span className="control-label">Reproducción</span>
-            <div className="replay-actions" role="group" aria-label="Controles replay">
-              <button
-                className="control-button primary"
-                disabled={!replayEnabled || isPlaying}
-                type="button"
-                onClick={onPlay}
-              >
-                Reproducir
-              </button>
-              <button
-                className="control-button"
-                disabled={!isPlaying}
-                type="button"
-                onClick={onPause}
-              >
-                Pausar
-              </button>
-              <button
-                className="control-button"
-                disabled={!replayEnabled}
-                type="button"
-                onClick={onRestart}
-              >
-                Reiniciar
-              </button>
-            </div>
-          </div>
+        <div className="replay-timeline">
+          <span>{formatClock(replayState.currentTimeMs)}</span>
+          <label>
+            <span className="visually-hidden">Posición del replay</span>
+            <input
+              disabled={!hasFile}
+              max="100"
+              min="0"
+              step="0.1"
+              type="range"
+              value={progress}
+              aria-valuetext={`${formatClock(replayState.currentTimeMs)} de ${formatClock(replayState.durationMs)}`}
+              onChange={(event) => onSeek(Number(event.target.value))}
+            />
+          </label>
+          <span>{formatClock(replayState.durationMs)}</span>
+        </div>
 
-          <div className="control-cluster speed-picker">
-            <span className="control-label">Velocidad</span>
-            <div className="speed-segmented" role="group" aria-label="Velocidad replay">
-              {SPEED_OPTIONS.map((speed) => (
-                <button
-                  className={
-                    replayState.speed === speed
-                      ? "speed-button active"
-                      : "speed-button"
-                  }
-                  key={speed}
-                  type="button"
-                  onClick={() => onSpeedChange(speed)}
-                >
-                  {speed}x
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="replay-speed" role="group" aria-label="Velocidad del replay">
+          {SPEED_OPTIONS.map((speed) => (
+            <button
+              className={replayState.speed === speed ? "is-active" : ""}
+              key={speed}
+              type="button"
+              aria-pressed={replayState.speed === speed}
+              onClick={() => onSpeedChange(speed)}
+            >
+              {speed}×
+            </button>
+          ))}
+        </div>
+      </div>
 
-          <div className="replay-summary" aria-live="polite">
+      <div className={`replay-file-details ${hasFile || replayState.status === "error" ? "" : "is-empty"}`}>
+        {(hasFile || replayState.status === "error") && (
+          <div className="replay-state-line">
+            <span className={`status-dot ${replayState.status === "error" ? "offline" : isPlaying ? "replay" : "standby"}`} aria-hidden="true" />
             <strong>{formatReplayStatus(replayState.status)}</strong>
-            <span>
-              {replayState.fileName || "Selecciona un samples.csv"} ·{" "}
-              {replayState.playedCount}/{replayState.loadedCount} muestras
-            </span>
-            {replayState.ignoredRows > 0 && (
-              <span>{replayState.ignoredRows} filas ignoradas sin value numérico</span>
-            )}
-            {replayState.error && <span className="warning">{replayState.error}</span>}
+            <span>{replayState.playedCount}/{replayState.loadedCount} muestras</span>
           </div>
-        </div>
-      ) : (
-        <div className="source-hint">
-          <strong>Entrada en vivo preparada</strong>
-          <span>
-            Requiere dispositivo ECG, broker MQTT y backend WebSocket activos.
-          </span>
-        </div>
-      )}
+        )}
+
+        {hasFile && (
+          <dl>
+            <div>
+              <dt>Filas</dt>
+              <dd>{replayState.totalRows}</dd>
+            </div>
+            <div>
+              <dt>Válidas</dt>
+              <dd>{replayState.loadedCount}</dd>
+            </div>
+            <div>
+              <dt>Ignoradas</dt>
+              <dd>{replayState.ignoredRows}</dd>
+            </div>
+            <div>
+              <dt>Frecuencia temporal</dt>
+              <dd>{Number.isFinite(replayState.detectedSamplingRateHz) ? `${replayState.detectedSamplingRateHz.toFixed(1)} Hz` : "No detectada"}</dd>
+            </div>
+            <div className="recognized-fields">
+              <dt>Campos reconocidos</dt>
+              <dd>{replayState.recognizedFields.join(", ") || "value"}</dd>
+            </div>
+          </dl>
+        )}
+
+        {replayState.error && <p className="replay-error" role="alert">{replayState.error}</p>}
+        {replayState.warnings?.length > 0 && (
+          <details className="replay-warnings">
+            <summary>{replayState.warnings.length} advertencias de parseo</summary>
+            <ul>
+              {replayState.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+            </ul>
+          </details>
+        )}
+      </div>
     </section>
   );
 }

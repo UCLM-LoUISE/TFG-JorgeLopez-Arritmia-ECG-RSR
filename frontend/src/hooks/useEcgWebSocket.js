@@ -7,6 +7,7 @@ import {
 } from "../lib/ecgStream";
 
 const DEFAULT_WS_URL = "ws://localhost:4000/ws/ecg";
+const RECONNECT_DELAY_MS = 3000;
 
 function samplesFromMessage(message) {
   if (message.type === "ecg_sample") {
@@ -31,6 +32,8 @@ function samplesFromMessage(message) {
 
 const INITIAL_CONNECTION = {
   websocketConnected: false,
+  websocketPhase: "disabled",
+  reconnectAttempt: 0,
   mqttConnected: false,
   mqttTopic: null,
   lastMqttMessageAt: null,
@@ -49,37 +52,109 @@ export function useEcgWebSocket({ enabled = true } = {}) {
   const [lastSample, setLastSample] = useState(null);
   const [monitorStats, setMonitorStats] = useState(INITIAL_MONITOR_STATS);
 
-  const [connection, setConnection] = useState(INITIAL_CONNECTION);
+  const [connection, setConnection] = useState(() => ({
+    ...INITIAL_CONNECTION,
+    websocketPhase: enabled ? "connecting" : "disabled"
+  }));
 
   const wsRef = useRef(null);
 
   useEffect(() => {
     if (!enabled) {
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
-      }
-
-      setConnection(INITIAL_CONNECTION);
+      setConnection({
+        ...INITIAL_CONNECTION,
+        websocketPhase: "disabled"
+      });
       return undefined;
     }
 
-    let reconnectTimeout = null;
-    let manuallyClosed = false;
+    let reconnectTimeoutId = null;
+    let disposed = false;
+    let hasConnected = false;
+    let reconnectAttempt = 0;
+
+    function clearReconnectTimer() {
+      if (reconnectTimeoutId !== null) {
+        window.clearTimeout(reconnectTimeoutId);
+        reconnectTimeoutId = null;
+      }
+    }
+
+    function scheduleReconnect() {
+      if (disposed) {
+        return;
+      }
+
+      reconnectAttempt += 1;
+
+      setConnection((previous) => ({
+        ...previous,
+        websocketConnected: false,
+        websocketPhase: hasConnected ? "reconnecting" : "unavailable",
+        reconnectAttempt,
+        mqttConnected: false
+      }));
+
+      clearReconnectTimer();
+      reconnectTimeoutId = window.setTimeout(connect, RECONNECT_DELAY_MS);
+    }
 
     function connect() {
-      const ws = new WebSocket(wsUrl);
+      if (disposed) {
+        return;
+      }
+
+      clearReconnectTimer();
+
+      setConnection((previous) => ({
+        ...previous,
+        websocketConnected: false,
+        websocketPhase: reconnectAttempt > 0
+          ? hasConnected
+            ? "reconnecting"
+            : "unavailable"
+          : "connecting",
+        reconnectAttempt,
+        mqttConnected: false
+      }));
+
+      let ws;
+
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch {
+        setConnection((previous) => ({
+          ...previous,
+          error: "No se ha podido iniciar la conexión WebSocket."
+        }));
+        scheduleReconnect();
+        return;
+      }
+
       wsRef.current = ws;
 
       ws.onopen = () => {
+        if (disposed || wsRef.current !== ws) {
+          return;
+        }
+
+        reconnectAttempt = 0;
+        hasConnected = true;
+
         setConnection((previous) => ({
           ...previous,
           websocketConnected: true,
+          websocketPhase: "connected",
+          reconnectAttempt: 0,
           error: null
         }));
       };
 
       ws.onmessage = (event) => {
+        if (disposed || wsRef.current !== ws) {
+          return;
+        }
+
         try {
           const message = JSON.parse(event.data);
 
@@ -87,6 +162,9 @@ export function useEcgWebSocket({ enabled = true } = {}) {
             setConnection((previous) => ({
               ...previous,
               websocketConnected: Boolean(message.websocket_connected),
+              websocketPhase: message.websocket_connected
+                ? "connected"
+                : previous.websocketPhase,
               mqttConnected: Boolean(message.mqtt_connected),
               mqttTopic: message.mqtt_topic || previous.mqttTopic,
               lastMqttMessageAt: message.last_mqtt_message_at || null,
@@ -101,6 +179,9 @@ export function useEcgWebSocket({ enabled = true } = {}) {
               ...previous,
               mqttConnected: Boolean(message.mqtt_connected),
               mqttTopic: message.topic || previous.mqttTopic,
+              lastMqttError: message.mqtt_connected
+                ? null
+                : previous.lastMqttError,
               error: null
             }));
             return;
@@ -109,7 +190,6 @@ export function useEcgWebSocket({ enabled = true } = {}) {
           if (message.type === "ecg_parse_error") {
             setConnection((previous) => ({
               ...previous,
-              mqttConnected: false,
               lastMqttError: message.error,
               error: message.error
             }));
@@ -154,6 +234,10 @@ export function useEcgWebSocket({ enabled = true } = {}) {
       };
 
       ws.onerror = () => {
+        if (disposed || wsRef.current !== ws) {
+          return;
+        }
+
         setConnection((previous) => ({
           ...previous,
           error: "Error en la conexión WebSocket."
@@ -161,28 +245,33 @@ export function useEcgWebSocket({ enabled = true } = {}) {
       };
 
       ws.onclose = () => {
-        setConnection((previous) => ({
-          ...previous,
-          websocketConnected: false
-        }));
-
-        if (!manuallyClosed) {
-          reconnectTimeout = setTimeout(connect, 3000);
+        if (disposed || wsRef.current !== ws) {
+          return;
         }
+
+        wsRef.current = null;
+        scheduleReconnect();
       };
     }
 
     connect();
 
     return () => {
-      manuallyClosed = true;
+      disposed = true;
+      clearReconnectTimer();
 
-      if (reconnectTimeout) {
-        clearTimeout(reconnectTimeout);
-      }
+      const ws = wsRef.current;
 
-      if (wsRef.current) {
-        wsRef.current.close();
+      if (ws) {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        ws.close();
+
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
       }
     };
   }, [enabled, wsUrl]);

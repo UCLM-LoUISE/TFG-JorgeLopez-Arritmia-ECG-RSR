@@ -1,109 +1,123 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppDialog } from "./components/AppDialog";
+import { AppHeader } from "./components/AppHeader";
 import { CaptureControls } from "./components/CaptureControls";
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
+import { EcgToolbar } from "./components/EcgToolbar";
+import { LiveSourceBar } from "./components/LiveSourceBar";
 import { StatusPanel } from "./components/StatusPanel";
+import { TechnicalPanel } from "./components/TechnicalPanel";
 import { useEcgCapture } from "./hooks/useEcgCapture";
 import { useEcgReplay } from "./hooks/useEcgReplay";
 import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
 import { estimateExperimentalPulse } from "./lib/ecgPulse";
+import { deriveRuntimeState } from "./lib/ecgStatus";
+import "./styles/tokens.css";
 import "./styles/app.css";
 
-const WINDOW_SECONDS = 8;
-
-const LIVE_SIGNAL_FLOW = [
-  "Captación",
-  "Entrada A0",
-  "Transmisión",
-  "Monitor web"
-];
-
-const REPLAY_SIGNAL_FLOW = [
-  "Captura CSV",
-  "Validación",
-  "Replay",
-  "Monitor web"
-];
-
-function getRuntimeState(dataSourceMode, connection, replayState) {
-  if (dataSourceMode === "replay") {
-    if (replayState.status === "playing") {
-      return {
-        label: "REPLAY",
-        tone: "replay"
-      };
-    }
-
-    if (replayState.status === "finished") {
-      return {
-        label: "FIN CSV",
-        tone: "standby"
-      };
-    }
-
-    if (replayState.status === "error") {
-      return {
-        label: "CSV ERROR",
-        tone: "offline"
-      };
-    }
-
-    return {
-      label: replayState.loadedCount > 0 ? "CSV LISTO" : "REPLAY CSV",
-      tone: "standby"
-    };
-  }
-
-  if (!connection.websocketConnected) {
-    return {
-      label: "SIN WS",
-      tone: "offline"
-    };
-  }
-
-  if (!connection.mqttConnected) {
-    return {
-      label: "SIN MQTT",
-      tone: "standby"
-    };
-  }
-
-  return {
-    label: "DIRECTO",
-    tone: "live"
-  };
-}
+const DEFAULT_WINDOW_SECONDS = 8;
 
 function App() {
+  const appRef = useRef(null);
   const [dataSourceMode, setDataSourceMode] = useState("live");
   const [colorMode, setColorMode] = useState("dark");
+  const [windowSeconds, setWindowSeconds] = useState(DEFAULT_WINDOW_SECONDS);
+  const [scaleMode, setScaleMode] = useState("auto");
+  const [showGrid, setShowGrid] = useState(true);
+  const [showPeakMarkers, setShowPeakMarkers] = useState(true);
+  const [visualizationPaused, setVisualizationPaused] = useState(false);
+  const [frozenAnalysisSnapshot, setFrozenAnalysisSnapshot] = useState(null);
+  const [presentationMode, setPresentationMode] = useState(false);
+  const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
+  const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live" });
   const replayStream = useEcgReplay();
   const activeStream = dataSourceMode === "live" ? liveStream : replayStream;
-  const isLightMode = colorMode === "light";
-  const signalFlow =
-    dataSourceMode === "live" ? LIVE_SIGNAL_FLOW : REPLAY_SIGNAL_FLOW;
 
-  const runtimeState = getRuntimeState(
-    dataSourceMode,
-    activeStream.connection,
-    replayStream.replayState
-  );
-  const modeLabel = dataSourceMode === "live" ? "Directo" : "Replay CSV";
-  const pulseEstimate = useMemo(
-    () => ({
-      ...estimateExperimentalPulse(activeStream.sampleBufferRef.current, {
-        lookbackMs: WINDOW_SECONDS * 1000
-      }),
-      inputMode: dataSourceMode,
-      inputSampleCount: activeStream.sampleCount
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
+
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    const documentRoot = document.documentElement;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    const isLightMode = colorMode === "light";
+
+    documentRoot.classList.toggle("light-theme", isLightMode);
+    documentRoot.classList.toggle("dark-theme", !isLightMode);
+    themeMeta?.setAttribute("content", isLightMode ? "#e5ecef" : "#081216");
+
+    return () => {
+      documentRoot.classList.remove("light-theme", "dark-theme");
+    };
+  }, [colorMode]);
+
+  useEffect(() => {
+    function handleFullscreenChange() {
+      if (!document.fullscreenElement) {
+        setPresentationMode(false);
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape" && presentationMode && !document.fullscreenElement) {
+        setPresentationMode(false);
+      }
+    }
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [presentationMode]);
+
+  const runtimeState = useMemo(
+    () => deriveRuntimeState({
+      mode: dataSourceMode,
+      connection: activeStream.connection,
+      replayState: replayStream.replayState,
+      sampleCount: activeStream.sampleCount,
+      lastReceivedAt: activeStream.monitorStats.lastReceivedAt,
+      now,
+      publishIntervalMs: activeStream.monitorStats.publishIntervalMs
     }),
-    [activeStream.sampleBufferRef, activeStream.sampleCount, dataSourceMode]
+    [
+      activeStream.connection,
+      activeStream.monitorStats.lastReceivedAt,
+      activeStream.monitorStats.publishIntervalMs,
+      activeStream.sampleCount,
+      dataSourceMode,
+      now,
+      replayStream.replayState
+    ]
+  );
+
+  const pulseEstimate = useMemo(
+    () => estimateExperimentalPulse(activeStream.sampleBufferRef.current, {
+      lookbackMs: Math.max(windowSeconds, 10) * 1000
+    }),
+    // El buffer se muta in situ; ambos contadores invalidan este análisis de forma intencionada.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+    [
+      activeStream.monitorStats.receivedCount,
+      activeStream.sampleBufferRef,
+      activeStream.sampleCount,
+      windowSeconds
+    ]
   );
 
   function handleDataSourceModeChange(nextMode) {
     if (nextMode === "replay" && capture.captureState.activeCapture) {
+      setCaptureDialogOpen(true);
       return;
     }
 
@@ -111,6 +125,8 @@ function App() {
       replayStream.pause();
     }
 
+    setVisualizationPaused(false);
+    setFrozenAnalysisSnapshot(null);
     setDataSourceMode(nextMode);
   }
 
@@ -122,152 +138,206 @@ function App() {
     }
 
     replayStream.loadCsvText(loadedCapture.csvText, loadedCapture.fileName);
+    setVisualizationPaused(false);
+    setFrozenAnalysisSnapshot(null);
     setDataSourceMode("replay");
+    setCaptureDialogOpen(false);
   }
 
+  async function togglePresentationMode() {
+    if (presentationMode) {
+      setPresentationMode(false);
+
+      if (document.fullscreenElement) {
+        await document.exitFullscreen?.().catch(() => undefined);
+      }
+
+      return;
+    }
+
+    setCaptureDialogOpen(false);
+    setTechnicalDialogOpen(false);
+    setPresentationMode(true);
+
+    if (appRef.current?.requestFullscreen) {
+      await appRef.current.requestFullscreen().catch(() => undefined);
+    }
+  }
+
+  function handleToggleVisualization() {
+    if (dataSourceMode !== "live") {
+      return;
+    }
+
+    if (visualizationPaused) {
+      setVisualizationPaused(false);
+      setFrozenAnalysisSnapshot(null);
+      return;
+    }
+
+    if (activeStream.sampleCount < 2) {
+      return;
+    }
+
+    setFrozenAnalysisSnapshot({
+      lastSample: activeStream.lastSample,
+      monitorStats: { ...activeStream.monitorStats },
+      pulseEstimate,
+      now
+    });
+    setVisualizationPaused(true);
+  }
+
+  function handleClearSignal() {
+    setVisualizationPaused(false);
+    setFrozenAnalysisSnapshot(null);
+    activeStream.clearSamples();
+  }
+
+  const modeContextLabel = dataSourceMode === "live"
+    ? "Directo · adquisición"
+    : "Replay CSV · revisión de captura";
+  const leadLabel = activeStream.lastSample?.lead && activeStream.lastSample.lead !== "unknown"
+    ? activeStream.lastSample.lead
+    : "Derivación no confirmada";
+  const frozenStatus = visualizationPaused ? frozenAnalysisSnapshot : null;
+
   return (
-    <main className={`app-shell ${isLightMode ? "light-theme" : "dark-theme"}`}>
-      <section
-        className={`monitor-console ${isLightMode ? "light-mode" : "dark-mode"}`}
-        aria-label="Monitor ECG experimental"
-      >
-        {capture.captureState.lastAction && (
-          <div className="app-toast success" role="status" aria-live="polite">
-            <span className="toast-dot" />
-            <strong>{capture.captureState.lastAction}</strong>
-          </div>
-        )}
+    <div
+      ref={appRef}
+      className={`research-monitor mode-${dataSourceMode} ${colorMode === "light" ? "light-theme" : "dark-theme"} ${presentationMode ? "presentation-mode" : ""}`}
+    >
+      <AppHeader
+        captureActive={Boolean(capture.captureState.activeCapture)}
+        colorMode={colorMode}
+        mode={dataSourceMode}
+        presentationMode={presentationMode}
+        runtimeState={runtimeState}
+        onModeChange={handleDataSourceModeChange}
+        onOpenCaptures={() => setCaptureDialogOpen(true)}
+        onOpenTechnical={() => setTechnicalDialogOpen(true)}
+        onToggleColorMode={() => setColorMode(colorMode === "light" ? "dark" : "light")}
+        onTogglePresentation={togglePresentationMode}
+      />
 
-        <header className="console-header">
-          <div className="brand-block">
-            <span className="eyebrow">TFG ECG Monitor</span>
-            <h1>Monitor web de señal ECG experimental</h1>
-            <p>
-              Visualización académica de señal ECG experimental. La lectura se
-              presenta como valor digital A0 en rango 0-1023, sin calibración
-              clínica en mV.
-            </p>
-          </div>
-
-          <div className="header-readouts" aria-label="Estado operativo">
-            <div className={`live-badge ${runtimeState.tone}`}>
-              <span className="pulse-dot" />
-              {runtimeState.label}
+      <main className="monitor-workspace">
+        <section className="signal-workspace" aria-labelledby="signal-workspace-title">
+          <header className="signal-heading">
+            <div>
+              <span className="section-eyebrow">{modeContextLabel}</span>
+              <h2 id="signal-workspace-title">Señal ECG</h2>
             </div>
-            <button
-              className={`theme-toggle ${isLightMode ? "light" : "dark"}`}
-              type="button"
-              aria-label={`Cambiar a modo ${isLightMode ? "oscuro" : "claro"}`}
-              onClick={() => setColorMode(isLightMode ? "dark" : "light")}
-            >
-              <span>Modo visual</span>
-              <strong>{isLightMode ? "Claro" : "Oscuro"}</strong>
-            </button>
-            <div className="header-metric">
-              <span>Buffer</span>
-              <strong>{activeStream.sampleCount}</strong>
+            <div className="signal-context" aria-label="Contexto de la señal">
+              <span className="context-caution">Uso experimental · no diagnóstico</span>
+              <span>ADC crudo · 0–1023 · sin calibrar</span>
+              <span>{leadLabel}</span>
             </div>
-            <div className="header-metric">
-              <span>Ventana</span>
-              <strong>{WINDOW_SECONDS}s</strong>
-            </div>
-          </div>
-        </header>
+          </header>
 
-        <div className="system-strip" aria-label="Resumen operativo del sistema">
-          <div className="workflow-rail" aria-label="Flujo de señal">
-            {signalFlow.map((step, index) => (
-              <div className="flow-step" key={step}>
-                <span>{step}</span>
-                {index < signalFlow.length - 1 && <b aria-hidden="true" />}
-              </div>
-            ))}
-          </div>
+          <EcgToolbar
+            dataSourceMode={dataSourceMode}
+            freezeAvailable={activeStream.sampleCount > 1}
+            scaleMode={scaleMode}
+            showGrid={showGrid}
+            showPeakMarkers={showPeakMarkers}
+            visualizationPaused={visualizationPaused}
+            windowSeconds={windowSeconds}
+            onClear={handleClearSignal}
+            onScaleModeChange={setScaleMode}
+            onToggleGrid={() => setShowGrid((visible) => !visible)}
+            onTogglePeakMarkers={() => setShowPeakMarkers((visible) => !visible)}
+            onToggleVisualization={handleToggleVisualization}
+            onWindowChange={setWindowSeconds}
+          />
 
-          <div className="source-context" aria-label="Contexto de visualización">
-            <div className="context-metric">
-              <span>Fuente activa</span>
-              <strong>{modeLabel}</strong>
-            </div>
-            <div className="context-metric">
-              <span>Canal</span>
-              <strong>A0 digital</strong>
-            </div>
-            <div className="context-metric accent">
-              <span>Uso</span>
-              <strong>No diagnóstico</strong>
-            </div>
-          </div>
-        </div>
-
-        <DataSourceControls
-          mode={dataSourceMode}
-          replayState={replayStream.replayState}
-          captureActive={Boolean(capture.captureState.activeCapture)}
-          onModeChange={handleDataSourceModeChange}
-          onLoadCsv={replayStream.loadCsvFile}
-          onPlay={replayStream.play}
-          onPause={replayStream.pause}
-          onRestart={replayStream.restart}
-          onSpeedChange={replayStream.setSpeed}
-        />
-
-        <CaptureControls
-          mode={dataSourceMode}
-          captureState={capture.captureState}
-          onStartCapture={capture.startCapture}
-          onStopCapture={capture.stopCapture}
-          onLoadSavedCapture={handleLoadSavedCapture}
-          onDeleteSession={capture.deleteSession}
-          onDeleteSubject={capture.deleteSubject}
-          onRefresh={capture.refreshCaptures}
-        />
-
-        <section className="monitor-layout">
-          <div className="wave-column">
-            <div className="wave-toolbar">
-              <div>
-                <span className="lead-label">Canal principal</span>
-                <strong>ECG experimental / entrada A0</strong>
-              </div>
-              <div className="toolbar-tags">
-                <span>Escala adaptativa</span>
-                <span>A0 crudo 0-1023</span>
-                <span>{modeLabel}</span>
-              </div>
-            </div>
-
-            <EcgMonitor
-              sampleBufferRef={activeStream.sampleBufferRef}
-              sampleCount={activeStream.sampleCount}
-              lastSample={activeStream.lastSample}
-              connection={activeStream.connection}
-              colorMode={colorMode}
-              dataSourceMode={dataSourceMode}
-              replayState={replayStream.replayState}
-              windowSeconds={WINDOW_SECONDS}
-            />
-
-            <div className="clinical-disclaimer">
-              Prototipo académico sin finalidad diagnóstica. La derivación clínica
-              no está confirmada y A0 no está calibrado en mV.
-            </div>
-          </div>
-
-          <StatusPanel
-            connection={activeStream.connection}
+          <EcgMonitor
+            colorMode={colorMode}
             dataSourceMode={dataSourceMode}
             lastSample={activeStream.lastSample}
-            monitorStats={activeStream.monitorStats}
-            pulseEstimate={pulseEstimate}
+            peaks={pulseEstimate.peaks}
             replayState={replayStream.replayState}
-            wsUrl={liveStream.wsUrl}
-            windowSeconds={WINDOW_SECONDS}
-            onClear={activeStream.clearSamples}
+            runtimeState={runtimeState}
+            sampleBufferRef={activeStream.sampleBufferRef}
+            sampleCount={activeStream.sampleCount}
+            scaleMode={scaleMode}
+            showGrid={showGrid}
+            showPeakMarkers={showPeakMarkers}
+            visualizationPaused={dataSourceMode === "live" && visualizationPaused}
+            windowSeconds={windowSeconds}
           />
+
+          {dataSourceMode === "replay" ? (
+            <DataSourceControls
+              replayState={replayStream.replayState}
+              onLoadCsv={replayStream.loadCsvFile}
+              onPause={replayStream.pause}
+              onPlay={replayStream.play}
+              onRestart={replayStream.restart}
+              onSeek={replayStream.seekToPercent}
+              onSkip={replayStream.skipByMs}
+              onSpeedChange={replayStream.setSpeed}
+            />
+          ) : (
+            <LiveSourceBar
+              connection={activeStream.connection}
+              monitorStats={activeStream.monitorStats}
+            />
+          )}
         </section>
-      </section>
-    </main>
+
+        <StatusPanel
+          connection={activeStream.connection}
+          dataSourceMode={dataSourceMode}
+          lastSample={frozenStatus?.lastSample ?? activeStream.lastSample}
+          monitorStats={frozenStatus?.monitorStats ?? activeStream.monitorStats}
+          now={frozenStatus?.now ?? now}
+          pulseEstimate={frozenStatus?.pulseEstimate ?? pulseEstimate}
+          replayState={replayStream.replayState}
+        />
+      </main>
+
+      <AppDialog
+        className="capture-dialog"
+        eyebrow="Datos locales"
+        open={captureDialogOpen}
+        title="Capturas experimentales"
+        onClose={() => setCaptureDialogOpen(false)}
+      >
+        <p className="dialog-introduction">
+          Usa identificadores anónimos. Las capturas permanecen en el repositorio local y no deben incluir datos personales.
+        </p>
+        <CaptureControls
+          captureState={capture.captureState}
+          mode={dataSourceMode}
+          onDeleteSession={capture.deleteSession}
+          onDeleteSubject={capture.deleteSubject}
+          onLoadSavedCapture={handleLoadSavedCapture}
+          onRefresh={capture.refreshCaptures}
+          onStartCapture={capture.startCapture}
+          onStopCapture={capture.stopCapture}
+        />
+      </AppDialog>
+
+      <TechnicalPanel
+        apiUrl={capture.apiUrl}
+        connection={activeStream.connection}
+        lastSample={activeStream.lastSample}
+        mode={dataSourceMode}
+        monitorStats={activeStream.monitorStats}
+        open={technicalDialogOpen}
+        replayState={replayStream.replayState}
+        runtimeState={runtimeState}
+        wsUrl={liveStream.wsUrl}
+        onClose={() => setTechnicalDialogOpen(false)}
+      />
+
+      {capture.captureState.lastAction && !captureDialogOpen && (
+        <div className="app-toast" role="status" aria-live="polite">
+          <span aria-hidden="true" />
+          {capture.captureState.lastAction}
+        </div>
+      )}
+    </div>
   );
 }
 
