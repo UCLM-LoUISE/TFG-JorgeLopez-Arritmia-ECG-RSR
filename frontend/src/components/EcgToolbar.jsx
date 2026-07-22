@@ -1,0 +1,106 @@
+import { Icon } from "./Icons";
+import { canFreezeVisualization } from "../lib/ecgUiPolicy";
+
+const WINDOW_OPTIONS = [5, 8, 10, 20];
+
+function ToggleButton({ active, disabled = false, icon, label, onClick, title }) {
+  return (
+    <button
+      className={`tool-button ${active ? "is-active" : ""}`}
+      disabled={disabled}
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      onClick={onClick}
+      title={title}
+    >
+      <Icon name={icon} size={17} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
+export function EcgToolbar({
+  dataSourceMode = "live",
+  windowSeconds,
+  onWindowChange,
+  scaleMode,
+  onScaleModeChange,
+  showGrid,
+  onToggleGrid,
+  showPeakMarkers,
+  onTogglePeakMarkers,
+  freezeAvailable = true,
+  visualizationPaused,
+  onToggleVisualization,
+  onClear
+}) {
+  const showFreezeControl = canFreezeVisualization(dataSourceMode);
+
+  return (
+    <section className="ecg-toolbar" aria-label="Herramientas del visor ECG">
+      <div className="toolbar-group window-group">
+        <span className="toolbar-label">Ventana</span>
+        <div className="segmented-control" role="group" aria-label="Ventana temporal">
+          {WINDOW_OPTIONS.map((seconds) => (
+            <button
+              className={windowSeconds === seconds ? "is-active" : ""}
+              key={seconds}
+              type="button"
+              aria-pressed={windowSeconds === seconds}
+              onClick={() => onWindowChange(seconds)}
+            >
+              {seconds} s
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <label className="toolbar-select">
+        <span>Escala</span>
+        <select
+          aria-label="Escala vertical del trazado"
+          value={scaleMode}
+          onChange={(event) => onScaleModeChange(event.target.value)}
+        >
+          <option value="auto">Automática</option>
+          <option value="full">ADC completa 0–1023</option>
+        </select>
+      </label>
+
+      <div className="toolbar-actions" role="group" aria-label="Opciones del trazado">
+        <ToggleButton
+          active={showGrid}
+          icon="grid"
+          label="Cuadrícula"
+          onClick={onToggleGrid}
+        />
+        <ToggleButton
+          active={showPeakMarkers}
+          icon="peak"
+          label="Marcadores R?"
+          onClick={onTogglePeakMarkers}
+        />
+        {showFreezeControl && (
+          <ToggleButton
+            active={visualizationPaused}
+            disabled={!freezeAvailable}
+            icon={visualizationPaused ? "play" : "pause"}
+            label={visualizationPaused ? "Reanudar trazado" : "Congelar trazado"}
+            onClick={onToggleVisualization}
+            title={freezeAvailable ? undefined : "Disponible cuando haya al menos dos muestras en el visor"}
+          />
+        )}
+        <button
+          aria-label="Vaciar todas las muestras del visor"
+          className="tool-button"
+          type="button"
+          onClick={onClear}
+        >
+          <Icon name="clear" size={17} />
+          <span>Vaciar señal</span>
+        </button>
+      </div>
+    </section>
+  );
+}

@@ -1,162 +1,73 @@
-function formatNumber(value, unit = "") {
-  if (!Number.isFinite(value)) {
-    return "--";
-  }
+import {
+  deriveAnalysisDisplay,
+  deriveEmptyContextDisplay
+} from "../lib/ecgUiPolicy";
 
-  return `${Math.round(value)}${unit}`;
+function formatNumber(value) {
+  return Number.isFinite(value) ? `${Math.round(value)}` : null;
 }
 
-function formatDuration(milliseconds) {
-  if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
-    return "--";
-  }
-
-  return `${(milliseconds / 1000).toFixed(1)}s`;
-}
-
-function formatMilliseconds(milliseconds) {
-  if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
-    return "--";
-  }
-
-  return `${Math.round(milliseconds)} ms`;
-}
-
-function formatPulseValue(value) {
-  if (!Number.isFinite(value) || value <= 0) {
-    return "--";
-  }
-
-  return Math.round(value);
-}
-
-function formatTimestamp(value) {
+function formatRelativeTime(value, now, isReplay) {
   if (!value) {
-    return "--";
+    return isReplay ? "Replay aún no iniciado" : "Aún sin recepción";
   }
 
-  const date = new Date(value);
+  const timestamp = new Date(value).getTime();
 
-  if (Number.isNaN(date.getTime())) {
-    return "--";
+  if (!Number.isFinite(timestamp)) {
+    return "Fecha no disponible";
   }
 
-  return date.toLocaleTimeString("es-ES", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
-  });
+  const elapsedSeconds = Math.max(0, Math.round((now - timestamp) / 1000));
+
+  if (elapsedSeconds < 2) {
+    return "Ahora";
+  }
+
+  if (elapsedSeconds < 60) {
+    return `Hace ${elapsedSeconds} s`;
+  }
+
+  return `Hace ${Math.floor(elapsedSeconds / 60)} min`;
 }
 
-function ConnectionPill({ label, tone }) {
+function ConnectionState({ connected, label }) {
   return (
-    <span className={`connection-pill ${tone}`}>
-      <span className="status-light" />
-      {label}
-    </span>
-  );
-}
-
-function StatusMetric({ label, value, tone = "default", compact = false }) {
-  return (
-    <div className={`status-metric ${tone} ${compact ? "compact" : ""}`}>
-      <span>{label}</span>
-      <strong title={typeof value === "string" ? value : undefined}>
-        {value ?? "--"}
-      </strong>
+    <div className={`connection-state ${connected ? "connected" : "disconnected"}`}>
+      <span aria-hidden="true" />
+      <div>
+        <strong>{label}</strong>
+        <small>{connected ? "Disponible" : "Sin conexión"}</small>
+      </div>
     </div>
   );
 }
 
-function formatLead(value) {
-  if (!value || value === "unknown") {
-    return "No confirmada";
-  }
+function MetadataItem({ label, value, fallback = "No incluido" }) {
+  const hasValue = value !== undefined && value !== null && value !== "";
 
-  return value;
+  return (
+    <div className="metadata-item">
+      <dt>{label}</dt>
+      <dd className={hasValue ? undefined : "is-missing"}>{hasValue ? value : fallback}</dd>
+    </div>
+  );
 }
 
-function formatReplayStatus(status) {
-  const labels = {
-    idle: "Sin CSV",
-    ready: "CSV listo",
-    playing: "Reproduciendo",
-    paused: "Pausado",
-    finished: "Finalizado",
-    error: "Error CSV"
-  };
+function Reading({ detail, label, unit, value }) {
+  const hasValue = value !== null;
 
-  return labels[status] || status;
-}
-
-function getStreamState(connection, dataSourceMode, replayState) {
-  if (dataSourceMode === "replay") {
-    if (replayState.status === "playing") {
-      return {
-        label: "REPLAY",
-        tone: "ok"
-      };
-    }
-
-    if (replayState.status === "error") {
-      return {
-        label: "CSV ERROR",
-        tone: "error"
-      };
-    }
-
-    return {
-      label: replayState.loadedCount > 0 ? "CSV LISTO" : "REPLAY CSV",
-      tone: "standby"
-    };
-  }
-
-  if (!connection.websocketConnected) {
-    return {
-      label: "SIN WS",
-      tone: "error"
-    };
-  }
-
-  if (!connection.mqttConnected) {
-    return {
-      label: "SIN MQTT",
-      tone: "standby"
-    };
-  }
-
-  return {
-    label: "DIRECTO",
-    tone: "ok"
-  };
-}
-
-function getSignalQuality(monitorStats, peakCount) {
-  if (!Number.isFinite(monitorStats.bufferCount) || monitorStats.bufferCount < 6) {
-    return {
-      label: "Esperando señal",
-      tone: "standby"
-    };
-  }
-
-  if (!Number.isFinite(monitorStats.spread) || monitorStats.spread < 12) {
-    return {
-      label: "Baja variación",
-      tone: "warning"
-    };
-  }
-
-  if (!Number.isFinite(peakCount) || peakCount < 2) {
-    return {
-      label: "Sin picos suficientes",
-      tone: "standby"
-    };
-  }
-
-  return {
-    label: "Señal útil",
-    tone: "ok"
-  };
+  return (
+    <div className={hasValue ? "compact-reading" : "compact-reading is-empty"}>
+      <span>{label}</span>
+      {hasValue ? (
+        <strong>{value}<small>{unit}</small></strong>
+      ) : (
+        <strong className="empty-reading-label">Pendiente</strong>
+      )}
+      <p>{detail}</p>
+    </div>
+  );
 }
 
 export function StatusPanel({
@@ -166,235 +77,229 @@ export function StatusPanel({
   monitorStats,
   pulseEstimate,
   replayState,
-  wsUrl,
-  windowSeconds,
-  onClear
+  now = Date.now()
 }) {
-  const currentValue = Number.isFinite(lastSample?.value)
-    ? Math.round(lastSample.value)
-    : "--";
-  const publishRate = Number.isFinite(monitorStats.publishIntervalMs)
-    ? 1000 / monitorStats.publishIntervalMs
-    : null;
-  const spreadTone =
-    Number.isFinite(monitorStats.spread) && monitorStats.spread < 12
-      ? "warning"
-      : "default";
-  const streamState = getStreamState(connection, dataSourceMode, replayState);
   const isReplay = dataSourceMode === "replay";
-  const replayProgress = `${replayState.playedCount}/${replayState.loadedCount} muestras`;
-  const sourceValue = lastSample?.source || "A0";
-  const hasExperimentalThreshold = Number.isFinite(pulseEstimate?.detection?.threshold);
-  const peakCount = hasExperimentalThreshold && Number.isFinite(pulseEstimate?.peakCount)
+  const currentValue = formatNumber(lastSample?.value);
+  const pulseValue = formatNumber(pulseEstimate?.pulseBpm);
+  const rrValue = formatNumber(pulseEstimate?.latestRrMs);
+  const hasEstimate = pulseValue !== null;
+  const hasSamples = monitorStats.bufferCount > 0 || Boolean(lastSample);
+  const peakCount = Number.isFinite(pulseEstimate?.peakCount)
     ? pulseEstimate.peakCount
+    : 0;
+  const intervalsUsed = Number.isFinite(pulseEstimate?.intervalsUsed)
+    ? pulseEstimate.intervalsUsed
+    : 0;
+  const hasRecentRange = Number.isFinite(monitorStats?.spread);
+  const contextSample = lastSample || (isReplay ? replayState.previewSample : null);
+  const replayHasField = (field) => replayState.recognizedFields?.includes(field);
+  const technicalError = !isReplay && connection.websocketConnected
+    ? connection.error || connection.lastMqttError
     : null;
-  const detectedPeaks = Number.isFinite(peakCount)
-    ? peakCount
-    : "--";
-  const communicationAlert = connection.error || connection.lastMqttError;
-  const signalQuality = getSignalQuality(monitorStats, peakCount);
-  const sourceTone =
-    streamState.tone === "ok"
-      ? "ok"
-      : streamState.tone === "error"
-        ? "error"
-        : "standby";
-  const sourceTitle = isReplay ? "Captura CSV local" : "Transmisión en vivo";
-  const contextTitle = lastSample?.session_id || "Sesión no iniciada";
+  const analysisState = deriveAnalysisDisplay({
+    pulseBpm: pulseEstimate?.pulseBpm,
+    peakCount,
+    bufferCount: monitorStats.bufferCount
+  });
+  const emptyContext = deriveEmptyContextDisplay({
+    dataSourceMode,
+    fileName: replayState.fileName
+  });
+  const contextSessionId = !isReplay || replayHasField("session_id")
+    ? contextSample?.session_id
+    : null;
+  const contextTitle = contextSessionId || emptyContext.title;
+  const contextItems = [
+    {
+      label: "Dispositivo",
+      value: !isReplay || replayHasField("device_id") ? contextSample?.device_id : null
+    },
+    {
+      label: "Sujeto",
+      value: !isReplay || replayHasField("subject_id") ? contextSample?.subject_id : null
+    },
+    {
+      label: "Protocolo",
+      value: !isReplay || replayHasField("protocol") ? contextSample?.protocol : null
+    },
+    {
+      label: "Adquisición",
+      value: !isReplay || replayHasField("acquisition_sampling_rate_hz")
+        ? Number.isFinite(contextSample?.acquisition_sampling_rate_hz)
+          ? `${contextSample.acquisition_sampling_rate_hz} Hz`
+          : Number.isFinite(monitorStats.acquisitionSamplingRateHz)
+            ? `${monitorStats.acquisitionSamplingRateHz} Hz`
+            : null
+        : null
+    },
+    {
+      label: "Publicación",
+      value: !isReplay || replayHasField("publish_interval_ms")
+        ? Number.isFinite(contextSample?.publish_interval_ms)
+          ? `${contextSample.publish_interval_ms} ms`
+          : Number.isFinite(monitorStats.publishIntervalMs)
+            ? `${monitorStats.publishIntervalMs} ms`
+            : null
+        : null
+    },
+    {
+      label: isReplay ? "Última muestra reproducida" : "Última recepción",
+      value: lastSample
+        ? formatRelativeTime(monitorStats.lastReceivedAt, now, isReplay)
+        : null
+    }
+  ].filter((item) => item.value !== undefined && item.value !== null && item.value !== "");
+  const pulseHeading = hasEstimate
+    ? "Estimación calculada"
+    : hasSamples
+      ? "Buscando intervalos aceptables"
+      : isReplay && replayState.loadedCount > 0
+        ? "Análisis pendiente"
+        : "Esperando señal";
+  const pulseDetail = hasEstimate
+    ? `Basado en ${intervalsUsed} ${intervalsUsed === 1 ? "intervalo R-R aceptado" : "intervalos R-R aceptados"} por el algoritmo.`
+    : hasSamples
+      ? "El pulso aparecerá cuando el algoritmo acepte al menos un intervalo R-R."
+      : isReplay && replayState.loadedCount > 0
+        ? "Inicia la reproducción para analizar los intervalos R-R."
+        : "El cálculo comenzará cuando lleguen muestras al visor.";
+  const technicalSummary = isReplay
+    ? "Replay local"
+    : connection.websocketConnected
+      ? "Conexión disponible"
+      : "Revisar conexión";
 
   return (
-    <aside className="status-panel" aria-label="Telemetría de la señal ECG">
-      <div className="status-content">
-        <section className="clinical-card pulse-card" aria-label="Pulso experimental">
-          <div className="clinical-card-header">
-            <div>
-              <span>Pulso cardíaco estimado</span>
-              <strong>Referencia rápida</strong>
-            </div>
-            <span className="non-diagnostic-pill">No diagnóstica</span>
-          </div>
+    <aside className="metrics-panel" aria-label="Análisis y contexto de la señal">
+      {technicalError && (
+        <section className="metrics-alert" role="alert" aria-labelledby="technical-alert-title">
+          <span className="section-eyebrow">Incidencia técnica</span>
+          <h2 id="technical-alert-title">Revisa la conexión de adquisición</h2>
+          <p>{technicalError}</p>
+        </section>
+      )}
 
-          <div className="pulse-reading">
-            <strong>{formatPulseValue(pulseEstimate?.pulseBpm)}</strong>
+      <section className={`pulse-metric ${hasEstimate ? "has-reading" : "is-empty"}`} aria-labelledby="pulse-title">
+        <div className="metric-section-heading">
+          <div>
+            <span className="section-eyebrow">Frecuencia estimada</span>
+            <h2 id="pulse-title">Pulso</h2>
+          </div>
+          <span className="experimental-tag">ALGORITMO EN PRUEBAS</span>
+        </div>
+        {hasEstimate ? (
+          <div className="large-reading">
+            <strong>{pulseValue}</strong>
             <span>bpm</span>
           </div>
-
-          <div className="pulse-support-grid">
-            <StatusMetric
-              compact
-              label="R-R aprox."
-              value={formatMilliseconds(pulseEstimate?.latestRrMs)}
-            />
-            <StatusMetric compact label="Picos R" value={detectedPeaks} />
-            <StatusMetric compact label="Confianza" value="Experimental" />
+        ) : (
+          <div className="large-reading is-empty" aria-label="Pulso aún no calculado">
+            <strong>Pendiente</strong>
           </div>
+        )}
+        <div className="reading-explanation">
+          <strong>{pulseHeading}</strong>
+          <p>{pulseDetail}</p>
+        </div>
+      </section>
 
-          <p className="clinical-card-note">
-            Estimación experimental sobre A0 crudo. No equivale a medición clínica.
+      <section className="paired-metrics" aria-label="Intervalo R-R y valor ADC">
+        <Reading
+          detail={rrValue !== null ? "Aceptado por el algoritmo" : "Sin intervalo aceptado"}
+          label="Último R-R"
+          unit=" ms"
+          value={rrValue}
+        />
+        <Reading
+          detail={currentValue !== null ? "Valor crudo sin calibrar" : "Sin muestra en el visor"}
+          label="ADC actual"
+          unit=" ADC"
+          value={currentValue}
+        />
+      </section>
+
+      <section className="estimation-detail" aria-labelledby="estimate-detail-title">
+        <div className="metric-section-heading">
+          <h2 id="estimate-detail-title">Picos e intervalos</h2>
+          <span className={`analysis-pill ${analysisState.tone}`}>{analysisState.label}</span>
+        </div>
+        {hasSamples ? (
+          <dl className="analysis-metrics">
+            <div>
+              <dt>Candidatos de pico</dt>
+              <dd>{peakCount}</dd>
+            </div>
+            <div>
+              <dt>Intervalos aceptados</dt>
+              <dd>{intervalsUsed}</dd>
+            </div>
+            <div>
+              <dt>Rango ADC reciente</dt>
+              <dd>{hasRecentRange ? `${Math.round(monitorStats.spread)} niveles` : "Calculando"}</dd>
+            </div>
+          </dl>
+        ) : (
+          <div className="analysis-placeholder">
+            <strong>Sin señal que analizar</strong>
+            <p>{isReplay && replayState.loadedCount > 0 ? "Reproduce la captura para mostrar los indicadores." : "Los indicadores aparecerán con las primeras muestras."}</p>
+          </div>
+        )}
+        <p className="method-caveat">
+          Marcadores orientativos sobre ADC crudo; no equivalen a una detección QRS clínica.
+        </p>
+      </section>
+
+      <section className="session-context" aria-labelledby="session-context-title">
+        <div className="metric-section-heading">
+          <div>
+            <span className="section-eyebrow">Contexto de adquisición</span>
+            <h2 id="session-context-title">{contextTitle}</h2>
+          </div>
+        </div>
+        {contextItems.length > 0 ? (
+          <dl className="metadata-grid">
+            {contextItems.map((item) => (
+              <MetadataItem key={item.label} label={item.label} value={item.value} />
+            ))}
+          </dl>
+        ) : (
+          <div className="context-placeholder" role="status">
+            <strong>{contextSample ? "Metadatos de contexto no incluidos" : emptyContext.heading}</strong>
+            <p>{contextSample
+              ? isReplay
+                ? "El CSV contiene señal, pero no identifica dispositivo, sujeto, sesión ni protocolo."
+                : "La muestra no identifica dispositivo, sujeto, sesión ni protocolo."
+              : emptyContext.detail}</p>
+          </div>
+        )}
+      </section>
+
+      <details className="inline-technical">
+        <summary>
+          <span>{isReplay ? "Detalles del replay" : "Estado técnico"}</span>
+          <small>{technicalSummary}</small>
+        </summary>
+        {isReplay ? (
+          <p className="replay-local-note">
+            La captura se reproduce en este navegador; MQTT y WebSocket no intervienen.
           </p>
-        </section>
-
-        <section className="clinical-card signal-card" aria-label="Estado de señal A0">
-          <div className="clinical-card-header">
-            <div>
-              <span>Señal A0</span>
-              <strong>Entrada digital cruda</strong>
-            </div>
-            <span className={`quality-pill ${signalQuality.tone}`}>
-              {signalQuality.label}
-            </span>
+        ) : (
+          <div className="connection-state-list">
+            <ConnectionState connected={connection.websocketConnected} label="WebSocket" />
+            <ConnectionState connected={connection.mqttConnected} label="MQTT" />
           </div>
-
-          <div className="signal-reading-row">
-            <div className="main-value compact-value">
-              {currentValue}
-              <span>0-1023</span>
-            </div>
-            <ConnectionPill label={streamState.label} tone={streamState.tone} />
-          </div>
-
-          <div className="range-meter">
-            <div>
-              <span>Rango A0</span>
-              <strong>
-                {formatNumber(monitorStats.minValue)} - {formatNumber(monitorStats.maxValue)}
-              </strong>
-            </div>
-            <div>
-              <span>Actividad</span>
-              <strong className={spreadTone}>
-                {formatNumber(monitorStats.spread, " niveles")}
-              </strong>
-            </div>
-          </div>
-        </section>
-
-        <section className="clinical-card data-source-card" aria-label="Fuente de datos">
-          <div className="clinical-card-header">
-            <div>
-              <span>Fuente de datos</span>
-              <strong>{sourceTitle}</strong>
-            </div>
-            <span className={`quality-pill ${sourceTone}`}>{streamState.label}</span>
-          </div>
-
-          {isReplay ? (
-            <div className="source-card-body">
-              <StatusMetric
-                compact
-                label="Archivo"
-                value={replayState.fileName || "--"}
-              />
-              <div className="source-kpi-grid">
-                <StatusMetric
-                  compact
-                  label="Estado"
-                  value={formatReplayStatus(replayState.status)}
-                />
-                <StatusMetric compact label="Progreso" value={replayProgress} />
-                <StatusMetric
-                  compact
-                  label="Velocidad"
-                  value={`${replayState.speed}x`}
-                />
-              </div>
-            </div>
-          ) : (
-            <div className="source-card-body">
-              <div className="connection-grid compact">
-                <ConnectionPill
-                  label="WebSocket"
-                  tone={connection.websocketConnected ? "ok" : "error"}
-                />
-                <ConnectionPill
-                  label="MQTT"
-                  tone={connection.mqttConnected ? "ok" : "error"}
-                />
-              </div>
-              <div className="source-kpi-grid live-kpi-grid">
-                <StatusMetric compact label="WS URL" value={wsUrl} />
-                <StatusMetric compact label="Topic" value={connection.mqttTopic || "--"} />
-                <StatusMetric
-                  compact
-                  label="Últ. muestra"
-                  value={formatTimestamp(monitorStats.lastReceivedAt)}
-                />
-                <StatusMetric
-                  compact
-                  label="Últ. MQTT"
-                  value={formatTimestamp(connection.lastMqttMessageAt)}
-                />
-              </div>
-              {communicationAlert && (
-                <p className="connection-alert">{communicationAlert}</p>
-              )}
-            </div>
-          )}
-        </section>
-
-        <section className="clinical-card capture-card" aria-label="Contexto de captura">
-          <div className="clinical-card-header">
-            <div>
-              <span>Contexto de captura</span>
-              <strong>{contextTitle}</strong>
-            </div>
-            <span className="quality-pill standby">A0 digital</span>
-          </div>
-
-          <div className="capture-identity-grid">
-            <StatusMetric compact label="Dispositivo" value={lastSample?.device_id} />
-            <StatusMetric compact label="Sujeto" value={lastSample?.subject_id} />
-            <StatusMetric
-              compact
-              label="Derivación"
-              value={formatLead(lastSample?.lead)}
-            />
-          </div>
-
-          <div className="capture-kpi-grid">
-            <StatusMetric
-              compact
-              label="Modo"
-              value={isReplay ? "Replay CSV" : "Directo"}
-            />
-            <StatusMetric compact label="Fuente" value={sourceValue} />
-            <StatusMetric
-              compact
-              label="Frecuencia"
-              value={formatNumber(monitorStats.acquisitionSamplingRateHz, " Hz")}
-            />
-            <StatusMetric
-              compact
-              label={isReplay ? "Intervalo" : "Recepción"}
-              value={
-                Number.isFinite(publishRate)
-                  ? `${publishRate.toFixed(1)} msg/s`
-                  : "--"
-              }
-            />
-            <StatusMetric
-              compact
-              label="Ventana"
-              value={Number.isFinite(windowSeconds) ? `${windowSeconds}s` : "--"}
-            />
-            <StatusMetric
-              compact
-              label="Muestras"
-              value={`${monitorStats.bufferCount} muestras`}
-            />
-            <StatusMetric
-              compact
-              label="Tiempo"
-              value={formatDuration(monitorStats.bufferDurationMs)}
-            />
-          </div>
-        </section>
-
-      </div>
-
-      <button className="clear-button" type="button" onClick={onClear}>
-        Limpiar ventana
-      </button>
+        )}
+        <dl className="technical-inline-grid">
+          <MetadataItem label={isReplay ? "En visor" : "Buffer"} value={`${monitorStats.bufferCount} muestras`} />
+          <MetadataItem label={isReplay ? "Reproducidas" : "Recibidas"} value={monitorStats.receivedCount} />
+          <MetadataItem label="Descartadas" value={monitorStats.droppedCount} />
+          <MetadataItem
+            label={isReplay ? "Posición" : "Muestra actual"}
+            value={Number.isFinite(lastSample?.sample_index) ? lastSample.sample_index : null}
+          />
+        </dl>
+      </details>
     </aside>
   );
 }

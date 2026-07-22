@@ -2,289 +2,579 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseEcgCsv } from "../lib/ecgCsv";
 import {
   INITIAL_MONITOR_STATS,
+  MAX_BUFFER_SIZE,
   appendSamples,
   buildMonitorStats
 } from "../lib/ecgStream";
 
-const MIN_REPLAY_DELAY_MS = 8;
-const DEFAULT_REPLAY_DELAY_MS = 100;
-
 const INITIAL_REPLAY_STATE = {
   status: "idle",
+  loading: false,
   fileName: null,
+  fileSize: null,
+  totalRows: 0,
   loadedCount: 0,
   ignoredRows: 0,
+  headers: [],
+  recognizedFields: [],
+  warnings: [],
+  durationMs: 0,
+  detectedSamplingRateHz: null,
+  previewSample: null,
+  currentTimeMs: 0,
   playedCount: 0,
   speed: 1,
   error: null
 };
 
-function getDelayMs(samples, index, speed) {
-  const currentSample = samples[index];
-  const nextSample = samples[index + 1];
+const INITIAL_REPLAY_MONITOR_STATS = {
+  ...INITIAL_MONITOR_STATS,
+  mode: "replay"
+};
 
-  if (!nextSample) {
-    return 0;
+function getTextSize(text) {
+  if (typeof TextEncoder === "function") {
+    return new TextEncoder().encode(text).byteLength;
   }
 
-  const rawDelay =
-    Number.isFinite(nextSample.time_ms) && Number.isFinite(currentSample.time_ms)
-      ? nextSample.time_ms - currentSample.time_ms
-      : currentSample.publish_interval_ms || DEFAULT_REPLAY_DELAY_MS;
-  const normalizedDelay = rawDelay > 0 ? rawDelay : DEFAULT_REPLAY_DELAY_MS;
+  return text.length;
+}
 
-  return Math.max(MIN_REPLAY_DELAY_MS, normalizedDelay / speed);
+function clamp(value, minimum, maximum) {
+  return Math.min(maximum, Math.max(minimum, value));
+}
+
+function findFirstIndexAfter(timeline, targetTimeMs) {
+  let left = 0;
+  let right = timeline.length;
+
+  while (left < right) {
+    const middle = Math.floor((left + right) / 2);
+
+    if (timeline[middle] <= targetTimeMs) {
+      left = middle + 1;
+    } else {
+      right = middle;
+    }
+  }
+
+  return left;
+}
+
+function decorateReplaySamples(samples, startIndex, total) {
+  const receivedAt = new Date().toISOString();
+
+  return samples.map((sample, offset) => ({
+    ...sample,
+    received_at: receivedAt,
+    replay_position: startIndex + offset + 1,
+    replay_total: total
+  }));
+}
+
+function makeInitialStreamState() {
+  return {
+    sampleCount: 0,
+    lastSample: null,
+    monitorStats: INITIAL_REPLAY_MONITOR_STATS,
+    replayState: INITIAL_REPLAY_STATE
+  };
 }
 
 export function useEcgReplay() {
   const sampleBufferRef = useRef([]);
   const samplesRef = useRef([]);
+  const timelineRef = useRef([]);
   const receivedCountRef = useRef(0);
   const droppedCountRef = useRef(0);
-  const lastAppendedIndexRef = useRef(-1);
+  const nextSampleIndexRef = useRef(0);
+  const currentTimeRef = useRef(0);
+  const playbackAnchorTimeRef = useRef(0);
+  const playbackAnchorWallTimeRef = useRef(0);
+  const animationFrameRef = useRef(null);
+  const loadRequestIdRef = useRef(0);
+  const lastUiUpdateWallTimeRef = useRef(0);
+  const [streamState, setStreamState] = useState(makeInitialStreamState);
+  const replayStateRef = useRef(streamState.replayState);
 
-  const [sampleCount, setSampleCount] = useState(0);
-  const [lastSample, setLastSample] = useState(null);
-  const [monitorStats, setMonitorStats] = useState({
-    ...INITIAL_MONITOR_STATS,
-    mode: "replay"
-  });
-  const [playheadIndex, setPlayheadIndex] = useState(0);
-  const [replayState, setReplayState] = useState(INITIAL_REPLAY_STATE);
+  replayStateRef.current = streamState.replayState;
 
-  const clearSamples = useCallback(() => {
+  const cancelPlaybackFrame = useCallback(() => {
+    if (animationFrameRef.current !== null) {
+      window.cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+  }, []);
+
+  const resetBufferRefs = useCallback(() => {
     sampleBufferRef.current = [];
     receivedCountRef.current = 0;
     droppedCountRef.current = 0;
-    lastAppendedIndexRef.current = -1;
-    setSampleCount(0);
-    setLastSample(null);
-    setMonitorStats({
-      ...INITIAL_MONITOR_STATS,
-      mode: "replay"
-    });
   }, []);
 
-  const loadCsvText = useCallback((text, fileName = "samples.csv") => {
+  const clearSamples = useCallback(() => {
+    resetBufferRefs();
+    setStreamState((previous) => ({
+      ...previous,
+      sampleCount: 0,
+      lastSample: null,
+      monitorStats: INITIAL_REPLAY_MONITOR_STATS
+    }));
+  }, [resetBufferRefs]);
+
+  const beginLoading = useCallback((fileName, fileSize) => {
+    cancelPlaybackFrame();
+    resetBufferRefs();
+    samplesRef.current = [];
+    timelineRef.current = [];
+    nextSampleIndexRef.current = 0;
+    currentTimeRef.current = 0;
+
+    setStreamState((previous) => ({
+      sampleCount: 0,
+      lastSample: null,
+      monitorStats: INITIAL_REPLAY_MONITOR_STATS,
+      replayState: {
+        ...INITIAL_REPLAY_STATE,
+        status: "loading",
+        loading: true,
+        fileName,
+        fileSize,
+        speed: previous.replayState.speed
+      }
+    }));
+  }, [cancelPlaybackFrame, resetBufferRefs]);
+
+  const loadParsedText = useCallback((text, fileName, fileSize) => {
     try {
       const parsed = parseEcgCsv(text);
 
       samplesRef.current = parsed.samples;
-      clearSamples();
-      setPlayheadIndex(0);
-      setReplayState((previous) => ({
-        ...previous,
-        status: "ready",
-        fileName,
-        loadedCount: parsed.samples.length,
-        ignoredRows: parsed.ignoredRows,
-        playedCount: 0,
-        error: null
+      timelineRef.current = parsed.timelineMs;
+      nextSampleIndexRef.current = 0;
+      currentTimeRef.current = 0;
+
+      setStreamState((previous) => ({
+        sampleCount: 0,
+        lastSample: null,
+        monitorStats: INITIAL_REPLAY_MONITOR_STATS,
+        replayState: {
+          ...INITIAL_REPLAY_STATE,
+          status: "ready",
+          fileName,
+          fileSize,
+          totalRows: parsed.totalRows,
+          loadedCount: parsed.samples.length,
+          ignoredRows: parsed.ignoredRows,
+          headers: parsed.headers,
+          recognizedFields: parsed.recognizedFields,
+          warnings: parsed.warnings,
+          durationMs: parsed.durationMs,
+          detectedSamplingRateHz: parsed.detectedSamplingRateHz,
+          previewSample: parsed.samples[0] || null,
+          speed: previous.replayState.speed
+        }
       }));
     } catch (error) {
       samplesRef.current = [];
-      clearSamples();
-      setPlayheadIndex(0);
-      setReplayState((previous) => ({
-        ...previous,
-        status: "error",
-        fileName,
-        loadedCount: 0,
-        ignoredRows: 0,
-        playedCount: 0,
-        error: error instanceof Error ? error.message : "No se pudo cargar el CSV."
+      timelineRef.current = [];
+      nextSampleIndexRef.current = 0;
+      currentTimeRef.current = 0;
+
+      setStreamState((previous) => ({
+        sampleCount: 0,
+        lastSample: null,
+        monitorStats: INITIAL_REPLAY_MONITOR_STATS,
+        replayState: {
+          ...INITIAL_REPLAY_STATE,
+          status: "error",
+          fileName,
+          fileSize,
+          speed: previous.replayState.speed,
+          error: error instanceof Error ? error.message : "No se pudo cargar el CSV."
+        }
       }));
     }
-  }, [clearSamples]);
+  }, []);
+
+  const loadCsvText = useCallback((text, fileName = "samples.csv", fileSize = null) => {
+    loadRequestIdRef.current += 1;
+    const resolvedFileSize = Number.isFinite(fileSize) ? fileSize : getTextSize(text);
+
+    beginLoading(fileName, resolvedFileSize);
+    loadParsedText(text, fileName, resolvedFileSize);
+  }, [beginLoading, loadParsedText]);
 
   const loadCsvFile = useCallback(async (file) => {
     if (!file) {
       return;
     }
 
+    const requestId = loadRequestIdRef.current + 1;
+    loadRequestIdRef.current = requestId;
+    beginLoading(file.name, file.size);
+
     try {
       const text = await file.text();
-      loadCsvText(text, file.name);
+
+      if (requestId !== loadRequestIdRef.current) {
+        return;
+      }
+
+      loadParsedText(text, file.name, file.size);
     } catch (error) {
-      samplesRef.current = [];
-      clearSamples();
-      setPlayheadIndex(0);
-      setReplayState((previous) => ({
-        ...previous,
-        status: "error",
-        fileName: file.name,
-        loadedCount: 0,
-        ignoredRows: 0,
-        playedCount: 0,
-        error: error instanceof Error ? error.message : "No se pudo leer el archivo CSV."
+      if (requestId !== loadRequestIdRef.current) {
+        return;
+      }
+
+      setStreamState((previous) => ({
+        sampleCount: 0,
+        lastSample: null,
+        monitorStats: INITIAL_REPLAY_MONITOR_STATS,
+        replayState: {
+          ...INITIAL_REPLAY_STATE,
+          status: "error",
+          fileName: file.name,
+          fileSize: file.size,
+          speed: previous.replayState.speed,
+          error: error instanceof Error ? error.message : "No se pudo leer el archivo CSV."
+        }
       }));
     }
-  }, [clearSamples, loadCsvText]);
+  }, [beginLoading, loadParsedText]);
+
+  const rebuildBufferAt = useCallback((targetTimeMs) => {
+    const samples = samplesRef.current;
+    const timeline = timelineRef.current;
+    const nextIndex = findFirstIndexAfter(timeline, targetTimeMs);
+    const startIndex = Math.max(0, nextIndex - MAX_BUFFER_SIZE);
+    const visibleSamples = decorateReplaySamples(
+      samples.slice(startIndex, nextIndex),
+      startIndex,
+      samples.length
+    );
+
+    sampleBufferRef.current = visibleSamples;
+    receivedCountRef.current = nextIndex;
+    droppedCountRef.current = startIndex;
+    nextSampleIndexRef.current = nextIndex;
+
+    return {
+      sampleCount: visibleSamples.length,
+      lastSample: visibleSamples[visibleSamples.length - 1] || null,
+      monitorStats: buildMonitorStats(
+        visibleSamples,
+        receivedCountRef.current,
+        droppedCountRef.current
+      ),
+      playedCount: nextIndex
+    };
+  }, []);
+
+  const seekToTime = useCallback((requestedTimeMs) => {
+    if (samplesRef.current.length === 0) {
+      return;
+    }
+
+    const durationMs = timelineRef.current[timelineRef.current.length - 1] || 0;
+    const targetTimeMs = clamp(Number(requestedTimeMs) || 0, 0, durationMs);
+    const rebuilt = rebuildBufferAt(targetTimeMs);
+
+    currentTimeRef.current = targetTimeMs;
+    playbackAnchorTimeRef.current = targetTimeMs;
+    playbackAnchorWallTimeRef.current = performance.now();
+
+    setStreamState((previous) => {
+      const wasPlaying = previous.replayState.status === "playing";
+      const nextStatus = targetTimeMs >= durationMs
+        ? "finished"
+        : wasPlaying
+          ? "playing"
+          : targetTimeMs > 0
+            ? "paused"
+            : "ready";
+
+      return {
+        ...previous,
+        ...rebuilt,
+        replayState: {
+          ...previous.replayState,
+          status: nextStatus,
+          currentTimeMs: targetTimeMs,
+          playedCount: rebuilt.playedCount,
+          error: null
+        }
+      };
+    });
+  }, [rebuildBufferAt]);
+
+  const seekToPercent = useCallback((percent) => {
+    const normalizedPercent = clamp(Number(percent) || 0, 0, 100);
+    const durationMs = timelineRef.current[timelineRef.current.length - 1] || 0;
+
+    seekToTime(durationMs * normalizedPercent / 100);
+  }, [seekToTime]);
+
+  const skipByMs = useCallback((delta) => {
+    const deltaMs = Number(delta);
+
+    if (!Number.isFinite(deltaMs)) {
+      return;
+    }
+
+    seekToTime(currentTimeRef.current + deltaMs);
+  }, [seekToTime]);
 
   const play = useCallback(() => {
     if (samplesRef.current.length === 0) {
       return;
     }
 
-    const shouldRestart = replayState.status === "finished";
+    const shouldRestart = replayStateRef.current.status === "finished";
 
     if (shouldRestart) {
-      clearSamples();
-      setPlayheadIndex(0);
+      resetBufferRefs();
+      nextSampleIndexRef.current = 0;
+      currentTimeRef.current = 0;
     }
 
-    setReplayState((previous) => ({
-      ...previous,
-      status: "playing",
-      playedCount: shouldRestart ? 0 : previous.playedCount,
-      error: null
-    }));
-  }, [clearSamples, replayState.status]);
+    const startTimeMs = currentTimeRef.current;
+    playbackAnchorTimeRef.current = startTimeMs;
+    playbackAnchorWallTimeRef.current = performance.now();
+
+    setStreamState((previous) => {
+
+      return {
+        ...previous,
+        sampleCount: shouldRestart ? 0 : previous.sampleCount,
+        lastSample: shouldRestart ? null : previous.lastSample,
+        monitorStats: shouldRestart
+          ? INITIAL_REPLAY_MONITOR_STATS
+          : previous.monitorStats,
+        replayState: {
+          ...previous.replayState,
+          status: "playing",
+          loading: false,
+          currentTimeMs: startTimeMs,
+          playedCount: shouldRestart ? 0 : previous.replayState.playedCount,
+          error: null
+        }
+      };
+    });
+  }, [resetBufferRefs]);
 
   const pause = useCallback(() => {
-    setReplayState((previous) => ({
+    cancelPlaybackFrame();
+    setStreamState((previous) => ({
       ...previous,
-      status: previous.status === "playing" ? "paused" : previous.status
+      replayState: {
+        ...previous.replayState,
+        status: previous.replayState.status === "playing"
+          ? "paused"
+          : previous.replayState.status
+      }
     }));
-  }, []);
+  }, [cancelPlaybackFrame]);
 
   const restart = useCallback(() => {
-    clearSamples();
-    setPlayheadIndex(0);
-    setReplayState((previous) => ({
+    cancelPlaybackFrame();
+    resetBufferRefs();
+    nextSampleIndexRef.current = 0;
+    currentTimeRef.current = 0;
+
+    setStreamState((previous) => ({
       ...previous,
-      status: previous.loadedCount > 0 ? "ready" : "idle",
-      playedCount: 0,
-      error: null
+      sampleCount: 0,
+      lastSample: null,
+      monitorStats: INITIAL_REPLAY_MONITOR_STATS,
+      replayState: {
+        ...previous.replayState,
+        status: previous.replayState.loadedCount > 0 ? "ready" : "idle",
+        loading: false,
+        currentTimeMs: 0,
+        playedCount: 0,
+        error: null
+      }
     }));
-  }, [clearSamples]);
+  }, [cancelPlaybackFrame, resetBufferRefs]);
 
   const setSpeed = useCallback((nextSpeed) => {
     const speed = Number(nextSpeed);
 
-    setReplayState((previous) => ({
-      ...previous,
-      speed: Number.isFinite(speed) ? speed : previous.speed
-    }));
+    if (!Number.isFinite(speed) || speed <= 0) {
+      return;
+    }
+
+    const currentReplayState = replayStateRef.current;
+
+    if (currentReplayState.status === "playing") {
+      const elapsedWallTime = performance.now() - playbackAnchorWallTimeRef.current;
+      const elapsedReplayTime = Math.max(0, elapsedWallTime) * currentReplayState.speed;
+      const nextCurrentTime = clamp(
+        playbackAnchorTimeRef.current + elapsedReplayTime,
+        0,
+        currentReplayState.durationMs
+      );
+
+      currentTimeRef.current = nextCurrentTime;
+      playbackAnchorTimeRef.current = nextCurrentTime;
+      playbackAnchorWallTimeRef.current = performance.now();
+    }
+
+    setStreamState((previous) => {
+      return {
+        ...previous,
+        replayState: {
+          ...previous.replayState,
+          speed
+        }
+      };
+    });
   }, []);
 
   useEffect(() => {
-    if (replayState.status !== "playing") {
+    if (streamState.replayState.status !== "playing") {
+      cancelPlaybackFrame();
       return undefined;
     }
 
     const samples = samplesRef.current;
+    const timeline = timelineRef.current;
+    const durationMs = timeline[timeline.length - 1] || 0;
+    const speed = streamState.replayState.speed;
 
-    if (samples.length === 0) {
-      setReplayState((previous) => ({
-        ...previous,
-        status: "idle"
-      }));
-      return undefined;
-    }
+    playbackAnchorTimeRef.current = currentTimeRef.current;
+    playbackAnchorWallTimeRef.current = performance.now();
+    lastUiUpdateWallTimeRef.current = 0;
 
-    if (playheadIndex >= samples.length) {
-      setReplayState((previous) => ({
-        ...previous,
-        status: "finished",
-        playedCount: samples.length
-      }));
-      return undefined;
-    }
-
-    const sample = samples[playheadIndex];
-
-    if (playheadIndex > lastAppendedIndexRef.current) {
-      const replaySample = {
-        ...sample,
-        received_at: new Date().toISOString(),
-        replay_position: playheadIndex + 1,
-        replay_total: samples.length
-      };
-      const droppedCount = appendSamples(sampleBufferRef, [replaySample]);
-
-      lastAppendedIndexRef.current = playheadIndex;
-      receivedCountRef.current += 1;
-      droppedCountRef.current += droppedCount;
-
-      setLastSample(replaySample);
-      setSampleCount(sampleBufferRef.current.length);
-      setMonitorStats(
-        buildMonitorStats(
-          sampleBufferRef.current,
-          receivedCountRef.current,
-          droppedCountRef.current
-        )
+    function renderReplayFrame(now) {
+      const elapsedWallTime = Math.max(0, now - playbackAnchorWallTimeRef.current);
+      const targetTimeMs = clamp(
+        playbackAnchorTimeRef.current + elapsedWallTime * speed,
+        0,
+        durationMs
       );
-      setReplayState((previous) => ({
-        ...previous,
-        playedCount: playheadIndex + 1
-      }));
-    }
+      const batchEndIndex = findFirstIndexAfter(timeline, targetTimeMs);
+      const batchStartIndex = nextSampleIndexRef.current;
+      let lastSample = null;
+      let bufferChanged = false;
 
-    const nextIndex = playheadIndex + 1;
+      if (batchEndIndex > batchStartIndex) {
+        const retainedStartIndex = Math.max(
+          batchStartIndex,
+          batchEndIndex - MAX_BUFFER_SIZE
+        );
+        const skippedCount = retainedStartIndex - batchStartIndex;
+        const replaySamples = decorateReplaySamples(
+          samples.slice(retainedStartIndex, batchEndIndex),
+          retainedStartIndex,
+          samples.length
+        );
+        const droppedCount = appendSamples(sampleBufferRef, replaySamples);
 
-    if (nextIndex >= samples.length) {
-      const finishTimeout = window.setTimeout(() => {
-        setPlayheadIndex(samples.length);
-        setReplayState((previous) => ({
+        receivedCountRef.current += batchEndIndex - batchStartIndex;
+        droppedCountRef.current += skippedCount + droppedCount;
+        nextSampleIndexRef.current = batchEndIndex;
+        lastSample = replaySamples[replaySamples.length - 1] || null;
+        bufferChanged = true;
+      }
+
+      currentTimeRef.current = targetTimeMs;
+      const finished = targetTimeMs >= durationMs &&
+        nextSampleIndexRef.current >= samples.length;
+      const shouldUpdateUi = bufferChanged || finished ||
+        now - lastUiUpdateWallTimeRef.current >= 100;
+
+      if (shouldUpdateUi) {
+        const nextSampleCount = sampleBufferRef.current.length;
+        const nextPlayedCount = nextSampleIndexRef.current;
+        const nextMonitorStats = bufferChanged
+          ? buildMonitorStats(
+              sampleBufferRef.current,
+              receivedCountRef.current,
+              droppedCountRef.current
+            )
+          : null;
+
+        lastUiUpdateWallTimeRef.current = now;
+        setStreamState((previous) => ({
           ...previous,
-          status: "finished",
-          playedCount: samples.length
+          sampleCount: bufferChanged ? nextSampleCount : previous.sampleCount,
+          lastSample: lastSample || previous.lastSample,
+          monitorStats: nextMonitorStats || previous.monitorStats,
+          replayState: {
+            ...previous.replayState,
+            status: finished ? "finished" : "playing",
+            currentTimeMs: targetTimeMs,
+            playedCount: nextPlayedCount
+          }
         }));
-      }, MIN_REPLAY_DELAY_MS);
+      }
 
-      return () => window.clearTimeout(finishTimeout);
+      if (finished) {
+        animationFrameRef.current = null;
+        return;
+      }
+
+      animationFrameRef.current = window.requestAnimationFrame(renderReplayFrame);
     }
 
-    const timeout = window.setTimeout(() => {
-      setPlayheadIndex(nextIndex);
-    }, getDelayMs(samples, playheadIndex, replayState.speed));
+    animationFrameRef.current = window.requestAnimationFrame(renderReplayFrame);
 
-    return () => window.clearTimeout(timeout);
-  }, [playheadIndex, replayState.speed, replayState.status]);
+    return cancelPlaybackFrame;
+  }, [
+    cancelPlaybackFrame,
+    streamState.replayState.speed,
+    streamState.replayState.status
+  ]);
+
+  useEffect(() => () => {
+    loadRequestIdRef.current += 1;
+    cancelPlaybackFrame();
+  }, [cancelPlaybackFrame]);
 
   const connection = useMemo(
     () => ({
       websocketConnected: false,
       mqttConnected: false,
-      mqttTopic: lastSample?.topic || null,
-      lastMqttMessageAt: lastSample?.received_at || null,
+      mqttTopic: streamState.lastSample?.topic || null,
+      lastMqttMessageAt: streamState.lastSample?.received_at || null,
       lastMqttError: null,
       error: null,
-      replayConnected: replayState.loadedCount > 0
+      replayConnected: streamState.replayState.loadedCount > 0
     }),
-    [lastSample, replayState.loadedCount]
+    [streamState.lastSample, streamState.replayState.loadedCount]
   );
 
   return useMemo(
     () => ({
       sampleBufferRef,
-      sampleCount,
-      lastSample,
-      monitorStats,
+      sampleCount: streamState.sampleCount,
+      lastSample: streamState.lastSample,
+      monitorStats: streamState.monitorStats,
       connection,
-      replayState,
+      replayState: streamState.replayState,
       loadCsvText,
       loadCsvFile,
       play,
       pause,
       restart,
       setSpeed,
+      seekToPercent,
+      skipByMs,
       clearSamples
     }),
     [
-      sampleCount,
-      lastSample,
-      monitorStats,
+      streamState,
       connection,
-      replayState,
       loadCsvText,
       loadCsvFile,
       play,
       pause,
       restart,
       setSpeed,
+      seekToPercent,
+      skipByMs,
       clearSamples
     ]
   );

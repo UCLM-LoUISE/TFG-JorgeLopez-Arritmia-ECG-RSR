@@ -1,106 +1,159 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const ADC_MIN = 0;
 const ADC_MAX = 1023;
 const DEFAULT_SAMPLE_STEP_MS = 100;
-const MIN_VISIBLE_RANGE = 90;
+const MIN_AUTO_RANGE = 80;
 
-const MONITOR_PALETTES = {
-  dark: {
-    backgroundStops: ["#07100d", "#020504", "#000201"],
-    gridMajor: "rgba(41, 255, 126, 0.2)",
-    gridMinor: "rgba(41, 255, 126, 0.065)",
-    panelSeparator: "rgba(111, 232, 255, 0.18)",
-    text: "rgba(236, 255, 245, 0.72)",
-    textMuted: "rgba(236, 255, 245, 0.58)",
-    axisText: "rgba(236, 255, 245, 0.56)",
-    midline: "rgba(236, 255, 245, 0.18)",
-    mainSignal: "#35ff86",
-    mainGlow: "rgba(53, 255, 134, 0.58)",
-    trendSignal: "#63d8ff",
-    trendGlow: "rgba(99, 216, 255, 0.42)",
-    signalOutline: null,
-    trendOutline: null,
-    mainLineWidth: 2.35,
-    trendLineWidth: 1.6,
-    idleTrace: "rgba(53, 255, 134, 0.46)",
-    sweep: "rgba(255, 255, 255, 0.18)",
-    currentGlow: "rgba(53, 255, 134, 0.45)"
-  },
-  light: {
-    backgroundStops: ["#edf6f1", "#dcece4", "#cde2d7"],
-    gridMajor: "rgba(0, 83, 58, 0.28)",
-    gridMinor: "rgba(0, 83, 58, 0.1)",
-    panelSeparator: "rgba(5, 70, 65, 0.34)",
-    text: "rgba(7, 28, 23, 0.9)",
-    textMuted: "rgba(24, 57, 48, 0.82)",
-    axisText: "rgba(14, 61, 51, 0.84)",
-    midline: "rgba(4, 59, 46, 0.26)",
-    mainSignal: "#003f2b",
-    mainGlow: "rgba(0, 63, 43, 0.26)",
-    trendSignal: "#004b75",
-    trendGlow: "rgba(0, 75, 117, 0.22)",
-    signalOutline: "rgba(244, 255, 249, 0.72)",
-    trendOutline: "rgba(244, 251, 255, 0.68)",
-    mainLineWidth: 3,
-    trendLineWidth: 2,
-    idleTrace: "rgba(0, 63, 43, 0.54)",
-    sweep: "rgba(10, 36, 28, 0.16)",
-    currentGlow: "rgba(0, 95, 57, 0.12)"
-  }
+const MONITOR_PALETTE_FALLBACK = {
+  background: "#061014",
+  gridMajor: "rgba(64, 190, 166, 0.16)",
+  gridMinor: "rgba(64, 190, 166, 0.05)",
+  axis: "rgba(194, 211, 216, 0.7)",
+  baseline: "rgba(194, 211, 216, 0.14)",
+  signal: "#54e6a5",
+  glow: "rgba(84, 230, 165, 0.26)",
+  peak: "#f0bf5a"
 };
 
-function getVisibleSamples(samples, windowSeconds) {
-  if (samples.length === 0) {
-    return [];
-  }
+function readMonitorPalette(element) {
+  const styles = window.getComputedStyle(element);
+  const read = (property, fallback) => styles.getPropertyValue(property).trim() || fallback;
 
-  const latest = samples[samples.length - 1];
-  const latestTime = Number.isFinite(latest.time_ms)
-    ? latest.time_ms
-    : samples.length * DEFAULT_SAMPLE_STEP_MS;
-  const minVisibleTime = latestTime - windowSeconds * 1000;
-  let startIndex = 0;
-
-  for (let index = samples.length - 1; index >= 0; index -= 1) {
-    const sampleTime = resolveSampleTime(samples[index], index, samples, latestTime);
-
-    if (sampleTime < minVisibleTime) {
-      startIndex = index + 1;
-      break;
-    }
-  }
-
-  return samples.slice(startIndex);
+  return {
+    background: read("--monitor-background", MONITOR_PALETTE_FALLBACK.background),
+    gridMajor: read("--monitor-grid-major", MONITOR_PALETTE_FALLBACK.gridMajor),
+    gridMinor: read("--monitor-grid-minor", MONITOR_PALETTE_FALLBACK.gridMinor),
+    axis: read("--monitor-axis", MONITOR_PALETTE_FALLBACK.axis),
+    baseline: read("--monitor-baseline", MONITOR_PALETTE_FALLBACK.baseline),
+    signal: read("--monitor-signal", MONITOR_PALETTE_FALLBACK.signal),
+    glow: read("--monitor-glow", MONITOR_PALETTE_FALLBACK.glow),
+    peak: read("--monitor-peak", MONITOR_PALETTE_FALLBACK.peak)
+  };
 }
 
 function resolveSampleTime(sample, index, samples, latestTime) {
-  if (Number.isFinite(sample.time_ms)) {
+  if (Number.isFinite(sample?.time_ms)) {
     return sample.time_ms;
   }
 
-  const distanceFromEnd = samples.length - 1 - index;
+  return latestTime - (samples.length - 1 - index) * DEFAULT_SAMPLE_STEP_MS;
+}
 
-  return latestTime - distanceFromEnd * DEFAULT_SAMPLE_STEP_MS;
+function findVisibleStart(samples, latestTime, windowMs) {
+  for (let index = samples.length - 1; index >= 0; index -= 1) {
+    if (resolveSampleTime(samples[index], index, samples, latestTime) < latestTime - windowMs) {
+      return index + 1;
+    }
+  }
+
+  return 0;
+}
+
+function getEmptyState(dataSourceMode, replayState, runtimeState) {
+  if (dataSourceMode === "replay") {
+    if (replayState?.status === "error") {
+      return {
+        title: "No se ha podido preparar el CSV",
+        detail: replayState.error || "Revisa que exista una columna value con datos numéricos.",
+        action: "Selecciona otro archivo o revisa su formato."
+      };
+    }
+
+    if (replayState?.status === "loading") {
+      return {
+        title: "Leyendo captura CSV",
+        detail: "El archivo se valida localmente antes de entrar en el buffer.",
+        action: "Espera a que finalice la carga."
+      };
+    }
+
+    if (replayState?.loadedCount > 0) {
+      return {
+        title: replayState.status === "finished" ? "Replay finalizado" : "Captura preparada",
+        detail: replayState.status === "finished"
+          ? "La captura ha llegado a su última muestra."
+          : "El archivo es válido y todavía no hay dos muestras visibles.",
+        action: replayState.status === "finished" ? "Reinicia o desplaza el progreso." : "Pulsa reproducir para iniciar el replay."
+      };
+    }
+
+    return {
+      title: "Carga una captura experimental",
+      detail: "El replay funciona en el navegador sin dispositivo, MQTT ni WebSocket.",
+      action: "Arrastra un CSV al panel inferior o selecciónalo desde tu equipo."
+    };
+  }
+
+  return {
+    title: runtimeState?.label || "Preparando conexión",
+    detail: runtimeState?.description || "El visor está preparando el canal de datos.",
+    action: runtimeState?.action || "Comprueba el backend si el estado no cambia."
+  };
 }
 
 export function EcgMonitor({
   sampleBufferRef,
   sampleCount,
   lastSample,
-  connection,
+  runtimeState,
   colorMode = "dark",
   dataSourceMode = "live",
   replayState = null,
-  windowSeconds = 8
+  windowSeconds = 8,
+  scaleMode = "auto",
+  showGrid = true,
+  showPeakMarkers = true,
+  visualizationPaused = false,
+  peaks = []
 }) {
   const canvasRef = useRef(null);
-  const lastSampleRef = useRef(lastSample);
-  const emptyState = getEmptyState(connection, dataSourceMode, replayState);
+  const scheduleDrawRef = useRef(null);
+  const frozenSamplesRef = useRef(null);
+  const frozenLastSampleRef = useRef(null);
+  const frozenPeaksRef = useRef([]);
+  const [frozenMeta, setFrozenMeta] = useState(null);
+  const latestSampleRef = useRef(lastSample);
+  const latestSampleCountRef = useRef(sampleCount);
+  const latestPeaksRef = useRef(peaks);
+  const latestRuntimeStateRef = useRef(runtimeState);
+  const configRef = useRef({});
+  const freezeActive = dataSourceMode === "live" && visualizationPaused;
+
+  latestSampleRef.current = lastSample;
+  latestSampleCountRef.current = sampleCount;
+  latestPeaksRef.current = peaks;
+  latestRuntimeStateRef.current = runtimeState;
+
+  configRef.current = {
+    colorMode,
+    lastSample,
+    peaks,
+    scaleMode,
+    showGrid,
+    showPeakMarkers,
+    windowSeconds
+  };
 
   useEffect(() => {
-    lastSampleRef.current = lastSample;
-  }, [lastSample]);
+    if (freezeActive) {
+      frozenSamplesRef.current = sampleBufferRef.current.slice();
+      frozenLastSampleRef.current = latestSampleRef.current;
+      frozenPeaksRef.current = latestPeaksRef.current.slice();
+      setFrozenMeta({
+        lastSample: latestSampleRef.current,
+        sampleCount: latestSampleCountRef.current,
+        runtimeState: latestRuntimeStateRef.current
+      });
+    } else {
+      frozenSamplesRef.current = null;
+      frozenLastSampleRef.current = null;
+      frozenPeaksRef.current = [];
+      setFrozenMeta(null);
+    }
+
+    scheduleDrawRef.current?.();
+  }, [freezeActive, sampleBufferRef]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -109,126 +162,147 @@ export function EcgMonitor({
       return undefined;
     }
 
-    const parent = canvas.parentElement;
+    const surface = canvas.parentElement;
     const context = canvas.getContext("2d");
-    let animationFrameId = null;
+    let frameId = null;
+    let paletteMode = null;
+    let palette = null;
 
-    function renderFrame(timestamp) {
-      const width = parent.clientWidth;
-      const height = parent.clientHeight;
+    function draw() {
+      frameId = null;
+      const width = Math.max(1, surface.clientWidth);
+      const height = Math.max(1, surface.clientHeight);
 
       resizeCanvas(canvas, width, height);
-
       const dpr = window.devicePixelRatio || 1;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const visibleSamples = getVisibleSamples(
-        sampleBufferRef.current,
-        windowSeconds
-      );
-      const palette = getMonitorPalette(colorMode);
+      const samples = frozenSamplesRef.current || sampleBufferRef.current;
+      const config = configRef.current;
 
-      drawMonitor(
-        context,
-        width,
-        height,
-        visibleSamples,
-        windowSeconds,
-        lastSampleRef.current,
-        timestamp,
-        palette
-      );
+      if (!palette || paletteMode !== config.colorMode) {
+        palette = readMonitorPalette(surface);
+        paletteMode = config.colorMode;
+      }
 
-      animationFrameId = window.requestAnimationFrame(renderFrame);
+      drawMonitor(context, width, height, samples, {
+        ...config,
+        palette,
+        peaks: frozenSamplesRef.current
+          ? frozenPeaksRef.current
+          : config.peaks,
+        lastSample: frozenSamplesRef.current
+          ? frozenLastSampleRef.current
+          : config.lastSample
+      });
     }
 
-    animationFrameId = window.requestAnimationFrame(renderFrame);
+    function scheduleDraw() {
+      if (frameId === null) {
+        frameId = window.requestAnimationFrame(draw);
+      }
+    }
+
+    scheduleDrawRef.current = scheduleDraw;
+    const resizeObserver = typeof ResizeObserver === "function"
+      ? new ResizeObserver(scheduleDraw)
+      : null;
+
+    resizeObserver?.observe(surface);
+    window.addEventListener("resize", scheduleDraw);
+    scheduleDraw();
 
     return () => {
-      if (animationFrameId) {
-        window.cancelAnimationFrame(animationFrameId);
+      scheduleDrawRef.current = null;
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", scheduleDraw);
+
+      if (frameId !== null) {
+        window.cancelAnimationFrame(frameId);
       }
     };
-  }, [colorMode, sampleBufferRef, windowSeconds]);
+  }, [sampleBufferRef]);
+
+  useEffect(() => {
+    if (!freezeActive) {
+      scheduleDrawRef.current?.();
+    } else if (sampleCount === 0) {
+      frozenSamplesRef.current = [];
+      frozenLastSampleRef.current = null;
+      frozenPeaksRef.current = [];
+      setFrozenMeta((previous) => previous
+        ? { ...previous, lastSample: null, sampleCount: 0 }
+        : previous);
+      scheduleDrawRef.current?.();
+    }
+  }, [freezeActive, lastSample, sampleCount]);
+
+  useEffect(() => {
+    scheduleDrawRef.current?.();
+  }, [colorMode, scaleMode, showGrid, showPeakMarkers, windowSeconds]);
+
+  useEffect(() => {
+    if (!freezeActive) {
+      scheduleDrawRef.current?.();
+    }
+  }, [freezeActive, peaks]);
+
+  const hasFrozenMeta = freezeActive && frozenMeta;
+  const displayedSample = hasFrozenMeta ? frozenMeta.lastSample : lastSample;
+  const displayedSampleCount = hasFrozenMeta ? frozenMeta.sampleCount : sampleCount;
+  const displayedRuntimeState = hasFrozenMeta ? frozenMeta.runtimeState : runtimeState;
+  const currentValue = Number.isFinite(displayedSample?.value)
+    ? Math.round(displayedSample.value)
+    : "—";
+  const emptyState = getEmptyState(dataSourceMode, replayState, displayedRuntimeState);
+  const ariaLabel = displayedSampleCount > 1
+    ? `Trazado de señal ECG a partir de un buffer de ${displayedSampleCount} muestras. Valor mostrado ${currentValue} ADC crudo.${freezeActive ? " Trazado y análisis congelados; la adquisición continúa." : ""}`
+    : `${emptyState.title}. ${emptyState.detail}`;
 
   return (
-    <div className="ecg-monitor" aria-label="Trazado ECG en tiempo real">
-      <canvas ref={canvasRef} className="ecg-canvas" />
+    <div className="ecg-monitor">
+      <div className="ecg-monitor-surface">
+        <canvas
+          ref={canvasRef}
+          className="ecg-canvas"
+          role="img"
+          aria-label={ariaLabel}
+        >
+          {ariaLabel}
+        </canvas>
 
-      <div className="monitor-overlay top-right">
-        <span>Ventana</span>
-        <strong>{windowSeconds}s</strong>
-      </div>
-
-      {sampleCount < 2 && (
-        <div className="ecg-empty-state">
-          <strong>{emptyState.title}</strong>
-          <span>{emptyState.detail}</span>
+        <div className="monitor-hud monitor-hud-left" aria-hidden="true">
+          <span>{dataSourceMode === "live" ? "DIRECTO" : "REPLAY"}</span>
+          <strong>{scaleMode === "auto" ? "Escala visual automática" : "Escala ADC completa"}</strong>
         </div>
-      )}
+
+        <span className="grid-calibration-note">
+          {showGrid ? "Cuadrícula visual sin calibración clínica" : "Cuadrícula oculta"}
+        </span>
+
+        {freezeActive && (
+          <div className="visual-pause-badge" role="status">
+            Trazado y análisis congelados · la adquisición continúa
+          </div>
+        )}
+
+        {displayedSampleCount < 2 && (
+          <div className="ecg-empty-state" role="status">
+            <span className={`empty-state-indicator ${displayedRuntimeState?.tone || "standby"}`} aria-hidden="true" />
+            <strong>{emptyState.title}</strong>
+            <p>{emptyState.detail}</p>
+            <small>{emptyState.action}</small>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-function getMonitorPalette(colorMode) {
-  return MONITOR_PALETTES[colorMode] || MONITOR_PALETTES.dark;
-}
-
-function getEmptyState(connection, dataSourceMode, replayState) {
-  if (dataSourceMode === "replay") {
-    if (replayState?.status === "error") {
-      return {
-        title: "CSV no válido",
-        detail: replayState.error || "Selecciona una captura CSV con columna value."
-      };
-    }
-
-    if (replayState?.status === "ready" || replayState?.status === "paused") {
-      return {
-        title: "Replay CSV listo",
-        detail: "Pulsa Play para reproducir la captura en la ventana temporal."
-      };
-    }
-
-    if (replayState?.status === "finished") {
-      return {
-        title: "Replay finalizado",
-        detail: "Reinicia la captura para volver a visualizarla desde el inicio."
-      };
-    }
-
-    return {
-      title: "Carga una captura CSV",
-      detail: "El modo replay no requiere backend, broker MQTT ni dispositivo conectado."
-    };
-  }
-
-  if (!connection?.websocketConnected) {
-    return {
-      title: "Backend WebSocket sin conexion",
-      detail: "Arranca el backend en el puerto 4000 y recarga el visor."
-    };
-  }
-
-  if (!connection.mqttConnected) {
-    return {
-      title: "Backend conectado, MQTT sin señal",
-      detail:
-        connection.lastMqttError ||
-        "Comprueba Mosquitto, la IP del broker, TLS y que el ecg-device publique en el topic esperado."
-    };
-  }
-
-  return {
-    title: "Esperando primeras muestras",
-    detail: "El canal está conectado; esperando lecturas de A0 desde el dispositivo ECG."
-  };
-}
-
 function resizeCanvas(canvas, width, height) {
   const dpr = window.devicePixelRatio || 1;
-  const targetWidth = Math.max(1, Math.floor(width * dpr));
-  const targetHeight = Math.max(1, Math.floor(height * dpr));
+  const targetWidth = Math.max(1, Math.round(width * dpr));
+  const targetHeight = Math.max(1, Math.round(height * dpr));
 
   if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
     canvas.width = targetWidth;
@@ -238,281 +312,238 @@ function resizeCanvas(canvas, width, height) {
   }
 }
 
-function drawMonitor(
-  ctx,
-  width,
-  height,
-  samples,
-  windowSeconds,
-  lastSample,
-  timestamp,
-  palette
-) {
+function drawMonitor(ctx, width, height, samples, options) {
+  const palette = options.palette || MONITOR_PALETTE_FALLBACK;
+
   ctx.clearRect(0, 0, width, height);
-  drawBackground(ctx, width, height, palette);
-  drawGrid(ctx, width, height, palette);
-  drawPanelSeparators(ctx, width, height, palette);
-  drawCanvasReadouts(ctx, width, height, samples, lastSample, timestamp, palette);
+  ctx.fillStyle = palette.background;
+  ctx.fillRect(0, 0, width, height);
+
+  const plot = {
+    x: width < 520 ? 42 : 56,
+    y: 52,
+    width: Math.max(80, width - (width < 520 ? 58 : 76)),
+    height: Math.max(100, height - 92)
+  };
+
+  if (options.showGrid) {
+    drawGrid(ctx, plot, palette);
+  }
 
   if (samples.length < 2) {
-    drawIdleTrace(ctx, width, height, timestamp, palette);
+    drawIdleBaseline(ctx, plot, palette);
     return;
   }
 
-  const latestSample = samples[samples.length - 1];
-  const latestTime = Number.isFinite(latestSample.time_ms)
-    ? latestSample.time_ms
+  const latestIndex = samples.length - 1;
+  const latestTime = Number.isFinite(samples[latestIndex]?.time_ms)
+    ? samples[latestIndex].time_ms
     : samples.length * DEFAULT_SAMPLE_STEP_MS;
-  const startTime = latestTime - windowSeconds * 1000;
-  const range = computeAdaptiveRange(samples);
-  const mainRect = {
-    x: 58,
-    y: 56,
-    width: Math.max(120, width - 92),
-    height: Math.max(170, height * 0.58)
-  };
-  const trendRect = {
-    x: 58,
-    y: mainRect.y + mainRect.height + 46,
-    width: mainRect.width,
-    height: Math.max(72, height - mainRect.height - 140)
-  };
+  const windowMs = options.windowSeconds * 1000;
+  const startTime = latestTime - windowMs;
+  const startIndex = findVisibleStart(samples, latestTime, windowMs);
+  const range = options.scaleMode === "full"
+    ? { min: ADC_MIN, max: ADC_MAX }
+    : computeAdaptiveRange(samples, startIndex);
 
-  drawAxisLabels(ctx, mainRect, range, "ECG A0", palette);
-  drawSignal(ctx, mainRect, samples, startTime, windowSeconds, range, {
-    color: palette.mainSignal,
-    glow: palette.mainGlow,
-    lineWidth: palette.mainLineWidth,
-    outline: palette.signalOutline
-  });
+  drawAxes(ctx, plot, range, options.windowSeconds, palette);
+  drawSignal(ctx, plot, samples, startIndex, startTime, windowMs, range, palette);
 
-  drawAxisLabels(ctx, trendRect, { min: ADC_MIN, max: ADC_MAX }, "A0 0-1023", palette);
-  drawSignal(ctx, trendRect, samples, startTime, windowSeconds, {
-    min: ADC_MIN,
-    max: ADC_MAX
-  }, {
-    color: palette.trendSignal,
-    glow: palette.trendGlow,
-    lineWidth: palette.trendLineWidth,
-    outline: palette.trendOutline
-  });
-
-  drawSweep(ctx, mainRect, timestamp, palette);
-  drawSweep(ctx, trendRect, timestamp, palette);
-}
-
-function drawBackground(ctx, width, height, palette) {
-  const gradient = ctx.createLinearGradient(0, 0, 0, height);
-  gradient.addColorStop(0, palette.backgroundStops[0]);
-  gradient.addColorStop(0.54, palette.backgroundStops[1]);
-  gradient.addColorStop(1, palette.backgroundStops[2]);
-
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, width, height);
-}
-
-function drawGrid(ctx, width, height, palette) {
-  const minorStep = 16;
-  const majorStep = minorStep * 5;
-
-  ctx.lineWidth = 1;
-
-  for (let x = 0; x <= width; x += minorStep) {
-    ctx.strokeStyle =
-      x % majorStep === 0
-        ? palette.gridMajor
-        : palette.gridMinor;
-    drawLine(ctx, x, 0, x, height);
-  }
-
-  for (let y = 0; y <= height; y += minorStep) {
-    ctx.strokeStyle =
-      y % majorStep === 0
-        ? palette.gridMajor
-        : palette.gridMinor;
-    drawLine(ctx, 0, y, width, y);
+  if (options.showPeakMarkers && options.peaks.length > 0) {
+    drawPeakMarkers(ctx, plot, options.peaks, startTime, windowMs, range, palette);
   }
 }
 
-function drawPanelSeparators(ctx, width, height, palette) {
-  ctx.strokeStyle = palette.panelSeparator;
-  ctx.lineWidth = 1;
-  drawLine(ctx, 42, 42, width - 22, 42);
-  drawLine(ctx, 42, height - 44, width - 22, height - 44);
-}
-
-function drawCanvasReadouts(ctx, width, height, samples, lastSample, timestamp, palette) {
-  const currentValue = Number.isFinite(lastSample?.value)
-    ? Math.round(lastSample.value)
-    : "--";
-  const sampleIndex = Number.isFinite(lastSample?.sample_index)
-    ? lastSample.sample_index
-    : "--";
-  const blinkAlpha = 0.62 + Math.sin(timestamp / 220) * 0.26;
+function drawGrid(ctx, plot, palette) {
+  const minor = 16;
+  const major = minor * 5;
 
   ctx.save();
-  ctx.font = "700 12px Inter, system-ui, sans-serif";
-  ctx.fillStyle = palette.text;
-  ctx.fillText("A0", width - 150, height - 22);
+  ctx.lineWidth = 1;
 
-  ctx.font = "900 28px Inter, system-ui, sans-serif";
-  ctx.fillStyle = palette.mainSignal;
-  ctx.shadowColor = palette.currentGlow;
-  ctx.shadowBlur = 14;
-  ctx.fillText(String(currentValue), width - 96, height - 20);
+  for (let x = plot.x; x <= plot.x + plot.width; x += minor) {
+    ctx.strokeStyle = Math.round(x - plot.x) % major === 0
+      ? palette.gridMajor
+      : palette.gridMinor;
+    drawLine(ctx, x, plot.y, x, plot.y + plot.height);
+  }
 
-  ctx.shadowBlur = 0;
-  ctx.font = "700 11px Inter, system-ui, sans-serif";
-  ctx.fillStyle = palette.textMuted;
-  ctx.fillText(`idx ${sampleIndex}`, 18, height - 20);
-  ctx.fillText(`${samples.length} muestras visibles`, 18, 28);
+  for (let y = plot.y; y <= plot.y + plot.height; y += minor) {
+    ctx.strokeStyle = Math.round(y - plot.y) % major === 0
+      ? palette.gridMajor
+      : palette.gridMinor;
+    drawLine(ctx, plot.x, y, plot.x + plot.width, y);
+  }
 
-  ctx.globalAlpha = blinkAlpha;
-  ctx.fillStyle = palette.mainSignal;
-  ctx.beginPath();
-  ctx.arc(width - 21, 24, 5, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
 }
 
-function drawIdleTrace(ctx, width, height, timestamp, palette) {
-  const y = height * 0.52;
-  const amplitude = 8;
-
+function drawIdleBaseline(ctx, plot, palette) {
   ctx.save();
-  ctx.strokeStyle = palette.idleTrace;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([8, 14]);
-  ctx.beginPath();
-
-  for (let x = 0; x <= width; x += 8) {
-    const offset = Math.sin((x + timestamp / 18) / 34) * amplitude;
-
-    if (x === 0) {
-      ctx.moveTo(x, y + offset);
-    } else {
-      ctx.lineTo(x, y + offset);
-    }
-  }
-
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawAxisLabels(ctx, rect, range, label, palette) {
-  ctx.save();
-  ctx.font = "800 12px Inter, system-ui, sans-serif";
-  ctx.fillStyle = label === "ECG A0" ? palette.mainSignal : palette.trendSignal;
-  ctx.fillText(label, 14, rect.y + 16);
-
-  ctx.font = "700 10px Inter, system-ui, sans-serif";
-  ctx.fillStyle = palette.axisText;
-  ctx.fillText(`${Math.round(range.max)}`, 14, rect.y + 36);
-  ctx.fillText(`${Math.round(range.min)}`, 14, rect.y + rect.height - 8);
-
-  ctx.strokeStyle = palette.midline;
+  ctx.strokeStyle = palette.baseline;
   ctx.lineWidth = 1;
-  drawLine(ctx, rect.x, rect.y + rect.height / 2, rect.x + rect.width, rect.y + rect.height / 2);
+  ctx.setLineDash([6, 8]);
+  drawLine(ctx, plot.x, plot.y + plot.height / 2, plot.x + plot.width, plot.y + plot.height / 2);
   ctx.restore();
 }
 
-function drawSignal(ctx, rect, samples, startTime, windowSeconds, range, style) {
-  const durationMs = windowSeconds * 1000;
-  const points = samples
-    .map((sample, index) => {
-      const latestTime = startTime + durationMs;
-      const time = resolveSampleTime(sample, index, samples, latestTime);
-      const x = rect.x + ((time - startTime) / durationMs) * rect.width;
-      const y = mapValueToY(sample.value, rect, range);
+function drawAxes(ctx, plot, range, windowSeconds, palette) {
+  ctx.save();
+  ctx.fillStyle = palette.axis;
+  ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.textAlign = "right";
+  ctx.fillText(`${Math.round(range.max)}`, plot.x - 8, plot.y + 4);
+  ctx.fillText(`${Math.round(range.min)}`, plot.x - 8, plot.y + plot.height);
 
-      return { x, y };
-    })
-    .filter((point) => point.x >= rect.x - 4 && point.x <= rect.x + rect.width + 4);
+  ctx.textAlign = "left";
+  ctx.fillText(`−${windowSeconds} s`, plot.x, plot.y + plot.height + 22);
+  ctx.textAlign = "center";
+  ctx.fillText(`−${windowSeconds / 2} s`, plot.x + plot.width / 2, plot.y + plot.height + 22);
+  ctx.textAlign = "right";
+  ctx.fillText("ahora", plot.x + plot.width, plot.y + plot.height + 22);
 
-  if (points.length < 2) {
-    return;
-  }
+  ctx.strokeStyle = palette.baseline;
+  ctx.setLineDash([5, 7]);
+  drawLine(ctx, plot.x, plot.y + plot.height / 2, plot.x + plot.width, plot.y + plot.height / 2);
+  ctx.restore();
+}
+
+function drawSignal(ctx, plot, samples, startIndex, startTime, windowMs, range, palette) {
+  let started = false;
+  let latestPoint = null;
+  const latestTime = startTime + windowMs;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(rect.x, rect.y, rect.width, rect.height);
+  ctx.rect(plot.x, plot.y, plot.width, plot.height);
   ctx.clip();
-
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-
   ctx.beginPath();
-  ctx.moveTo(points[0].x, points[0].y);
 
-  for (let index = 1; index < points.length; index += 1) {
-    ctx.lineTo(points[index].x, points[index].y);
+  for (let index = startIndex; index < samples.length; index += 1) {
+    const sample = samples[index];
+
+    if (!Number.isFinite(sample?.value)) {
+      continue;
+    }
+
+    const time = resolveSampleTime(sample, index, samples, latestTime);
+    const x = plot.x + ((time - startTime) / windowMs) * plot.width;
+    const y = mapValueToY(sample.value, plot, range);
+
+    if (!started) {
+      ctx.moveTo(x, y);
+      started = true;
+    } else {
+      ctx.lineTo(x, y);
+    }
+
+    latestPoint = { x, y };
   }
 
-  if (style.outline) {
-    ctx.lineWidth = style.lineWidth + 2.6;
-    ctx.strokeStyle = style.outline;
-    ctx.shadowBlur = 0;
+  if (started) {
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.lineWidth = 2.15;
+    ctx.strokeStyle = palette.signal;
+    ctx.shadowColor = palette.glow;
+    ctx.shadowBlur = 7;
     ctx.stroke();
-  }
+    ctx.shadowBlur = 0;
 
-  ctx.lineWidth = style.lineWidth;
-  ctx.strokeStyle = style.color;
-  ctx.shadowColor = style.glow;
-  ctx.shadowBlur = 12;
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-
-  const latestPoint = points[points.length - 1];
-  ctx.fillStyle = style.color;
-  ctx.beginPath();
-  ctx.arc(latestPoint.x, latestPoint.y, 3.5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawSweep(ctx, rect, timestamp, palette) {
-  const sweepProgress = (timestamp % 1800) / 1800;
-  const x = rect.x + rect.width * sweepProgress;
-  const gradient = ctx.createLinearGradient(x - 18, 0, x + 8, 0);
-  gradient.addColorStop(0, "rgba(255, 255, 255, 0)");
-  gradient.addColorStop(0.72, palette.sweep);
-  gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
-
-  ctx.save();
-  ctx.fillStyle = gradient;
-  ctx.fillRect(x - 18, rect.y, 26, rect.height);
-  ctx.restore();
-}
-
-function computeAdaptiveRange(samples) {
-  let minValue = Infinity;
-  let maxValue = -Infinity;
-
-  for (const sample of samples) {
-    if (Number.isFinite(sample.value)) {
-      minValue = Math.min(minValue, sample.value);
-      maxValue = Math.max(maxValue, sample.value);
+    if (latestPoint) {
+      ctx.fillStyle = palette.signal;
+      ctx.beginPath();
+      ctx.arc(latestPoint.x, latestPoint.y, 3, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
-  if (!Number.isFinite(minValue) || !Number.isFinite(maxValue)) {
+  ctx.restore();
+}
+
+function drawPeakMarkers(ctx, plot, peaks, startTime, windowMs, range, palette) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(plot.x, plot.y, plot.width, plot.height);
+  ctx.clip();
+  ctx.font = "700 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+
+  for (const peak of peaks) {
+    if (!Number.isFinite(peak?.time_ms) || !Number.isFinite(peak?.value)) {
+      continue;
+    }
+
+    if (peak.time_ms < startTime || peak.time_ms > startTime + windowMs) {
+      continue;
+    }
+
+    const x = plot.x + ((peak.time_ms - startTime) / windowMs) * plot.width;
+    const y = mapValueToY(peak.value, plot, range);
+
+    ctx.strokeStyle = palette.peak;
+    ctx.fillStyle = palette.peak;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 4]);
+    drawLine(ctx, x, plot.y + 4, x, Math.max(plot.y + 18, y - 7));
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText("R?", x, plot.y + 14);
+  }
+
+  ctx.restore();
+}
+
+function computeAdaptiveRange(samples, startIndex) {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (let index = startIndex; index < samples.length; index += 1) {
+    const value = samples[index]?.value;
+
+    if (Number.isFinite(value)) {
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
     return { min: ADC_MIN, max: ADC_MAX };
   }
 
-  const center = (minValue + maxValue) / 2;
-  const halfRange = Math.max((maxValue - minValue) * 0.72, MIN_VISIBLE_RANGE / 2);
+  const center = (min + max) / 2;
+  const halfRange = Math.max((max - min) * 0.68, MIN_AUTO_RANGE / 2);
 
-  return {
-    min: Math.max(ADC_MIN, center - halfRange),
-    max: Math.min(ADC_MAX, center + halfRange)
-  };
+  let rangeMin = center - halfRange;
+  let rangeMax = center + halfRange;
+
+  if (min >= ADC_MIN && max <= ADC_MAX) {
+    if (rangeMin < ADC_MIN) {
+      rangeMax += ADC_MIN - rangeMin;
+      rangeMin = ADC_MIN;
+    }
+
+    if (rangeMax > ADC_MAX) {
+      rangeMin -= rangeMax - ADC_MAX;
+      rangeMax = ADC_MAX;
+    }
+
+    rangeMin = Math.max(ADC_MIN, rangeMin);
+    rangeMax = Math.min(ADC_MAX, rangeMax);
+  }
+
+  return rangeMax > rangeMin
+    ? { min: rangeMin, max: rangeMax }
+    : { min: min - 1, max: max + 1 };
 }
 
-function mapValueToY(value, rect, range) {
+function mapValueToY(value, plot, range) {
   const normalized = (value - range.min) / Math.max(1, range.max - range.min);
   const clamped = Math.min(1, Math.max(0, normalized));
 
-  return rect.y + rect.height - clamped * rect.height;
+  return plot.y + plot.height - clamped * plot.height;
 }
 
 function drawLine(ctx, startX, startY, endX, endY) {

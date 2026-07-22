@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
@@ -37,6 +37,17 @@ export function CaptureControls({
   const [sessionId, setSessionId] = useState("");
   const [selectedSession, setSelectedSession] = useState("");
   const [confirmDialog, setConfirmDialog] = useState(null);
+  const confirmDialogRef = useRef(null);
+  const confirmTriggerRef = useRef(null);
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    const dialog = confirmDialogRef.current;
+
+    if (confirmDialog && dialog && !dialog.open) {
+      dialog.showModal();
+    }
+  }, [confirmDialog]);
 
   const selected = useMemo(
     () => parseSelectedSession(selectedSession),
@@ -60,6 +71,7 @@ export function CaptureControls({
       return;
     }
 
+    confirmTriggerRef.current = document.activeElement;
     setConfirmDialog({
       tone: "danger",
       title: "Eliminar sesión guardada",
@@ -78,6 +90,7 @@ export function CaptureControls({
       return;
     }
 
+    confirmTriggerRef.current = document.activeElement;
     setConfirmDialog({
       tone: "danger",
       title: "Eliminar sujeto anonimizado",
@@ -101,12 +114,38 @@ export function CaptureControls({
 
   function handleConfirmDialog() {
     confirmDialog?.onConfirm();
+    closeConfirmDialog();
+  }
+
+  function closeConfirmDialog() {
+    const dialog = confirmDialogRef.current;
+
+    if (dialog?.open) {
+      dialog.close();
+    } else {
+      handleConfirmClosed();
+    }
+  }
+
+  function handleConfirmClosed() {
     setConfirmDialog(null);
+
+    window.requestAnimationFrame(() => {
+      const trigger = confirmTriggerRef.current;
+
+      if (trigger instanceof HTMLElement && !trigger.matches(":disabled")) {
+        trigger.focus();
+      } else {
+        panelRef.current?.querySelector("select, button:not(:disabled), input:not(:disabled)")?.focus();
+      }
+    });
   }
 
   return (
     <section
+      ref={panelRef}
       className={`capture-panel ${isReplayMode ? "library-mode" : "record-mode"}`}
+      aria-busy={captureState.loading}
       aria-label={isReplayMode ? "Biblioteca local de capturas ECG" : "Guardado local de capturas ECG"}
     >
       <div className="capture-heading">
@@ -226,34 +265,50 @@ export function CaptureControls({
       </div>
 
       {captureState.error && (
-        <p className={`capture-message ${isReplayMode ? "notice" : "error"}`}>
+        <p className={`capture-message ${isReplayMode ? "notice" : "error"}`} role="alert">
           {isReplayMode
             ? "Biblioteca local no disponible. Puedes cargar un CSV manual."
             : captureState.error}
         </p>
       )}
 
-      {confirmDialog && (
-        <div
-          className="confirm-backdrop"
-          role="presentation"
-          onClick={() => setConfirmDialog(null)}
-        >
+      {captureState.lastAction && (
+        <p className="capture-message success" role="status">
+          {captureState.lastAction}
+        </p>
+      )}
+
+      <dialog
+        ref={confirmDialogRef}
+        className="confirm-native-dialog"
+        aria-describedby="capture-confirm-description"
+        aria-labelledby="capture-confirm-title"
+        role="alertdialog"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeConfirmDialog();
+        }}
+        onClose={handleConfirmClosed}
+        onClick={(event) => {
+          if (event.target === confirmDialogRef.current) {
+            closeConfirmDialog();
+          }
+        }}
+      >
+        {confirmDialog && (
           <div
             className={`confirm-dialog ${confirmDialog.tone}`}
-            aria-modal="true"
-            role="dialog"
-            onClick={(event) => event.stopPropagation()}
           >
             <span className="confirm-eyebrow">Confirmación requerida</span>
-            <h2>{confirmDialog.title}</h2>
-            <p>{confirmDialog.body}</p>
+            <h2 id="capture-confirm-title">{confirmDialog.title}</h2>
+            <p id="capture-confirm-description">{confirmDialog.body}</p>
             <small>{confirmDialog.detail}</small>
             <div className="confirm-actions">
               <button
+                autoFocus
                 className="control-button"
                 type="button"
-                onClick={() => setConfirmDialog(null)}
+                onClick={closeConfirmDialog}
               >
                 Cancelar
               </button>
@@ -266,8 +321,8 @@ export function CaptureControls({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </section>
   );
 }
