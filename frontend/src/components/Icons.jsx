@@ -1,9 +1,6 @@
 const ICONS = {
   activity: (
-    <>
-      <path d="M3 12h4l2.25-7 4.5 14L16 12h5" />
-      <path d="M4.5 6.5a9 9 0 1 0 15 0" opacity="0.45" />
-    </>
+    <path d="M3 12h4l2.25-7 4.5 14L16 12h5" />
   ),
   archive: (
     <>
@@ -45,7 +42,7 @@ const ICONS = {
     <path d="M9 4H4v5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
   ),
   minimize: (
-    <path d="M4 9h5V4M20 9h-5V4M15 20v-5h5M9 15H4v5" />
+    <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" />
   ),
   pause: <path d="M8.5 5v14M15.5 5v14" />,
   peak: (
