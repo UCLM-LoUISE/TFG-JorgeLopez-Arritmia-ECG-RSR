@@ -1,3 +1,4 @@
+import { BrandMark } from "./BrandMark";
 import { Icon } from "./Icons";
 
 const RUNTIME_TONES = new Set(["live", "replay", "standby", "offline"]);
@@ -41,7 +42,7 @@ export function AppHeader({
     <header className="app-header">
       <div className="app-header-identity">
         <span className="app-header-mark" aria-hidden="true">
-          <Icon name="activity" size={24} />
+          <BrandMark size="100%" />
         </span>
         <div>
           <h1>ECG Research Monitor</h1>

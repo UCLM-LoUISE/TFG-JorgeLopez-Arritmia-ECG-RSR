@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 64" role="img" aria-label="ECG Research Monitor">
+  <!--
+    Lockup horizontal de ECG Research Monitor - variante para fondos oscuros.
+    (Ver logo-lockup.svg para fondos claros.)
+    Obra original de Jorge Lopez Gomez - TFG UCLM.
+  -->
+  <style>
+    .wordmark { fill: #f2f7f8; }
+    .tagline { fill: #91a4aa; }
+    text {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+  </style>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e2028"/>
+      <stop offset="1" stop-color="#050b0e"/>
+    </linearGradient>
+    <linearGradient id="trace" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#54e6a5" stop-opacity=".55"/>
+      <stop offset=".3" stop-color="#54e6a5"/>
+      <stop offset=".75" stop-color="#7defbd"/>
+      <stop offset="1" stop-color="#54e6a5" stop-opacity=".55"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect width="48" height="48" rx="12"/>
+    </clipPath>
+  </defs>
+
+  <g transform="translate(8 8)">
+    <rect width="48" height="48" rx="12" fill="url(#bg)"/>
+    <g clip-path="url(#frame)" stroke="#54e6a5" stroke-width="1">
+      <path d="M12 0v48M24 0v48M36 0v48M0 12h48M0 24h48M0 36h48" stroke-opacity=".08"/>
+    </g>
+    <rect x=".75" y=".75" width="46.5" height="46.5" rx="11.25" fill="none" stroke="#54e6a5" stroke-opacity=".32" stroke-width="1.5"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5.5 29h4.7c1.2 0 1.6-3.4 3.2-3.4s2 3.4 3.2 3.4H19l1.2 2.2 2.6-20 2.6 24.4 1.3-6.6h2.7c1.4 0 1.8-4.8 4-4.8s2.6 4.8 4.2 4.8h4.9"
+            stroke="#54e6a5" stroke-opacity=".18" stroke-width="5.5"/>
+      <path d="M5.5 29h4.7c1.2 0 1.6-3.4 3.2-3.4s2 3.4 3.2 3.4H19l1.2 2.2 2.6-20 2.6 24.4 1.3-6.6h2.7c1.4 0 1.8-4.8 4-4.8s2.6 4.8 4.2 4.8h4.9"
+            stroke="url(#trace)" stroke-width="2.9"/>
+    </g>
+    <circle cx="22.8" cy="11.2" r="4.4" fill="#f0bf5a" fill-opacity=".28"/>
+    <circle cx="22.8" cy="11.2" r="2.2" fill="#f6d488"/>
+  </g>
+
+  <text class="wordmark" x="70" y="32" font-size="20" font-weight="700" letter-spacing=".2">ECG Research Monitor</text>
+  <text class="tagline" x="70" y="50" font-size="11.5" font-weight="500" letter-spacing=".3">Adquisici&#243;n y visualizaci&#243;n de se&#241;al ECG</text>
+</svg>

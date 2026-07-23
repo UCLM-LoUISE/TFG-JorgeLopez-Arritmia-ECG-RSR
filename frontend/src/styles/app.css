@@ -116,10 +116,7 @@ dd {
   width: 42px;
   height: 42px;
   place-items: center;
-  border: 1px solid color-mix(in srgb, var(--color-signal) 34%, transparent);
-  border-radius: var(--radius-md);
   color: var(--color-signal);
-  background: var(--color-signal-soft);
 }
 
 .app-header-identity h1 {
