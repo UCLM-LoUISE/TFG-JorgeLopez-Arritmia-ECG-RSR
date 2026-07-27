@@ -17,6 +17,13 @@ ml/data/processed/
 
 Estos datos se utilizaron para realizar la primera experimentación con modelos clásicos de aprendizaje automático, partiendo de muestras ya preparadas y asociadas a clases de latidos.
 
+El nuevo flujo añade dos responsabilidades sin modificar los CSV originales:
+
+```text
+ml/data/manifests/  → identidad, procedencia y esquema del dataset
+ml/data/splits/     → índices y metadatos de la partición reproducible
+```
+
 En cambio, durante los Sprints 02 y 03 se incorporó el dispositivo físico de adquisición ECG. Las capturas reales generadas por este dispositivo se almacenan en:
 
 ```text
@@ -36,10 +43,15 @@ Estos datos presentan las siguientes características:
 * cada muestra tiene una longitud fija;
 * las muestras están asociadas a una clase de latido;
 * se utilizan directamente para entrenar y evaluar modelos de clasificación;
+* no incluyen identificadores de paciente ni de registro;
 * no conservan de forma clara la información original de canal o derivación;
+* no permiten verificar inequívocamente frecuencia de muestreo, unidades físicas o el procedimiento original de preparación;
+* contienen padding hasta una longitud fija, que puede actuar como atajo predictivo;
 * no representan el flujo continuo capturado por un dispositivo físico.
 
 Por tanto, este dataset es adecuado para una primera fase de modelado, pero no representa exactamente el escenario de adquisición real planteado para el sistema final del TFG.
+
+En el Sprint 01 se utilizaron los CSV oficiales de entrenamiento y test. En el nuevo protocolo, `mitbih_train.csv` es el conjunto de desarrollo y `mitbih_test.csv` queda reservado para la evaluación final. El test no es completamente ciego a escala global porque fue consultado históricamente.
 
 ## Capturas reales del dispositivo ECG
 
@@ -73,7 +85,7 @@ Las capturas reales presentan las siguientes características:
 | Aspecto                     | Dataset Kaggle/MIT-BIH                        | Capturas reales                                                  |
 | --------------------------- | --------------------------------------------- | ---------------------------------------------------------------- |
 | Origen                      | Dataset público derivado de MIT-BIH           | Dispositivo ECG físico del proyecto                              |
-| Ubicación en el repositorio | `ml/data/raw/` y `ml/data/processed/`         | `ml/data/real/`                                                  |
+| Ubicación en el repositorio | `raw/`, `manifests/`, `processed/` y `splits/` bajo `ml/data/` | `ml/data/real/`                                      |
 | Tipo de señal               | Latidos o segmentos preparados                | Señal continua capturada en tiempo real                          |
 | Unidad de análisis          | Una fila representa una muestra ya preparada  | Una fila representa una muestra publicada por MQTT               |
 | Etiquetas                   | Incluye clases de latido                      | No incluye etiquetas clínicas                                    |
@@ -89,6 +101,8 @@ Las capturas reales presentan las siguientes características:
 La diferencia más importante entre ambos tipos de datos es la unidad de análisis.
 
 En el dataset Kaggle/MIT-BIH, una fila representa una muestra ya preparada para clasificación. Es decir, el dato ya está en un formato compatible con modelos de aprendizaje automático.
+
+La partición versionada de `ml/data/splits/` solo fija la pertenencia de esas filas a entrenamiento, validación o exclusión. No contiene señales ni convierte los segmentos en registros continuos.
 
 En las capturas reales, una fila representa una muestra publicada por el dispositivo mediante MQTT. Por tanto, el CSV real no equivale directamente a una muestra de entrenamiento como las del dataset público. Antes de poder utilizarlo para modelado, sería necesario aplicar pasos adicionales de preparación.
 
@@ -120,14 +134,18 @@ Por tanto, el número de filas del CSV depende del intervalo de publicación con
 La separación de carpetas queda definida de la siguiente forma:
 
 ```text
-ml/data/raw/        → datos públicos originales de Kaggle/MIT-BIH
-ml/data/processed/  → datos públicos preparados para modelos clásicos
+ml/data/raw/        → datos públicos originales e inmutables
+ml/data/manifests/  → identidad, procedencia y esquema
+ml/data/processed/  → matrices o datos públicos transformados
+ml/data/splits/     → índices y metadatos de particiones reproducibles
 ml/data/real/       → capturas reales obtenidas con el dispositivo físico
 ```
 
 Esta organización evita mezclar datos de distinta naturaleza y permite mantener una trazabilidad clara entre:
 
 * datos públicos utilizados para modelado inicial;
+* identidad de la copia canónica;
+* particiones reutilizadas por todos los modelos;
 * capturas reales experimentales;
 * scripts de captura;
 * CSV estructurados;
@@ -153,5 +171,4 @@ Los datos públicos Kaggle/MIT-BIH y las capturas reales del dispositivo ECG no 
 
 El dataset público se utiliza como base inicial para entrenar y evaluar modelos de clasificación sobre muestras ya preparadas. En cambio, las capturas reales representan una señal continua, experimental y no segmentada, obtenida mediante el dispositivo físico del proyecto.
 
-Por tanto, ambos tipos de datos deben mantenerse separados y documentados. Esta separación permite continuar el desarrollo del TFG de forma ordenada, evitando asumir que una captura real continua puede utilizarse directamente como entrada equivalente a los latidos ya preparados del dataset público.
-
+Por tanto, ambos tipos de datos deben mantenerse separados y documentados. Esta separación permite continuar el desarrollo del TFG de forma ordenada, evitando asumir que una captura real continua puede utilizarse directamente como entrada equivalente a los latidos ya preparados del dataset público. Ninguno de estos flujos tiene finalidad diagnóstica ni permite extraer por sí solo conclusiones clínicas.

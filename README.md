@@ -39,6 +39,7 @@ docs/                 # Documentación técnica, de sprints, pruebas y seguridad
 ├── architecture/     # Arquitectura del sistema y comunicación del dispositivo
 ├── data/             # Análisis de datos y diferencias entre fuentes
 ├── hardware/         # Documentación del dispositivo ECG
+├── ml/               # Protocolo y guía reproducible de Machine Learning
 ├── security/         # Documentación de seguridad
 ├── sprint/           # Planificación y cierre de sprints
 └── tests/            # Pruebas técnicas documentadas
@@ -52,18 +53,24 @@ firmware/
 frontend/             # Visor web React/Vite para señal en directo y replay
 
 ml/
+├── README.md          # Entrada rápida al área de Machine Learning
+├── configs/           # Configuraciones declarativas de futuros experimentos
 ├── data/
 │   ├── raw/          # Datasets originales sin modificar
-│   ├── processed/    # Datos procesados generados a partir de los originales
+│   ├── manifests/    # Identidad, procedencia y esquema de los datasets
+│   ├── processed/    # Datos transformados o derivados
+│   ├── splits/       # Índices y metadatos de particiones reproducibles
 │   └── real/         # Capturas reales organizadas por sujeto y sesión
 ├── notebooks/        # Notebooks de exploración, preparación, entrenamiento y evaluación
 ├── models/           # Modelos entrenados generados localmente
-└── reports/          # Métricas, gráficas y resultados generados localmente
+├── reports/          # Métricas, gráficas y resultados generados localmente
+├── src/              # Utilidades con una responsabilidad estable
+└── tests/            # Validaciones independientes de artefactos reproducibles
 
 scripts/              # Utilidades auxiliares del proyecto
 ```
 
-Las carpetas `ml/data/`, `ml/models/`, `ml/reports/` y las capturas reales guardadas en `ml/data/real/` contienen archivos generados localmente durante la experimentación. Estos archivos no se suben al repositorio porque pueden regenerarse ejecutando los notebooks y las herramientas correspondientes.
+Los CSV de `ml/data/raw/`, los derivados históricos de `ml/data/processed/`, las capturas de `ml/data/real/`, los modelos y los informes se mantienen localmente. El manifiesto de `ml/data/manifests/` y los índices de `ml/data/splits/` son artefactos pequeños y auditables que sí pueden versionarse. La organización y los comandos de reproducción se describen en [`docs/ml/README.md`](docs/ml/README.md).
 
 El archivo `firmware/ecg-device/include/secrets.h` y las capturas reales de señal ECG se mantienen fuera del repositorio. En su lugar, se proporciona `secrets.example.h` como plantilla de configuración sin credenciales reales.
 
@@ -89,6 +96,8 @@ Los archivos originales se mantienen localmente en `ml/data/raw/` y no se suben 
 * `mitbih_test.csv`: conjunto de prueba.
 
 Estos archivos sirven como base para la exploración inicial, la preparación de datos, el entrenamiento de modelos baseline y la evaluación comparativa de resultados.
+
+Esta descripción corresponde al flujo histórico del Sprint 01. En esa etapa el test fue inspeccionado y se utilizó para comparar modelos, por lo que no es completamente ciego a escala global. El nuevo flujo experimental utiliza `mitbih_train.csv` como desarrollo y reserva `mitbih_test.csv` para la evaluación final de configuraciones ya seleccionadas.
 
 ## Clases del dataset
 
@@ -330,6 +339,25 @@ ml/reports/baseline_classic_models/evaluation/
 
 Estos archivos también son resultados derivados y no se suben al repositorio. Pueden regenerarse ejecutando el notebook de evaluación.
 
+## Flujo reproducible de Machine Learning
+
+Los notebooks históricos `01`–`04` se conservan como evidencia del Sprint 01. La experimentación reproducible para los Sprints 06 y 07 parte de:
+
+```text
+ml/notebooks/05_exploracion_dataset_ecg_v2.ipynb
+ml/notebooks/06_preparacion_particionado_ecg_v2.ipynb
+```
+
+El notebook `05` caracteriza exclusivamente el conjunto de desarrollo y verifica su identidad mediante el manifiesto canónico. El notebook `06` genera una única partición estratificada y compatible con grupos de señales exactamente iguales. La definición persistida se encuentra en:
+
+```text
+ml/data/splits/mitbih_kaggle/
+├── ecg_v2_split_indices.npz
+└── ecg_v2_split_metadata.json
+```
+
+Todos los modelos clásicos, temporales y Transformers posteriores deben reutilizar esos índices. No deben crear nuevas divisiones ni utilizar el test para seleccionar modelos, transformaciones o hiperparámetros. La guía completa se encuentra en [`docs/ml/README.md`](docs/ml/README.md).
+
 
 ## Firmware del dispositivo ECG
 
@@ -554,10 +582,28 @@ Los datos originales se almacenan en:
 ml/data/raw/
 ```
 
-Los datos procesados generados a partir de los originales se almacenan en:
+La identidad, procedencia y esquema de los datasets se registran en:
+
+```text
+ml/data/manifests/
+```
+
+Los datos transformados o derivados se almacenan en:
 
 ```text
 ml/data/processed/
+```
+
+Los índices y metadatos de particiones reproducibles se almacenan en:
+
+```text
+ml/data/splits/
+```
+
+Las capturas del dispositivo permanecen separadas en:
+
+```text
+ml/data/real/
 ```
 
 Los modelos entrenados se guardan localmente en:
@@ -574,42 +620,36 @@ ml/reports/
 
 ## Entorno de trabajo
 
-Para ejecutar los notebooks del proyecto se recomienda crear un entorno virtual de Python desde la raíz del repositorio:
+El entorno validado para los notebooks reproducibles utiliza Python 3.12.3. Las dependencias directas están fijadas con versiones exactas en `requirements.txt`.
+
+Para crear el entorno desde la raíz:
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-El archivo `requirements.txt` incluye las dependencias necesarias para la fase actual del proyecto:
-
-```text
-numpy
-pandas
-matplotlib
-scikit-learn
-joblib
-xgboost
-lightgbm
-jupyter
-notebook
-ipykernel
-ipython
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip check
 ```
 
 Opcionalmente, se puede registrar el entorno como kernel de Jupyter:
 
 ```bash
-python -m ipykernel install --user --name tfg-ecg --display-name "Python (TFG ECG)"
+.venv/bin/python -m ipykernel install --user --name tfg-ecg --display-name "Python (TFG ECG)"
 ```
 
-El entorno virtual `.venv/` no se sube al repositorio.
+El entorno virtual `.venv/` no se sube al repositorio. Los comandos documentados usan explícitamente `.venv/bin/python` para no depender de un alias global `python`.
 
 ## Ejecución recomendada
 
-Para reproducir esta primera fase experimental se recomienda ejecutar los notebooks en el siguiente orden:
+El nuevo flujo reproducible se ejecuta desde kernel nuevo y en este orden:
+
+```text
+1. ml/notebooks/05_exploracion_dataset_ecg_v2.ipynb
+2. ml/notebooks/06_preparacion_particionado_ecg_v2.ipynb
+```
+
+Ambos utilizan exclusivamente `mitbih_train.csv`. El segundo depende de la identidad y las decisiones metodológicas documentadas por el primero, y fija los índices que reutilizarán los modelos de los Sprints 06 y 07.
+
+Para reproducir específicamente la evidencia histórica del Sprint 01, el orden original es:
 
 ```text
 1. ml/notebooks/01_exploracion_dataset_ecg.ipynb
@@ -618,15 +658,13 @@ Para reproducir esta primera fase experimental se recomienda ejecutar los notebo
 4. ml/notebooks/04_evaluacion_resultados_modelos_clasicos.ipynb
 ```
 
-Antes de ejecutar los notebooks, los archivos `mitbih_train.csv` y `mitbih_test.csv` deben estar disponibles en `ml/data/raw/`.
-
-El notebook de evaluación depende de los resultados generados por el notebook de entrenamiento, por lo que debe ejecutarse después del notebook `03_entrenamiento_modelos_clasicos_baseline.ipynb`.
+`mitbih_train.csv` debe estar disponible en `ml/data/raw/` para el nuevo flujo. El test solo es necesario para reproducir los notebooks históricos que lo utilizaron; los notebooks `05` y `06` no lo abren. El notebook histórico de evaluación depende de los resultados generados por el notebook de entrenamiento, por lo que debe ejecutarse después de `03_entrenamiento_modelos_clasicos_baseline.ipynb`.
 
 ## Nota sobre los datos, credenciales y resultados generados
 
 Los archivos CSV originales del dataset no se incluyen en el repositorio debido a su tamaño. Para reproducir los experimentos, será necesario descargar el dataset desde Kaggle y colocar los archivos correspondientes en `ml/data/raw/`.
 
-Los archivos procesados generados en `ml/data/processed/` tampoco se suben al repositorio, ya que pueden regenerarse ejecutando los notebooks del proyecto.
+Los archivos procesados generados en `ml/data/processed/` tampoco se suben al repositorio, ya que pueden regenerarse ejecutando los notebooks del proyecto. Esta política no se aplica al manifiesto canónico ni a la partición oficial de `ml/data/splits/`, que son pequeños, verificables y necesarios para reproducir exactamente los experimentos.
 
 Los modelos entrenados y los resultados generados en `ml/models/` y `ml/reports/` tampoco se suben al repositorio, ya que son artefactos derivados de la ejecución experimental.
 

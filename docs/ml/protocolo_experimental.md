@@ -6,7 +6,7 @@
 **Fecha:** 24 de julio de 2026.  
 **Documento base:** [`auditoria_sprint_01.md`](auditoria_sprint_01.md).  
 
-> Este protocolo se **define** aquí y se **implementa, no se redefine**, en los issues posteriores del Sprint 05 (#73–#77) y en los experimentos de los Sprints 06 (modelos clásicos) y 07 (1D-CNN, RNN, LSTM, BiLSTM, TCN, TST, PatchTST). Corrige las limitaciones detectadas en la auditoría del Sprint 01. Cualquier desviación deberá **justificarse y documentarse**.
+> Este protocolo se **define** aquí y se **aplica, no se redefine**, en el nuevo flujo experimental. Los notebooks `05` y `06`, el manifiesto canónico y la partición versionable materializan su base reproducible; los Sprints 06 (modelos clásicos) y 07 (1D-CNN, RNN, LSTM, BiLSTM, TCN, TST, PatchTST) deben reutilizarla. Corrige las limitaciones detectadas en la auditoría del Sprint 01. Cualquier desviación deberá **justificarse y documentarse**.
 
 ---
 
@@ -25,8 +25,9 @@ Se distinguen **tres problemas diferentes** que **no** deben presentarse como eq
 ## 2. Gestión del dataset
 
 - **Fuente y archivos:** `ml/data/raw/mitbih_train.csv` y `ml/data/raw/mitbih_test.csv` (subconjunto MIT-BIH del dataset público de Kaggle).
-- **Inmutabilidad:** los archivos originales **no se modifican, mueven ni sobrescriben**. Todo derivado se escribe en `ml/data/processed/` (o el destino que fije #73).
-- **Copia canónica e integridad:** se fija la copia canónica mediante un **manifiesto reproducible** con nombre, tamaño y **hash SHA-256** (issue #73). Valores de referencia verificados el 24/07/2026:
+- **Manifiesto canónico:** `ml/data/manifests/mitbih_kaggle.json` registra identidad, procedencia, esquema, tamaño y SHA-256 sin utilizar rutas absolutas.
+- **Inmutabilidad y responsabilidades:** los archivos originales **no se modifican, mueven ni sobrescriben**. `processed/` contiene matrices o datos transformados; `splits/` contiene índices y metadatos de partición; `real/` permanece separado para las capturas del dispositivo.
+- **Copia canónica e integridad:** el manifiesto reproducible fija nombre, tamaño y **hash SHA-256**. Valores de referencia verificados el 24/07/2026:
 
   | Archivo | Filas | Columnas | Bytes | SHA-256 |
   |---|---:|---:|---:|---|
@@ -35,15 +36,16 @@ Se distinguen **tres problemas diferentes** que **no** deben presentarse como eq
 
 - **Esquema esperado de los CSV:** sin cabecera; 188 columnas = 187 de señal (`float`, rango `[0,1]`) + 1 etiqueta (última columna, entera `{0,1,2,3,4}`).
 - **Mapeo de clases:** `0→N`, `1→S`, `2→V`, `3→F`, `4→Q`.
-- **Validaciones mínimas de integridad** (automatizables, issue #76): dimensiones exactas; ausencia de nulos y no finitos; señal en `[0,1]`; etiquetas en `{0..4}`; hash coincidente con el manifiesto. El pipeline debe **abortar** si alguna falla.
+- **Validaciones mínimas de integridad:** dimensiones exactas; ausencia de nulos y no finitos; señal en `[0,1]`; etiquetas en `{0..4}`; tamaño y hash coincidentes con el manifiesto. Los notebooks reproducibles deben **abortar** si alguna falla.
 - **Separación de datos públicos y reales:** las capturas del dispositivo (`ml/data/real/`) se mantienen **separadas** y **no** se mezclan con el dataset público. No forman parte de los experimentos A.
 
 ## 3. División de datos (política anti-fuga)
 
 - **`mitbih_train.csv` = conjunto de desarrollo.** Es el **único** conjunto del que se derivan entrenamiento y validación.
-- **Validación derivada solo del desarrollo:** partición **estratificada** por clase, **reproducible**, con **semilla común `SEED = 42`**. Proporción de referencia **80 % entrenamiento / 20 % validación** (ajustable y documentable en #76).
-- **Persistencia de la partición:** se guardan los **índices** (o un manifiesto de partición con la semilla, proporciones y hashes) para reproducir exactamente los subconjuntos. Se registran dimensiones y **distribución de clases** de cada subconjunto.
-- **No solapamiento:** entrenamiento ∩ validación = ∅ (comprobación automática obligatoria).
+- **Validación derivada solo del desarrollo:** partición **estratificada** por clase, **reproducible** y compatible con grupos exactos, con **semilla común `SEED = 42`**. La partición oficial aproxima **80 % entrenamiento / 20 % validación** mediante cinco candidatos de `StratifiedGroupKFold`.
+- **Política de señales exactas:** las señales con los mismos 187 valores se asignan como un grupo indivisible. Las repeticiones homogéneas se conservan juntas; un grupo con etiquetas contradictorias se excluye completo y se registra, sin reasignar etiquetas.
+- **Persistencia de la partición:** los **índices** y sus metadatos se guardan en `ml/data/splits/mitbih_kaggle/` para reproducir exactamente los subconjuntos. Se registran semilla, estrategia, proporciones, hashes, dimensiones y **distribución de clases**.
+- **No solapamiento:** entrenamiento ∩ validación = ∅ y ningún grupo exacto aparece en ambos subconjuntos (comprobaciones automáticas obligatorias).
 - **`mitbih_test.csv` reservado:** **prohibido** usarlo para seleccionar arquitecturas, modelos, configuraciones, transformaciones o hiperparámetros. Se usa **una sola vez**, al final, para la evaluación de las configuraciones ya seleccionadas.
 - **Prohibido balancear antes de separar:** cualquier remuestreo se aplica **después** de la separación y **solo** sobre entrenamiento.
 - **Limitación por ausencia de identificadores de paciente:** la partición es **por latido**, no por paciente (no hay IDs). **No se afirmará** independencia por paciente. Debe documentarse como limitación (véase auditoría §4.9).
@@ -57,13 +59,13 @@ Orden obligatorio; las transformaciones que **aprenden parámetros** se **ajusta
 2. **Tratamiento de filas inválidas:** con el dataset público no se esperan filas inválidas (0 nulos/no finitos verificados); si aparecieran, se **descartan y se registra** cuántas y por qué. Nunca se imputa de forma silenciosa.
 3. **Separación característica/etiqueta:** X = 187 columnas de señal; y = etiqueta. La etiqueta **nunca** entra como *feature*.
 4. **Segmentación:** **no procede** — el dataset ya está segmentado por latido (longitud fija 187).
-5. **Longitud de entrada:** 187 puntos. El *padding* de ceros es un **atajo potencial** (auditoría §4.8): en las arquitecturas del Sprint 07 que lo permitan se aplicará **enmascaramiento del *padding***; en los modelos clásicos se documentará el riesgo.
+5. **Longitud de entrada:** 187 puntos. El *padding* de ceros es un **atajo potencial** (auditoría §4.8). Los notebooks `05` y `06` lo conservan sin modificarlo; cualquier enmascaramiento, recorte o alternativa se estudiará como un experimento posterior y deberá justificarse.
 6. **División train/validación** (§3) — **antes** de cualquier ajuste de transformaciones o balanceo.
 7. **Normalización:** la señal ya viene en `[0,1]`. Si se decide un escalado adicional (p. ej. estandarización para modelos sensibles a la escala), sus parámetros se **ajustan solo con entrenamiento** (`fit` en train; `transform` en train/val/test). Sin escalado ajustado con validación ni test.
 8. **Balanceo de clases:** solo con entrenamiento y **después** de separar. Preferencia por `class_weight` frente a remuestreo sintético; si se usa SMOTE u *oversampling*, **solo en entrenamiento** y **nunca** se evalúa sobre datos remuestreados.
 9. **Aplicación idéntica** de todas las transformaciones aprendidas a validación y test.
 
-> Este protocolo **no se implementa aquí**; se implementa en #76 (pipeline) partiendo de estas reglas.
+> Este documento define el protocolo. El notebook `06` implementa su partición reproducible sin aplicar transformaciones de modelo; los entrenamientos posteriores implementarán únicamente las etapas que les correspondan.
 
 ## 5. Comparación justa de modelos
 
@@ -129,7 +131,7 @@ Cada ejecución registra, como mínimo:
 - **Identificador de ejecución** (convención de nombres, §10) y **semilla(s)**.
 - **Partición** utilizada (referencia/hash del manifiesto de partición).
 - **Configuración** completa e **hiperparámetros**.
-- **Versiones**: Python y dependencias (fichero de entorno *pinneado*, a resolver en #73), y **hardware** relevante.
+- **Versiones**: Python 3.12.3 y dependencias directas fijadas en `requirements.txt`, además del **hardware** relevante.
 - **Commit de Git** del código ejecutado.
 - **Fecha y duración** (entrenamiento e inferencia).
 - **Dataset** y hash del manifiesto de datos.
@@ -138,12 +140,13 @@ Cada ejecución registra, como mínimo:
 
 ## 10. Formato de configuraciones, métricas y artefactos
 
-Propuesta de convención (a materializar en #73):
+Convención para los experimentos posteriores:
 
 - **Configuraciones:** archivos declarativos (p. ej. `YAML`/`JSON`) en `ml/configs/`, uno por experimento.
 - **Métricas:** `JSON`/`CSV` con métricas agregadas y por clase, más matrices de confusión (`CSV` + `PNG`).
 - **Tiempos:** registrados junto a las métricas (`fit_time`, `predict_time`, hardware).
 - **Artefactos de modelo:** `*.joblib` (clásicos) o formato de pesos correspondiente (profundos), con metadatos asociados.
+- **Datos originales:** `ml/data/raw/`; **identidad:** `ml/data/manifests/`; **derivados:** `ml/data/processed/`; **particiones:** `ml/data/splits/`; **capturas reales:** `ml/data/real/`.
 - **Convención de nombres de ejecución** (sugerida):
   `EXP-<sprint>-<familia>_<modelo>__seed<semilla>__<AAAAMMDD-HHMM>__<commit-corto>`
   (por ejemplo, `EXP-06-classic_lightgbm__seed42__20260901-1030__ab12cd3`).
@@ -153,7 +156,7 @@ Propuesta de convención (a materializar en #73):
 
 Un experimento se considera **válido y comparable** si cumple **todos**:
 
-1. Usa la **partición oficial** con `mitbih_train.csv` como desarrollo y `mitbih_test.csv` reservado.
+1. Usa la **partición oficial** de `ml/data/splits/mitbih_kaggle/`, con `mitbih_train.csv` como desarrollo y `mitbih_test.csv` reservado.
 2. La **validación** se deriva **solo** de entrenamiento, es **estratificada**, **reproducible** y **no se solapa** con entrenamiento.
 3. Las **transformaciones aprendidas** se ajustan **solo con entrenamiento**.
 4. El **test no interviene** en selección de modelos, arquitecturas, transformaciones ni hiperparámetros.
@@ -177,12 +180,14 @@ Deben mantenerse visibles en toda comunicación de resultados (memoria incluida)
 
 ## 13. Trazabilidad con los issues posteriores
 
+La tabla conserva la distribución de responsabilidades prevista al definir el protocolo. La organización vigente se documenta en [`README.md`](README.md); no altera el contenido histórico de la auditoría ni de los cierres de sprint.
+
 | Issue | Qué implementa de este protocolo |
 |:--:|---|
-| **#73** | Estructura reproducible; **manifiesto de datos** con hashes (§2); entorno *pinneado* (§9); convención de configs/métricas/artefactos/nombres (§10). |
-| **#74** | Documentación del directorio `ml/`, orden de ejecución y separación histórico/nuevo. |
+| **#73** | Responsabilidad prevista para estructura reproducible, manifiesto, entorno fijado y convenciones de artefactos. |
+| **#74** | Responsabilidad prevista para documentar `ml/`, el orden de ejecución y la separación entre histórico y nuevo. |
 | **#75** | Nuevo EDA con duplicados, *padding* por clase, desbalanceo y ausencia de metadatos de paciente. |
-| **#76** | Pipeline de preprocesamiento y **particionado** (§3, §4): validación estratificada desde train, test reservado, transformaciones ajustadas solo con train, índices/manifiesto persistidos, comprobación de no solapamiento. |
+| **#76** | Preparación y **particionado** (§3, §4): validación estratificada desde desarrollo, test reservado, grupos exactos indivisibles, índices persistidos y comprobación de no solapamiento. |
 | **#77** | Cierre del Sprint 05: incorpora auditoría y protocolo; documenta conservación de evidencia y limitaciones; prepara backlog del Sprint 06. |
 | **Sprint 06** | Modelos clásicos bajo §5–§11. |
 | **Sprint 07** | 1D-CNN, RNN, LSTM, BiLSTM, TCN, TST, PatchTST bajo §5–§11 (presupuesto de §7). |
