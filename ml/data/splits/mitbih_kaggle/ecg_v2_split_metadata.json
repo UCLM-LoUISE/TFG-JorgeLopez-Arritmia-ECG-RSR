@@ -1,0 +1,217 @@
+{
+  "metadata_schema_version": "1.0.0",
+  "dataset_manifest_path": "ml/data/manifests/mitbih_kaggle.json",
+  "dataset_manifest_sha256": "8e5ab56ba376eba5e0f3a136e278f8855d2bde4f202b54bbad957bcaa639cc34",
+  "source_file": "ml/data/raw/mitbih_train.csv",
+  "source_file_size_bytes": 411503800,
+  "source_file_sha256": "ae4c80504ad1d0be5c3f1b3c6ef02851e4d1b05d05805fce2a73374f083a700e",
+  "n_total_rows": 87554,
+  "n_features": 187,
+  "random_state": 42,
+  "requested_validation_size": 0.2,
+  "actual_validation_size": 0.20000228430454348,
+  "split_strategy": "StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42); selección determinista de un único candidato",
+  "n_candidate_splits": 5,
+  "selected_fold": 2,
+  "selected_fold_numbering": "one_based",
+  "selection_criterion": {
+    "priority": [
+      "absolute_validation_size_error",
+      "maximum_validation_vs_valid_class_distribution_error",
+      "lowest_candidate_number"
+    ],
+    "selected_score": [
+      2.2843045434650655e-06,
+      2.2552794871785048e-05,
+      2
+    ],
+    "error_units": "fraction_of_samples"
+  },
+  "n_valid_samples": 87554,
+  "n_train_samples": 70043,
+  "n_validation_samples": 17511,
+  "n_excluded_samples": 0,
+  "class_distribution_valid": {
+    "0": {
+      "class_code": "N",
+      "count": 72471,
+      "percentage": 82.77291728533248
+    },
+    "1": {
+      "class_code": "S",
+      "count": 2223,
+      "percentage": 2.5390045000799506
+    },
+    "2": {
+      "class_code": "V",
+      "count": 5788,
+      "percentage": 6.610777348836147
+    },
+    "3": {
+      "class_code": "F",
+      "count": 641,
+      "percentage": 0.7321196061858967
+    },
+    "4": {
+      "class_code": "Q",
+      "count": 6431,
+      "percentage": 7.345181259565526
+    }
+  },
+  "class_distribution_train": {
+    "0": {
+      "class_code": "N",
+      "count": 57977,
+      "percentage": 82.7734391730794
+    },
+    "1": {
+      "class_code": "S",
+      "count": 1778,
+      "percentage": 2.538440672158531
+    },
+    "2": {
+      "class_code": "V",
+      "count": 4630,
+      "percentage": 6.610225147409449
+    },
+    "3": {
+      "class_code": "F",
+      "count": 513,
+      "percentage": 0.7324072355553017
+    },
+    "4": {
+      "class_code": "Q",
+      "count": 5145,
+      "percentage": 7.345487771797324
+    }
+  },
+  "class_distribution_validation": {
+    "0": {
+      "class_code": "N",
+      "count": 14494,
+      "percentage": 82.77082976414825
+    },
+    "1": {
+      "class_code": "S",
+      "count": 445,
+      "percentage": 2.5412597795671292
+    },
+    "2": {
+      "class_code": "V",
+      "count": 1158,
+      "percentage": 6.612986123008395
+    },
+    "3": {
+      "class_code": "F",
+      "count": 128,
+      "percentage": 0.7309691051339158
+    },
+    "4": {
+      "class_code": "Q",
+      "count": 1286,
+      "percentage": 7.343955228142311
+    }
+  },
+  "class_code_mapping": {
+    "0": "N",
+    "1": "S",
+    "2": "V",
+    "3": "F",
+    "4": "Q"
+  },
+  "n_unique_signals": 87554,
+  "n_exact_groups": 87554,
+  "n_duplicate_groups": 0,
+  "n_rows_in_duplicate_groups": 0,
+  "n_additional_exact_repetitions": 0,
+  "largest_exact_group_size": 1,
+  "largest_duplicate_group_size": 0,
+  "n_conflicting_groups": 0,
+  "n_conflicting_rows": 0,
+  "conflicting_group_details": [],
+  "homogeneous_duplicate_policy": "Conservar todas las filas y asignar el grupo exacto completo a una única partición.",
+  "conflict_policy": "Excluir todas las filas del grupo conflictivo sin cambiar ni reasignar etiquetas.",
+  "feature_dtypes": {
+    "exact_comparison": "float64",
+    "working_representation": "float32"
+  },
+  "label_dtype": "int8",
+  "index_dtype": "int64",
+  "classic_model_input_shape": [
+    "n_samples",
+    187
+  ],
+  "temporal_model_input_shape": [
+    "n_samples",
+    187,
+    1
+  ],
+  "maximum_train_validation_class_difference_pp": 0.0028191074085981427,
+  "maximum_validation_valid_class_difference_pp": 0.0022552794871786297,
+  "features_matrix_sha256": "3c0e5a24aa39607164a5042a976b614b081c57d8cf4274d55cc990b84f29566c",
+  "indices_file_size_bytes": 133975,
+  "indices_file_sha256": "05822b6fc6d89e46fde0251aa40c919ab8486269a2745b13e56e4911db9c77b2",
+  "index_array_sha256": {
+    "train_indices": "ff4d4839504c441e550ed2313a3a42725232ddafc045235b2640446f7e32fc12",
+    "validation_indices": "f2b91ea64577da894f98579354778b4bfd2fd1b18a56c8fb9aaa263d02f22ea7",
+    "excluded_indices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "artifact_paths": {
+    "indices": "ml/data/splits/mitbih_kaggle/ecg_v2_split_indices.npz",
+    "metadata": "ml/data/splits/mitbih_kaggle/ecg_v2_split_metadata.json"
+  },
+  "candidate_metrics": [
+    {
+      "candidate": 1,
+      "n_validation": 17511,
+      "validation_fraction": 0.20000228430454348,
+      "size_error_fraction": 2.2843045434650655e-06,
+      "maximum_distribution_error_fraction": 3.623174949629604e-05
+    },
+    {
+      "candidate": 2,
+      "n_validation": 17511,
+      "validation_fraction": 0.20000228430454348,
+      "size_error_fraction": 2.2843045434650655e-06,
+      "maximum_distribution_error_fraction": 2.2552794871785048e-05
+    },
+    {
+      "candidate": 3,
+      "n_validation": 17511,
+      "validation_fraction": 0.20000228430454348,
+      "size_error_fraction": 2.2843045434650655e-06,
+      "maximum_distribution_error_fraction": 4.484664710643904e-05
+    },
+    {
+      "candidate": 4,
+      "n_validation": 17511,
+      "validation_fraction": 0.20000228430454348,
+      "size_error_fraction": 2.2843045434650655e-06,
+      "maximum_distribution_error_fraction": 4.560195081877803e-05
+    },
+    {
+      "candidate": 5,
+      "n_validation": 17510,
+      "validation_fraction": 0.19999086278182607,
+      "size_error_fraction": 9.137218173943529e-06,
+      "maximum_distribution_error_fraction": 3.3106108737825796e-05
+    }
+  ],
+  "library_versions": {
+    "numpy": "2.4.4",
+    "pandas": "3.0.2",
+    "scikit_learn": "1.8.0"
+  },
+  "limitations": [
+    "No hay identificadores de paciente ni de registro.",
+    "No puede garantizarse independencia por paciente o registro.",
+    "La derivación, frecuencia y unidades no son verificables internamente.",
+    "Los latidos ya están segmentados, preprocesados y rellenados.",
+    "El padding puede actuar como atajo predictivo asociado a la longitud útil.",
+    "Existe un fuerte desbalanceo entre clases.",
+    "La agrupación detecta únicamente igualdad exacta de los 187 valores.",
+    "No detecta relaciones entre señales diferentes del mismo paciente.",
+    "El dataset público no equivale a las capturas reales del dispositivo.",
+    "El conjunto de evaluación final fue consultado históricamente y no es ciego a escala global."
+  ]
+}

@@ -48,6 +48,11 @@ ml/reports/*
 # Sistema
 .DS_Store
 Thumbs.db
+.vscode/
+
+# Dependencias y artefactos de compilación
+node_modules/
+dist/
 
 # PlatformIO
 .pio/
