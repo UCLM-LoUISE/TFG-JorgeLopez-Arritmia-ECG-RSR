@@ -1,197 +1,357 @@
-# Protocolo experimental común para la clasificación de latidos ECG
+# Protocolo experimental reproducible para la clasificación de latidos ECG
 
-**Trabajo Fin de Grado:** Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva.   
+**Trabajo Fin de Grado:** Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva.  
 **Autor del TFG:** Jorge López Gómez.  
-**Documento:** Protocolo experimental reproducible (Issue #65).  
-**Fecha:** 24 de julio de 2026.  
+**Documento:** Protocolo experimental reproducible para la línea de clasificación de latidos ECG.  
+**Definición inicial:** Issue #65, 24 de julio de 2026.  
+**Actualización de alcance:** Issue #83, 31 de agosto de 2026.  
 **Documento base:** [`auditoria_sprint_01.md`](auditoria_sprint_01.md).  
 
-> Este protocolo se **define** aquí y se **aplica, no se redefine**, en el nuevo flujo experimental. Los notebooks `05` y `06`, el manifiesto canónico y la partición versionable materializan su base reproducible; los Sprints 06 (modelos clásicos) y 07 (1D-CNN, RNN, LSTM, BiLSTM, TCN, TST, PatchTST) deben reutilizarla. Corrige las limitaciones detectadas en la auditoría del Sprint 01. Cualquier desviación deberá **justificarse y documentarse**.
+> Este protocolo define la metodología reproducible de la **línea experimental de clasificación de latidos ECG** basada en el dataset de Kaggle derivado de MIT-BIH. Los notebooks `05` y `06`, el manifiesto canónico y la partición versionable materializan su base reproducible. Durante el Sprint 06, los modelos clásicos deben **aplicar este protocolo sin redefinirlo**. La futura línea de detección y clasificación de ritmos cardíacos utilizará la MIT-BIH Arrhythmia Database original y contará con un protocolo experimental independiente. Cualquier desviación deberá **justificarse y documentarse**.
 
 ---
 
 ## 1. Objetivo experimental exacto
 
-Se distinguen **tres problemas diferentes** que **no** deben presentarse como equivalentes:
+Se distinguen **tres problemas diferentes** que no deben presentarse como equivalentes:
 
-| # | Problema | Datos | Ámbito |
+| # | Problema | Datos | Papel dentro del TFG |
 |:--:|---|---|---|
-| A | **Clasificación de latidos segmentados** en 5 clases AAMI (N, S, V, F, Q) | *ECG Heartbeat Categorization Dataset* (MIT-BIH derivado), latidos ya segmentados | **Alcance actual** (Sprints 05–07) |
-| B | Clasificación de **ritmos** sobre señal ECG **continua** | Señal continua etiquetada (no disponible aún) | Fuera de alcance |
-| C | Experimentación con **registros reales** del dispositivo y **varias derivaciones** (Lead I / Lead II) | Capturas del Holter (`ml/data/real/`), sin etiquetas validadas | Trabajo futuro |
+| A | **Clasificación de latidos ECG segmentados** en cinco clases `N`, `S`, `V`, `F`, `Q` | *ECG Heartbeat Categorization Dataset* de Kaggle, derivado de MIT-BIH y compuesto por latidos ya segmentados | **Objeto de este protocolo y línea que se cierra en el Sprint 06** |
+| B | **Detección y clasificación de ritmos cardíacos** sobre señal ECG continua | MIT-BIH Arrhythmia Database original distribuida por PhysioNet | **Segunda línea experimental del TFG**, con protocolo independiente y particionado por paciente o registro |
+| C | Experimentación con **capturas reales del dispositivo** | Señal experimental propia en `ml/data/real/`, sin etiquetas clínicas de referencia | **Validación técnica e integración extremo a extremo**, no conjunto principal de entrenamiento supervisado |
 
-**El objetivo del protocolo es exclusivamente el problema A:** clasificación multiclase de **latidos segmentados**. Los resultados **no** se extrapolarán a B ni a C sin etiquetas validadas. Toda afirmación se referirá a «clasificación de latidos», nunca a «clasificación de ritmos» ni a «diagnóstico».
+**El objetivo de este protocolo es exclusivamente el problema A:** clasificación multiclase de **latidos ECG ya segmentados**.
+
+Los resultados obtenidos bajo este protocolo:
+
+- se describirán como resultados de **clasificación de latidos**;
+- no se presentarán como resultados de clasificación de ritmos;
+- no se interpretarán como diagnóstico;
+- no se extrapolarán directamente a las capturas reales del dispositivo;
+- no sustituirán el protocolo específico que se definirá para la línea de ritmos.
+
+Las capturas propias proceden de una configuración física de **tres electrodos** cuya salida se adquiere mediante **un único canal analógico** en `A0`. La derivación concreta no está clínicamente confirmada y se mantiene identificada como `unknown`.
 
 ## 2. Gestión del dataset
 
-- **Fuente y archivos:** `ml/data/raw/mitbih_train.csv` y `ml/data/raw/mitbih_test.csv` (subconjunto MIT-BIH del dataset público de Kaggle).
-- **Manifiesto canónico:** `ml/data/manifests/mitbih_kaggle.json` registra identidad, procedencia, esquema, tamaño y SHA-256 sin utilizar rutas absolutas.
-- **Inmutabilidad y responsabilidades:** los archivos originales **no se modifican, mueven ni sobrescriben**. `processed/` contiene matrices o datos transformados; `splits/` contiene índices y metadatos de partición; `real/` permanece separado para las capturas del dispositivo.
-- **Copia canónica e integridad:** el manifiesto reproducible fija nombre, tamaño y **hash SHA-256**. Valores de referencia verificados el 24/07/2026:
+- **Fuente y archivos:** `ml/data/raw/mitbih_train.csv` y `ml/data/raw/mitbih_test.csv`, pertenecientes al subconjunto MIT-BIH del dataset público de Kaggle.
+- **Manifiesto canónico:** `ml/data/manifests/mitbih_kaggle.json` registra identidad, procedencia, esquema, tamaño y SHA-256 sin depender de rutas absolutas.
+- **Inmutabilidad:** los archivos originales no se modifican, mueven ni sobrescriben.
+- **Responsabilidades de directorio:**
+  - `raw/`: datos originales;
+  - `processed/`: matrices o datos transformados;
+  - `splits/`: índices y metadatos de partición;
+  - `real/`: capturas experimentales del dispositivo, separadas del dataset público.
+- **Copia canónica e integridad:** el manifiesto fija nombre, tamaño y hash SHA-256. Valores de referencia verificados:
 
-  | Archivo | Filas | Columnas | Bytes | SHA-256 |
-  |---|---:|---:|---:|---|
-  | `mitbih_train.csv` | 87 554 | 188 | 411 503 800 | `ae4c80504ad1d0be5c3f1b3c6ef02851e4d1b05d05805fce2a73374f083a700e` |
-  | `mitbih_test.csv` | 21 892 | 188 | 102 892 400 | `f3fdb3fd318275e653fac082b617d8c1ef09fca619a0606dc22c863451c77333` |
+| Archivo | Filas | Columnas | Bytes | SHA-256 |
+|---|---:|---:|---:|---|
+| `mitbih_train.csv` | 87 554 | 188 | 411 503 800 | `ae4c80504ad1d0be5c3f1b3c6ef02851e4d1b05d05805fce2a73374f083a700e` |
+| `mitbih_test.csv` | 21 892 | 188 | 102 892 400 | `f3fdb3fd318275e653fac082b617d8c1ef09fca619a0606dc22c863451c77333` |
 
-- **Esquema esperado de los CSV:** sin cabecera; 188 columnas = 187 de señal (`float`, rango `[0,1]`) + 1 etiqueta (última columna, entera `{0,1,2,3,4}`).
+- **Esquema esperado:** CSV sin cabecera; 188 columnas = 187 valores de señal + 1 etiqueta.
+- **Rango esperado de señal:** valores en `[0,1]`.
+- **Etiquetas esperadas:** `{0,1,2,3,4}`.
 - **Mapeo de clases:** `0→N`, `1→S`, `2→V`, `3→F`, `4→Q`.
-- **Validaciones mínimas de integridad:** dimensiones exactas; ausencia de nulos y no finitos; señal en `[0,1]`; etiquetas en `{0..4}`; tamaño y hash coincidentes con el manifiesto. Los notebooks reproducibles deben **abortar** si alguna falla.
-- **Separación de datos públicos y reales:** las capturas del dispositivo (`ml/data/real/`) se mantienen **separadas** y **no** se mezclan con el dataset público. No forman parte de los experimentos A.
+- **Validaciones mínimas:** dimensiones exactas, ausencia de nulos y no finitos, señal en `[0,1]`, etiquetas válidas, tamaño y hash coincidentes con el manifiesto.
+- Los notebooks reproducibles deben **abortar** si falla una validación de integridad.
+- Las capturas del dispositivo almacenadas en `ml/data/real/` permanecen separadas y no forman parte de los experimentos supervisados definidos por este protocolo.
 
-## 3. División de datos (política anti-fuga)
+## 3. División de datos y política anti-fuga
 
-- **`mitbih_train.csv` = conjunto de desarrollo.** Es el **único** conjunto del que se derivan entrenamiento y validación.
-- **Validación derivada solo del desarrollo:** partición **estratificada** por clase, **reproducible** y compatible con grupos exactos, con **semilla común `SEED = 42`**. La partición oficial aproxima **80 % entrenamiento / 20 % validación** mediante cinco candidatos de `StratifiedGroupKFold`.
-- **Política de señales exactas:** las señales con los mismos 187 valores se asignan como un grupo indivisible. Las repeticiones homogéneas se conservan juntas; un grupo con etiquetas contradictorias se excluye completo y se registra, sin reasignar etiquetas.
-- **Persistencia de la partición:** los **índices** y sus metadatos se guardan en `ml/data/splits/mitbih_kaggle/` para reproducir exactamente los subconjuntos. Se registran semilla, estrategia, proporciones, hashes, dimensiones y **distribución de clases**.
-- **No solapamiento:** entrenamiento ∩ validación = ∅ y ningún grupo exacto aparece en ambos subconjuntos (comprobaciones automáticas obligatorias).
-- **`mitbih_test.csv` reservado:** **prohibido** usarlo para seleccionar arquitecturas, modelos, configuraciones, transformaciones o hiperparámetros. Se usa **una sola vez**, al final, para la evaluación de las configuraciones ya seleccionadas.
-- **Prohibido balancear antes de separar:** cualquier remuestreo se aplica **después** de la separación y **solo** sobre entrenamiento.
-- **Limitación por ausencia de identificadores de paciente:** la partición es **por latido**, no por paciente (no hay IDs). **No se afirmará** independencia por paciente. Debe documentarse como limitación (véase auditoría §4.9).
-- **Sobre el test histórico:** el test **ya fue inspeccionado y usado para selección en el Sprint 01** (auditoría §12); por tanto **no es completamente ciego**. Esta circunstancia se documenta explícitamente y no se oculta.
+- **`mitbih_train.csv` = conjunto de desarrollo.** Es el único conjunto del que se derivan entrenamiento y validación.
+- La validación se obtiene exclusivamente desde desarrollo mediante una partición **estratificada**, **reproducible** y compatible con grupos de señales exactamente iguales.
+- Se utiliza una semilla común `SEED = 42` para la definición de la partición.
+- La partición oficial aproxima un reparto **80 % entrenamiento / 20 % validación** mediante candidatos de `StratifiedGroupKFold`.
+- Las señales con los mismos 187 valores se tratan como un grupo indivisible:
+  - repeticiones homogéneas: permanecen juntas;
+  - grupos con etiquetas contradictorias: se excluyen completos y se registran.
+- La partición oficial se persiste en:
 
-## 4. Preprocesamiento (orden reproducible)
+```text
+ml/data/splits/mitbih_kaggle/
+├── ecg_v2_split_indices.npz
+└── ecg_v2_split_metadata.json
+```
 
-Orden obligatorio; las transformaciones que **aprenden parámetros** se **ajustan solo con entrenamiento** y se **aplican idénticas** a validación y test:
+- Se registran semilla, estrategia, proporciones, hashes, dimensiones y distribución de clases.
+- Debe cumplirse:
+  - entrenamiento ∩ validación = ∅;
+  - ningún grupo exacto aparece simultáneamente en entrenamiento y validación.
+- **`mitbih_test.csv` queda reservado** para la evaluación final de configuraciones seleccionadas.
+- Está prohibido utilizar el test para:
+  - seleccionar modelos;
+  - seleccionar hiperparámetros;
+  - decidir transformaciones;
+  - decidir técnicas de balanceo;
+  - comparar configuraciones durante el desarrollo.
+- Cualquier remuestreo o balanceo se realiza **después** de separar y únicamente sobre entrenamiento.
+- El dataset no aporta identificadores de paciente ni de registro. Por ello, la partición es por muestra/grupo exacto y **no puede afirmarse independencia por paciente**.
+- El test fue inspeccionado y utilizado históricamente durante el Sprint 01. Por tanto, **no es completamente ciego a escala global del proyecto**. Esta limitación debe documentarse explícitamente.
 
-1. **Carga y validación de integridad** (§2): esquema, tipos, nulos, no finitos, rango, etiquetas, hash.
-2. **Tratamiento de filas inválidas:** con el dataset público no se esperan filas inválidas (0 nulos/no finitos verificados); si aparecieran, se **descartan y se registra** cuántas y por qué. Nunca se imputa de forma silenciosa.
-3. **Separación característica/etiqueta:** X = 187 columnas de señal; y = etiqueta. La etiqueta **nunca** entra como *feature*.
-4. **Segmentación:** **no procede** — el dataset ya está segmentado por latido (longitud fija 187).
-5. **Longitud de entrada:** 187 puntos. El *padding* de ceros es un **atajo potencial** (auditoría §4.8). Los notebooks `05` y `06` lo conservan sin modificarlo; cualquier enmascaramiento, recorte o alternativa se estudiará como un experimento posterior y deberá justificarse.
-6. **División train/validación** (§3) — **antes** de cualquier ajuste de transformaciones o balanceo.
-7. **Normalización:** la señal ya viene en `[0,1]`. Si se decide un escalado adicional (p. ej. estandarización para modelos sensibles a la escala), sus parámetros se **ajustan solo con entrenamiento** (`fit` en train; `transform` en train/val/test). Sin escalado ajustado con validación ni test.
-8. **Balanceo de clases:** solo con entrenamiento y **después** de separar. Preferencia por `class_weight` frente a remuestreo sintético; si se usa SMOTE u *oversampling*, **solo en entrenamiento** y **nunca** se evalúa sobre datos remuestreados.
+## 4. Preprocesamiento reproducible
+
+Orden obligatorio:
+
+1. **Carga y validación de integridad** según §2.
+2. **Tratamiento de filas inválidas:** si aparecieran nulos, no finitos u otras inconsistencias, se descartan de forma explícita y se registra cuántas y por qué. No se imputan silenciosamente.
+3. **Separación de características y etiqueta:** `X` = 187 valores de señal; `y` = etiqueta. La etiqueta nunca entra como característica.
+4. **Segmentación:** no procede, porque el dataset ya contiene latidos segmentados.
+5. **Longitud de entrada:** 187 valores por muestra.
+6. **Partición entrenamiento/validación** según §3, antes de cualquier transformación aprendida o balanceo.
+7. **Normalización:** los datos ya se encuentran en `[0,1]`. Si un modelo requiere un escalado adicional, sus parámetros se ajustan únicamente con entrenamiento y se aplican sin reajuste a validación y test.
+8. **Balanceo:** solo sobre entrenamiento. Se priorizarán estrategias como `class_weight` cuando sean adecuadas. Si se usa oversampling o una técnica sintética, nunca se aplicará a validación ni test.
 9. **Aplicación idéntica** de todas las transformaciones aprendidas a validación y test.
 
-> Este documento define el protocolo. El notebook `06` implementa su partición reproducible sin aplicar transformaciones de modelo; los entrenamientos posteriores implementarán únicamente las etapas que les correspondan.
+> El notebook `06` implementa la partición reproducible y no aplica transformaciones específicas de modelo. Los entrenamientos posteriores implementarán únicamente las etapas que correspondan a cada configuración.
 
 ## 5. Comparación justa de modelos
 
-Para que dos modelos sean comparables deben compartir:
+Dos modelos son comparables bajo este protocolo si comparten:
 
-- **Las mismas particiones** (mismos índices de train/val; mismo test reservado).
-- **El mismo preprocesamiento** (mismas transformaciones, ajustadas solo con train).
-- **Semillas controladas** (`SEED = 42` para las primeras comparaciones).
-- **Criterios comunes de entrenamiento** (§7) y **registro de hiperparámetros** (§9).
-- **Selección del mejor modelo/configuración únicamente mediante validación.** Nunca con el test.
-- **Evaluación final única sobre test**, solo para las configuraciones ya seleccionadas.
-- **Conservación del baseline clásico** (Sprint 06) como referencia, siempre que se obtenga bajo este protocolo. Los 12 modelos históricos del Sprint 01 se conservan como **referencia histórica**, no como baseline oficial (se obtuvieron con fuga de selección; auditoría §8).
-- **Aplicabilidad:** el protocolo aplica por igual a los **modelos clásicos del Sprint 06** y a las arquitecturas **1D-CNN, RNN, LSTM, BiLSTM, TCN, TST y PatchTST** del Sprint 07.
+- la misma copia canónica de datos;
+- los mismos índices oficiales de entrenamiento y validación;
+- el mismo conjunto de test reservado;
+- transformaciones ajustadas únicamente con entrenamiento;
+- criterios comunes de evaluación;
+- registro completo de hiperparámetros y semillas;
+- selección basada exclusivamente en validación;
+- evaluación final sobre test únicamente después de seleccionar la configuración.
+
+Los 12 modelos del Sprint 01 se conservan como **evidencia histórica**. No constituyen el baseline definitivo del protocolo actual porque en aquella fase el test se utilizó durante la comparación de modelos.
+
+El baseline oficial de la línea de latidos se obtiene durante el **Sprint 06** bajo este protocolo.
+
+Este documento **no regula** los futuros modelos de ritmos sobre MIT-BIH original. Arquitecturas como 1D-CNN, RNN, LSTM, BiLSTM, TCN, TST y PatchTST se estudiarán principalmente sobre la línea temporal de ritmos, utilizando su propio particionado y protocolo experimental.
 
 ## 6. Métricas
 
-Justificación: dataset fuertemente desbalanceado (ratio ≈ 113), por lo que la *accuracy* es engañosa y se prioriza el rendimiento por clase.
+El dataset presenta un fuerte desbalanceo entre clases. Por ello, la accuracy no puede utilizarse como único criterio de selección.
 
-| Métrica | Rol | Para qué sirve |
+| Métrica | Rol | Finalidad |
 |---|---|---|
-| **Macro-F1** | **Principal** | Da igual peso a las 5 clases; penaliza el mal rendimiento en minoritarias (S, F). |
-| Matriz de confusión (absoluta y **normalizada por filas**) | Principal | Muestra qué clases se confunden (p. ej. S→N); la normalizada corrige el desbalanceo visual. |
-| Precision, recall y F1 **por clase** | Principal | Diagnóstico fino por clase; imprescindible para las minoritarias. |
-| **Balanced accuracy** | Secundaria | Media de sensibilidades; complementa a macro-F1. |
-| **Weighted F1** | Complementaria | Resume ponderando por soporte; informativa, no decisiva. |
-| **Accuracy** | Secundaria | Comparabilidad con la literatura; **nunca** como criterio único. |
+| **Macro-F1** | **Principal** | Da el mismo peso a las cinco clases y penaliza el bajo rendimiento en clases minoritarias |
+| Matriz de confusión absoluta y **normalizada por filas** | Principal | Permite identificar confusiones entre clases |
+| Precision, recall y F1 **por clase** | Principal | Permite estudiar específicamente las clases minoritarias |
+| **Balanced accuracy** | Secundaria | Complementa macro-F1 mediante la media de sensibilidades |
+| **Weighted F1** | Complementaria | Resume el rendimiento ponderando por soporte |
+| **Accuracy** | Secundaria | Facilita comparación general, pero nunca decide por sí sola |
 
-- Se reportan **siempre** resultados **agregados y por clase**.
-- El **criterio de selección** entre configuraciones es **macro-F1 en validación**; los empates se rompen con balanced accuracy y con el F1 de las clases minoritarias.
+Reglas:
 
-## 7. Presupuesto experimental común
+- se reportan resultados agregados y por clase;
+- el criterio principal de selección es **macro-F1 en validación**;
+- en caso de empate, se utilizarán balanced accuracy y el comportamiento de las clases minoritarias como criterios auxiliares.
 
-**Modelos profundos (Sprint 07):**
+## 7. Estrategia experimental del Sprint 06
 
-- **Épocas (presupuesto inicial):** 100 (máximo), con **early stopping**.
-- **Early stopping:** monitorizando **macro-F1 en validación**, **paciencia = 10** épocas, restaurando los pesos del mejor *checkpoint*.
-- **Mejor *checkpoint*:** se guarda el de **mayor macro-F1 en validación**.
-- **Tamaño de lote y optimizador:** documentados por experimento; punto de partida homogéneo (p. ej. Adam) salvo excepción justificada.
-- **Excepciones por arquitectura:** cualquier desviación (p. ej. presupuesto de épocas distinto para *Transformers*) se **documenta y justifica**.
+El Sprint 06 cierra la línea de clasificación de latidos mediante modelos clásicos reproducibles.
 
-**Modelos clásicos (Sprint 06):**
+### 7.1 Modelos de referencia y candidatos
 
-- Sin épocas ni early stopping. Se registra una **medida equivalente de complejidad/tamaño** (p. ej. nº de árboles/estimadores, profundidad, nº de parámetros efectivos o tamaño del modelo serializado).
+Se conservará un modelo mínimo de referencia y se priorizarán familias razonables para la comparación final, por ejemplo:
 
-**Común a ambos:**
+- `DummyClassifier`;
+- Regresión Logística;
+- SVM;
+- KNN;
+- Random Forest;
+- XGBoost;
+- LightGBM.
 
-- Se registran **tiempo de entrenamiento** y **tiempo de inferencia** con una **metodología homogénea** (mismo hardware/lote de referencia; se anota el hardware).
-- Para los modelos profundos, se registra el **número de parámetros entrenables** y las **curvas de entrenamiento/validación**.
+No es obligatorio volver a optimizar exhaustivamente los 12 modelos históricos del Sprint 01.
 
-## 8. Carácter de los experimentos de los Sprints 06 y 07
+La selección de candidatos debe justificarse mediante los resultados históricos y el coste experimental.
 
-- Las **primeras ejecuciones** de los Sprints 06 y 07 tienen carácter de **baseline inicial**, con **semilla común** (`SEED = 42`).
-- **No** se presentará una **única ejecución** como resultado definitivo.
-- Los **modelos finalistas** se **repiten con varias semillas** (p. ej. 42, 43, 44, 45, 46) y se reportan **media ± desviación** del macro-F1; los experimentos con distintas semillas se **agregan**, no se cotejan como ejecuciones aisladas.
-- `mitbih_test.csv` permanece **reservado** durante el Sprint 05 y **prohibido** para selección en los Sprints 06 y 07.
-- El test se usa **una sola vez** para la **evaluación final** de las configuraciones ya seleccionadas.
-- Se **diferencian** tres categorías de resultados: **exploratorios**, **baselines iniciales** y **evaluación final**. Nunca se comparan como equivalentes experimentos bajo protocolos incompatibles.
+### 7.2 Ajuste de hiperparámetros
 
-## 9. Reproducibilidad y trazabilidad
+- La búsqueda de hiperparámetros utiliza exclusivamente entrenamiento y validación.
+- El conjunto de test no participa en ninguna decisión.
+- El espacio de búsqueda debe quedar registrado.
+- Se evitarán búsquedas innecesariamente grandes sin justificación.
+- Las configuraciones finalistas deben quedar persistidas en archivos declarativos o metadatos reproducibles.
+
+### 7.3 Desbalanceo
+
+Se estudiarán estrategias adecuadas al modelo:
+
+- `class_weight`;
+- ponderación de clases;
+- remuestreo únicamente cuando esté justificado.
+
+Cualquier técnica de balanceo se aplica exclusivamente al conjunto de entrenamiento.
+
+### 7.4 Control del posible atajo por padding
+
+La auditoría del dataset detectó que la longitud efectiva y el padding de ceros pueden estar correlacionados con la clase.
+
+Por ello, el Sprint 06 debe incluir al menos un control destinado a comprobar si esta información actúa como atajo predictivo.
+
+Como mínimo se documentará:
+
+- la distribución de longitud efectiva o cantidad de padding por clase;
+- el rendimiento de un baseline que utilice únicamente información relacionada con longitud/padding, o un control equivalente;
+- una comparación razonada con el rendimiento de los modelos que utilizan la señal completa;
+- la interpretación de esta limitación en los resultados finales.
+
+Cualquier modificación de la representación original destinada a neutralizar o reducir este efecto deberá tratarse como un experimento controlado y quedar documentada.
+
+### 7.5 Repetición y estabilidad
+
+- Las primeras comparaciones pueden utilizar `SEED = 42`.
+- Una única ejecución no se presentará como resultado definitivo.
+- Los modelos finalistas se repetirán con varias semillas cuando el algoritmo presente aleatoriedad.
+- Se reportará media y dispersión de las métricas cuando proceda.
+- Las ejecuciones con distintas semillas se agregan como repetición de una misma configuración.
+
+### 7.6 Evaluación final
+
+Una vez seleccionadas las configuraciones finales mediante validación:
+
+- se realiza la evaluación sobre `mitbih_test.csv`;
+- el resultado se etiqueta explícitamente como **evaluación final**;
+- se recuerda que el test fue inspeccionado históricamente en el Sprint 01 y, por tanto, no es globalmente ciego.
+
+## 8. Reproducibilidad y trazabilidad
 
 Cada ejecución registra, como mínimo:
 
-- **Identificador de ejecución** (convención de nombres, §10) y **semilla(s)**.
-- **Partición** utilizada (referencia/hash del manifiesto de partición).
-- **Configuración** completa e **hiperparámetros**.
-- **Versiones**: Python 3.12.3 y dependencias directas fijadas en `requirements.txt`, además del **hardware** relevante.
-- **Commit de Git** del código ejecutado.
-- **Fecha y duración** (entrenamiento e inferencia).
-- **Dataset** y hash del manifiesto de datos.
-- **Métricas** (agregadas y por clase) y **artefacto de modelo** generado.
-- **Gráficas y resultados** (curvas, matrices de confusión).
+- identificador de ejecución;
+- semilla o semillas;
+- partición utilizada;
+- configuración completa;
+- hiperparámetros;
+- versión de Python y dependencias relevantes;
+- hardware utilizado;
+- commit de Git del código ejecutado;
+- fecha;
+- duración de entrenamiento;
+- duración de inferencia;
+- dataset y referencia al manifiesto;
+- métricas agregadas y por clase;
+- matrices de confusión;
+- artefacto de modelo generado.
 
-## 10. Formato de configuraciones, métricas y artefactos
+## 9. Formato de configuraciones, métricas y artefactos
 
-Convención para los experimentos posteriores:
+Convenciones recomendadas:
 
-- **Configuraciones:** archivos declarativos (p. ej. `YAML`/`JSON`) en `ml/configs/`, uno por experimento.
-- **Métricas:** `JSON`/`CSV` con métricas agregadas y por clase, más matrices de confusión (`CSV` + `PNG`).
-- **Tiempos:** registrados junto a las métricas (`fit_time`, `predict_time`, hardware).
-- **Artefactos de modelo:** `*.joblib` (clásicos) o formato de pesos correspondiente (profundos), con metadatos asociados.
-- **Datos originales:** `ml/data/raw/`; **identidad:** `ml/data/manifests/`; **derivados:** `ml/data/processed/`; **particiones:** `ml/data/splits/`; **capturas reales:** `ml/data/real/`.
-- **Convención de nombres de ejecución** (sugerida):
-  `EXP-<sprint>-<familia>_<modelo>__seed<semilla>__<AAAAMMDD-HHMM>__<commit-corto>`
-  (por ejemplo, `EXP-06-classic_lightgbm__seed42__20260901-1030__ab12cd3`).
-- **Diferenciación por tipo de resultado:** subcarpetas o etiquetas que distingan `exploratorio` / `baseline` / `final`.
+- **Configuraciones:** `YAML` o `JSON` en `ml/configs/`.
+- **Métricas:** `JSON` o `CSV` con métricas agregadas y por clase.
+- **Matrices de confusión:** `CSV` y representación gráfica.
+- **Tiempos:** `fit_time`, `predict_time` y hardware asociado.
+- **Modelos clásicos:** artefactos serializados, por ejemplo `*.joblib`.
+- **Datos originales:** `ml/data/raw/`.
+- **Identidad de datasets:** `ml/data/manifests/`.
+- **Datos derivados:** `ml/data/processed/`.
+- **Particiones:** `ml/data/splits/`.
+- **Capturas propias:** `ml/data/real/`.
 
-## 11. Criterios de aceptación de un experimento válido
+Convención sugerida para identificadores:
 
-Un experimento se considera **válido y comparable** si cumple **todos**:
+```text
+EXP-<sprint>-<familia>_<modelo>__seed<semilla>__<AAAAMMDD-HHMM>__<commit-corto>
+```
 
-1. Usa la **partición oficial** de `ml/data/splits/mitbih_kaggle/`, con `mitbih_train.csv` como desarrollo y `mitbih_test.csv` reservado.
-2. La **validación** se deriva **solo** de entrenamiento, es **estratificada**, **reproducible** y **no se solapa** con entrenamiento.
-3. Las **transformaciones aprendidas** se ajustan **solo con entrenamiento**.
-4. El **test no interviene** en selección de modelos, arquitecturas, transformaciones ni hiperparámetros.
-5. La **selección** se hace por **macro-F1 en validación**.
-6. Se registran **macro-F1 (principal)**, métricas **por clase**, **balanced accuracy**, **weighted F1**, **accuracy** y **matrices de confusión** (absoluta y normalizada).
-7. Se registran **semilla, partición, configuración, hiperparámetros, versiones, commit, tiempos y hardware** (§9).
-8. Los **modelos finalistas** se repiten con **varias semillas** y se reporta la agregación.
-9. La **evaluación final** sobre test se realiza **una sola vez** y se etiqueta como tal.
-10. Cualquier **desviación** del protocolo queda **justificada y documentada**.
+Ejemplo:
 
-## 12. Limitaciones y advertencias permanentes
+```text
+EXP-06-classic_lightgbm__seed42__20260901-1030__ab12cd3
+```
 
-Deben mantenerse visibles en toda comunicación de resultados (memoria incluida):
+Los resultados deben distinguir claramente entre:
 
-- **Latidos, no ritmos**; **predicción ≠ diagnóstico**; **carácter experimental y no diagnóstico**.
-- **Sin garantía de independencia por paciente** (no hay identificadores).
-- **Atajo por *padding*** dependiente de la clase.
-- **Dataset público ≠ dispositivo real**: unicanal, remuestreado y etiquetado frente a señal continua, ~100 Hz limitada por MQTT, `lead="unknown"` y sin etiquetas validadas. **No extrapolar** a capturas reales.
-- **Resultados técnicos, no conclusiones clínicas.**
-- **Test no completamente ciego** por su uso histórico en el Sprint 01.
+- `exploratorio`;
+- `baseline`;
+- `final`.
 
-## 13. Trazabilidad con los issues posteriores
+## 10. Criterios de aceptación de un experimento válido
 
-La tabla conserva la distribución de responsabilidades prevista al definir el protocolo. La organización vigente se documenta en [`README.md`](README.md); no altera el contenido histórico de la auditoría ni de los cierres de sprint.
+Un experimento de clasificación de latidos se considera válido y comparable si cumple todos los siguientes requisitos:
 
-| Issue | Qué implementa de este protocolo |
-|:--:|---|
-| **#73** | Responsabilidad prevista para estructura reproducible, manifiesto, entorno fijado y convenciones de artefactos. |
-| **#74** | Responsabilidad prevista para documentar `ml/`, el orden de ejecución y la separación entre histórico y nuevo. |
-| **#75** | Nuevo EDA con duplicados, *padding* por clase, desbalanceo y ausencia de metadatos de paciente. |
-| **#76** | Preparación y **particionado** (§3, §4): validación estratificada desde desarrollo, test reservado, grupos exactos indivisibles, índices persistidos y comprobación de no solapamiento. |
-| **#77** | Cierre del Sprint 05: incorpora auditoría y protocolo; documenta conservación de evidencia y limitaciones; prepara backlog del Sprint 06. |
-| **Sprint 06** | Modelos clásicos bajo §5–§11. |
-| **Sprint 07** | 1D-CNN, RNN, LSTM, BiLSTM, TCN, TST, PatchTST bajo §5–§11 (presupuesto de §7). |
+1. Utiliza la copia canónica definida por el manifiesto.
+2. Utiliza la partición oficial de `ml/data/splits/mitbih_kaggle/`.
+3. La validación procede exclusivamente de `mitbih_train.csv`.
+4. Entrenamiento y validación no se solapan.
+5. Las transformaciones aprendidas se ajustan exclusivamente con entrenamiento.
+6. El balanceo, si existe, se aplica solo a entrenamiento.
+7. El test no interviene en selección de modelos, transformaciones o hiperparámetros.
+8. La selección principal se realiza mediante macro-F1 en validación.
+9. Se registran macro-F1, métricas por clase, balanced accuracy, weighted F1, accuracy y matrices de confusión.
+10. Se registran semilla, configuración, versiones, commit, tiempos y hardware.
+11. Los modelos finalistas se repiten con varias semillas cuando proceda.
+12. La evaluación final sobre test se realiza únicamente después de seleccionar las configuraciones.
+13. El posible atajo por padding se analiza y documenta.
+14. Cualquier desviación del protocolo queda justificada y registrada.
+
+## 11. Limitaciones y advertencias permanentes
+
+Deben permanecer visibles al comunicar resultados:
+
+- El problema resuelto por este protocolo es **clasificación de latidos, no clasificación de ritmos**.
+- Predicción no equivale a diagnóstico.
+- Los resultados tienen carácter experimental y no diagnóstico.
+- No existen identificadores de paciente o registro en los CSV, por lo que no puede garantizarse independencia interpaciente.
+- El padding y la longitud efectiva pueden actuar como atajos predictivos.
+- La agrupación actual detecta únicamente señales exactamente iguales.
+- Evitar duplicados exactos reduce una fuente de fuga, pero no identifica muestras distintas procedentes de una misma persona.
+- El dataset está fuertemente desbalanceado.
+- El test fue consultado históricamente en el Sprint 01.
+- El dataset de Kaggle está compuesto por latidos ya segmentados y no equivale a registros ECG continuos.
+- La futura clasificación de ritmos utilizará la MIT-BIH Arrhythmia Database original y un protocolo independiente.
+- Las capturas propias proceden de tres electrodos y un único canal analógico, tienen `lead="unknown"` y no disponen de etiquetas clínicas de referencia.
+- Las capturas propias se utilizarán para validación técnica, inferencia e integración, no para calcular métricas clínicas supervisadas sin ground truth.
+
+## 12. Relación con la línea de ritmos
+
+La segunda línea experimental del TFG utilizará la **MIT-BIH Arrhythmia Database original** distribuida por PhysioNet.
+
+Esta línea deberá definir de forma independiente:
+
+- registros incluidos;
+- pacientes/sujetos;
+- canal o canales utilizados;
+- anotaciones de ritmo;
+- clases finales;
+- tratamiento de transiciones;
+- longitud y solapamiento de ventanas;
+- preprocesamiento;
+- partición por paciente o registro;
+- métricas;
+- modelos clásicos de referencia;
+- modelos de aprendizaje profundo;
+- modelos basados en Transformers.
+
+Los índices de `ml/data/splits/mitbih_kaggle/` **no se reutilizarán** en la línea de ritmos.
+
+Arquitecturas como:
+
+- 1D-CNN;
+- RNN;
+- LSTM;
+- BiLSTM;
+- TCN;
+- TST;
+- PatchTST
+
+se evaluarán principalmente sobre esta representación temporal continua, donde el contexto entre muestras y ventanas tiene significado experimental.
+
+## 13. Trazabilidad con el desarrollo del proyecto
+
+La definición inicial del protocolo surgió de la auditoría del Sprint 01 y de los issues de reproducibilidad desarrollados durante el Sprint 05.
+
+| Elemento | Papel |
+|---|---|
+| **Issue #65** | Definición inicial del protocolo experimental |
+| **Issues #73–#77** | Consolidación histórica de estructura, manifiesto, EDA, particionado y cierre reproducible del Sprint 05 |
+| **Issue #83** | Actualización del alcance científico: separación explícita entre clasificación de latidos, clasificación de ritmos y validación con señal propia |
+| **Sprint 06 / Issue #85** | Aplicación de este protocolo para cerrar los modelos clásicos de clasificación de latidos |
+| **Issue #86** | Registro y auditoría de la MIT-BIH Arrhythmia Database original para la futura línea de ritmos |
+| **Sprint 07 y posteriores** | Desarrollo de la línea de ritmos bajo un protocolo independiente |
+
+Los documentos históricos de sprints anteriores se conservan como evidencia del estado y las decisiones existentes en cada momento. Este documento representa el **protocolo vigente** de la línea de clasificación de latidos.
 
 ---
 
-*Documento de definición. La implementación corresponde a los issues indicados; este protocolo no debe redefinirse en ellos, solo aplicarse.*
+*Documento de definición vigente para la línea de clasificación de latidos ECG. Los experimentos del Sprint 06 deben aplicarlo y cualquier desviación debe quedar justificada y documentada.*
