@@ -2,13 +2,13 @@
 
 Este repositorio documenta el desarrollo del Trabajo Fin de Grado de Jorge López Gómez, estudiante del Grado en Ingeniería Informática de la Universidad de Castilla-La Mancha en Talavera de la Reina. El proyecto está tutorizado por Roberto Sánchez Reolid y cotutorizado por Carlos Blanco Martín, y se integra en el entorno académico e investigador del grupo LOUISE del I3A.
 
-El trabajo aborda dos líneas complementarias: por un lado, el análisis y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático; por otro, la construcción de una plataforma web interactiva para adquirir, visualizar y reproducir señal ECG de manera trazable. El repositorio evoluciona desde el uso de datasets públicos hasta una cadena técnica completa que integra firmware, comunicación segura, backend, frontend y gestión de capturas reales.
+El trabajo se articula en dos líneas experimentales de análisis automático de señales ECG y una línea de integración tecnológica. La primera aborda la clasificación de latidos ECG individuales mediante el `ECG Heartbeat Categorization Dataset`, disponible en Kaggle y derivado de MIT-BIH, utilizando las clases `N`, `S`, `V`, `F` y `Q`. La segunda abordará la detección y clasificación de ritmos cardíacos a partir de registros ECG continuos de la `MIT-BIH Arrhythmia Database` original distribuida por PhysioNet, conservando el contexto temporal necesario para estudiar modelos clásicos, arquitecturas de aprendizaje profundo y modelos basados en Transformers. De forma complementaria, el proyecto desarrolla una cadena técnica de adquisición, transmisión, almacenamiento y visualización de señal ECG experimental mediante un dispositivo físico y una plataforma web interactiva.
 
 ## Resumen ejecutivo
 
 El proyecto se encuentra en desarrollo activo y combina investigación, ingeniería de software y prototipado de sistema embebido. A día de hoy el repositorio incluye:
 
-* una primera línea experimental con datos públicos ECG y modelos clásicos de aprendizaje automático;
+* una primera línea experimental de clasificación de latidos ECG `N/S/V/F/Q` con el dataset de Kaggle derivado de MIT-BIH y modelos clásicos de aprendizaje automático;
 * un firmware funcional para ESP8266/Wemos D1 con lectura analógica, pantalla OLED y publicación MQTT sobre TLS;
 * un backend Node.js que actúa como puente entre MQTT y WebSocket;
 * un frontend React/Vite para visualización en directo y reproducción de capturas;
@@ -74,11 +74,11 @@ Los CSV de `ml/data/raw/`, los derivados históricos de `ml/data/processed/`, la
 
 El archivo `firmware/ecg-device/include/secrets.h` y las capturas reales de señal ECG se mantienen fuera del repositorio. En su lugar, se proporciona `secrets.example.h` como plantilla de configuración sin credenciales reales.
 
-## Dataset inicial
+## Línea experimental 1: clasificación de latidos ECG
 
-Para la primera fase experimental del TFG se utiliza el dataset público [ECG Heartbeat Categorization Dataset](https://www.kaggle.com/datasets/shayanfazeli/heartbeat), disponible en Kaggle.
+Para la primera línea experimental del TFG se utiliza el dataset público [ECG Heartbeat Categorization Dataset](https://www.kaggle.com/datasets/shayanfazeli/heartbeat), disponible en Kaggle y derivado de la MIT-BIH Arrhythmia Database.
 
-Este dataset contiene señales ECG segmentadas y preprocesadas, derivadas de bases de datos biomédicas de referencia. En este sprint se utilizan inicialmente los archivos correspondientes al subconjunto MIT-BIH:
+Esta línea corresponde específicamente a una tarea de **clasificación de latidos ECG individuales**, y no a una clasificación de ritmos cardíacos. El subconjunto utilizado contiene latidos previamente segmentados y preprocesados, representados mediante 187 valores de señal y una etiqueta de clase. Para esta experimentación se utilizan los siguientes archivos:
 
 ```text
 ml/data/raw/
@@ -90,18 +90,18 @@ Cada fila representa un latido ECG segmentado. Las primeras columnas contienen l
 
 Los archivos originales se mantienen localmente en `ml/data/raw/` y no se suben al repositorio debido a su tamaño.
 
-## Archivos utilizados en el Sprint 1
+## Flujo histórico del Sprint 1
 
 * `mitbih_train.csv`: conjunto de entrenamiento.
 * `mitbih_test.csv`: conjunto de prueba.
 
-Estos archivos sirven como base para la exploración inicial, la preparación de datos, el entrenamiento de modelos baseline y la evaluación comparativa de resultados.
+Estos archivos sirvieron como base para la exploración inicial, la preparación de datos, el entrenamiento de modelos baseline y la evaluación comparativa realizada durante el Sprint 1.
 
 Esta descripción corresponde al flujo histórico del Sprint 01. En esa etapa el test fue inspeccionado y se utilizó para comparar modelos, por lo que no es completamente ciego a escala global. El nuevo flujo experimental utiliza `mitbih_train.csv` como desarrollo y reserva `mitbih_test.csv` para la evaluación final de configuraciones ya seleccionadas.
 
-## Clases del dataset
+## Clases de latidos del dataset
 
-En esta primera fase se trabaja con cinco clases de latidos ECG:
+En esta línea experimental se trabaja con cinco clases de latidos ECG:
 
 | Etiqueta | Clase | Descripción |
 |---:|---|---|
@@ -341,7 +341,7 @@ Estos archivos también son resultados derivados y no se suben al repositorio. P
 
 ## Flujo reproducible de Machine Learning
 
-Los notebooks históricos `01`–`04` se conservan como evidencia del Sprint 01. La experimentación reproducible para los Sprints 06 y 07 parte de:
+Los notebooks históricos `01`–`04` se conservan como evidencia del Sprint 01. La experimentación reproducible para cerrar la línea de clasificación de latidos ECG durante el Sprint 06 parte de:
 
 ```text
 ml/notebooks/05_exploracion_dataset_ecg_v2.ipynb
@@ -356,8 +356,19 @@ ml/data/splits/mitbih_kaggle/
 └── ecg_v2_split_metadata.json
 ```
 
-Todos los modelos clásicos, temporales y Transformers posteriores deben reutilizar esos índices. No deben crear nuevas divisiones ni utilizar el test para seleccionar modelos, transformaciones o hiperparámetros. La guía completa se encuentra en [`docs/ml/README.md`](docs/ml/README.md).
+Todos los modelos clásicos evaluados dentro de esta línea de clasificación de latidos deben reutilizar estos índices y no deben crear nuevas divisiones ni utilizar el conjunto de test para seleccionar modelos, transformaciones o hiperparámetros. El conjunto `mitbih_test.csv` queda reservado para la evaluación final de las configuraciones seleccionadas.
 
+Los modelos temporales y basados en Transformers se estudiarán posteriormente sobre registros ECG continuos de la MIT-BIH Arrhythmia Database original, dentro de la línea experimental de clasificación de ritmos cardíacos. Esta segunda línea dispondrá de su propio protocolo de preparación y particionado, con separación por paciente o registro para evitar fugas de información.
+
+La guía completa del flujo reproducible se encuentra en [`docs/ml/README.md`](docs/ml/README.md).
+
+## Línea experimental 2: detección y clasificación de ritmos cardíacos
+
+La segunda línea experimental utilizará la versión original de la [MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/1.0.0/), distribuida por PhysioNet. A diferencia del dataset de Kaggle empleado para clasificación de latidos individuales, esta base de datos conserva registros ECG continuos y anotaciones temporales, lo que permite estudiar patrones que dependen de la evolución de la señal a lo largo del tiempo.
+
+Esta línea dispondrá de un protocolo experimental independiente. La preparación de los datos, la selección de ritmos y la generación de ventanas temporales se definirán a partir de una auditoría específica del dataset. Las particiones se realizarán por paciente o registro para reducir el riesgo de fuga de información entre entrenamiento, validación y prueba.
+
+Sobre esta representación temporal se estudiarán modelos clásicos de referencia y, posteriormente, arquitecturas como 1D-CNN, RNN, LSTM, BiLSTM, TCN y modelos basados en Transformers como TST y PatchTST.
 
 ## Firmware del dispositivo ECG
 
@@ -368,6 +379,8 @@ firmware/ecg-device/
 ```
 
 El firmware está desarrollado con PlatformIO y el framework Arduino para ESP8266/Wemos D1. Su objetivo inicial es validar la cadena técnica de adquisición y transmisión de muestras desde el dispositivo físico.
+
+El prototipo utiliza una configuración física de tres electrodos conectados a un módulo de adquisición ECG, cuya salida se captura mediante un único canal analógico en la entrada `A0` del ESP8266/Wemos D1. Por tanto, la presencia de tres electrodos no implica la adquisición simultánea de tres derivaciones ECG. La derivación concreta correspondiente a la señal obtenida no se considera clínicamente confirmada y se mantiene identificada como `unknown`.
 
 Las funcionalidades principales implementadas son:
 
@@ -413,7 +426,7 @@ El formato actual del payload es:
   "lead": "unknown",
   "sample_index": 1,
   "time_ms": 11529,
-  "acquisition_sampling_rate_hz": 100,
+  "acquisition_sampling_rate_hz": 200,
   "publish_interval_ms": 100,
   "value": 514
 }
@@ -425,7 +438,9 @@ El campo `lead` se mantiene como `unknown`, porque todavía no se ha validado cl
 
 Los campos `session_id` y `subject_id` se utilizan como identificadores pseudónimos para diferenciar capturas sin incluir datos personales identificativos.
 
-El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware. El campo `publish_interval_ms` indica el intervalo de publicación MQTT utilizado en esta fase. Actualmente se publica una muestra aproximadamente cada 100 ms, por lo que no se publican todas las lecturas realizadas internamente por el firmware.
+El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware, actualmente establecida en 200 Hz. Esta frecuencia objetivo no debe confundirse con la frecuencia efectiva alcanzada durante la adquisición ni con la frecuencia de transmisión de muestras.
+
+El campo `publish_interval_ms` indica el intervalo de publicación MQTT, actualmente configurado en aproximadamente 100 ms. En la implementación actual se transmite únicamente la muestra más reciente disponible en cada publicación, por lo que parte de las muestras adquiridas internamente no se conserva en la transmisión. Esta limitación será corregida mediante el envío agrupado de muestras.
 
 ## Plataforma web ECG
 
@@ -545,9 +560,9 @@ ECG-SENSOR
 
 Esta prueba confirmó que el dispositivo podía leer valores desde `A0`, conectarse a la red WiFi, establecer una conexión MQTT segura y publicar mensajes recibidos desde el portátil.
 
-### Primera captura técnica real con el Holter
+### Primera captura técnica real con el dispositivo ECG
 
-Se realizó una primera captura técnica real con electrodos colocados. La captura se realizó con identificadores pseudónimos:
+Se realizó una primera captura técnica real con el dispositivo ECG y los electrodos colocados. La captura se realizó con identificadores pseudónimos:
 
 ```text
 device_id = ecg_001
@@ -647,7 +662,7 @@ El nuevo flujo reproducible se ejecuta desde kernel nuevo y en este orden:
 2. ml/notebooks/06_preparacion_particionado_ecg_v2.ipynb
 ```
 
-Ambos utilizan exclusivamente `mitbih_train.csv`. El segundo depende de la identidad y las decisiones metodológicas documentadas por el primero, y fija los índices que reutilizarán los modelos de los Sprints 06 y 07.
+Ambos utilizan exclusivamente `mitbih_train.csv`. El segundo depende de la identidad y las decisiones metodológicas documentadas por el primero, y fija los índices que reutilizarán los modelos clásicos de clasificación de latidos durante el Sprint 06.
 
 Para reproducir específicamente la evidencia histórica del Sprint 01, el orden original es:
 
@@ -728,4 +743,18 @@ En el Sprint 4 se construyó la primera plataforma web funcional del TFG:
 * primera lógica experimental de picos R, intervalo R-R y estimación aproximada de pulso;
 * documentación de la arquitectura web y de las pruebas realizadas.
 
-Las siguientes fases del TFG podrán centrarse en robustecer el tratamiento de señal, ampliar la validación experimental, integrar modelos más avanzados y consolidar el almacenamiento y análisis de capturas reales.
+### Sprint 5
+
+En el Sprint 5 se consolidó la reproducibilidad del flujo experimental de Machine Learning y se refinó la plataforma web:
+
+* rediseño y reorganización de componentes del frontend;
+* validación del frontend mediante pruebas automatizadas;
+* creación del manifiesto canónico del dataset de Kaggle;
+* generación de particiones reproducibles para la clasificación de latidos;
+* separación del conjunto de desarrollo respecto al test;
+* definición de F1 macro como métrica principal para la selección de modelos;
+* revisión y documentación del protocolo experimental;
+* organización y documentación del área `ml/`;
+* preparación de la base metodológica para cerrar la clasificación de latidos en el Sprint 6.
+
+El Sprint 6 se centra en cerrar de forma reproducible la clasificación de latidos ECG con modelos clásicos, corregir las incoherencias técnicas y documentales detectadas y preparar formalmente la MIT-BIH Arrhythmia Database original para la posterior línea de clasificación de ritmos cardíacos.

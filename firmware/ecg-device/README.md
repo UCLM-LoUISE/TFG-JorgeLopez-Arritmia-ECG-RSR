@@ -2,21 +2,67 @@
 
 Este directorio contiene el firmware del dispositivo ECG utilizado en el TFG.
 
-El objetivo del firmware es validar una cadena funcional de adquisición, visualización local y transmisión segura de muestras ECG desde el dispositivo físico hacia un broker MQTT de pruebas. Durante el Sprint 2 se validó la adquisición inicial, la pantalla OLED y la comunicación MQTT sobre TLS. Durante el Sprint 3 se ha añadido un modo de visualización limpia para Arduino Serial Plotter y se ha separado la adquisición de señal de los logs y del estado WiFi/MQTT.
+El firmware implementa la adquisición experimental de señal ECG desde una entrada analógica, la visualización local del estado del dispositivo y la transmisión segura de muestras mediante MQTT sobre TLS.
 
-La versión actual del firmware permite:
+El sistema tiene carácter académico y experimental. No constituye un dispositivo médico ni una solución clínicamente validada.
 
-* leer valores analógicos desde el ECG-SENSOR mediante el pin `A0`;
-* conectar el ESP8266/Wemos D1 a una red WiFi compartida desde el teléfono móvil;
-* sincronizar la hora mediante NTP para permitir la validación TLS;
-* conectar con un broker Mosquitto mediante MQTT sobre TLS;
-* autenticarse mediante usuario y contraseña MQTT;
-* validar el broker mediante fingerprint del certificado TLS;
-* publicar muestras ECG en formato JSON;
-* mostrar el estado básico del dispositivo en la pantalla OLED integrada;
-* visualizar la señal localmente mediante Arduino Serial Plotter;
-* mantener la lectura de `A0` aunque MQTT no esté disponible;
-* evitar que los logs de estado se mezclen con cada muestra ECG.
+## Papel del firmware dentro del TFG
+
+El dispositivo forma parte de la línea de integración tecnológica del proyecto.
+
+Su objetivo es permitir una cadena funcional:
+
+```text
+Electrodos R / L / F
+        ↓
+ECG-SENSOR
+        ↓
+Salida analógica única
+        ↓
+A0 del ESP8266/Wemos D1
+        ↓
+Firmware
+        ↓
+WiFi
+        ↓
+MQTT sobre TLS
+        ↓
+Mosquitto
+        ↓
+Backend Node.js
+        ↓
+WebSocket
+        ↓
+Frontend React/Vite
+```
+
+Las capturas propias obtenidas con este dispositivo se utilizan para validación técnica, almacenamiento, visualización e inferencia experimental posterior.
+
+No disponen actualmente de etiquetas clínicas de referencia y no se utilizan como conjunto principal de entrenamiento supervisado.
+
+## Configuración física
+
+El prototipo utiliza:
+
+- tres electrodos físicos identificados como `R`, `L` y `F`;
+- un módulo `ECG-SENSOR`;
+- una única salida analógica del módulo;
+- una placa compatible con ESP8266/Wemos D1;
+- la entrada analógica `A0`;
+- una pantalla OLED integrada.
+
+Debe distinguirse:
+
+```text
+Electrodos físicos: 3
+Canales analógicos adquiridos: 1
+Derivación clínica confirmada: no
+lead: unknown
+```
+
+La presencia de tres electrodos no implica que el firmware adquiera tres derivaciones ECG simultáneamente.
+
+La salida del módulo ECG es única y se lee mediante `A0`.
 
 ## Placa utilizada
 
@@ -32,7 +78,7 @@ monitor_speed = 115200
 upload_speed = 115200
 ```
 
-La placa utilizada se ha configurado en PlatformIO como `WeMos D1 R2 and mini`.
+La placa se configura en PlatformIO como `WeMos D1 R2 and mini`.
 
 ## Estructura del proyecto
 
@@ -50,11 +96,17 @@ firmware/
     └── README.md
 ```
 
-El archivo `secrets.h` es local y no debe subirse al repositorio.
+El archivo:
+
+```text
+include/secrets.h
+```
+
+es local y no debe subirse al repositorio.
 
 ## Dependencias utilizadas
 
-El firmware utiliza las siguientes librerías:
+El firmware utiliza:
 
 ```ini
 lib_deps =
@@ -65,22 +117,23 @@ lib_deps =
 
 Estas dependencias permiten:
 
-* publicar mensajes MQTT;
-* controlar la pantalla OLED;
-* mostrar información básica del estado del dispositivo;
-* gestionar la comunicación segura mediante TLS.
+- comunicación MQTT;
+- control de la pantalla OLED;
+- representación local del estado del dispositivo.
+
+La conexión TLS se gestiona mediante las capacidades seguras disponibles en el entorno ESP8266.
 
 ## Configuración local de credenciales
 
-El firmware necesita un archivo local:
+El firmware necesita:
 
 ```text
 firmware/ecg-device/include/secrets.h
 ```
 
-Este archivo contiene credenciales y parámetros de conexión reales, por lo que no debe subirse al repositorio.
+Este archivo contiene parámetros locales de conexión y no debe versionarse.
 
-Ejemplo de estructura:
+Ejemplo:
 
 ```cpp
 #ifndef SECRETS_H
@@ -97,8 +150,6 @@ Ejemplo de estructura:
 #define MQTT_USER "usuario_mqtt"
 #define MQTT_PASSWORD "contrasena_mqtt"
 
-// Fingerprint SHA1 del certificado TLS del broker MQTT.
-// Debe actualizarse si se regenera server.crt.
 static const uint8_t MQTT_SERVER_FINGERPRINT[20] = {
   0x00, 0x00, 0x00, 0x00, 0x00,
   0x00, 0x00, 0x00, 0x00, 0x00,
@@ -109,42 +160,112 @@ static const uint8_t MQTT_SERVER_FINGERPRINT[20] = {
 #endif
 ```
 
-En el repositorio se mantiene únicamente la plantilla:
+En el repositorio se mantiene únicamente:
 
 ```text
 firmware/ecg-device/include/secrets.example.h
 ```
 
-Esta plantilla documenta los campos necesarios sin incluir credenciales reales.
+## Adquisición analógica
 
-## Lectura analógica inicial
-
-La señal procedente del ECG-SENSOR se lee desde el pin analógico `A0`.
-
-La lectura se realiza con:
+La señal procedente del `ECG-SENSOR` se adquiere mediante:
 
 ```cpp
 analogRead(A0)
 ```
 
-La frecuencia de lectura configurada en el firmware es aproximadamente de 100 Hz, equivalente a una lectura cada 10 ms.
-
-En esta fase, la señal se identifica como:
+La entrada se identifica como:
 
 ```text
 source = A0
 lead = unknown
 ```
 
-Esto se debe a que todavía no se confirma de forma definitiva que la salida del sensor corresponda a una derivación concreta como `Lead I` o `Lead II`.
+El campo `lead` permanece como `unknown` porque no se ha confirmado clínicamente qué derivación representa la salida analógica del módulo.
+
+Los valores obtenidos son valores ADC crudos y no deben interpretarse directamente como milivoltios clínicamente calibrados.
+
+## Frecuencia objetivo de adquisición
+
+Durante las primeras pruebas del Sprint 2 se utilizó una configuración aproximada de 100 Hz.
+
+La configuración actual utiliza:
+
+```cpp
+const unsigned long SAMPLE_INTERVAL_MS = 5;
+```
+
+lo que define una frecuencia **objetivo o programada** de aproximadamente:
+
+```text
+200 Hz
+```
+
+mediante:
+
+```cpp
+const unsigned long ACQUISITION_SAMPLING_RATE_HZ =
+    1000UL / SAMPLE_INTERVAL_MS;
+```
+
+Esta cifra no debe describirse como frecuencia efectiva garantizada.
+
+La frecuencia efectiva puede ser inferior debido a tareas como:
+
+- WiFi;
+- MQTT/TLS;
+- actualización OLED;
+- gestión del bucle principal.
+
+Por ello deben distinguirse:
+
+1. frecuencia objetivo de adquisición;
+2. frecuencia efectiva realmente medida;
+3. frecuencia de transmisión o retención de muestras.
+
+## Publicación MQTT
+
+La publicación MQTT utiliza actualmente:
+
+```cpp
+const unsigned long PUBLISH_INTERVAL_MS = 100;
+```
+
+equivalente aproximadamente a:
+
+```text
+10 publicaciones por segundo
+```
+
+La publicación no se realiza a la misma frecuencia que la adquisición.
+
+Antes de resolver la Issue #84, el firmware adquiere varias muestras entre publicaciones, pero transmite únicamente la muestra más reciente disponible.
+
+Por tanto:
+
+```text
+200 Hz objetivo de adquisición ≠ 200 muestras/s transmitidas
+```
+
+Esta limitación provoca pérdida de muestras intermedias en el flujo MQTT.
+
+La Issue #84 se encargará de corregir este comportamiento mediante almacenamiento temporal y publicación agrupada.
 
 ## Modo Serial Plotter
 
-Durante el Sprint 3 se ha añadido un modo de visualización local mediante Arduino Serial Plotter.
+La salida hacia Arduino Serial Plotter utiliza:
 
-Cuando `SERIAL_PLOTTER_MODE` está activado, la salida serie muestra únicamente el valor leído desde `A0`. Esto permite representar la señal como una gráfica en tiempo real sin mezclarla con logs de estado, mensajes MQTT ni payloads JSON.
+```cpp
+const unsigned long SERIAL_PLOTTER_INTERVAL_MS = 40;
+```
 
-Salida esperada en modo Serial Plotter:
+equivalente aproximadamente a:
+
+```text
+25 valores por segundo
+```
+
+Cuando `SERIAL_PLOTTER_MODE` está activado, la salida serie contiene únicamente valores numéricos:
 
 ```text
 505
@@ -155,62 +276,53 @@ Salida esperada en modo Serial Plotter:
 535
 ```
 
-Este modo se utiliza para validar visualmente la señal ECG real antes de desarrollar la plataforma web de visualización.
+Esto evita mezclar la señal con logs de WiFi, MQTT o mensajes JSON.
 
-## Gestión de logs y estado del dispositivo
+El Serial Plotter es una herramienta de validación local y no representa la frecuencia completa de adquisición.
 
-El firmware separa la adquisición de señal ECG de los mensajes de estado del dispositivo.
+## Gestión de logs y estado
 
-En modo Serial Plotter, el puerto serie queda reservado para los valores numéricos de la señal. Por tanto, no se imprimen con cada muestra campos como:
-
-```text
-wifi_status
-mqtt_tls_status
-mqtt_topic
-payload
-```
-
-El estado general del dispositivo se controla de forma periódica mediante:
+El estado general del dispositivo se registra periódicamente mediante:
 
 ```cpp
 STATUS_INTERVAL_MS = 60000
 ```
 
-El intervalo está configurado inicialmente en 60 segundos y puede modificarse fácilmente a 120 segundos si se desea reducir todavía más la frecuencia de comprobación o publicación de estado.
+La adquisición de señal se mantiene separada de los logs.
+
+Esto permite que la salida numérica continúe siendo utilizable para visualización local.
 
 ## Reconexión WiFi/MQTT no bloqueante
 
-Durante el Sprint 3 se ha modificado la lógica de conexión para que los reintentos WiFi/MQTT no bloqueen indefinidamente la adquisición de señal.
-
-El dispositivo sigue intentando reconectar WiFi y MQTT si se pierde la conexión, pero la lectura de `A0` y la salida hacia Serial Plotter continúan funcionando aunque el broker MQTT no esté disponible.
+La lógica de conexión está diseñada para que los reintentos de WiFi y MQTT no bloqueen indefinidamente la lectura de `A0`.
 
 Comportamiento esperado:
 
 ```text
 Mosquitto disponible:
-    Serial Plotter -> valores numéricos de A0
-    MQTT           -> publicación de mensajes JSON
+    Serial Plotter -> señal local
+    MQTT           -> publicación JSON
     OLED           -> WiFi:OK, MQTT:OK, TLS:OK, PUB:OK
 
 Mosquitto no disponible:
-    Serial Plotter -> valores numéricos de A0
+    Serial Plotter -> señal local
     MQTT           -> sin publicación
     OLED           -> WiFi:OK, MQTT:ERR, TLS:OK, PUB:--
 ```
 
-Este comportamiento permite comprobar la señal localmente aunque la comunicación MQTT falle temporalmente.
+La adquisición local puede continuar aunque el broker no esté temporalmente disponible.
 
-## Pantalla OLED integrada
+## Pantalla OLED
 
 El dispositivo dispone de una pantalla OLED conectada mediante I2C.
 
-Durante el Sprint 2 se verificó que la pantalla responde en la dirección:
+Durante las pruebas se ha utilizado la dirección:
 
 ```text
 0x3C
 ```
 
-La pantalla muestra información resumida del estado del dispositivo, por ejemplo:
+La pantalla muestra información técnica resumida como:
 
 ```text
 ECG DEVICE
@@ -220,75 +332,59 @@ A0:520    PUB:OK
 IP:10.102.131.101
 ```
 
-En caso de que MQTT no esté disponible, la pantalla puede mostrar:
+Su finalidad es supervisar el funcionamiento del prototipo.
 
-```text
-ECG DEVICE
-WiFi:OK   TLS:OK
-MQTT:ERR
-A0:485    PUB:--
-IP:10.102.131.101
-```
+No muestra información diagnóstica.
 
-Esta pantalla permite comprobar el estado del prototipo sin depender únicamente del monitor serie.
+## Comunicación MQTT sobre TLS
 
-## Comunicación MQTT segura
-
-La comunicación entre el dispositivo ECG y el broker se realiza mediante MQTT sobre TLS.
-
-La configuración utilizada es:
+La comunicación con el broker utiliza:
 
 ```text
 MQTT_PORT = 8883
 protocol = mqtt_tls
 ```
 
-El firmware utiliza `WiFiClientSecure` para establecer la conexión cifrada.
+El firmware utiliza conexión segura y autenticación mediante usuario y contraseña.
 
-Además, el dispositivo se autentica con usuario y contraseña MQTT.
+La validación del broker se realiza mediante fingerprint del certificado TLS.
 
-## Validación del broker
-
-El firmware valida el broker mediante la huella SHA1 del certificado TLS del servidor Mosquitto.
-
-Esta huella se define en:
+La huella se mantiene en:
 
 ```text
-firmware/ecg-device/include/secrets.h
+include/secrets.h
 ```
 
-El archivo de plantilla `secrets.example.h` incluye la estructura esperada, pero no contiene valores reales.
-
-La huella no es una contraseña ni una clave privada. Se utiliza para comprobar que el ESP8266 se conecta al broker esperado.
-
-Si se regenera el certificado TLS del broker, esta huella debe actualizarse en `secrets.h`.
+Si cambia el certificado del broker, el fingerprint debe actualizarse.
 
 ## Actualización TLS cuando cambia la IP del broker
 
-Durante las pruebas con hotspot móvil, la IP del portátil que ejecuta Mosquitto puede cambiar entre sesiones. Si el certificado TLS del broker fue generado para una IP anterior, clientes como `mosquitto_sub` pueden rechazar la conexión por error de verificación del nombre del host.
+Durante pruebas con hotspot móvil, la IP del portátil puede cambiar.
 
-Para evitar este problema se incluye un script de apoyo:
+El repositorio incluye:
 
 ```text
 scripts/mqtt/actualizar_tls_broker_ip_actual.sh
 ```
 
-Este script realiza las siguientes acciones:
+El script permite actualizar la configuración TLS local para la IP actual del broker.
 
-* detecta la IP local actual del portátil;
-* regenera `server.crt` incluyendo la IP actual como `Subject Alternative Name`;
-* copia `ca.crt`, `server.crt` y `server.key` a la carpeta de certificados de Mosquitto;
-* reinicia el servicio Mosquitto;
-* calcula el nuevo fingerprint SHA1 del certificado;
-* actualiza `MQTT_SERVER` y `MQTT_SERVER_FINGERPRINT` en `secrets.h`.
+Entre sus tareas se incluyen:
 
-Uso desde la raíz del repositorio:
+- detectar la IP local;
+- regenerar el certificado del servidor cuando corresponda;
+- copiar certificados al entorno de Mosquitto;
+- reiniciar Mosquitto;
+- calcular el nuevo fingerprint;
+- actualizar parámetros locales del firmware.
+
+Uso desde la raíz:
 
 ```bash
 ./scripts/mqtt/actualizar_tls_broker_ip_actual.sh
 ```
 
-Después de ejecutar el script, es necesario recompilar y volver a subir el firmware al ESP8266:
+Después debe recompilarse y subirse el firmware:
 
 ```bash
 cd firmware/ecg-device
@@ -296,17 +392,15 @@ pio run
 pio run --target upload
 ```
 
-Esta solución permite mantener la validación TLS sin usar la opción `--insecure` en las pruebas locales.
+## Formato actual del mensaje MQTT
 
-## Formato de mensaje MQTT
-
-El dispositivo publica muestras en el topic:
+Antes de resolver la Issue #84, el firmware publica una muestra individual en:
 
 ```text
 ecg/devices/ecg_001/samples
 ```
 
-Ejemplo de payload:
+Ejemplo:
 
 ```json
 {
@@ -318,41 +412,63 @@ Ejemplo de payload:
   "lead": "unknown",
   "sample_index": 125,
   "time_ms": 12345,
-  "acquisition_sampling_rate_hz": 100,
+  "acquisition_sampling_rate_hz": 200,
   "publish_interval_ms": 100,
   "value": 532
 }
 ```
 
-El campo `protocol` permite identificar que la muestra se ha transmitido mediante MQTT sobre TLS.
+`acquisition_sampling_rate_hz` representa la frecuencia objetivo configurada, no una medición de la frecuencia efectiva.
+
+El contrato completo del mensaje se documenta en:
+
+```text
+docs/architecture/formato_muestras_ecg.md
+```
+
+## Limitación actual de transmisión
+
+El firmware mantiene internamente la información de la última muestra adquirida:
+
+```cpp
+unsigned long lastEcgSampleIndex = 0;
+unsigned long lastEcgTimeMs = 0;
+int lastEcgValue = 0;
+```
+
+Cuando llega el momento de publicar, se utiliza esa última muestra.
+
+Por tanto, si entre dos publicaciones se han adquirido varias lecturas, las anteriores no se incluyen en el mensaje MQTT.
+
+Esta limitación debe mantenerse explícita hasta que la Issue #84 implemente y valide el envío agrupado.
 
 ## Comandos básicos
 
-Los siguientes comandos deben ejecutarse desde el directorio:
+Desde:
 
 ```text
 firmware/ecg-device/
 ```
 
-Compilar el firmware:
+Compilar:
 
 ```bash
 pio run
 ```
 
-Subir el firmware al dispositivo:
+Subir:
 
 ```bash
 pio run --target upload
 ```
 
-Subir el firmware y abrir el monitor serie:
+Subir y abrir monitor:
 
 ```bash
 pio run --target upload --target monitor --environment d1_mini
 ```
 
-Abrir únicamente el monitor serie:
+Abrir únicamente el monitor:
 
 ```bash
 pio device monitor -b 115200
@@ -360,74 +476,97 @@ pio device monitor -b 115200
 
 ## Prueba de recepción MQTT TLS
 
-En el portátil, con Mosquitto configurado en el puerto `8883`, se puede abrir un suscriptor:
+Ejemplo de suscripción:
 
 ```bash
-mosquitto_sub   -h <IP_DEL_BROKER>   -p 8883   --cafile <RUTA_CA_CRT>   -u <USUARIO_MQTT>   -P "<PASSWORD_MQTT>"   -t "ecg/devices/ecg_001/samples"   -v   -V mqttv311
+mosquitto_sub \
+  -h <IP_DEL_BROKER> \
+  -p 8883 \
+  --cafile <RUTA_CA_CRT> \
+  -u <USUARIO_MQTT> \
+  -P "<PASSWORD_MQTT>" \
+  -t "ecg/devices/ecg_001/samples" \
+  -v \
+  -V mqttv311
 ```
 
-Si el dispositivo funciona correctamente, se recibirán mensajes JSON publicados por el firmware.
-
-También se puede guardar la captura en un archivo:
+Para guardar una captura:
 
 ```bash
 mkdir -p ~/ecg-captures
 
-mosquitto_sub   -h <IP_DEL_BROKER>   -p 8883   --cafile <RUTA_CA_CRT>   -u <USUARIO_MQTT>   -P "<PASSWORD_MQTT>"   -t "ecg/devices/ecg_001/samples"   -v   -V mqttv311 | tee ~/ecg-captures/captura_prueba_mqtt.txt
+mosquitto_sub \
+  -h <IP_DEL_BROKER> \
+  -p 8883 \
+  --cafile <RUTA_CA_CRT> \
+  -u <USUARIO_MQTT> \
+  -P "<PASSWORD_MQTT>" \
+  -t "ecg/devices/ecg_001/samples" \
+  -v \
+  -V mqttv311 | tee ~/ecg-captures/captura_prueba_mqtt.txt
 ```
 
-## Resultado esperado en monitor serie
+## Integración actual con backend y frontend
 
-Con `SERIAL_PLOTTER_MODE` activado, una ejecución correcta debe mostrar únicamente valores numéricos:
+El firmware ya forma parte de una cadena funcional con:
 
 ```text
-505
-535
-505
-537
-504
-535
+MQTT/TLS
+    ↓
+Backend Node.js
+    ↓
+WebSocket
+    ↓
+Frontend React/Vite
 ```
 
-No deben aparecer logs, estados WiFi/MQTT ni payloads JSON en la salida serie, ya que esto interferiría con Arduino Serial Plotter.
+El backend recibe y normaliza las muestras MQTT.
 
-## Validación realizada en el Sprint 3
+El frontend permite:
 
-Durante el Sprint 3 se han realizado dos pruebas técnicas principales.
+- visualización en modo `Directo`;
+- reproducción mediante `Replay CSV`;
+- panel de telemetría;
+- representación gráfica de la señal.
 
-### Prueba A: Mosquitto disponible
+Las capturas pueden almacenarse localmente bajo:
 
-Con Mosquitto funcionando en el puerto `8883`:
+```text
+ml/data/real/
+```
 
-* el monitor serie mostró únicamente valores numéricos de `A0`;
-* `mosquitto_sub` recibió mensajes JSON en el topic `ecg/devices/ecg_001/samples`;
-* la comunicación MQTT se realizó mediante TLS sin usar `--insecure`;
-* la OLED mostró estados correctos de WiFi, TLS, MQTT y publicación.
+InfluxDB no forma parte actualmente de la arquitectura implementada.
 
-### Prueba B: Mosquitto no disponible
+## Relación con Machine Learning
 
-Con Mosquitto detenido o no disponible:
+La señal propia es continua y no equivale directamente a los latidos presegmentados del dataset de Kaggle.
 
-* el monitor serie siguió mostrando valores numéricos de `A0`;
-* la OLED mostró `MQTT:ERR` y `PUB:--`;
-* el firmware no quedó bloqueado intentando conectar al broker;
-* la adquisición local siguió funcionando.
+La futura línea de clasificación de ritmos utilizará registros continuos de la MIT-BIH Arrhythmia Database original y un protocolo independiente.
 
-Estas pruebas verifican que la visualización local de la señal no depende completamente del estado de la comunicación MQTT.
+Las capturas del dispositivo se utilizarán principalmente para:
+
+- inferencia experimental;
+- integración;
+- latencia;
+- estabilidad;
+- visualización;
+- validación técnica extremo a extremo.
+
+Sin ground truth clínico no deben utilizarse para afirmar métricas supervisadas clínicas.
 
 ## Seguridad y privacidad
 
-La comunicación MQTT se ha reforzado mediante:
+La comunicación MQTT utiliza:
 
-* TLS;
-* usuario y contraseña MQTT;
-* ACL en el broker;
-* fingerprint del certificado del broker;
-* exclusión de credenciales reales del repositorio.
+- TLS;
+- autenticación mediante usuario y contraseña;
+- ACL;
+- fingerprint del certificado del broker;
+- exclusión de credenciales reales del repositorio.
 
-No deben incluirse datos personales o identificativos en los mensajes MQTT.
+No deben incluirse datos personales identificativos en los mensajes.
 
-La documentación detallada de seguridad se encuentra en:
+La documentación detallada se encuentra en:
 
 ```text
 docs/security/mqtt_tls_seguridad.md
@@ -435,34 +574,34 @@ docs/security/mqtt_tls_seguridad.md
 
 ## Limitaciones actuales
 
-Esta versión del firmware es un prototipo académico y presenta varias limitaciones:
+La versión actual del firmware presenta, entre otras, las siguientes limitaciones:
 
-* no realiza validación clínica de la señal ECG;
-* no confirma todavía una derivación concreta como `Lead I` o `Lead II`;
-* no almacena muestras en InfluxDB;
-* no integra todavía backend definitivo;
-* no realiza filtrado avanzado;
-* no detecta complejos QRS;
-* no segmenta latidos;
-* no ejecuta modelos de aprendizaje automático en tiempo real;
-* la IP del broker puede cambiar si se usa hotspot móvil, por lo que puede ser necesario ejecutar de nuevo el script de actualización TLS y volver a subir el firmware.
+- un único canal analógico de adquisición;
+- derivación clínica no confirmada;
+- señal sin validación clínica;
+- frecuencia efectiva variable respecto al objetivo de 200 Hz;
+- pérdida de muestras entre adquisición y publicación MQTT antes de la Issue #84;
+- señal expresada en valores ADC crudos;
+- ausencia de ground truth clínico en las capturas propias;
+- ausencia de filtrado avanzado integrado;
+- modelos de Machine Learning todavía no integrados en tiempo real;
+- posible necesidad de actualizar certificados/fingerprint si cambia la configuración local del broker.
 
 ## Trabajo posterior
 
-Las siguientes fases podrán incluir:
+Las siguientes tareas relacionadas con el firmware incluyen:
 
-* prueba funcional integrada completa;
-* primera captura técnica real con el Holter;
-* recepción de mensajes desde un backend;
-* almacenamiento temporal en InfluxDB;
-* visualización web de la señal;
-* filtrado básico;
-* análisis de calidad de señal;
-* segmentación de latidos;
-* integración progresiva con modelos de aprendizaje automático.
+- corregir la pérdida de muestras mediante buffering;
+- publicar lotes de muestras;
+- validar que se conserva el orden temporal;
+- comprobar continuidad mediante `sample_index` y `time_ms`;
+- medir la frecuencia efectiva;
+- actualizar el contrato MQTT tras la Issue #84;
+- integrar posteriormente inferencia con modelos seleccionados;
+- medir latencia y estabilidad extremo a extremo.
 
 ## Nota sobre la señal ECG
 
-Esta versión valida la adquisición y transmisión segura de muestras analógicas desde el dispositivo físico.
+El firmware valida la adquisición y transmisión segura de señal analógica experimental desde el dispositivo físico.
 
-No supone una validación clínica de la señal ECG ni permite realizar diagnóstico médico.
+No supone una validación clínica de la señal ECG y no permite realizar diagnóstico médico.

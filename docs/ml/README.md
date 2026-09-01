@@ -2,42 +2,50 @@
 
 ## Alcance
 
-El flujo actual de Machine Learning estudia la **clasificación multiclase de latidos ECG ya segmentados** en las clases AAMI N, S, V, F y Q. Los CSV públicos contienen segmentos preprocesados y rellenados hasta 187 valores; no son registros MIT-BIH continuos ni capturas directas del dispositivo del TFG.
+La línea experimental actual de Machine Learning estudia la **clasificación multiclase de latidos ECG ya segmentados** en las clases `N`, `S`, `V`, `F` y `Q` mediante el `ECG Heartbeat Categorization Dataset` disponible en Kaggle y derivado de la MIT-BIH Arrhythmia Database.
 
-Los resultados son experimentales. No constituyen una validación clínica, no permiten diagnosticar y no deben extrapolarse directamente a ritmos continuos ni a las señales reales de tres derivaciones del dispositivo.
+Los CSV públicos contienen latidos previamente segmentados y preprocesados, representados mediante 187 valores de señal y una etiqueta de clase. Por tanto, no corresponden a registros ECG continuos ni a capturas directas obtenidas con el dispositivo desarrollado en el TFG.
+
+Esta línea experimental debe distinguirse de la futura **detección y clasificación de ritmos cardíacos**, que utilizará registros ECG continuos de la MIT-BIH Arrhythmia Database original distribuida por PhysioNet y contará con un protocolo experimental independiente.
+
+Los resultados son experimentales. No constituyen una validación clínica, no permiten diagnosticar y no deben extrapolarse directamente a ritmos continuos ni a las capturas reales del dispositivo, obtenidas mediante una configuración de tres electrodos y un único canal analógico cuya derivación no está clínicamente confirmada.
 
 ## Flujos experimentales
 
-El repositorio conserva dos etapas con responsabilidades distintas:
+El repositorio conserva dos etapas correspondientes a la clasificación de latidos ECG, con responsabilidades distintas:
 
 | Etapa | Notebooks | Finalidad |
 |---|---|---|
 | Histórica, Sprint 01 | `01`–`04` | Exploración, preparación, entrenamiento y evaluación inicial de modelos clásicos. Se conserva como evidencia del trabajo realizado. |
-| Reproducible | `05`–`06` | Caracterización del conjunto de desarrollo y creación de una partición fija de entrenamiento/validación para los Sprints 06 y 07. |
+| Reproducible | `05`–`06` | Caracterización del conjunto de desarrollo y creación de una partición fija de entrenamiento/validación utilizada para cerrar de forma reproducible la clasificación de latidos durante el Sprint 06. |
 
-Los notebooks históricos no se reescriben. En ellos se consultó y se utilizó el conjunto de test para comparar y seleccionar modelos; por ello sus resultados son una referencia histórica, no el baseline oficial del nuevo protocolo.
+Los notebooks históricos no se reescriben. En ellos se consultó y utilizó el conjunto de test para comparar modelos, por lo que sus resultados constituyen una referencia histórica y no el resultado definitivo del nuevo protocolo experimental.
 
 El flujo reproducible se ejecuta en este orden:
 
 1. `ml/notebooks/05_exploracion_dataset_ecg_v2.ipynb`
 2. `ml/notebooks/06_preparacion_particionado_ecg_v2.ipynb`
 
-El notebook `05` caracteriza exclusivamente el conjunto de desarrollo. El notebook `06` reutiliza la misma copia, detecta grupos de señales exactamente iguales y genera una única división reproducible. Ninguno entrena modelos.
+El notebook `05` caracteriza exclusivamente el conjunto de desarrollo y verifica su identidad mediante el manifiesto canónico.
+
+El notebook `06` reutiliza la misma copia, detecta grupos de señales exactamente iguales y genera una única división reproducible de entrenamiento y validación. Ninguno de estos dos notebooks entrena modelos.
+
+La línea posterior de clasificación de ritmos cardíacos no reutilizará este particionado. Dispondrá de un protocolo independiente basado en registros ECG continuos de la MIT-BIH Arrhythmia Database original y en separación por paciente o registro.
 
 ## Organización
 
 ```text
 ml/
 ├── README.md
-├── configs/                         # Configuraciones declarativas de futuros experimentos
+├── configs/                         # Configuraciones declarativas de experimentos
 ├── data/
 │   ├── manifests/                   # Identidad, procedencia y esquema de datasets
 │   │   └── mitbih_kaggle.json
-│   ├── raw/                         # CSV originales e inmutables; solo locales
+│   ├── raw/                         # Datos originales e inmutables; solo locales
 │   ├── processed/                   # Matrices o datasets derivados; solo locales
 │   ├── splits/                      # Índices y metadatos de particiones reproducibles
 │   │   └── mitbih_kaggle/
-│   └── real/                        # Capturas del dispositivo, separadas del dataset público
+│   └── real/                        # Capturas experimentales del dispositivo
 ├── notebooks/
 ├── models/                          # Modelos entrenados; generados localmente
 ├── reports/                         # Métricas, tablas y figuras; generadas localmente
@@ -47,35 +55,46 @@ ml/
 
 Responsabilidades:
 
-- `raw/`: copias originales que no se modifican, mueven ni sobrescriben.
-- `manifests/`: identidad canónica, procedencia, esquema, tamaño y SHA-256.
+- `raw/`: copias originales de datasets que no se modifican, mueven ni sobrescriben.
+- `manifests/`: identidad canónica, procedencia, esquema, tamaño y SHA-256 de los datasets.
 - `processed/`: datos transformados o matrices derivadas; no contiene la definición oficial del split.
 - `splits/`: pertenencia reproducible a entrenamiento, validación y exclusión mediante índices.
-- `real/`: capturas experimentales del dispositivo, sin mezclar con el dataset público.
-- `configs/`: configuraciones de futuros entrenamientos; puede permanecer vacío hasta que exista una configuración real.
+- `real/`: capturas experimentales obtenidas con el dispositivo físico, mantenidas separadas de los datasets públicos.
+- `configs/`: configuraciones declarativas utilizadas para definir experimentos reproducibles.
 
-El manifiesto y los artefactos de `splits/` son pequeños, auditables y versionables. Los CSV originales, los seis derivados históricos de `processed/`, las capturas reales, los modelos y los informes se mantienen localmente y están excluidos de Git.
+El manifiesto y los artefactos de `splits/` son pequeños, auditables y versionables. Los CSV originales, los derivados históricos de `processed/`, las capturas reales, los modelos y los informes se mantienen localmente y están excluidos de Git.
 
-## Dataset y política de test
+## Dataset de clasificación de latidos y política de test
 
-La fuente canónica de identidad es:
+La fuente canónica de identidad de esta primera línea experimental es:
 
 ```text
 ml/data/manifests/mitbih_kaggle.json
 ```
 
-El manifiesto distingue:
+El manifiesto identifica los archivos:
 
-- `mitbih_train.csv`: conjunto de **desarrollo** del que se derivan entrenamiento y validación;
-- `mitbih_test.csv`: conjunto reservado en el nuevo flujo para la evaluación final de configuraciones ya seleccionadas.
+- `mitbih_train.csv`: conjunto de **desarrollo**, del que se derivan entrenamiento y validación;
+- `mitbih_test.csv`: conjunto reservado en el nuevo protocolo para la evaluación final de configuraciones ya seleccionadas.
 
-Los notebooks `05` y `06` resuelven y verifican únicamente la entrada de desarrollo. La presencia de la identidad del test en el manifiesto no autoriza a abrirlo, calcular estadísticas ni utilizarlo en decisiones experimentales.
+Los notebooks `05` y `06` resuelven y verifican únicamente la entrada de desarrollo.
 
-El test fue inspeccionado y utilizado en el Sprint 01, por lo que no es completamente ciego a escala global del proyecto. A partir del nuevo protocolo queda fuera del desarrollo y no puede intervenir en selección de modelos, transformaciones o hiperparámetros.
+La presencia de la identidad del test en el manifiesto no autoriza a abrirlo, calcular estadísticas sobre él ni utilizarlo para tomar decisiones experimentales.
 
-## Partición oficial
+El conjunto de test fue inspeccionado y utilizado durante el Sprint 01, por lo que no puede considerarse completamente ciego a escala global del proyecto. A partir del nuevo protocolo queda fuera del proceso de desarrollo y no puede intervenir en:
 
-El notebook `06` persiste:
+- selección de modelos;
+- selección de hiperparámetros;
+- selección de transformaciones;
+- selección de técnicas de balanceo;
+- decisiones de representación;
+- comparación durante el desarrollo.
+
+Su utilización queda reservada para la evaluación final de las configuraciones seleccionadas.
+
+## Partición oficial de desarrollo
+
+El notebook `06` persiste la definición reproducible del conjunto de desarrollo en:
 
 ```text
 ml/data/splits/mitbih_kaggle/
@@ -83,13 +102,17 @@ ml/data/splits/mitbih_kaggle/
 └── ecg_v2_split_metadata.json
 ```
 
-El NPZ contiene exclusivamente:
+El archivo NPZ contiene exclusivamente:
 
-- `train_indices`
-- `validation_indices`
-- `excluded_indices`
+- `train_indices`;
+- `validation_indices`;
+- `excluded_indices`.
 
-Los metadatos enlazan la copia canónica, el manifiesto, el NPZ y las huellas independientes de cada vector. Los notebooks posteriores deben cargar estos índices y no crear divisiones nuevas.
+Los metadatos enlazan la copia canónica del dataset, el manifiesto, el archivo NPZ y las huellas independientes de cada vector de índices.
+
+Los experimentos posteriores de clasificación de latidos desarrollados bajo este protocolo deben cargar estos índices y no crear nuevas divisiones arbitrarias.
+
+La agrupación utilizada evita que señales exactamente iguales aparezcan simultáneamente en entrenamiento y validación. Sin embargo, el dataset no proporciona identificadores de paciente o registro, por lo que no puede garantizarse una separación interpaciente real.
 
 La prueba independiente se ejecuta sin necesitar los CSV:
 
@@ -97,13 +120,15 @@ La prueba independiente se ejecuta sin necesitar los CSV:
 .venv/bin/python -m unittest discover -s ml/tests -p "test_*.py"
 ```
 
-Si `mitbih_train.csv` está disponible localmente, la prueba también puede verificar su tamaño y SHA-256. El test reservado no se abre.
+Si `mitbih_train.csv` está disponible localmente, la prueba también puede verificar su tamaño y SHA-256.
+
+El conjunto de test reservado no se abre durante estas comprobaciones.
 
 ## Entorno reproducible
 
-El entorno validado utiliza Python 3.12.3. Las dependencias directas están fijadas con versiones exactas en `requirements.txt`.
+El entorno validado utiliza Python 3.12.3. Las dependencias directas están fijadas mediante versiones exactas en `requirements.txt`.
 
-Desde la raíz:
+Desde la raíz del repositorio:
 
 ```bash
 python3 -m venv .venv
@@ -111,9 +136,9 @@ python3 -m venv .venv
 .venv/bin/python -m pip check
 ```
 
-Los comandos del proyecto usan explícitamente `.venv/bin/python`; no dependen de que exista un alias global `python`.
+Los comandos documentados utilizan explícitamente `.venv/bin/python` y no dependen de la existencia de un alias global `python`.
 
-Ejecución limpia de los notebooks:
+La ejecución limpia de los notebooks reproducibles se realiza mediante:
 
 ```bash
 .venv/bin/python -m jupyter nbconvert \
@@ -131,33 +156,98 @@ Ejecución limpia de los notebooks:
   ml/notebooks/06_preparacion_particionado_ecg_v2.ipynb
 ```
 
-No se debe utilizar `--allow-errors`.
+No debe utilizarse `--allow-errors`.
 
-## Reutilización en los Sprints 06 y 07
+## Reutilización durante el Sprint 06
 
-Todos los modelos clásicos, temporales y Transformers deben:
+Los modelos clásicos evaluados dentro de la línea de clasificación de latidos deben:
 
-- cargar la misma copia canónica de desarrollo;
-- reutilizar los índices oficiales;
+- utilizar la misma copia canónica de `mitbih_train.csv`;
+- reutilizar los índices oficiales de entrenamiento y validación;
 - mantener validación separada de entrenamiento;
-- omitir las muestras excluidas;
-- ajustar cualquier transformación aprendida solo con entrenamiento;
-- reservar el test hasta la evaluación final.
+- omitir las muestras marcadas como excluidas;
+- ajustar cualquier transformación aprendida únicamente con entrenamiento;
+- aplicar cualquier técnica de balanceo únicamente sobre entrenamiento;
+- utilizar macro-F1 como métrica principal de selección;
+- complementar la evaluación con balanced accuracy, métricas por clase y matrices de confusión;
+- reservar `mitbih_test.csv` hasta la evaluación final;
+- registrar configuraciones, semillas y resultados necesarios para permitir la reproducción de los experimentos.
 
-Las formas previstas son `(muestras, 187)` para modelos clásicos y `(muestras, 187, 1)` para modelos temporales. Añadir una dimensión de canal no cambia la pertenencia de las muestras.
+La representación principal utilizada por los modelos clásicos es:
 
-## Limitaciones permanentes
+```text
+(muestras, 187)
+```
 
-- No existen identificadores de paciente ni de registro.
+El padding presente en los latidos segmentados y la longitud efectiva de las señales pueden contener información correlacionada con la clase. Por este motivo, los experimentos del Sprint 06 deben incluir controles específicos destinados a estudiar si los modelos están aprovechando este patrón como atajo predictivo.
+
+Este protocolo pertenece exclusivamente a la línea experimental de **clasificación de latidos ECG**.
+
+## Línea posterior de clasificación de ritmos cardíacos
+
+La detección y clasificación de ritmos cardíacos utilizará la MIT-BIH Arrhythmia Database original distribuida por PhysioNet.
+
+Esta segunda línea experimental trabajará con registros ECG continuos para conservar el contexto temporal que no está disponible en los latidos aislados del dataset de Kaggle.
+
+Dispondrá de su propio proceso de:
+
+- auditoría del dataset;
+- selección justificada de ritmos;
+- selección de canal;
+- preparación y preprocesamiento;
+- generación de ventanas temporales;
+- definición de conjuntos de entrenamiento, validación y prueba;
+- separación por paciente o registro;
+- entrenamiento de modelos;
+- evaluación reproducible.
+
+Sobre esta representación podrán estudiarse modelos clásicos de referencia y posteriormente arquitecturas temporales y de aprendizaje profundo como:
+
+- 1D-CNN;
+- RNN;
+- LSTM;
+- BiLSTM;
+- TCN;
+- TST;
+- PatchTST.
+
+Los índices almacenados en `ml/data/splits/mitbih_kaggle/` no deben utilizarse para esta segunda línea experimental.
+
+## Capturas reales del dispositivo
+
+Las capturas obtenidas mediante el dispositivo desarrollado en el TFG constituyen una tercera fuente de señal, independiente de los datasets públicos utilizados para entrenamiento supervisado.
+
+El dispositivo utiliza una configuración física de tres electrodos conectados a un módulo de adquisición ECG cuya salida se captura mediante un único canal analógico en `A0`.
+
+La presencia de tres electrodos no implica la adquisición simultánea de tres derivaciones ECG. La derivación concreta correspondiente a las señales capturadas no está clínicamente confirmada y se mantiene identificada como `unknown`.
+
+Estas capturas no disponen actualmente de anotaciones clínicas de referencia, por lo que no pueden utilizarse para calcular de forma válida métricas supervisadas como accuracy o F1 frente a un diagnóstico real.
+
+Su finalidad dentro del TFG es principalmente:
+
+- validar técnicamente la adquisición de señal;
+- comprobar la transmisión y almacenamiento;
+- verificar la integración extremo a extremo;
+- aplicar posteriormente modelos seleccionados sobre señal propia;
+- analizar latencia, estabilidad y comportamiento de la plataforma;
+- visualizar los resultados obtenidos en la interfaz web.
+
+No constituyen un conjunto de validación clínica.
+
+## Limitaciones de la clasificación de latidos
+
+- No existen identificadores de paciente ni de registro en los CSV de Kaggle.
 - No puede garantizarse independencia por sujeto entre entrenamiento y validación.
 - La derivación, frecuencia de muestreo y unidades físicas no son inequívocas en los CSV.
-- Los latidos ya están segmentados y preprocesados.
+- Los latidos ya se encuentran segmentados y preprocesados.
 - El padding y la longitud útil pueden actuar como atajos predictivos.
-- La agrupación solo detecta igualdad exacta de los 187 valores.
-- Evitar duplicados exactos reduce una fuente concreta de fuga, pero no detecta segmentos distintos de una misma persona.
-- El fuerte desbalanceo exige métricas por clase y macro-F1.
-- El test fue consultado históricamente.
-- El dataset público no equivale a las capturas continuas, sin etiquetas y de varias derivaciones del dispositivo.
+- La agrupación actual solo detecta igualdad exacta entre los 187 valores de señal.
+- Evitar duplicados exactos reduce una fuente concreta de fuga de información, pero no permite detectar segmentos diferentes procedentes de una misma persona.
+- El fuerte desbalanceo entre clases exige utilizar métricas macro y métricas por clase.
+- El conjunto de test fue consultado históricamente durante el Sprint 01.
+- La clasificación de latidos individuales no equivale a la clasificación de ritmos cardíacos.
+- El dataset público de Kaggle no equivale a las capturas continuas obtenidas con el dispositivo físico.
+- Las capturas propias proceden de un único canal analógico y no disponen de etiquetas clínicas de referencia.
 
 ## Documentación relacionada
 

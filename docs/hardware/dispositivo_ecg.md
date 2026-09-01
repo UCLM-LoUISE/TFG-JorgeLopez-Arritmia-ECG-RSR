@@ -2,66 +2,91 @@
 
 ## Objetivo del documento
 
-Este documento describe el hardware disponible para la captura experimental de señales ECG dentro del TFG.
+Este documento describe el hardware utilizado para la adquisición experimental de señales ECG dentro del TFG, su relación con el firmware desarrollado y las limitaciones técnicas que deben tenerse en cuenta al interpretar las capturas obtenidas.
 
-El objetivo es dejar constancia de los componentes principales del dispositivo físico, su relación con el firmware desarrollado en el Sprint 2 y las limitaciones iniciales que deben tenerse en cuenta antes de integrar la señal real con el sistema de información y con los modelos de aprendizaje automático.
-
-Esta documentación forma parte del Sprint 2, centrado en la programación inicial del dispositivo ECG y en la adquisición básica de señal real.
+El dispositivo forma parte de la línea de integración tecnológica del proyecto. Su finalidad es validar la cadena de adquisición, transmisión, almacenamiento, visualización e inferencia sobre señal propia, y no constituye un dispositivo médico ni un sistema clínicamente validado.
 
 ## Contexto dentro del TFG
 
-Durante el Sprint 1 se trabajó con un dataset público de señales ECG procedente de Kaggle, concretamente con archivos derivados de MIT-BIH ya segmentados y preprocesados. Esa fase permitió validar el pipeline inicial de exploración, preparación, entrenamiento y evaluación de modelos clásicos de aprendizaje automático.
+El TFG distingue tres fuentes de señal ECG con funciones diferentes:
 
-En el Sprint 2 se comienza a trabajar con el dispositivo físico de adquisición ECG. El objetivo no es todavía realizar clasificación automática en tiempo real, sino avanzar en la captura de señal real desde el hardware, preparar la estructura de firmware y dejar lista la base para futuras fases de comunicación, almacenamiento y visualización.
+- el `ECG Heartbeat Categorization Dataset` de Kaggle, derivado de MIT-BIH, utilizado para la clasificación de latidos individuales;
+- la MIT-BIH Arrhythmia Database original distribuida por PhysioNet, destinada a la futura detección y clasificación de ritmos cardíacos sobre registros continuos;
+- las capturas experimentales obtenidas mediante el dispositivo físico descrito en este documento.
+
+Las capturas propias se mantienen separadas de los datasets públicos en:
+
+```text
+ml/data/real/
+```
+
+No disponen de etiquetas clínicas de referencia y, por tanto, no se utilizan como conjunto principal de entrenamiento supervisado ni para calcular métricas clínicas como accuracy o F1 frente a un diagnóstico real.
 
 ## Descripción general del dispositivo
 
-El dispositivo disponible es un sistema portátil de adquisición ECG compuesto por:
+El prototipo de adquisición ECG está compuesto por:
 
-* un ECG-SENSOR;
-* un microcontrolador compatible con ESP8266/Wemos D1;
-* una pantalla integrada;
-* alimentación mediante USB-C;
-* un cable de tres electrodos identificado como `R`, `L` y `F`;
-* firmware desarrollado mediante PlatformIO y framework Arduino.
+- un módulo de adquisición `ECG-SENSOR`;
+- un microcontrolador compatible con ESP8266/Wemos D1;
+- una pantalla OLED integrada;
+- alimentación y programación mediante USB;
+- un cable de tres electrodos identificados como `R`, `L` y `F`;
+- firmware desarrollado con PlatformIO y framework Arduino.
 
-La arquitectura física inicial puede resumirse así:
+La arquitectura física puede resumirse así:
 
 ```text
 Electrodos R / L / F
         ↓
 ECG-SENSOR
         ↓
-Salida analógica del sensor
+Salida analógica única
         ↓
 Pin A0 del ESP8266/Wemos D1
         ↓
-Firmware del dispositivo
+Firmware
+        ↓
+WiFi
+        ↓
+MQTT sobre TLS
 ```
 
-En esta primera fase, la señal procedente del ECG-SENSOR se lee mediante el pin analógico `A0`.
+El aspecto fundamental de esta arquitectura es que el sistema utiliza **tres electrodos físicos**, pero el microcontrolador recibe **una única salida analógica** procedente del módulo ECG.
+
+Por tanto, el prototipo dispone de **un único canal de adquisición analógica**.
 
 ## Componentes principales
 
 ### ECG-SENSOR
 
-El ECG-SENSOR es el módulo encargado de recibir la señal procedente de los electrodos y entregar una salida analógica que puede ser leída por el microcontrolador.
+El `ECG-SENSOR` recibe la señal procedente de los electrodos y proporciona una salida analógica que se adquiere mediante el pin `A0`.
 
-En la versión actual del firmware, esta salida se adquiere mediante el pin `A0`.
+En la documentación actual el módulo se trata como un front-end o sensor ECG de salida analógica.
 
-Por el momento, el sensor se tratará como una fuente analógica de señal ECG. No se asume todavía de forma definitiva que la salida corresponda clínicamente a una derivación concreta como `Lead I` o `Lead II`, ya que esa interpretación depende de la configuración interna del ECG-SENSOR y de la disposición real de los electrodos.
+No se asume que dicha salida corresponda clínicamente a una derivación concreta como `Lead I`, `Lead II` o `Lead III`, porque esa correspondencia depende de:
+
+- la arquitectura interna del módulo;
+- la forma en que combina los electrodos;
+- la colocación física utilizada;
+- la documentación técnica específica del sensor.
+
+Mientras no se disponga de evidencia suficiente para confirmarlo, la derivación se mantiene como:
+
+```text
+lead = unknown
+```
 
 ### Microcontrolador ESP8266/Wemos D1
 
 El dispositivo utiliza una placa compatible con ESP8266/Wemos D1.
 
-Para el desarrollo del firmware se ha creado un proyecto PlatformIO en:
+El proyecto de firmware se encuentra en:
 
 ```text
 firmware/ecg-device/
 ```
 
-La configuración inicial del proyecto es:
+La configuración PlatformIO utiliza:
 
 ```ini
 platform = espressif8266
@@ -69,25 +94,44 @@ board = d1_mini
 framework = arduino
 ```
 
-La placa se ha configurado en PlatformIO como `WeMos D1 R2 and mini`.
+El ESP8266 se encarga actualmente de:
 
-El ESP8266 permite la programación del firmware y la futura conexión WiFi del dispositivo. En este sprint se ha verificado inicialmente la lectura analógica desde `A0`.
+- adquirir la señal analógica desde `A0`;
+- mantener el índice y tiempo de adquisición;
+- conectarse a una red WiFi;
+- sincronizar la hora mediante NTP;
+- establecer comunicación MQTT sobre TLS;
+- publicar muestras ECG;
+- actualizar la información básica mostrada en la pantalla OLED.
 
-### Pantalla integrada
+### Pantalla OLED
 
-El dispositivo dispone de una pantalla integrada.
+La pantalla se utiliza para mostrar información básica del estado del dispositivo durante las pruebas.
 
-En esta fase todavía no se utiliza como parte principal de la prueba, ya que el objetivo inicial es validar la lectura analógica por monitor serie. En fases posteriores podrá utilizarse para mostrar información básica del estado del dispositivo, como conexión WiFi, lectura instantánea de señal o estado de envío de datos.
+Entre los datos mostrados se encuentran:
 
-### Alimentación
+- estado WiFi;
+- estado TLS;
+- estado MQTT;
+- valor instantáneo leído desde `A0`;
+- estado de publicación;
+- dirección IP local.
 
-El dispositivo se alimenta mediante cable USB-C.
+Su finalidad es facilitar la validación técnica del prototipo y no mostrar información diagnóstica.
 
-Durante las pruebas iniciales, el USB-C se utiliza tanto para alimentar el dispositivo como para cargar el firmware y abrir el monitor serie desde el ordenador.
+### Alimentación y programación
+
+El dispositivo se alimenta mediante USB.
+
+La conexión USB también permite:
+
+- cargar el firmware;
+- utilizar el monitor serie;
+- depurar el funcionamiento durante las pruebas.
 
 ### Cable de electrodos R/L/F
 
-El dispositivo dispone de un cable de tres electrodos identificados como:
+El dispositivo dispone de tres electrodos identificados como:
 
 ```text
 R
@@ -95,17 +139,192 @@ L
 F
 ```
 
-Estos identificadores se interpretan como electrodos físicos y no como clases de clasificación del modelo.
+Estos identificadores corresponden a **electrodos físicos** y no a canales de señal ni a clases del modelo.
 
-Una interpretación habitual en sistemas de derivaciones de miembros es:
+En nomenclatura convencional de electrodos de miembros pueden asociarse de forma orientativa a:
 
 ```text
-R = Right / brazo derecho
-L = Left / brazo izquierdo
-F = Foot / pierna izquierda
+R = Right
+L = Left
+F = Foot
 ```
 
-Con estos electrodos pueden definirse derivaciones de miembros como:
+Sin embargo, esta nomenclatura por sí sola **no permite afirmar qué derivación está entregando el módulo ECG en su salida analógica**.
+
+## Diferencia entre electrodos, derivaciones, canales y clases
+
+Es importante distinguir los siguientes conceptos:
+
+| Concepto | Significado | Ejemplo en el proyecto |
+|---|---|---|
+| Electrodo | Punto físico de contacto con el cuerpo | `R`, `L`, `F` |
+| Derivación ECG | Diferencia de potencial definida entre puntos de medida | `Lead I`, `Lead II`, `Lead III` |
+| Canal de adquisición | Señal independiente adquirida por el sistema | Un único canal analógico en `A0` |
+| Clase del modelo | Categoría que predice un clasificador | `N`, `S`, `V`, `F`, `Q` |
+
+Por tanto:
+
+```text
+3 electrodos ≠ 3 derivaciones adquiridas
+```
+
+y también:
+
+```text
+3 electrodos ≠ 3 canales de adquisición
+```
+
+En el estado actual del prototipo:
+
+```text
+Electrodos físicos: 3
+Canales analógicos adquiridos: 1
+Derivación clínica confirmada: no
+lead: unknown
+```
+
+## Lectura analógica desde A0
+
+La adquisición se realiza en:
+
+```text
+firmware/ecg-device/src/main.cpp
+```
+
+mediante:
+
+```cpp
+analogRead(A0)
+```
+
+Los valores brutos del ADC se encuentran en el rango esperado del ESP8266:
+
+```text
+0 - 1023
+```
+
+Las pruebas realizadas han confirmado que la lectura de `A0` varía con el tiempo y no permanece permanentemente saturada en los extremos del conversor.
+
+Esta comprobación valida técnicamente la lectura analógica, pero no demuestra por sí sola calidad clínica de la señal.
+
+## Frecuencia de adquisición
+
+Durante las primeras pruebas del Sprint 2 se utilizó una configuración aproximada de:
+
+```text
+100 Hz
+```
+
+correspondiente a una lectura cada 10 ms.
+
+La configuración actual del firmware utiliza como objetivo programado:
+
+```text
+200 Hz
+```
+
+mediante un intervalo nominal de adquisición de aproximadamente:
+
+```text
+5 ms
+```
+
+Esta cifra debe describirse como **frecuencia objetivo o programada**, no como frecuencia garantizada.
+
+La frecuencia efectiva realmente alcanzada puede ser inferior debido al tiempo empleado por otras tareas del firmware, como:
+
+- comunicación WiFi;
+- MQTT/TLS;
+- actualización de pantalla;
+- gestión del bucle principal.
+
+Por ello, en el proyecto se distinguen siempre:
+
+1. frecuencia objetivo de adquisición;
+2. frecuencia efectiva medida;
+3. frecuencia de transmisión o retención de muestras.
+
+## Publicación MQTT y limitación actual
+
+El firmware publica información mediante MQTT sobre TLS.
+
+El intervalo nominal de publicación se encuentra actualmente alrededor de:
+
+```text
+100 ms
+```
+
+equivalente aproximadamente a 10 publicaciones por segundo.
+
+La implementación actual, previa a la corrección de la Issue #84, adquiere muestras con mayor frecuencia de la que publica, pero transmite únicamente la muestra más reciente disponible en cada intervalo MQTT.
+
+Como consecuencia, parte de las muestras adquiridas internamente no queda retenida en el flujo transmitido.
+
+Esta limitación es conocida y debe distinguirse de la frecuencia de adquisición del ADC.
+
+La Issue #84 abordará específicamente la conservación y publicación agrupada de las muestras adquiridas. Este documento deberá actualizarse cuando dicha implementación esté finalizada y validada.
+
+## Comunicación implementada
+
+La cadena de comunicación actualmente implementada es:
+
+```text
+Electrodos
+    ↓
+ECG-SENSOR
+    ↓
+A0
+    ↓
+ESP8266/Wemos D1
+    ↓
+WiFi
+    ↓
+MQTT sobre TLS
+    ↓
+Mosquitto
+```
+
+La comunicación utiliza:
+
+- conexión WiFi;
+- sincronización NTP;
+- MQTT sobre TLS;
+- autenticación mediante usuario y contraseña;
+- validación del broker mediante fingerprint;
+- identificadores pseudónimos de dispositivo, sujeto y sesión.
+
+La arquitectura completa de integración con la plataforma se documenta de forma independiente en `docs/architecture/`.
+
+## Formato conceptual de las muestras
+
+Las muestras publicadas incluyen metadatos que permiten conservar trazabilidad, entre ellos:
+
+```text
+device_id
+session_id
+subject_id
+protocol
+source
+lead
+sample_index
+time_ms
+acquisition_sampling_rate_hz
+publish_interval_ms
+value
+```
+
+En el estado actual:
+
+```text
+source = A0
+lead = unknown
+```
+
+El campo `acquisition_sampling_rate_hz` representa la frecuencia objetivo configurada en firmware y no debe interpretarse automáticamente como frecuencia efectiva medida.
+
+## Relación con derivaciones ECG
+
+Con tres electrodos de miembros es posible definir teóricamente relaciones como:
 
 ```text
 Lead I   = L - R
@@ -113,177 +332,103 @@ Lead II  = F - R
 Lead III = F - L
 ```
 
-Esta relación es importante porque permite conectar el dispositivo físico con las derivaciones ECG que se podrán analizar en fases posteriores del TFG.
+Sin embargo, estas expresiones describen derivaciones electrocardiográficas teóricas y **no implican que el prototipo esté adquiriendo simultáneamente esas tres derivaciones**.
 
-## Diferencia entre electrodos, derivaciones y clases
+El microcontrolador recibe una única salida analógica del `ECG-SENSOR`.
 
-Es importante diferenciar tres conceptos:
-
-| Concepto         | Significado                                        | Ejemplo                         |
-| ---------------- | -------------------------------------------------- | ------------------------------- |
-| Electrodo        | Punto físico de contacto con el cuerpo             | `R`, `L`, `F`                   |
-| Derivación       | Diferencia de potencial calculada entre electrodos | `Lead I`, `Lead II`, `Lead III` |
-| Clase del modelo | Categoría que predice el clasificador              | `N`, `S`, `V`, `F`, `Q`         |
-
-Las clases `N`, `S`, `V`, `F` y `Q` utilizadas en el Sprint 1 no son canales ni derivaciones. Son etiquetas de clasificación de latidos ECG.
-
-Por tanto, no debe confundirse:
+Por este motivo, mientras no se confirme mediante documentación técnica del módulo y configuración física del montaje qué combinación representa dicha salida, la señal se documenta exclusivamente como:
 
 ```text
-Clase 1 = S
-Clase 2 = V
+Señal ECG experimental adquirida mediante A0
+lead = unknown
 ```
 
-con:
+No se establece equivalencia directa entre esta señal y los canales de la MIT-BIH Arrhythmia Database original.
+
+## Integración con la plataforma web
+
+El dispositivo ya forma parte de una cadena funcional de integración:
 
 ```text
-Canal 1
-Canal 2
-Lead I
-Lead II
+ecg-device
+    ↓
+MQTT/TLS
+    ↓
+backend Node.js
+    ↓
+WebSocket
+    ↓
+frontend React/Vite
 ```
 
-## Lectura analógica inicial desde A0
+Esta arquitectura permite:
 
-La primera prueba funcional del dispositivo se ha centrado en verificar que el firmware puede leer valores analógicos desde el pin `A0`.
+- visualizar señal recibida en directo;
+- guardar capturas experimentales;
+- reproducir sesiones almacenadas;
+- consultar telemetría del dispositivo;
+- realizar análisis técnicos preliminares sobre la señal.
 
-El firmware utilizado se encuentra en:
+La plataforma mantiene un carácter experimental y no diagnóstico.
 
-```text
-firmware/ecg-device/src/main.cpp
-```
+## Papel de las capturas propias en Machine Learning
 
-La lectura se realiza mediante:
+Las capturas obtenidas con el dispositivo no se consideran equivalentes a:
 
-```cpp
-analogRead(A0)
-```
+- los latidos segmentados del dataset de Kaggle;
+- los registros continuos anotados de la MIT-BIH Arrhythmia Database original.
 
-El firmware muestra por monitor serie:
+Actualmente no disponen de ground truth clínico.
 
-* índice de muestra;
-* tiempo transcurrido en milisegundos;
-* valor leído desde `A0`.
+Por tanto, su papel dentro del TFG será principalmente:
 
-La frecuencia de muestreo inicial se configuró aproximadamente a 100 Hz, realizando una lectura cada 10 ms.
+- validar técnicamente el funcionamiento del hardware;
+- verificar adquisición y transmisión;
+- comprobar almacenamiento y reproducción;
+- aplicar posteriormente inferencia con modelos seleccionados;
+- estudiar latencia y estabilidad;
+- comprobar la integración extremo a extremo;
+- visualizar predicciones de forma experimental.
 
-## Resultado inicial observado
-
-Durante la prueba inicial se observaron valores variables en el monitor serie.
-
-Ejemplo de salida:
-
-```text
-sample=6076, time_ms=61834, A0=538
-sample=6077, time_ms=61844, A0=516
-sample=6078, time_ms=61854, A0=538
-sample=6079, time_ms=61864, A0=516
-```
-
-El rango aproximado observado fue:
-
-```text
-A0 ≈ 512 - 542
-```
-
-Los valores no permanecieron saturados en `0` ni en `1023`, por lo que se considera verificada la lectura analógica básica desde `A0`.
-
-## Interpretación de la prueba
-
-La prueba realizada permite confirmar que:
-
-* el firmware puede cargarse correctamente en el dispositivo;
-* el proyecto PlatformIO compila y permite subir el firmware;
-* el monitor serie recibe datos de forma continua;
-* el pin `A0` devuelve valores analógicos variables;
-* la frecuencia de muestreo inicial es aproximadamente de 100 Hz;
-* el dispositivo está preparado para avanzar hacia pruebas de conectividad y transmisión de datos.
-
-Sin embargo, esta prueba no permite afirmar todavía que:
-
-* la señal capturada tenga calidad clínica suficiente;
-* la forma de onda sea una señal ECG limpia;
-* la señal corresponda de forma definitiva a `Lead I` o `Lead II`;
-* el dispositivo esté preparado para clasificar arritmias en tiempo real.
-
-## Relación con Lead I y Lead II
-
-El cable de tres electrodos permite estudiar la relación teórica con derivaciones de miembros, especialmente:
-
-```text
-Lead I  = L - R
-Lead II = F - R
-```
-
-Estas derivaciones son relevantes para el trabajo posterior con señales reales, especialmente si el sistema final debe trabajar con un Holter o dispositivo de varias derivaciones.
-
-No obstante, en el estado actual del Sprint 2, la salida analógica leída por `A0` se documenta como:
-
-```text
-Señal analógica procedente del ECG-SENSOR
-```
-
-y no como una derivación clínica confirmada.
-
-La confirmación de la derivación concreta dependerá de:
-
-* la documentación interna del ECG-SENSOR;
-* la configuración real del circuito;
-* la colocación de los electrodos;
-* pruebas posteriores de visualización de la señal;
-* comparación de la forma de onda capturada con señales ECG conocidas.
-
-## Ubicación del firmware
-
-El firmware inicial del dispositivo se encuentra en:
-
-```text
-firmware/ecg-device/
-```
-
-La documentación específica del firmware se encuentra en:
-
-```text
-firmware/ecg-device/README.md
-```
-
-En ese documento se describen la estructura del proyecto PlatformIO, los comandos básicos de compilación, subida al dispositivo y apertura del monitor serie.
+No se utilizarán para afirmar rendimiento clínico supervisado mientras no exista una referencia válida.
 
 ## Limitaciones actuales
 
-Las principales limitaciones identificadas en esta fase son:
+Las principales limitaciones del prototipo son:
 
-* solo se ha verificado la lectura analógica básica desde `A0`;
-* todavía no se ha validado la calidad de la señal ECG capturada;
-* no se ha confirmado clínicamente la derivación concreta de la señal;
-* todavía no se ha implementado la conexión WiFi;
-* todavía no se ha implementado el envío mediante MQTT o API;
-* todavía no se almacena la señal en una base de datos temporal;
-* todavía no se integra la señal real con los modelos entrenados en el Sprint 1;
-* todavía no se visualiza la señal en la plataforma web.
+- un único canal analógico de adquisición;
+- derivación ECG concreta no confirmada;
+- señal sin validación clínica;
+- ausencia de etiquetas clínicas en las capturas propias;
+- frecuencia efectiva inferior o variable respecto a la frecuencia objetivo;
+- pérdida de muestras en la transmisión MQTT actual, pendiente de corrección en la Issue #84;
+- dependencia de la calidad de contacto y colocación de los electrodos;
+- sensibilidad a movimiento, ruido y artefactos;
+- ausencia de calibración clínica del sistema.
 
-Estas limitaciones son coherentes con el estado actual del Sprint 2, cuyo objetivo inicial es validar la adquisición básica y preparar el camino para la comunicación del dispositivo con el sistema.
+Estas limitaciones delimitan el alcance experimental del dispositivo, pero no impiden utilizarlo para validar la arquitectura tecnológica del TFG.
 
 ## Trabajo posterior
 
-Las siguientes tareas del Sprint 2 y de sprints posteriores podrán centrarse en:
+Las tareas posteriores relacionadas con el dispositivo incluyen:
 
-* conexión WiFi mediante hotspot del teléfono móvil;
-* definición de un formato de muestras ECG;
-* envío de muestras mediante MQTT o API;
-* recepción de datos desde el backend;
-* almacenamiento de muestras en InfluxDB u otra base de datos temporal;
-* visualización básica de la señal;
-* análisis de calidad de la señal capturada;
-* estudio de la correspondencia con derivaciones como `Lead I` y `Lead II`;
-* integración futura con modelos de aprendizaje automático;
-* segmentación de latidos sobre señal real;
-* clasificación automática de ritmos cardíacos en fases posteriores.
+- corregir la pérdida de muestras entre adquisición y publicación;
+- medir de forma reproducible la frecuencia efectiva;
+- validar la continuidad temporal de las capturas;
+- mejorar el tratamiento de ruido cuando sea necesario;
+- integrar modelos seleccionados con la plataforma;
+- aplicar inferencia sobre señal propia;
+- medir latencia, estabilidad y comportamiento extremo a extremo;
+- mantener documentadas las limitaciones respecto a cualquier interpretación clínica.
+
+La identificación de una derivación concreta solo deberá modificarse si existe evidencia técnica suficiente para justificarla.
 
 ## Conclusión
 
-El dispositivo ECG queda documentado como una primera plataforma física de adquisición de señal real para el TFG.
+El dispositivo ECG constituye la plataforma física experimental del TFG para adquirir señal propia e integrarla con el sistema software desarrollado.
 
-En esta fase se ha identificado el hardware principal, se ha documentado el cable de electrodos `R`, `L` y `F`, se ha explicado su relación teórica con derivaciones de miembros y se ha verificado la lectura analógica inicial desde `A0`.
+El montaje utiliza **tres electrodos físicos**, pero la adquisición se realiza mediante **una única salida analógica conectada a `A0`**. Por ello, no debe describirse como un sistema que adquiere tres derivaciones simultáneamente.
 
-Este avance permite continuar el Sprint 2 con las tareas de conectividad WiFi, formato de muestras y transmisión inicial de datos hacia el sistema de información.
+La derivación concreta permanece sin confirmar y se identifica como `unknown`.
+
+El prototipo ya permite adquisición, conectividad WiFi, comunicación MQTT sobre TLS y conexión con la plataforma web. Su utilización dentro del TFG es técnica y experimental, sin finalidad diagnóstica ni validación clínica.
