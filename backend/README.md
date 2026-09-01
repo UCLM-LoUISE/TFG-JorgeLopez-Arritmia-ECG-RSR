@@ -1,24 +1,59 @@
 # Backend ECG
 
-Backend del TFG para recibir muestras ECG desde MQTT, reenviarlas al frontend mediante WebSocket y gestionar capturas locales usadas por el dashboard web.
+Backend del TFG encargado de recibir señal ECG desde MQTT, normalizar los mensajes, reenviarlos al frontend mediante WebSocket y gestionar capturas experimentales almacenadas localmente.
 
-Este componente forma parte del Sprint 04 del proyecto **Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva**.
+Este componente forma parte de la plataforma desarrollada para el TFG **Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva**.
+
+El sistema tiene carácter experimental y no diagnóstico.
 
 ## Objetivo
 
-El objetivo de este backend es actuar como puente entre el broker MQTT y la interfaz web React.
+El backend actúa como puente entre el broker MQTT y la interfaz web React/Vite.
 
-El dispositivo ECG publica muestras en Mosquitto mediante MQTT sobre TLS. El backend se conecta como cliente MQTT, recibe las muestras publicadas por el dispositivo y las reenvía a los clientes WebSocket conectados.
-
-De esta forma, la plataforma web podrá visualizar la señal ECG en directo sin conectarse directamente al broker MQTT ni exponer credenciales en el navegador.
-
-## Flujo inicial
+La cadena actualmente implementada es:
 
 ```text
-ecg-device → MQTT/TLS → Broker Mosquitto → Backend Node.js → WebSocket → Frontend React
+Dispositivo ECG
+    ↓
+MQTT sobre TLS
+    ↓
+Mosquitto
+    ↓
+Backend Node.js
+    ↓
+WebSocket
+    ↓
+Frontend React/Vite
 ```
 
-En esta fase el backend no realiza todavía filtrado ni inferencia mediante modelos de machine learning. Sí permite almacenar capturas locales experimentales en `ml/data/real/` para replay, evidencias y análisis posterior.
+El navegador no se conecta directamente al broker MQTT y no necesita conocer las credenciales utilizadas por el dispositivo.
+
+Además, el backend permite almacenar capturas experimentales bajo `ml/data/real/` para replay, análisis técnico y generación de evidencias.
+
+Actualmente no realiza inferencia mediante modelos de Machine Learning.
+
+## Papel dentro del TFG
+
+Las capturas recibidas por este backend proceden de un dispositivo experimental formado por tres electrodos físicos y una única salida analógica adquirida mediante `A0`.
+
+La señal se identifica como:
+
+```text
+source = A0
+lead = unknown
+```
+
+La derivación concreta no está clínicamente confirmada.
+
+Las capturas propias no disponen actualmente de ground truth clínico y no se utilizan para calcular métricas supervisadas como accuracy o F1 frente a un diagnóstico real.
+
+Su finalidad es principalmente:
+
+- validar la comunicación extremo a extremo;
+- almacenar y reproducir sesiones;
+- visualizar señal experimental;
+- estudiar continuidad, latencia y estabilidad;
+- permitir posteriormente inferencia con modelos seleccionados.
 
 ## Estructura del backend
 
@@ -49,92 +84,91 @@ backend/
 
 Punto de entrada del backend.
 
-Sus responsabilidades principales son:
+Sus responsabilidades incluyen:
 
-* iniciar el servidor HTTP con Express;
-* crear el servidor WebSocket;
-* inicializar el puente MQTT;
-* exponer endpoints básicos de comprobación;
-* exponer endpoints locales para capturas reales;
-* gestionar el cierre ordenado del servidor.
+- iniciar el servidor HTTP con Express;
+- crear el servidor WebSocket;
+- inicializar el cliente MQTT;
+- exponer endpoints de estado;
+- exponer endpoints para gestionar capturas;
+- coordinar el cierre ordenado del servicio.
 
 ### `src/config/env.js`
 
-Carga y centraliza la configuración del backend desde variables de entorno.
+Centraliza la configuración cargada mediante variables de entorno.
 
-Permite configurar:
+Permite definir:
 
-* puerto HTTP;
-* ruta WebSocket;
-* host y puerto del broker MQTT;
-* usuario y contraseña MQTT;
-* topic MQTT;
-* certificado CA para TLS;
-* validación TLS.
+- puerto HTTP;
+- ruta WebSocket;
+- protocolo, host y puerto MQTT;
+- usuario y contraseña MQTT;
+- topic MQTT;
+- certificado CA;
+- validación TLS;
+- directorio de capturas.
 
 ### `src/mqtt/mqttClient.js`
 
-Implementa el cliente MQTT del backend.
+Implementa el cliente MQTT.
 
-Sus responsabilidades son:
+Sus responsabilidades incluyen:
 
-* conectarse al broker Mosquitto mediante MQTT sobre TLS;
-* suscribirse al topic de muestras ECG;
-* recibir mensajes publicados por el dispositivo;
-* normalizar los mensajes recibidos;
-* reenviar las muestras al servidor WebSocket;
-* entregar las muestras normalizadas al módulo de capturas cuando hay un guardado activo.
+- conectarse a Mosquitto mediante MQTT sobre TLS;
+- suscribirse al topic configurado;
+- recibir mensajes procedentes del dispositivo;
+- normalizar los mensajes;
+- reenviar las muestras al servidor WebSocket;
+- entregar las muestras al módulo de capturas cuando existe una captura activa.
 
 ### `src/captures/captureStore.js`
 
-Gestiona las capturas locales iniciadas desde el dashboard.
+Gestiona las capturas locales.
 
-Sus responsabilidades son:
+Permite:
 
-* crear sesiones bajo `ml/data/real/`;
-* guardar el mensaje MQTT bruto;
-* generar `samples.csv` con cabecera estable;
-* generar metadatos JSON de la sesión;
-* listar, cargar y eliminar sesiones o sujetos anonimizados.
+- crear sesiones bajo `ml/data/real/`;
+- conservar el mensaje MQTT bruto;
+- generar `samples.csv`;
+- generar metadatos JSON;
+- listar sesiones;
+- cargar capturas;
+- eliminar sesiones;
+- eliminar sujetos pseudónimos.
 
 ### `src/websocket/websocketServer.js`
 
 Implementa el servidor WebSocket.
 
-Sus responsabilidades son:
+Sus responsabilidades incluyen:
 
-* aceptar conexiones de clientes WebSocket;
-* enviar el estado inicial de conexión;
-* reenviar mensajes ECG a todos los clientes conectados;
-* gestionar conexiones y desconexiones.
+- aceptar conexiones del frontend;
+- enviar el estado inicial;
+- retransmitir señal ECG;
+- gestionar conexiones y desconexiones.
 
 ### `src/utils/normalizeEcgMessage.js`
 
-Normaliza los mensajes recibidos desde MQTT antes de enviarlos al frontend.
+Normaliza el contrato procedente de MQTT antes de enviarlo a otros componentes.
 
-Añade metadatos como:
-
-* tipo de mensaje;
-* modo de funcionamiento;
-* topic de origen;
-* instante de recepción en el backend.
+El backend mantiene una representación común para que el frontend pueda trabajar con señal recibida en directo y con capturas reproducidas.
 
 ## Configuración
 
-Crear un archivo `.env` a partir del archivo de ejemplo:
+Crear el archivo local de configuración a partir de la plantilla:
 
 ```bash
 cp .env.example .env
 ```
 
-Editar `.env` con los datos reales del broker MQTT:
+Ejemplo:
 
 ```env
 # Servidor backend
 PORT=4000
 WS_PATH=/ws/ecg
 
-# MQTT broker
+# MQTT
 MQTT_PROTOCOL=mqtts
 MQTT_HOST=127.0.0.1
 MQTT_PORT=8883
@@ -143,40 +177,48 @@ MQTT_PASSWORD=change_me
 MQTT_TOPIC=ecg/devices/ecg_001/samples
 
 # TLS
-MQTT_CA_PATH=/home/jorgegmen/mqtt-certs/ca.crt
+MQTT_CA_PATH=../mqtt-certs/ca.crt
 MQTT_REJECT_UNAUTHORIZED=true
 
-# Capturas locales desde el dashboard web
+# Capturas
 ECG_CAPTURE_ROOT=../ml/data/real
 ```
 
-El archivo `.env` contiene credenciales y configuración local, por lo que no debe subirse al repositorio.
+Las rutas concretas dependen del entorno local y deben ajustarse si los certificados o el repositorio se encuentran en otra ubicación.
+
+El archivo `.env` contiene configuración sensible y no debe versionarse.
 
 ## Variables de entorno
 
-| Variable                   | Descripción                                                                                                |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `PORT`                     | Puerto HTTP donde se ejecuta el backend.                                                                   |
-| `WS_PATH`                  | Ruta del WebSocket utilizado para enviar muestras ECG al frontend.                                         |
-| `MQTT_PROTOCOL`            | Protocolo MQTT. Para TLS se utiliza `mqtts`.                                                               |
-| `MQTT_HOST`                | Dirección IP o nombre del broker Mosquitto.                                                                |
-| `MQTT_PORT`                | Puerto del broker MQTT. En TLS se utiliza normalmente `8883`.                                              |
-| `MQTT_USERNAME`            | Usuario MQTT configurado en Mosquitto.                                                                     |
-| `MQTT_PASSWORD`            | Contraseña MQTT. No debe versionarse.                                                                      |
-| `MQTT_TOPIC`               | Topic desde el que se reciben las muestras ECG.                                                            |
-| `MQTT_CA_PATH`             | Ruta local al certificado CA usado para validar TLS.                                                       |
-| `MQTT_REJECT_UNAUTHORIZED` | Indica si se rechazan certificados TLS no válidos. Debe mantenerse en `true` durante las pruebas normales. |
-| `ECG_CAPTURE_ROOT`         | Directorio local donde el dashboard guarda capturas reales. Por defecto apunta a `ml/data/real`.           |
+| Variable | Descripción |
+|---|---|
+| `PORT` | Puerto HTTP del backend |
+| `WS_PATH` | Ruta del WebSocket |
+| `MQTT_PROTOCOL` | Protocolo MQTT; para TLS se utiliza `mqtts` |
+| `MQTT_HOST` | Host o IP del broker |
+| `MQTT_PORT` | Puerto MQTT; normalmente `8883` con TLS |
+| `MQTT_USERNAME` | Usuario MQTT |
+| `MQTT_PASSWORD` | Contraseña MQTT |
+| `MQTT_TOPIC` | Topic de muestras ECG |
+| `MQTT_CA_PATH` | Ruta local al certificado CA |
+| `MQTT_REJECT_UNAUTHORIZED` | Control de validación del certificado TLS |
+| `ECG_CAPTURE_ROOT` | Directorio donde se almacenan las capturas |
+
+Durante las pruebas normales:
+
+```text
+MQTT_REJECT_UNAUTHORIZED=true
+```
 
 ## Instalación
 
-Desde la carpeta `backend/`:
+Desde `backend/`:
 
 ```bash
 npm install
 ```
 
-Si se parte de un repositorio ya clonado con `package-lock.json`, puede utilizarse:
+Si ya existe `package-lock.json` y se desea una instalación reproducible:
 
 ```bash
 npm ci
@@ -196,45 +238,44 @@ Modo desarrollo:
 npm run dev
 ```
 
-El backend debería mostrar una salida similar a:
+Salida esperada:
 
 ```text
 [backend] Backend ECG iniciado.
 [backend] HTTP: http://localhost:4000
 [backend] WebSocket: ws://localhost:4000/ws/ecg
-[mqtt] Broker: mqtts://<IP_BROKER>:8883
+[mqtt] Broker: mqtts://<BROKER>:8883
 [mqtt] Topic: ecg/devices/ecg_001/samples
 ```
 
-Si la conexión MQTT funciona correctamente, también aparecerá:
+Cuando la conexión MQTT está disponible:
 
 ```text
 [mqtt] Conectado al broker MQTT.
 [mqtt] Suscrito al topic: ecg/devices/ecg_001/samples
 ```
 
-## IP dinámica del hotspot móvil
+## Relación con el hotspot móvil
 
-Durante las pruebas con datos móviles, la IP local del portátil puede cambiar al reconectar el hotspot o cambiar de red. Esa IP dinámica afecta al ESP8266, porque el dispositivo necesita alcanzar el broker Mosquitto desde la red WiFi.
+Durante las pruebas, la IP del portátil puede cambiar al reconectar el hotspot.
 
-El backend, en cambio, se ejecuta en el mismo portátil que Mosquitto. Por tanto, no necesita usar la IP dinámica del hotspot: puede conectarse siempre al broker mediante `127.0.0.1:8883`.
+El ESP8266 necesita utilizar una dirección accesible desde la red WiFi.
 
-Para automatizarlo, ejecutar desde la raíz del repositorio:
-
-```bash
-./scripts/mqtt/actualizar_tls_broker_ip_actual.sh
-```
-
-El script detecta la IP local actual, regenera el certificado TLS del broker, reinicia Mosquitto y actualiza:
+El backend, cuando Mosquitto se ejecuta en el mismo portátil, puede conectarse localmente mediante:
 
 ```text
-MQTT_SERVER en secrets.h con la IP dinámica actual
-MQTT_SERVER_FINGERPRINT en secrets.h
-MQTT_HOST=127.0.0.1 en backend/.env
-MQTT_PROTOCOL / MQTT_PORT / MQTT_CA_PATH en backend/.env
+127.0.0.1:8883
 ```
 
-Después de ejecutar el script hay que volver a subir el firmware al dispositivo para que el ESP8266 use la nueva IP y el nuevo fingerprint. El backend queda configurado contra `127.0.0.1`, por lo que no depende de futuros cambios de IP del hotspot.
+El repositorio incluye el script:
+
+```text
+scripts/mqtt/actualizar_tls_broker_ip_actual.sh
+```
+
+que facilita la actualización de la configuración TLS cuando cambia la IP utilizada por el broker.
+
+Después de modificar certificados o fingerprint puede ser necesario recompilar y volver a cargar el firmware.
 
 ## Endpoints disponibles
 
@@ -244,7 +285,7 @@ Después de ejecutar el script hay que volver a subir el firmware al dispositivo
 GET http://localhost:4000/
 ```
 
-Respuesta esperada:
+Ejemplo:
 
 ```json
 {
@@ -261,9 +302,16 @@ Respuesta esperada:
 GET http://localhost:4000/health
 ```
 
-Este endpoint permite comprobar el estado del backend, la conexión MQTT y los clientes WebSocket conectados.
+Este endpoint permite consultar:
 
-Ejemplo de respuesta:
+- estado del backend;
+- estado MQTT;
+- último mensaje recibido;
+- errores MQTT;
+- clientes WebSocket conectados;
+- estado de las capturas.
+
+Ejemplo conceptual:
 
 ```json
 {
@@ -287,9 +335,9 @@ Ejemplo de respuesta:
 }
 ```
 
-### Capturas reales desde la web
+## Capturas experimentales
 
-El backend permite que el dashboard web guarde la señal recibida por MQTT en la estructura local:
+El backend puede almacenar la señal recibida en:
 
 ```text
 ml/data/real/
@@ -298,9 +346,17 @@ ml/data/real/
 └── metadata/<subject_id>/<session_id>.json
 ```
 
-El navegador no escribe directamente en disco ni conoce las credenciales MQTT. El backend recibe las muestras, las reenvía por WebSocket y, si hay una captura activa, también las persiste localmente.
+El navegador no escribe directamente en disco.
 
-Iniciar una captura:
+Cuando existe una captura activa, el backend:
+
+1. recibe la muestra mediante MQTT;
+2. conserva el mensaje bruto;
+3. normaliza el contenido;
+4. genera el CSV estructurado;
+5. actualiza los metadatos de sesión.
+
+### Iniciar una captura
 
 ```bash
 curl -X POST http://localhost:4000/api/captures/start \
@@ -308,47 +364,51 @@ curl -X POST http://localhost:4000/api/captures/start \
   -d '{"subject_id":"subject_001"}'
 ```
 
-Si no se indica `session_id`, el backend genera la siguiente sesión disponible para ese sujeto (`session_001`, `session_002`, etc.).
+Si no se especifica `session_id`, el backend puede generar la siguiente sesión disponible.
 
-Finalizar la captura activa:
+### Detener la captura
 
 ```bash
 curl -X POST http://localhost:4000/api/captures/stop
 ```
 
-Listar capturas locales:
+### Listar capturas
 
 ```bash
 curl http://localhost:4000/api/captures
 ```
 
-Eliminar una sesión:
+### Eliminar una sesión
 
 ```bash
-curl -X DELETE http://localhost:4000/api/captures/subjects/subject_001/sessions/session_001 \
+curl -X DELETE \
+  http://localhost:4000/api/captures/subjects/subject_001/sessions/session_001 \
   -H "Content-Type: application/json" \
   -d '{"confirm":"ELIMINAR"}'
 ```
 
-Eliminar todas las sesiones de un sujeto anonimizado:
+### Eliminar un sujeto pseudónimo
 
 ```bash
-curl -X DELETE http://localhost:4000/api/captures/subjects/subject_001 \
+curl -X DELETE \
+  http://localhost:4000/api/captures/subjects/subject_001 \
   -H "Content-Type: application/json" \
   -d '{"confirm":"ELIMINAR"}'
 ```
 
-Usar siempre identificadores anonimizados. No introducir nombres, DNI, números de historia clínica ni ningún dato personal en `subject_id` o `session_id`.
+Los identificadores deben ser pseudónimos.
+
+No deben utilizarse nombres, DNI, números de historia clínica ni otros identificadores personales.
 
 ## WebSocket
 
-El WebSocket queda disponible en:
+El WebSocket está disponible en:
 
 ```text
 ws://localhost:4000/ws/ecg
 ```
 
-Cuando un cliente se conecta, recibe un mensaje inicial con el estado de conexión:
+Al conectarse, un cliente puede recibir un mensaje inicial similar a:
 
 ```json
 {
@@ -364,7 +424,7 @@ Cuando un cliente se conecta, recibe un mensaje inicial con el estado de conexi�
 
 ## Formato enviado al frontend
 
-Ejemplo de mensaje individual enviado al frontend:
+Ejemplo de muestra individual normalizada:
 
 ```json
 {
@@ -386,9 +446,11 @@ Ejemplo de mensaje individual enviado al frontend:
 }
 ```
 
-El campo `mode` se establece como `live` en mensajes procedentes de MQTT.
+`acquisition_sampling_rate_hz` representa la frecuencia **objetivo configurada en el firmware**, no una medición directa de la frecuencia efectiva alcanzada durante la sesión.
 
-El modo replay del frontend normaliza los CSV cargados con el mismo contrato lógico y usa:
+El modo `live` identifica muestras recibidas en tiempo real.
+
+Las capturas reproducidas por el frontend utilizan el mismo contrato lógico con:
 
 ```json
 {
@@ -396,7 +458,45 @@ El modo replay del frontend normaliza los CSV cargados con el mismo contrato ló
 }
 ```
 
-para diferenciar capturas guardadas de señal recibida en tiempo real.
+## Frecuencia y limitación actual del firmware
+
+El backend debe interpretar correctamente la diferencia entre:
+
+```text
+frecuencia objetivo de adquisición
+frecuencia efectiva de adquisición
+frecuencia de transmisión/retención
+```
+
+El firmware está configurado actualmente con:
+
+```text
+SAMPLE_INTERVAL_MS = 5 ms
+→ 200 Hz objetivo
+
+PUBLISH_INTERVAL_MS = 100 ms
+→ ~10 publicaciones/s
+```
+
+Antes de resolver la Issue #84, el firmware publica únicamente la muestra más reciente disponible en cada intervalo MQTT.
+
+Por tanto, el backend no recibe actualmente todas las muestras adquiridas internamente por el dispositivo.
+
+Esta pérdida se produce **antes de que el mensaje llegue al backend** y no puede reconstruirse a partir de las muestras individuales recibidas.
+
+## Compatibilidad con lotes de muestras
+
+La evolución prevista en la Issue #84 consiste en conservar las muestras adquiridas y transmitirlas agrupadas.
+
+El backend y el frontend disponen de una base preparada para trabajar con mensajes que representen varias muestras, pero el contrato definitivo de lotes debe fijarse después de implementar y validar la solución en el firmware.
+
+Hasta entonces, el formato operativo del dispositivo continúa siendo la muestra individual documentada en:
+
+```text
+docs/architecture/formato_muestras_ecg.md
+```
+
+La documentación del backend deberá actualizarse de nuevo si la Issue #84 modifica el contrato MQTT definitivo.
 
 ## Prueba del endpoint de estado
 
@@ -408,86 +508,143 @@ curl http://localhost:4000/health
 
 ## Prueba del WebSocket sin frontend
 
-En otra terminal, desde la carpeta `backend/`:
+Desde `backend/`:
 
 ```bash
 node -e "const WebSocket=require('ws');const ws=new WebSocket('ws://localhost:4000/ws/ecg');ws.on('message',m=>console.log(m.toString()));"
 ```
 
-Debe recibirse al menos un mensaje de tipo `connection_status`.
+Debe recibirse al menos un mensaje:
 
-Si el broker MQTT está conectado y recibe muestras, también deberán llegar mensajes de tipo `ecg_sample`.
+```text
+connection_status
+```
 
-## Prueba manual con MQTT
+Si MQTT está conectado y recibe señal, también deberán llegar muestras ECG.
 
-Si el dispositivo físico no está publicando o se quiere validar el puente manualmente, puede enviarse un mensaje de prueba al broker:
+## Prueba manual MQTT
+
+Ejemplo:
 
 ```bash
 mosquitto_pub \
   -h <IP_BROKER> \
   -p 8883 \
-  --cafile ~/mqtt-certs/ca.crt \
-  -u ecg_device \
+  --cafile <RUTA_CA_CRT> \
+  -u <USUARIO_MQTT> \
   -P "<PASSWORD_MQTT>" \
   -t "ecg/devices/ecg_001/samples" \
   -m '{"device_id":"ecg_001","session_id":"session_001","subject_id":"subject_001","protocol":"mqtt_tls","source":"A0","lead":"unknown","sample_index":1,"time_ms":1000,"acquisition_sampling_rate_hz":200,"publish_interval_ms":100,"value":532}' \
   -V mqttv311
 ```
 
-Si el puente funciona correctamente, el backend deberá mostrar una salida similar a:
+Si el puente funciona correctamente, los clientes WebSocket conectados recibirán la muestra normalizada.
+
+## Almacenamiento
+
+El almacenamiento persistente utilizado actualmente se basa en archivos locales bajo:
 
 ```text
-[mqtt] sample_index=1, time_ms=1000, value=532
+ml/data/real/
 ```
 
-Y cualquier cliente WebSocket conectado deberá recibir el mensaje normalizado.
+No se utiliza actualmente InfluxDB como componente operativo de la arquitectura.
 
-## Seguridad
+Su incorporación solo deberá documentarse como parte del sistema actual si se implementa y valida posteriormente.
 
-El frontend no se conecta directamente al broker MQTT.
+## Relación con Machine Learning
 
-Las credenciales MQTT se gestionan en el backend mediante variables de entorno locales. Esto evita exponer usuario, contraseña o configuración sensible en el navegador.
+El backend no ejecuta actualmente modelos de Machine Learning.
 
-No deben subirse al repositorio:
+Debe distinguirse entre:
 
-* `.env`
-* `node_modules/`
-* certificados privados;
-* claves privadas;
-* contraseñas MQTT;
-* credenciales de red;
-* archivos con secretos locales.
+### Clasificación de latidos
 
-El archivo `.env.example` sí puede versionarse porque no contiene credenciales reales.
+Los modelos basados en el dataset de Kaggle trabajan con latidos previamente segmentados.
+
+La señal continua recibida por MQTT necesita un procesamiento compatible antes de poder utilizar esos modelos.
+
+### Clasificación de ritmos
+
+La segunda línea experimental utilizará la MIT-BIH Arrhythmia Database original y registros ECG continuos.
+
+Los modelos seleccionados en esa línea podrán integrarse posteriormente con la plataforma.
+
+### Capturas propias
+
+Las capturas reales se utilizarán principalmente para:
+
+- inferencia experimental;
+- validación técnica;
+- medición de latencia;
+- estabilidad;
+- visualización;
+- integración extremo a extremo.
+
+Sin ground truth clínico no deberán utilizarse para afirmar rendimiento clínico supervisado.
+
+## Seguridad y privacidad
+
+El frontend no se conecta directamente a MQTT.
+
+Las credenciales se mantienen en variables de entorno locales del backend.
+
+No deben versionarse:
+
+- `.env`;
+- `node_modules/`;
+- certificados o claves privadas;
+- contraseñas;
+- credenciales de red;
+- archivos con secretos locales.
+
+`.env.example` puede versionarse siempre que contenga únicamente valores de ejemplo y rutas portables o claramente identificadas como locales.
 
 ## Auditoría de dependencias
 
-Para revisar vulnerabilidades conocidas en las dependencias:
+Para revisar vulnerabilidades conocidas:
 
 ```bash
 npm audit
 ```
 
-En caso de que se detecten vulnerabilidades, se deberán revisar antes de continuar con la integración del backend.
+Las incidencias detectadas deben revisarse antes de considerar estable una versión de despliegue.
 
 ## Limitaciones actuales
 
-Esta primera versión del backend presenta varias limitaciones:
+El backend presenta actualmente estas limitaciones:
 
-* almacena capturas locales en CSV/JSON, pero no en base de datos;
-* no realiza filtrado ni suavizado de la señal;
-* no calcula intervalo R-R ni pulso en backend;
-* no ejecuta modelos de machine learning;
-* no implementa autenticación de usuarios;
-* el replay de CSV se ejecuta en el frontend; el backend solo lista, guarda, sirve y elimina capturas locales.
+- almacenamiento local mediante archivos en lugar de base de datos;
+- no realiza filtrado o preprocesamiento avanzado;
+- no calcula actualmente intervalos R-R ni pulso en backend;
+- no ejecuta modelos de Machine Learning;
+- no implementa autenticación de usuarios;
+- el replay se ejecuta principalmente en el frontend;
+- las muestras perdidas por el firmware antes de MQTT no pueden recuperarse en backend;
+- las capturas propias carecen de ground truth clínico.
 
-Estas limitaciones son aceptables para el objetivo del Sprint 04, ya que el foco es validar la visualización en directo y la reutilización de capturas guardadas.
+Estas limitaciones son compatibles con el carácter experimental de la plataforma.
 
-## Relación con siguientes issues
+## Trabajo posterior
 
-Este backend será utilizado por las siguientes tareas del Sprint 04:
+Las siguientes ampliaciones previstas incluyen:
 
-* Issue #62: implementar visor ECG web con ventana temporal deslizante.
-* Issue #63: añadir modo replay y carga de capturas ECG guardadas.
+- adaptar y validar el backend frente al formato de lotes definido en la Issue #84;
+- comprobar continuidad mediante índices y tiempos;
+- medir frecuencia efectiva de las sesiones;
+- integrar modelos seleccionados;
+- medir latencia extremo a extremo;
+- mejorar trazabilidad y pruebas automatizadas;
+- mantener las limitaciones clínicas explícitas.
 
-En sprints posteriores, este componente podrá ampliarse para incorporar almacenamiento, procesamiento de señal, cálculo de características e integración con modelos predictivos.
+## Conclusión
+
+El backend constituye el puente actual entre MQTT/TLS y la plataforma web.
+
+Permite recibir, normalizar, almacenar y reenviar señal ECG experimental sin exponer las credenciales MQTT al navegador.
+
+Actualmente trabaja con el flujo de muestras individuales generado por el firmware, cuya frecuencia objetivo de adquisición es de 200 Hz pero cuya publicación se realiza aproximadamente cada 100 ms.
+
+La pérdida de muestras intermedias se produce en el firmware antes de la recepción por backend y será abordada en la Issue #84.
+
+La integración de modelos de Machine Learning se realizará posteriormente y tendrá carácter experimental y no diagnóstico.
