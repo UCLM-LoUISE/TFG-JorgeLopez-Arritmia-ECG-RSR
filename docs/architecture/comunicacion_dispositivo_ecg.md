@@ -2,31 +2,49 @@
 
 ## Objetivo del documento
 
-Este documento describe la arquitectura de comunicación entre el dispositivo ECG físico y el sistema de información desarrollado en el TFG.
+Este documento describe la arquitectura de comunicación actualmente utilizada entre el dispositivo ECG físico y la plataforma software desarrollada en el TFG.
 
-El objetivo es explicar cómo se conectan los distintos componentes del sistema: adquisición de señal desde el ECG-SENSOR, lectura analógica mediante el ESP8266/Wemos D1, visualización local en pantalla OLED, conexión WiFi mediante hotspot del teléfono móvil, transmisión mediante MQTT y futura integración con backend, almacenamiento, visualización web y modelos de aprendizaje automático.
+El objetivo es documentar de forma coherente la cadena completa de adquisición, transmisión y visualización de señal experimental:
 
-Esta documentación forma parte del Sprint 2, centrado en la programación inicial del dispositivo ECG y en la transmisión de muestras reales mediante MQTT.
+```text
+Electrodos
+    ↓
+ECG-SENSOR
+    ↓
+Salida analógica única
+    ↓
+A0 del ESP8266/Wemos D1
+    ↓
+Firmware
+    ↓
+WiFi
+    ↓
+MQTT sobre TLS
+    ↓
+Mosquitto
+    ↓
+Backend Node.js
+    ↓
+WebSocket
+    ↓
+Frontend React/Vite
+```
+
+La arquitectura tiene carácter experimental y no diagnóstico.
 
 ## Relación con otros documentos
 
-Este documento no sustituye a la documentación específica del hardware, del formato de mensajes ni del firmware. Su objetivo es ofrecer una visión global de la arquitectura de comunicación.
-
-La documentación detallada del hardware se encuentra en:
+La descripción detallada del hardware se encuentra en:
 
 ```text
 docs/hardware/dispositivo_ecg.md
 ```
 
-En ese documento se describen los componentes físicos del dispositivo, el ECG-SENSOR, la placa ESP8266/Wemos D1, la pantalla integrada, la alimentación USB-C, los electrodos `R`, `L` y `F`, la lectura inicial desde `A0` y la relación teórica con `Lead I` y `Lead II`.
-
-La definición del formato de mensajes ECG se encuentra en:
+La definición del formato de las muestras se encuentra en:
 
 ```text
 docs/architecture/formato_muestras_ecg.md
 ```
-
-En ese documento se define el formato JSON utilizado para representar las muestras ECG, el topic MQTT propuesto y los campos principales de cada mensaje.
 
 La documentación específica del firmware se encuentra en:
 
@@ -34,119 +52,387 @@ La documentación específica del firmware se encuentra en:
 firmware/ecg-device/README.md
 ```
 
-En ese documento se describe la estructura del proyecto PlatformIO, la placa utilizada, los comandos de compilación, subida al dispositivo y apertura del monitor serie.
+La organización de las capturas reales y su diferencia respecto a los datasets públicos se documenta en:
+
+```text
+docs/data/diferencias_datos_ecg_reales_kaggle_mitbih.md
+```
 
 ## Contexto dentro del TFG
 
-Durante el Sprint 1 se trabajó con un dataset público de señales ECG procedente de Kaggle, derivado de MIT-BIH. Ese dataset contenía latidos ya segmentados, preprocesados y etiquetados, por lo que permitió validar una primera fase experimental con modelos clásicos de aprendizaje automático.
+El dispositivo ECG pertenece a la línea de integración tecnológica del proyecto.
 
-En el Sprint 2 se cambia el foco hacia el dispositivo físico. El objetivo principal ya no es entrenar modelos, sino comenzar la integración real del sistema de adquisición ECG.
+Su función no es sustituir los datasets públicos utilizados para entrenamiento supervisado, sino proporcionar una fuente propia de señal experimental que permita validar:
 
-En esta fase se trabaja con un dispositivo basado en:
+- adquisición;
+- conectividad;
+- transmisión;
+- almacenamiento;
+- visualización;
+- inferencia posterior con modelos seleccionados;
+- funcionamiento extremo a extremo de la plataforma.
 
-* ECG-SENSOR;
-* placa compatible con ESP8266/Wemos D1;
-* entrada analógica `A0`;
-* pantalla OLED integrada;
-* cable de tres electrodos `R`, `L` y `F`;
-* conexión WiFi mediante hotspot del teléfono móvil;
-* transmisión de muestras mediante MQTT.
+Las capturas propias no disponen actualmente de etiquetas clínicas de referencia y no se utilizan para calcular rendimiento clínico supervisado.
 
-## Arquitectura general
+## Arquitectura física de adquisición
 
-La arquitectura inicial de comunicación se plantea de la siguiente forma:
+El dispositivo utiliza:
+
+- tres electrodos físicos identificados como `R`, `L` y `F`;
+- un módulo de adquisición `ECG-SENSOR`;
+- una única salida analógica del módulo;
+- un ESP8266/Wemos D1;
+- la entrada analógica `A0`;
+- una pantalla OLED integrada.
+
+La cadena física es:
 
 ```text
-Electrodos R/L/F
-      ↓
+Electrodos R / L / F
+        ↓
 ECG-SENSOR
-      ↓
-Salida analógica
-      ↓
+        ↓
+Salida analógica única
+        ↓
+A0
+        ↓
 ESP8266/Wemos D1
-      ↓
-Lectura desde A0
-      ↓
-Firmware del dispositivo
-      ↓
-Pantalla OLED de estado
-      ↓
-WiFi mediante hotspot móvil
-      ↓
-MQTT
-      ↓
-Broker Mosquitto de pruebas
-      ↓
-Backend futuro
-      ↓
-Almacenamiento futuro
-      ↓
-Visualización web futura
-      ↓
-Integración posterior con modelos ML
 ```
 
-Esta arquitectura permite separar claramente la adquisición física de la señal, la comunicación del dispositivo y el procesamiento posterior dentro del sistema de información.
+La presencia de tres electrodos **no implica la adquisición simultánea de tres derivaciones ECG**.
 
-## Flujo de adquisición y transmisión
+El microcontrolador adquiere un único canal analógico.
 
-El flujo funcional del Sprint 2 es el siguiente:
-
-1. Los electrodos `R`, `L` y `F` capturan la señal eléctrica procedente del cuerpo.
-2. El ECG-SENSOR recibe la señal procedente de los electrodos.
-3. La salida analógica del ECG-SENSOR se lee desde el pin `A0` del ESP8266/Wemos D1.
-4. El firmware obtiene muestras periódicas mediante `analogRead(A0)`.
-5. El dispositivo muestra información básica de estado en la pantalla OLED.
-6. El ESP8266 se conecta a una red WiFi compartida desde el teléfono móvil.
-7. El firmware construye mensajes JSON con las muestras capturadas.
-8. El dispositivo publica las muestras en un topic MQTT.
-9. Un broker Mosquitto ejecutado en el portátil recibe los mensajes.
-10. En fases posteriores, el backend podrá procesar, almacenar y visualizar la señal recibida.
-
-## Componentes de la arquitectura
-
-### Dispositivo ECG
-
-El dispositivo ECG es el elemento físico encargado de capturar la señal y enviarla al sistema.
-
-Está formado por el ECG-SENSOR, la placa ESP8266/Wemos D1, la pantalla OLED, la alimentación USB-C y el cable de electrodos `R`, `L` y `F`.
-
-En este sprint, el dispositivo se utiliza como prototipo inicial de adquisición y transmisión. La señal leída se considera una señal analógica procedente del sensor, sin asumir todavía una derivación clínica concreta.
-
-### ECG-SENSOR y lectura desde A0
-
-El ECG-SENSOR entrega una salida analógica que se lee desde el pin `A0`.
-
-La lectura se realiza mediante:
-
-```cpp
-analogRead(A0)
-```
-
-Durante el Sprint 2 se ha verificado que el dispositivo puede leer valores analógicos variables desde `A0`, por lo que este pin se toma como entrada inicial de adquisición.
-
-La señal se documenta inicialmente como:
+Por tanto, la señal se identifica actualmente como:
 
 ```text
 source = A0
 lead = unknown
 ```
 
-Esto evita asumir que la señal corresponde de forma definitiva a `Lead I`, `Lead II` u otra derivación clínica sin una validación experimental posterior.
+La derivación concreta no está clínicamente confirmada.
 
-### Electrodos R, L y F
+## Flujo actual de adquisición y transmisión
 
-El cable disponible incluye tres electrodos identificados como:
+El flujo funcional actualmente implementado es:
+
+1. Los electrodos físicos se conectan al módulo `ECG-SENSOR`.
+2. El módulo entrega una única salida analógica.
+3. El ESP8266/Wemos D1 lee dicha salida mediante `analogRead(A0)`.
+4. El firmware mantiene índice de muestra y tiempo relativo de adquisición.
+5. La pantalla OLED muestra información básica del estado del dispositivo.
+6. El ESP8266 se conecta a una red WiFi.
+7. El dispositivo sincroniza la hora mediante NTP.
+8. El firmware establece una conexión MQTT sobre TLS con Mosquitto.
+9. Las muestras se publican en formato JSON.
+10. El backend Node.js recibe los mensajes MQTT.
+11. El backend normaliza y reenvía la señal al navegador mediante WebSocket.
+12. El frontend React/Vite representa la señal y permite trabajar con capturas almacenadas.
+
+## ESP8266/Wemos D1
+
+El ESP8266/Wemos D1 actúa como unidad de adquisición y comunicación.
+
+Sus responsabilidades actuales son:
+
+- lectura de la señal mediante `A0`;
+- control temporal de la adquisición;
+- conexión WiFi;
+- sincronización NTP;
+- comunicación MQTT sobre TLS;
+- construcción del payload;
+- publicación de muestras;
+- actualización de la pantalla OLED.
+
+El firmware se encuentra en:
 
 ```text
-R
-L
-F
+firmware/ecg-device/
 ```
 
-Estos elementos son electrodos físicos, no clases de clasificación ni canales del dataset.
+y utiliza PlatformIO con framework Arduino.
 
-La relación teórica con derivaciones de miembros es:
+## Pantalla OLED
+
+La pantalla OLED se utiliza como interfaz local de estado.
+
+Durante las pruebas permite comprobar información como:
+
+- WiFi conectado;
+- estado TLS;
+- estado MQTT;
+- valor actual de `A0`;
+- estado de publicación;
+- dirección IP.
+
+La pantalla cumple una función técnica de supervisión y no presenta información diagnóstica.
+
+## Conectividad WiFi
+
+Durante las pruebas, el dispositivo puede conectarse mediante una red WiFi compartida desde un teléfono móvil.
+
+El portátil que ejecuta los componentes software puede conectarse a la misma red.
+
+El esquema de pruebas es:
+
+```text
+Teléfono móvil
+      ↓
+Hotspot WiFi
+      ├────────────→ ESP8266/Wemos D1
+      └────────────→ Portátil
+```
+
+El uso del hotspot facilita las pruebas en un entorno portable, pero no constituye un requisito arquitectónico exclusivo del sistema.
+
+## MQTT sobre TLS
+
+MQTT es el protocolo utilizado para transmitir las muestras desde el dispositivo.
+
+La comunicación actual utiliza MQTT sobre TLS.
+
+Las medidas implementadas incluyen:
+
+- conexión segura mediante TLS;
+- broker Mosquitto;
+- puerto seguro `8883`;
+- autenticación mediante usuario y contraseña;
+- conexiones anónimas deshabilitadas;
+- control de acceso básico mediante ACL;
+- validación del broker desde el ESP8266 mediante fingerprint del certificado;
+- credenciales reales excluidas del repositorio.
+
+El dispositivo actúa como publicador y el backend como consumidor de los mensajes.
+
+El topic utilizado para las muestras es:
+
+```text
+ecg/devices/ecg_001/samples
+```
+
+## Mosquitto
+
+Mosquitto actúa como broker MQTT de la arquitectura actual.
+
+Recibe las publicaciones del dispositivo y las pone a disposición del backend suscrito al topic correspondiente.
+
+La recepción puede comprobarse también mediante herramientas de línea de comandos durante las pruebas, por ejemplo:
+
+```bash
+mosquitto_sub \
+  -h <IP_DEL_BROKER> \
+  -p 8883 \
+  -t "ecg/devices/ecg_001/samples" \
+  -v
+```
+
+Los parámetros concretos de autenticación y certificados dependen del entorno local de pruebas.
+
+## Formato actual de las muestras
+
+Las muestras se representan mediante JSON.
+
+Un ejemplo conceptual del formato actual es:
+
+```json
+{
+  "device_id": "ecg_001",
+  "session_id": "session_001",
+  "subject_id": "subject_001",
+  "protocol": "mqtt_tls",
+  "source": "A0",
+  "lead": "unknown",
+  "sample_index": 1,
+  "time_ms": 11529,
+  "acquisition_sampling_rate_hz": 200,
+  "publish_interval_ms": 100,
+  "value": 514
+}
+```
+
+Los campos permiten conservar:
+
+- identidad pseudónima del dispositivo;
+- sesión;
+- sujeto;
+- protocolo utilizado;
+- origen de la señal;
+- derivación no confirmada;
+- índice temporal;
+- tiempo relativo;
+- frecuencia objetivo de adquisición;
+- intervalo de publicación;
+- valor analógico.
+
+La definición detallada se mantiene en:
+
+```text
+docs/architecture/formato_muestras_ecg.md
+```
+
+## Frecuencia de adquisición y publicación
+
+Durante las primeras pruebas del Sprint 2 se utilizó una frecuencia objetivo aproximada de 100 Hz.
+
+La configuración actual del firmware utiliza como frecuencia objetivo:
+
+```text
+200 Hz
+```
+
+correspondiente a un intervalo nominal de adquisición de aproximadamente:
+
+```text
+5 ms
+```
+
+Esta cifra representa la **frecuencia objetivo o programada**, no una frecuencia efectiva garantizada.
+
+La frecuencia efectiva puede ser inferior debido a la carga introducida por:
+
+- WiFi;
+- TLS;
+- MQTT;
+- pantalla OLED;
+- otras operaciones del bucle principal.
+
+El intervalo nominal de publicación MQTT se encuentra aproximadamente en:
+
+```text
+100 ms
+```
+
+equivalente a unas 10 publicaciones por segundo.
+
+Por ello deben distinguirse tres conceptos:
+
+1. **frecuencia objetivo de adquisición**;
+2. **frecuencia efectiva de adquisición**;
+3. **frecuencia de transmisión o retención de muestras**.
+
+## Limitación actual de pérdida de muestras
+
+La implementación actual, previa a la corrección de la Issue #84, adquiere muestras con mayor frecuencia de la que publica.
+
+Sin embargo, en cada intervalo de publicación se transmite únicamente la muestra más reciente disponible.
+
+Como consecuencia, las muestras intermedias adquiridas entre dos publicaciones MQTT no quedan conservadas en el flujo transmitido.
+
+Este comportamiento implica que:
+
+```text
+frecuencia de adquisición ≠ frecuencia de muestras retenidas por MQTT
+```
+
+y debe tenerse en cuenta al analizar capturas realizadas con la implementación actual.
+
+La Issue #84 abordará esta limitación mediante almacenamiento temporal y publicación agrupada de muestras.
+
+La documentación deberá actualizarse cuando la nueva implementación esté finalizada y validada.
+
+## Backend Node.js
+
+El backend ya está implementado y forma parte de la arquitectura actual.
+
+Sus funciones incluyen:
+
+- conexión con Mosquitto;
+- recepción de mensajes ECG;
+- normalización de las muestras;
+- reenvío al frontend mediante WebSocket;
+- gestión de capturas experimentales;
+- soporte para listado, carga, guardado y borrado de sesiones almacenadas localmente.
+
+La arquitectura actual no depende de InfluxDB para funcionar.
+
+## Almacenamiento actual
+
+Las capturas experimentales se mantienen en:
+
+```text
+ml/data/real/
+```
+
+Este almacenamiento local permite conservar sesiones para:
+
+- reproducción;
+- análisis posterior;
+- validación técnica;
+- generación de evidencias experimentales.
+
+InfluxDB fue considerada como posible tecnología de almacenamiento temporal, pero no forma parte de la arquitectura implementada actualmente.
+
+Por tanto, no debe presentarse como componente operativo del sistema mientras no se integre y valide.
+
+## Comunicación Backend–Frontend
+
+El backend transmite las muestras al navegador mediante WebSocket.
+
+La cadena actual es:
+
+```text
+MQTT/TLS
+    ↓
+Backend Node.js
+    ↓
+WebSocket
+    ↓
+Frontend React/Vite
+```
+
+Esta separación permite desacoplar la comunicación IoT del dispositivo de la interfaz web.
+
+## Frontend React/Vite
+
+La plataforma web ya permite trabajar con dos modos principales:
+
+- `Directo`: visualización de la señal recibida en tiempo real;
+- `Replay CSV`: reproducción de capturas previamente almacenadas.
+
+La interfaz incorpora además:
+
+- representación gráfica de señal ECG;
+- panel de telemetría;
+- información de conexión;
+- información de sesión;
+- información de fuente;
+- estimaciones experimentales relacionadas con picos compatibles con complejos R, intervalos R-R y pulso.
+
+Estas estimaciones tienen carácter experimental y no diagnóstico.
+
+## Relación con Machine Learning
+
+La arquitectura de comunicación está preparada para permitir posteriormente la integración de modelos seleccionados.
+
+Debe distinguirse entre:
+
+### Clasificación de latidos
+
+Los modelos entrenados con el dataset de Kaggle trabajan con latidos presegmentados de longitud fija.
+
+La señal propia es continua y no puede introducirse directamente en esos modelos sin un flujo previo compatible de preparación.
+
+### Clasificación de ritmos
+
+La línea de ritmos utilizará la MIT-BIH Arrhythmia Database original y registros continuos con anotaciones temporales.
+
+Los modelos temporales que se seleccionen en esa línea podrán integrarse posteriormente con la plataforma.
+
+### Señal propia
+
+Las capturas del dispositivo se utilizarán principalmente para:
+
+- inferencia experimental;
+- validación técnica de integración;
+- medición de latencia;
+- comprobación de estabilidad;
+- visualización de resultados.
+
+Sin ground truth clínico no deben utilizarse para afirmar accuracy, F1 u otras métricas clínicas supervisadas.
+
+## Relación teórica con derivaciones ECG
+
+Con los electrodos `R`, `L` y `F` pueden definirse teóricamente derivaciones de miembros como:
 
 ```text
 Lead I   = L - R
@@ -154,246 +440,86 @@ Lead II  = F - R
 Lead III = F - L
 ```
 
-Esta relación será relevante en fases posteriores, especialmente cuando se estudie la correspondencia entre la señal real capturada y las derivaciones que interesan para el Holter.
+Sin embargo, el dispositivo no adquiere directamente tres señales independientes.
 
-### ESP8266/Wemos D1
+La salida del `ECG-SENSOR` es única y se lee mediante `A0`.
 
-El ESP8266/Wemos D1 actúa como unidad de adquisición y comunicación.
-
-Sus responsabilidades dentro de la arquitectura son:
-
-* leer la señal analógica desde `A0`;
-* gestionar la conexión WiFi;
-* construir mensajes JSON;
-* publicar muestras mediante MQTT;
-* actualizar la pantalla OLED con información de estado.
-
-El firmware se desarrolla con PlatformIO y framework Arduino dentro del directorio:
+Por ello:
 
 ```text
-firmware/ecg-device/
+Electrodos físicos: 3
+Canales analógicos adquiridos: 1
+Derivación clínica confirmada: no
+lead: unknown
 ```
 
-### Pantalla OLED
+No debe establecerse equivalencia entre esta salida y una derivación concreta sin evidencia técnica suficiente.
 
-La pantalla OLED integrada se utiliza como visualización local del estado del dispositivo.
+## Decisiones técnicas vigentes
 
-Durante el Sprint 2 se ha verificado que la pantalla responde mediante I2C en la dirección:
+Las principales decisiones actuales de la arquitectura son:
 
-```text
-0x3C
-```
-
-La pantalla permite mostrar información básica sin depender únicamente del monitor serie:
-
-* estado de WiFi;
-* estado de MQTT;
-* valor leído desde `A0`;
-* estado de publicación;
-* información resumida de red.
-
-Esta pantalla no sustituye a la visualización web futura, pero resulta útil para comprobar el funcionamiento del prototipo físico durante las pruebas.
-
-### WiFi mediante hotspot móvil
-
-La conexión WiFi se realiza mediante la red compartida desde el teléfono móvil.
-
-Esta decisión permite probar el dispositivo en un escenario portable, coherente con la idea de un sistema ECG conectado sin depender exclusivamente de una red fija.
-
-Durante las pruebas, tanto el ESP8266/Wemos D1 como el portátil donde se ejecuta Mosquitto se conectan a la misma red WiFi creada por el teléfono móvil.
-
-El flujo de red utilizado es:
-
-```text
-Teléfono móvil
-      ↓
-Hotspot WiFi
-      ↓
-ESP8266/Wemos D1
-      ↓
-Broker Mosquitto en portátil
-```
-
-### MQTT
-
-MQTT es el protocolo elegido para la transmisión inicial de muestras ECG.
-
-Se utiliza porque es ligero, está orientado a sistemas IoT y permite un modelo publicador/suscriptor adecuado para el dispositivo.
-
-En esta arquitectura:
-
-* el dispositivo ECG actúa como publicador;
-* Mosquitto actúa como broker de pruebas;
-* el sistema receptor se suscribe al topic de muestras.
-
-El topic utilizado para muestras individuales es:
-
-```text
-ecg/devices/ecg_001/samples
-```
-
-La estructura del topic permite identificar el dominio funcional, el dispositivo y el tipo de mensaje enviado.
-
-### Broker Mosquitto de pruebas
-
-Durante el Sprint 2 se utiliza Mosquitto como broker MQTT local.
-
-Mosquitto se ejecuta en el portátil conectado al mismo hotspot móvil que el dispositivo ECG.
-
-La recepción de mensajes se comprueba mediante:
-
-```bash
-mosquitto_sub -h <IP_DEL_PORTATIL> -t "ecg/devices/ecg_001/samples" -v
-```
-
-Esta configuración permite validar que el dispositivo publica correctamente mensajes MQTT antes de integrar un backend definitivo.
-
-Mosquitto se utiliza en este sprint como herramienta de pruebas, no como solución final de despliegue.
-
-## Formato de mensaje
-
-Las muestras ECG se transmiten como mensajes JSON.
-
-Un ejemplo de payload es:
-
-```json
-{
-  "device_id": "ecg_001",
-  "protocol": "mqtt",
-  "source": "A0",
-  "lead": "unknown",
-  "sample_index": 6215,
-  "time_ms": 82976,
-  "sampling_rate_hz": 100,
-  "value": 518
-}
-```
-
-Los campos principales permiten identificar el dispositivo, la fuente de señal, la derivación pendiente de confirmar, el índice de muestra, el tiempo relativo, la frecuencia de muestreo y el valor analógico leído.
-
-La definición completa del formato se encuentra en:
-
-```text
-docs/architecture/formato_muestras_ecg.md
-```
-
-## Backend futuro
-
-En fases posteriores, el sistema podrá incorporar un backend encargado de recibir, validar y procesar las muestras ECG.
-
-Este backend podrá asumir funciones como:
-
-* recibir mensajes procedentes de MQTT;
-* validar el formato JSON;
-* asociar muestras a una sesión de captura;
-* almacenar datos temporalmente;
-* enviar datos a la plataforma web;
-* preparar la señal para análisis posterior.
-
-La implementación completa del backend queda fuera del alcance de este sprint.
-
-## Almacenamiento futuro
-
-Para almacenar señales ECG continuas se plantea el uso futuro de una base de datos temporal, como InfluxDB.
-
-Una posible organización sería:
-
-| Elemento    | Valor                                           |
-| ----------- | ----------------------------------------------- |
-| Measurement | `ecg_samples`                                   |
-| Tags        | `device_id`, `source`, `lead`                   |
-| Fields      | `value`, `sample_index`, `sampling_rate_hz`     |
-| Timestamp   | generado por el backend o derivado de `time_ms` |
-
-Esto permitiría consultar la evolución temporal de la señal y preparar su posterior visualización.
-
-La integración completa con InfluxDB queda fuera del Sprint 2.
-
-## Visualización web futura
-
-La plataforma web futura permitirá representar la señal ECG recibida.
-
-Una primera visualización podría mostrar:
-
-* eje X: tiempo o índice de muestra;
-* eje Y: valor analógico;
-* identificador del dispositivo;
-* estado de conexión;
-* frecuencia de muestreo;
-* derivación asociada, cuando esté confirmada.
-
-Esta visualización se integrará en fases posteriores dentro de la arquitectura web prevista para el sistema.
-
-## Integración futura con modelos de aprendizaje automático
-
-Los modelos entrenados en el Sprint 1 trabajan con latidos segmentados y preprocesados procedentes del dataset público.
-
-La señal capturada por el dispositivo físico es diferente, ya que se obtiene como una secuencia temporal continua.
-
-Por tanto, antes de aplicar los modelos sobre señal real será necesario abordar tareas adicionales:
-
-* almacenamiento de señal continua;
-* filtrado y limpieza de ruido;
-* detección de complejos QRS;
-* segmentación de latidos;
-* normalización;
-* adaptación del formato de entrada;
-* evaluación de la calidad de señal;
-* estudio de la correspondencia con derivaciones como `Lead I` y `Lead II`.
-
-La integración con los modelos de aprendizaje automático queda fuera del alcance de este sprint.
-
-## Decisiones técnicas adoptadas
-
-Durante el Sprint 2 se adoptan las siguientes decisiones técnicas:
-
-* utilizar `A0` como entrada inicial de adquisición;
-* mantener `lead = unknown` hasta confirmar la derivación real;
-* utilizar una frecuencia inicial de lectura aproximada de 100 Hz;
-* utilizar MQTT como protocolo de transmisión inicial;
-* utilizar Mosquitto como broker de pruebas;
-* usar JSON como formato inicial de mensaje;
-* emplear el hotspot del teléfono móvil como red WiFi de pruebas;
-* utilizar la pantalla OLED como visualización local de estado.
-
-Estas decisiones permiten validar una primera cadena funcional sin sobredimensionar el alcance del sprint.
+- adquisición analógica mediante `A0`;
+- tres electrodos físicos y un único canal de adquisición;
+- `lead = unknown`;
+- frecuencia objetivo de adquisición de 200 Hz;
+- intervalo nominal de publicación de aproximadamente 100 ms;
+- MQTT sobre TLS como canal dispositivo–broker;
+- Mosquitto como broker;
+- autenticación MQTT;
+- backend Node.js;
+- WebSocket entre backend y frontend;
+- frontend React/Vite;
+- almacenamiento local de capturas en `ml/data/real/`;
+- carácter experimental y no diagnóstico.
 
 ## Limitaciones actuales
 
-La arquitectura actual presenta varias limitaciones:
+La arquitectura presenta actualmente las siguientes limitaciones:
 
-* la señal leída desde `A0` todavía no ha sido validada clínicamente;
-* no se ha confirmado la correspondencia exacta con `Lead I` o `Lead II`;
-* la frecuencia de muestreo se mantiene como configuración inicial de prueba;
-* Mosquitto se utiliza como broker local de pruebas;
-* todavía no existe backend definitivo;
-* todavía no se almacena la señal en InfluxDB;
-* todavía no hay visualización web;
-* todavía no se aplican filtros ni segmentación de latidos;
-* todavía no se integran modelos de aprendizaje automático;
-* la prueba actual no tiene finalidad diagnóstica.
+- derivación ECG no confirmada;
+- un único canal analógico;
+- señal sin validación clínica;
+- ausencia de ground truth clínico en las capturas propias;
+- frecuencia efectiva inferior o variable respecto al objetivo;
+- pérdida de muestras durante la publicación MQTT previa a la corrección de la Issue #84;
+- almacenamiento persistente basado actualmente en ficheros locales;
+- modelos ML todavía no integrados en el flujo en tiempo real;
+- estimaciones de pulso y picos con carácter experimental.
 
-Estas limitaciones son coherentes con el objetivo del Sprint 2, que se centra en validar adquisición, conectividad y transmisión inicial.
+## Trabajo posterior
 
-## Trabajo futuro
+Las siguientes tareas relacionadas con esta arquitectura incluyen:
 
-A partir de esta arquitectura, los siguientes sprints podrán abordar:
-
-* documentación completa de pruebas MQTT;
-* prueba funcional integrada del dispositivo;
-* primera captura técnica real con el Holter;
-* recepción de mensajes desde un backend;
-* almacenamiento en InfluxDB;
-* visualización básica de la señal en la plataforma web;
-* análisis de calidad de señal;
-* ajuste de frecuencia de muestreo;
-* filtrado básico;
-* detección de QRS;
-* segmentación de latidos;
-* integración progresiva con modelos de aprendizaje automático.
+- corregir la pérdida de muestras entre adquisición y publicación;
+- validar el envío agrupado de muestras;
+- medir frecuencia efectiva y continuidad temporal;
+- actualizar el formato de mensajes cuando se implemente el nuevo mecanismo;
+- integrar los modelos seleccionados;
+- aplicar inferencia sobre señal propia;
+- medir latencia extremo a extremo;
+- evaluar estabilidad de la plataforma;
+- mantener explícitas las limitaciones clínicas del prototipo.
 
 ## Conclusión
 
-La arquitectura de comunicación del dispositivo ECG queda definida como una cadena inicial de adquisición y transmisión basada en `A0`, ESP8266/Wemos D1, pantalla OLED, WiFi mediante hotspot móvil, MQTT y broker Mosquitto de pruebas.
+La arquitectura de comunicación actual conecta el dispositivo físico con la plataforma web mediante una cadena funcional:
 
-Esta arquitectura permite validar el funcionamiento básico del dispositivo físico y deja preparada la base para integrar posteriormente backend, almacenamiento temporal, visualización web y modelos de aprendizaje automático.
+```text
+Electrodos
+→ ECG-SENSOR
+→ A0
+→ ESP8266/Wemos D1
+→ WiFi
+→ MQTT/TLS
+→ Mosquitto
+→ Backend Node.js
+→ WebSocket
+→ Frontend React/Vite
+```
+
+El sistema utiliza tres electrodos físicos, pero adquiere un único canal analógico y mantiene la derivación como `unknown`.
+
+La frecuencia objetivo actual es de 200 Hz, aunque debe distinguirse de la frecuencia efectiva y de la frecuencia de muestras retenidas durante la transmisión.
+
+La arquitectura permite ya adquirir, transmitir, recibir, almacenar y visualizar señal ECG experimental. La corrección de la pérdida de muestras y la integración posterior de modelos constituyen los siguientes pasos técnicos.
