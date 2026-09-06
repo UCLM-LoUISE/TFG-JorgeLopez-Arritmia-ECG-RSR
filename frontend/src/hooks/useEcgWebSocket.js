@@ -3,32 +3,11 @@ import {
   INITIAL_MONITOR_STATS,
   appendSamples,
   buildMonitorStats,
-  normalizeSample
+  samplesFromMessage
 } from "../lib/ecgStream";
 
 const DEFAULT_WS_URL = "ws://localhost:4000/ws/ecg";
 const RECONNECT_DELAY_MS = 3000;
-
-function samplesFromMessage(message) {
-  if (message.type === "ecg_sample") {
-    const normalizedSample = normalizeSample(message);
-    return normalizedSample ? [normalizedSample] : [];
-  }
-
-  if (message.type !== "ecg_batch" || !Array.isArray(message.samples)) {
-    return [];
-  }
-
-  const {
-    samples: _samples,
-    type: _type,
-    ...batchFields
-  } = message;
-
-  return message.samples
-    .map((sample) => normalizeSample(sample, batchFields))
-    .filter(Boolean);
-}
 
 const INITIAL_CONNECTION = {
   websocketConnected: false,

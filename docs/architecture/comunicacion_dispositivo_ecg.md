@@ -120,11 +120,11 @@ El flujo funcional actualmente implementado es:
 2. El módulo entrega una única salida analógica.
 3. El ESP8266/Wemos D1 lee dicha salida mediante `analogRead(A0)`.
 4. El firmware mantiene índice de muestra y tiempo relativo de adquisición.
-5. La pantalla OLED muestra información básica del estado del dispositivo.
+5. La pantalla OLED muestra avisos de arranque y conexión; el refresco periódico está desactivado por defecto.
 6. El ESP8266 se conecta a una red WiFi.
 7. El dispositivo sincroniza la hora mediante NTP.
 8. El firmware establece una conexión MQTT sobre TLS con Mosquitto.
-9. Las muestras se publican en formato JSON.
+9. Las lecturas conservadas en FIFO se publican como lotes JSON `ecg_batch`.
 10. El backend Node.js recibe los mensajes MQTT.
 11. El backend normaliza y reenvía la señal al navegador mediante WebSocket.
 12. El frontend React/Vite representa la señal y permite trabajar con capturas almacenadas.
@@ -154,9 +154,9 @@ y utiliza PlatformIO con framework Arduino.
 
 ## Pantalla OLED
 
-La pantalla OLED se utiliza como interfaz local de estado.
+La pantalla OLED se utiliza como interfaz local de estado. En #84 se mantienen los avisos de arranque y conexión, pero el refresco periódico se desactiva por defecto para reducir pausas de adquisición.
 
-Durante las pruebas permite comprobar información como:
+Al habilitar el refresco de diagnóstico permite comprobar información como:
 
 - WiFi conectado;
 - estado TLS;
@@ -230,9 +230,9 @@ Los parámetros concretos de autenticación y certificados dependen del entorno 
 
 ## Formato actual de las muestras
 
-Las muestras se representan mediante JSON.
+El firmware publica JSON `ecg_batch`, con metadatos comunes y una lista `samples` de objetos `{sample_index, time_ms, value}`. Backend y frontend mantienen la compatibilidad con muestras individuales históricas.
 
-Un ejemplo conceptual del formato actual es:
+Un ejemplo del formato individual histórico compatible es:
 
 ```json
 {
@@ -293,7 +293,7 @@ La frecuencia efectiva puede ser inferior debido a la carga introducida por:
 - WiFi;
 - TLS;
 - MQTT;
-- pantalla OLED;
+- pantalla OLED cuando se habilita el refresco de diagnóstico;
 - otras operaciones del bucle principal.
 
 El intervalo nominal de publicación MQTT se encuentra aproximadamente en:
@@ -302,7 +302,7 @@ El intervalo nominal de publicación MQTT se encuentra aproximadamente en:
 100 ms
 ```
 
-equivalente a unas 10 publicaciones por segundo.
+equivalente a un objetivo de unas 10 publicaciones por segundo; las operaciones síncronas pueden alargar ese intervalo.
 
 Por ello deben distinguirse tres conceptos:
 
@@ -310,25 +310,15 @@ Por ello deben distinguirse tres conceptos:
 2. **frecuencia efectiva de adquisición**;
 3. **frecuencia de transmisión o retención de muestras**.
 
-## Limitación actual de pérdida de muestras
+## Conservación y límites de las muestras
 
-La implementación actual, previa a la corrección de la Issue #84, adquiere muestras con mayor frecuencia de la que publica.
+Antes de #84 se transmitía únicamente la muestra más reciente disponible en cada publicación, sobrescribiendo lecturas intermedias ya adquiridas (pérdida A).
 
-Sin embargo, en cada intervalo de publicación se transmite únicamente la muestra más reciente disponible.
+La implementación de #84 utiliza una FIFO estática de 256 lecturas y hasta 32 muestras por lote, manteniendo el objetivo de publicación de 100 ms. Cuando la cola se llena se rechaza la lectura nueva y se incrementa `dropped_samples`; las pendientes conservan su orden.
 
-Como consecuencia, las muestras intermedias adquiridas entre dos publicaciones MQTT no quedan conservadas en el flujo transmitido.
+Solo se retira el lote cuando `PubSubClient::publish()` devuelve éxito local. MQTT QoS 0 no proporciona ACK del broker ni confirmación extremo a extremo.
 
-Este comportamiento implica que:
-
-```text
-frecuencia de adquisición ≠ frecuencia de muestras retenidas por MQTT
-```
-
-y debe tenerse en cuenta al analizar capturas realizadas con la implementación actual.
-
-La Issue #84 abordará esta limitación mediante almacenamiento temporal y publicación agrupada de muestras.
-
-La documentación deberá actualizarse cuando la nueva implementación esté finalizada y validada.
+La FIFO no reconstruye intervalos en los que `analogRead()` no se ejecutó por ocupación del bucle (pérdida B). `sample_index` y `time_ms` permiten estudiar ambas limitaciones. La frecuencia efectiva y la continuidad están **pendientes de validación con hardware**; véase el [contrato y sus contadores](formato_muestras_ecg.md).
 
 ## Backend Node.js
 
@@ -482,7 +472,7 @@ La arquitectura presenta actualmente las siguientes limitaciones:
 - señal sin validación clínica;
 - ausencia de ground truth clínico en las capturas propias;
 - frecuencia efectiva inferior o variable respecto al objetivo;
-- pérdida de muestras durante la publicación MQTT previa a la corrección de la Issue #84;
+- posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; validación física de #84 pendiente;
 - almacenamiento persistente basado actualmente en ficheros locales;
 - modelos ML todavía no integrados en el flujo en tiempo real;
 - estimaciones de pulso y picos con carácter experimental.
@@ -491,10 +481,8 @@ La arquitectura presenta actualmente las siguientes limitaciones:
 
 Las siguientes tareas relacionadas con esta arquitectura incluyen:
 
-- corregir la pérdida de muestras entre adquisición y publicación;
-- validar el envío agrupado de muestras;
+- validar físicamente la conservación de lecturas y el envío agrupado;
 - medir frecuencia efectiva y continuidad temporal;
-- actualizar el formato de mensajes cuando se implemente el nuevo mecanismo;
 - integrar los modelos seleccionados;
 - aplicar inferencia sobre señal propia;
 - medir latencia extremo a extremo;
@@ -522,4 +510,4 @@ El sistema utiliza tres electrodos físicos, pero adquiere un único canal anal�
 
 La frecuencia objetivo actual es de 200 Hz, aunque debe distinguirse de la frecuencia efectiva y de la frecuencia de muestras retenidas durante la transmisión.
 
-La arquitectura permite ya adquirir, transmitir, recibir, almacenar y visualizar señal ECG experimental. La corrección de la pérdida de muestras y la integración posterior de modelos constituyen los siguientes pasos técnicos.
+La arquitectura permite adquirir, transmitir, recibir, almacenar y visualizar señal ECG experimental. La validación física de la FIFO y de los lotes de #84, y la integración posterior de modelos, constituyen los siguientes pasos técnicos.

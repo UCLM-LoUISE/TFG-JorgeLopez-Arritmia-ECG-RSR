@@ -303,6 +303,7 @@ export function parseEcgCsv(text) {
       toOptionalNumber(row.acquisition_sampling_rate_hz) ?? null;
     const fallbackIntervalMs = getFallbackIntervalMs(row);
     let normalizedTimeMs = sourceTime.timeMs;
+    let timeSource = sourceTime.generated ? "generated" : "recorded";
 
     if (sourceTime.generated) {
       generatedTimeCount += 1;
@@ -313,6 +314,7 @@ export function parseEcgCsv(text) {
 
       if (!Number.isFinite(sourceGapMs) || sourceGapMs <= 0) {
         normalizedTimeMs = previousNormalizedTimeMs + fallbackIntervalMs;
+        timeSource = "adjusted";
         normalizedGapCount += 1;
       } else {
         normalizedTimeMs = previousNormalizedTimeMs + sourceGapMs;
@@ -345,6 +347,8 @@ export function parseEcgCsv(text) {
       lead: row.lead || "unknown",
       sample_index: sampleIndex,
       time_ms: normalizedTimeMs,
+      source_time_ms: sourceTime.generated ? null : sourceTime.timeMs,
+      time_source: timeSource,
       time_s: Number.isFinite(normalizedTimeMs) ? normalizedTimeMs / 1000 : null,
       acquisition_sampling_rate_hz: acquisitionSamplingRateHz,
       publish_interval_ms: publishIntervalMs,

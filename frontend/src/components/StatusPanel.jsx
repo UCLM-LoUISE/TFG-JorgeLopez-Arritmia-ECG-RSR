@@ -2,6 +2,7 @@ import {
   deriveAnalysisDisplay,
   deriveEmptyContextDisplay
 } from "../lib/ecgUiPolicy";
+import { isPulseEstimateStale } from "../lib/ecgPulse";
 
 function formatNumber(value) {
   return Number.isFinite(value) ? `${Math.round(value)}` : null;
@@ -80,10 +81,12 @@ export function StatusPanel({
   now = Date.now()
 }) {
   const isReplay = dataSourceMode === "replay";
+  const staleEstimate = !isReplay && isPulseEstimateStale(monitorStats.lastReceivedAt, now);
   const currentValue = formatNumber(lastSample?.value);
-  const pulseValue = formatNumber(pulseEstimate?.pulseBpm);
-  const rrValue = formatNumber(pulseEstimate?.latestRrMs);
+  const pulseValue = staleEstimate ? null : formatNumber(pulseEstimate?.pulseBpm);
+  const rrValue = staleEstimate ? null : formatNumber(pulseEstimate?.latestRrMs);
   const hasEstimate = pulseValue !== null;
+  const insufficientQuality = staleEstimate || pulseEstimate?.quality?.sufficient === false;
   const hasSamples = monitorStats.bufferCount > 0 || Boolean(lastSample);
   const peakCount = Number.isFinite(pulseEstimate?.peakCount)
     ? pulseEstimate.peakCount
@@ -98,7 +101,7 @@ export function StatusPanel({
     ? connection.error || connection.lastMqttError
     : null;
   const analysisState = deriveAnalysisDisplay({
-    pulseBpm: pulseEstimate?.pulseBpm,
+    pulseBpm: staleEstimate ? null : pulseEstimate?.pulseBpm,
     peakCount,
     bufferCount: monitorStats.bufferCount
   });
@@ -124,7 +127,7 @@ export function StatusPanel({
       value: !isReplay || replayHasField("protocol") ? contextSample?.protocol : null
     },
     {
-      label: "Adquisición",
+      label: "Objetivo de adquisición",
       value: !isReplay || replayHasField("acquisition_sampling_rate_hz")
         ? Number.isFinite(contextSample?.acquisition_sampling_rate_hz)
           ? `${contextSample.acquisition_sampling_rate_hz} Hz`
@@ -153,14 +156,16 @@ export function StatusPanel({
   const pulseHeading = hasEstimate
     ? "Estimación calculada"
     : hasSamples
-      ? "Buscando intervalos aceptables"
+      ? insufficientQuality ? "Sin estimación" : "Buscando intervalos aceptables"
       : isReplay && replayState.loadedCount > 0
         ? "Análisis pendiente"
         : "Esperando señal";
   const pulseDetail = hasEstimate
     ? `Basado en ${intervalsUsed} ${intervalsUsed === 1 ? "intervalo R-R aceptado" : "intervalos R-R aceptados"} por el algoritmo.`
     : hasSamples
-      ? "El pulso aparecerá cuando el algoritmo acepte al menos un intervalo R-R."
+      ? staleEstimate ? "No hay recepción reciente; la estimación anterior ha caducado."
+        : insufficientQuality ? pulseEstimate.quality.reason
+        : "Se requieren al menos tres intervalos R-R consecutivos aceptables en señal continua."
       : isReplay && replayState.loadedCount > 0
         ? "Inicia la reproducción para analizar los intervalos R-R."
         : "El cálculo comenzará cuando lleguen muestras al visor.";
@@ -194,8 +199,8 @@ export function StatusPanel({
             <span>bpm</span>
           </div>
         ) : (
-          <div className="large-reading is-empty" aria-label="Pulso aún no calculado">
-            <strong>Pendiente</strong>
+          <div className="large-reading is-empty" aria-label="Sin estimación de pulso">
+            <strong>{hasSamples && insufficientQuality ? "Sin estimación" : "Pendiente"}</strong>
           </div>
         )}
         <div className="reading-explanation">
@@ -293,7 +298,17 @@ export function StatusPanel({
         <dl className="technical-inline-grid">
           <MetadataItem label={isReplay ? "En visor" : "Buffer"} value={`${monitorStats.bufferCount} muestras`} />
           <MetadataItem label={isReplay ? "Reproducidas" : "Recibidas"} value={monitorStats.receivedCount} />
-          <MetadataItem label="Descartadas" value={monitorStats.droppedCount} />
+          <MetadataItem label="Retiradas del visor" value={monitorStats.droppedCount} />
+          <MetadataItem label="Frecuencia recibida reciente" value={Number.isFinite(monitorStats.effectiveSamplingRateHz)
+            ? `${monitorStats.effectiveSamplingRateHz.toFixed(1)} Hz` : null} />
+          <MetadataItem label="Discontinuidades recientes" value={monitorStats.gapCount} />
+          <MetadataItem label="Mayor dt reciente" value={Number.isFinite(monitorStats.maxGapMs)
+            ? `${monitorStats.maxGapMs} ms` : null} />
+          <MetadataItem label="Overflow acumulado dispositivo" value={monitorStats.deviceDroppedSamples} />
+          <MetadataItem label="Mayor dt dispositivo" value={Number.isFinite(lastSample?.max_sample_gap_ms)
+            ? `${lastSample.max_sample_gap_ms} ms` : null} />
+          <MetadataItem label="Máximo envío local dispositivo" value={Number.isFinite(lastSample?.max_publish_duration_ms)
+            ? `${lastSample.max_publish_duration_ms} ms` : null} />
           <MetadataItem
             label={isReplay ? "Posición" : "Muestra actual"}
             value={Number.isFinite(lastSample?.sample_index) ? lastSample.sample_index : null}

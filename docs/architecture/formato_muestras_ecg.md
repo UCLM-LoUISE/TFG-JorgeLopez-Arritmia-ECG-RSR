@@ -16,7 +16,7 @@ El objetivo es mantener una estructura de datos sencilla, trazable y ampliable q
 - intervalo de publicación;
 - valor analógico adquirido.
 
-La primera versión de este documento se elaboró durante el Sprint 2 y fue ampliada durante los Sprints posteriores. Esta versión representa el estado técnico previo a la corrección de la pérdida de muestras prevista en la Issue #84.
+La primera versión de este documento se elaboró durante el Sprint 2. La Issue #84 incorpora el contrato de lotes descrito aquí; las capturas `session_010` a `session_014` documentan su cadencia medida y las pérdidas que aún persisten bajo latencia de red prolongada.
 
 El sistema tiene carácter experimental y no diagnóstico.
 
@@ -113,7 +113,7 @@ El formato debe:
 - incluir el valor ADC crudo;
 - ser procesable por el backend;
 - permitir su almacenamiento y reproducción;
-- ser ampliable para futuros lotes de muestras.
+- conservar todas las lecturas encoladas en lotes, con overflow observable.
 
 ## Frecuencia objetivo, frecuencia efectiva y transmisión
 
@@ -194,14 +194,14 @@ Su finalidad es únicamente facilitar la visualización local.
 | Proceso | Constante | Intervalo nominal | Frecuencia nominal | Significado |
 |---|---|---:|---:|---|
 | Adquisición | `SAMPLE_INTERVAL_MS` | 5 ms | 200 Hz | Objetivo programado de lectura de `A0` |
-| Publicación MQTT | `PUBLISH_INTERVAL_MS` | 100 ms | ~10 mensajes/s | Frecuencia de envío de mensajes |
-| Serial Plotter | `SERIAL_PLOTTER_INTERVAL_MS` | 40 ms | ~25 valores/s | Visualización local |
-| OLED | `DISPLAY_UPDATE_INTERVAL_MS` | 250 ms | ~4 actualizaciones/s | Estado local |
+| Publicación MQTT | `PUBLISH_INTERVAL_MS` | 100 ms desde inicio del envío anterior | Hasta ~10 mensajes/s | Hasta 32 muestras por lote; si el envío dura más, alarga el intervalo |
+| Serial Plotter | `SERIAL_PLOTTER_INTERVAL_MS` | 40 ms | ~25 valores/s | Opcional; desactivado por defecto |
+| OLED periódica | `DISPLAY_UPDATE_INTERVAL_MS` | 1000 ms | ~1 actualización/s | Opcional; desactivada por defecto; se mantienen avisos de conexión |
 | Logs de estado | `STATUS_INTERVAL_MS` | 60000 ms | 1/min | Información periódica |
 
-## Formato actual de muestra individual
+## Formato histórico de muestra individual (compatible)
 
-Antes de la corrección prevista en la Issue #84, el dispositivo publica una muestra individual por mensaje MQTT.
+Antes de #84, el dispositivo publicaba una muestra individual por mensaje MQTT. Este formato continúa siendo aceptado por los consumidores.
 
 Ejemplo:
 
@@ -275,12 +275,14 @@ El valor de `lead` solo deberá cambiarse si existe evidencia técnica suficient
 
 ## Significado de `sample_index` y `time_ms`
 
-El firmware conserva información de la última muestra adquirida:
+Cada entrada FIFO conserva la lectura junto a su índice y tiempo:
 
 ```cpp
-unsigned long lastEcgSampleIndex = 0;
-unsigned long lastEcgTimeMs = 0;
-int lastEcgValue = 0;
+struct Sample {
+  uint32_t sample_index;
+  uint32_t time_ms;
+  uint16_t value;
+};
 ```
 
 Por ello, los campos:
@@ -291,7 +293,7 @@ time_ms
 value
 ```
 
-corresponden a la muestra adquirida que se selecciona para la publicación MQTT.
+corresponden a la llamada real a `analogRead(A0)`, con `millis()` inmediatamente antes de ella. Con WiFi el core puede devolver un ADC cacheado unos 5 ms: una llamada no certifica una conversión física nueva.
 
 `sample_index` permite:
 
@@ -304,15 +306,11 @@ corresponden a la muestra adquirida que se selecciona para la publicación MQTT.
 
 No debe confundirse con una marca temporal clínica absoluta.
 
-## Limitación actual: pérdida de muestras
+## Conservación y límites: pérdidas A y B
 
-La implementación actual adquiere a una frecuencia objetivo mayor que la frecuencia de publicación.
+Antes de #84 se sobrescribían las lecturas intermedias antes de MQTT (pérdida A). Ahora una FIFO estática conserva 256 entradas en orden. Si se llena, rechaza la lectura nueva y aumenta `dropped_samples`; el índice avanza igualmente, haciendo observable el descarte. No sobrescribe las pendientes.
 
-Entre dos publicaciones MQTT pueden adquirirse varias muestras.
-
-Sin embargo, el firmware actual conserva para el envío únicamente la muestra más reciente.
-
-Por tanto:
+Una llamada que no llega a ejecutarse por ocupación del loop (pérdida B) no crea entrada ni índice. El hueco aparece en `time_ms`; no se generan lecturas de compensación. Por tanto:
 
 ```text
 adquirir una muestra ≠ transmitir esa muestra
@@ -324,11 +322,7 @@ y:
 200 Hz objetivo de adquisición ≠ 200 muestras/s retenidas por MQTT
 ```
 
-Las muestras intermedias se pierden en el flujo transmitido.
-
-Esta limitación es precisamente el objeto de la Issue #84.
-
-Hasta que dicha issue se implemente y valide, el formato de muestra individual descrito en este documento representa el comportamiento actual.
+RAW-A0 designa las lecturas realmente realizadas (con la limitación de cache del core); RAW-MQTT, las que llegan al consumidor. Este último no se denomina «RAW completo»: puede haber overflow, desconexión o pérdida QoS 0. Reinicio de dispositivo reinicia índices, tiempos y contadores; los uint32 también pueden dar la vuelta.
 
 ## Relación con las capturas reales
 
@@ -369,7 +363,7 @@ El frontend React/Vite dispone actualmente de:
 
 La visualización en directo recibe únicamente las muestras que han llegado al backend.
 
-Por tanto, con la implementación actual previa a la Issue #84, el navegador no recibe todas las muestras adquiridas internamente por el dispositivo.
+El navegador expande los lotes recibidos sin reconstruir muestras ausentes. CSV conserva una fila por muestra y TXT conserva el payload original por mensaje, incluidos los contadores de firmware.
 
 ## Relación con Machine Learning
 
@@ -402,23 +396,20 @@ Su utilización será principalmente para:
 
 No deben utilizarse para afirmar rendimiento clínico supervisado sin etiquetas de referencia válidas.
 
-## Evolución prevista en la Issue #84
+## Contrato de lote implementado en la Issue #84
 
-La Issue #84 modificará el mecanismo de transmisión para evitar la pérdida de las muestras adquiridas entre publicaciones.
-
-La solución prevista se basa en:
+La implementación se basa en:
 
 - almacenar temporalmente las muestras adquiridas;
 - agrupar varias muestras en cada publicación MQTT;
 - mantener el orden mediante índices y tiempos;
 - permitir que backend y frontend procesen el lote completo.
 
-El formato exacto debe documentarse **después de implementar y validar** la solución.
-
-Por tanto, el siguiente ejemplo es únicamente conceptual y no representa todavía el contrato vigente:
+Se mantiene `ecg/devices/ecg_001/samples`. Ejemplo ilustrativo del JSON implementado (no es una nueva captura física):
 
 ```json
 {
+  "type": "ecg_batch",
   "device_id": "ecg_001",
   "session_id": "session_001",
   "subject_id": "subject_001",
@@ -427,6 +418,10 @@ Por tanto, el siguiente ejemplo es únicamente conceptual y no representa todav�
   "lead": "unknown",
   "acquisition_sampling_rate_hz": 200,
   "publish_interval_ms": 100,
+  "dropped_samples": 0,
+  "max_sample_gap_ms": 12,
+  "max_publish_duration_ms": 7,
+  "last_publish_duration_ms": 6,
   "samples": [
     {
       "sample_index": 1200,
@@ -442,14 +437,41 @@ Por tanto, el siguiente ejemplo es únicamente conceptual y no representa todav�
 }
 ```
 
-No debe asumirse todavía:
+`samples` contiene entre 1 y 32 objetos, ordenados, cada uno con índice, tiempo y ADC originales. Los metadatos se heredan del lote. El backend sigue aceptando `ecg_sample` histórico y detecta lotes por `samples`.
 
-- el nombre definitivo del topic de lotes;
-- los nombres finales de todos los campos;
-- el número máximo de muestras por lote;
-- el mecanismo final de buffering.
+| Diagnóstico | Semántica |
+|---|---|
+| `dropped_samples` | Lecturas rechazadas por FIFO llena desde el arranque (uint32) |
+| `max_sample_gap_ms` | Máximo intervalo entre llamadas de adquisición desde arranque, incluidas lecturas descartadas |
+| `max_publish_duration_ms` | Máximo tiempo de serialización + `publish()` desde arranque; el lote actual sólo puede informar de envíos anteriores |
+| `last_publish_duration_ms` | Duración de serialización + publicación del intento anterior, también si falló; cero antes del primer intento. No es un máximo ni la duración del lote que lo contiene |
 
-Estas decisiones pertenecen a la implementación y validación de la Issue #84.
+Los máximos no se reinician al iniciar una captura: una conexión inicial lenta puede dominarlos. Para evaluar estabilidad se calculan dt del CSV y el incremento de `dropped_samples` entre mensajes RAW del tramo estable; no se exige contador absoluto cero.
+
+### Memoria y tamaño máximo
+
+Las cotas se calculan en `lib/EcgCore/src/EcgCore.h` con los identificadores configurados, todos los uint32 a diez dígitos y ADC hasta 1023:
+
+- cabecera JSON: como máximo 370 bytes;
+- objeto de muestra: 61 bytes; 32 objetos, 31 comas y cierre `]}`;
+- payload máximo: `370 + 32 × 61 + 31 + 2 = 2355` bytes; buffer C de 2356 con NUL;
+- reserva MQTT: `5 + 2 + 27 + 2355 = 2389` bytes (cabecera máxima de PubSubClient, longitud del topic y topic);
+- buffer MQTT: 2432 bytes, redondeado al bloque superior de 128, margen 43 bytes;
+- FIFO: 256 × 12 = 3072 bytes en ESP8266, aproximadamente 1,28 s al objetivo. No cubre desconexiones indefinidas.
+
+32 entradas/lote supera las 20 esperadas por 100 ms a 200 Hz, dando margen teórico para drenar backlog. No supone que se alcancen 320 muestras/s: los 100 ms se cuentan desde el inicio del envío, y TLS puede tardar más. Se publica como máximo un lote por vuelta del loop.
+
+Tras `session_011`, una tarea recurrente cooperativa del core comprueba adquisición durante las cesiones de CPU de red, además del loop. Ejecuta en contexto de usuario, sin ISR, con el mismo control de vencimiento de 5 ms y sin compensar lecturas pasadas. El registro de la tarea reserva memoria una vez; las lecturas no reservan. Las muestras añadidas durante un envío permanecen para el siguiente lote. Las secciones sin cesiones pueden seguir causando huecos: véanse las [mediciones y validación pendiente](../../firmware/ecg-device/README.md#segunda-validación-física-session_011).
+
+`session_012` valida esa mejora a 80 MHz: 178,285 Hz efectivos, sin nuevos descartes ni saltos de índice, ningún intervalo >20 ms y máximo de 19 ms. Quedan 179 intervalos >15 ms que cortan el trazo. La configuración posterior usa CPU a 160 MHz, recomendada por BearSSL para TLS; no cambia el contrato ni convierte los 200 Hz nominales en una garantía.
+
+`session_014`, tras el ajuste a 160 MHz, registra 183,915 muestras recibidas/s y un tramo continuo de 37,987 s. Los pares con índices consecutivos tienen dt de 5–13 ms. Hay siete saltos de índice que suman 295 lecturas, coincidiendo con el incremento de `dropped_samples`; el mayor hueco es 779 ms. Publicaciones de hasta 1488 ms superan la cobertura disponible de la FIFO. Mejora la continuidad estable, pero persiste pérdida por overflow con latencias prolongadas. El [análisis de la captura](../../firmware/ecg-device/README.md#cuarta-validación-física-session_014) separa esos resultados de la validación del detector de pulso.
+
+La FIFO y el payload son estáticos. PubSubClient reserva su buffer una vez; se comprueba el resultado de `setBufferSize`. `snprintf` comprueba truncado y un lote incompleto nunca se publica ni se retira.
+
+Tras medir `session_010`, el buffer de salida TLS se configura con 4096 bytes de aplicación, manteniendo recepción de 16384. BearSSL 3.1.2 usa por defecto salida de 512 y espera al ACK TCP por cada fragmento. Sus tamaños efectivos son potencias de dos: 2432 daría 2048, insuficiente para el paquete máximo de 2389; 4096 permite un lote completo. El incremento de heap TLS es 3584 bytes frente a la configuración inicial, más los overheads que la librería ya reservaba. Las comprobaciones estáticas impiden que el contrato supere esa capacidad. `session_011` mejoró de 94,466 a 112,843 Hz efectivos, pero mantuvo huecos entre lotes: ampliar el buffer no resolvió la continuidad. Fuente: [implementación de BearSSL en ESP8266 3.1.2](https://github.com/esp8266/Arduino/blob/3.1.2/libraries/ESP8266WiFi/src/WiFiClientSecureBearSSL.cpp).
+
+Las entradas sólo se retiran si `PubSubClient::publish()` devuelve `true`. Para QoS 0 eso indica éxito local según la librería, **no ACK del broker ni recepción backend**. Una desconexión/reinicio aún puede perder datos. Fuente: [código de PubSubClient 2.8](https://github.com/knolleary/pubsubclient/blob/v2.8/src/PubSubClient.cpp).
 
 ## Posibles ampliaciones futuras
 
@@ -474,18 +496,18 @@ El formato actual presenta las siguientes limitaciones:
 
 - `time_ms` es relativo a la ejecución del dispositivo;
 - `acquisition_sampling_rate_hz` representa el objetivo programado y no la frecuencia efectiva medida;
-- la publicación individual actual pierde muestras intermedias;
+- una FIFO finita puede desbordarse y QoS 0 no confirma recepción extremo a extremo;
 - `lead` permanece como `unknown`;
 - la señal se expresa como ADC crudo, no en milivoltios calibrados;
 - no incluye una métrica validada de calidad de señal;
-- no representa todavía lotes de muestras;
+- el loop cooperativo puede dejar intervalos sin adquisición durante WiFi/TLS;
 - no incluye compresión;
 - no aporta ground truth clínico;
 - el sistema no tiene finalidad diagnóstica.
 
 ## Decisión técnica vigente
 
-Antes de resolver la Issue #84, el estado vigente es:
+El estado implementado, con cadencia medida y pérdidas puntuales documentadas en `session_014`, es:
 
 ```text
 Adquisición objetivo:
@@ -493,18 +515,18 @@ SAMPLE_INTERVAL_MS = 5 ms
 → 200 Hz programados
 
 Publicación:
-PUBLISH_INTERVAL_MS = 100 ms
-→ ~10 mensajes/s
+PUBLISH_INTERVAL_MS = 100 ms desde inicio de envío
+→ hasta ~10 mensajes/s, cada uno con 1–32 muestras
 
 Serial Plotter:
 SERIAL_PLOTTER_INTERVAL_MS = 40 ms
-→ ~25 valores/s
+→ ~25 valores/s cuando se activa (desactivado por defecto)
 
 Formato MQTT:
-una muestra individual por publicación
+ecg_batch con objetos, topic conservado y compatibilidad individual
 
 Limitación:
-se transmite únicamente la última muestra disponible
+overflow explícito, pérdida B y entrega QoS 0 no garantizada
 ```
 
 Estas magnitudes deben mantenerse separadas en toda la documentación y en la memoria del TFG.
@@ -513,8 +535,8 @@ Estas magnitudes deben mantenerse separadas en toda la documentación y en la me
 
 El formato actual permite identificar y transmitir muestras ECG experimentales desde el dispositivo hacia la plataforma mediante MQTT sobre TLS.
 
-Cada mensaje conserva información de dispositivo, sesión, sujeto pseudónimo, fuente, derivación no confirmada, índice, tiempo relativo, frecuencia objetivo de adquisición, intervalo de publicación y valor ADC.
+Cada lote conserva información de dispositivo, sesión, sujeto pseudónimo, fuente, derivación no confirmada y contadores; cada muestra conserva su índice, tiempo relativo y valor ADC.
 
 La configuración actual utiliza una frecuencia objetivo de 200 Hz y un intervalo de publicación de aproximadamente 100 ms, pero estos valores no implican que se transmitan 200 muestras por segundo.
 
-La pérdida de muestras intermedias es una limitación conocida que se resolverá en la Issue #84. Hasta entonces, este documento describe explícitamente el comportamiento real del sistema previo a dicha corrección.
+La FIFO elimina la sobrescritura silenciosa, pero no recupera lecturas que nunca se ejecutaron ni proporciona entrega confirmada. La aceptación física requiere medir continuidad, frecuencia efectiva y evolución del overflow tras estabilizar la conexión.

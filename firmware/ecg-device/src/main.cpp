@@ -6,6 +6,8 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <time.h>
+#include <EcgCore.h>
+#include <Schedule.h>
 
 #include "secrets.h"
 
@@ -15,41 +17,33 @@
 
 const int ECG_PIN = A0;
 
-const char* DEVICE_ID = "ecg_001";
-const char* SESSION_ID = "session_001";
-const char* SUBJECT_ID = "subject_001";
-
-const char* MQTT_TOPIC = "ecg/devices/ecg_001/samples";
+using namespace EcgCore;
 
 // La huella SHA1 del certificado TLS del broker MQTT se define en secrets.h.
 // Si se regenera server.crt, debe actualizarse MQTT_SERVER_FINGERPRINT.
 
-// Frecuencia de adquisición aproximada: 200 Hz.
-// 5 ms entre lecturas equivale aproximadamente a 200 muestras por segundo.
-const unsigned long SAMPLE_INTERVAL_MS = 5;
-const unsigned long ACQUISITION_SAMPLING_RATE_HZ = 1000UL / SAMPLE_INTERVAL_MS;
-
-// Publicación MQTT: 10 mensajes por segundo.
-// La adquisición se mantiene a 200 Hz, pero MQTT publica con menor frecuencia
-// para no sobrecargar el prototipo durante las pruebas.
-const unsigned long PUBLISH_INTERVAL_MS = 100;
+// Cadencias OBJETIVO, capacidad FIFO y límites de paquete en EcgCore.h.
+// WiFi/TLS comparte CPU: los huecos reales se conservan, no se hace catch-up.
 
 // Modo de visualización para Arduino Serial Plotter.
 // Si está activado, la salida serie muestra únicamente valores numéricos.
-const bool SERIAL_PLOTTER_MODE = true;
+const bool SERIAL_PLOTTER_MODE = false;
 
 // Intervalo de salida hacia Arduino Serial Plotter.
-// La adquisición se mantiene a 200 Hz, pero se reduce la frecuencia de impresión
+// La adquisición tiene un objetivo de 200 Hz; se reduce la frecuencia de impresión
 // para que el plotter muestre una ventana temporal mayor.
 // 40 ms ≈ 25 puntos/s. Si el plotter muestra unas 50 muestras, se ven ≈ 2 s.
 const unsigned long SERIAL_PLOTTER_INTERVAL_MS = 40;
 
 // Logs de depuración por serie.
 // Se desactivan automáticamente cuando se usa el modo Serial Plotter.
-const bool DEBUG_SERIAL_LOGS = !SERIAL_PLOTTER_MODE;
+const bool DEBUG_SERIAL_LOGS = false;
 
 // Actualización de pantalla OLED.
-const unsigned long DISPLAY_UPDATE_INTERVAL_MS = 250;
+// Desactivada durante adquisición normal: transferir la pantalla por I2C
+// interrumpe el loop. Permanecen los avisos de arranque/conexión.
+const bool LIVE_DISPLAY_ENABLED = false;
+const unsigned long DISPLAY_UPDATE_INTERVAL_MS = 1000;
 
 // Estado general del dispositivo.
 // En modo Serial Plotter no se imprime por serie para no ensuciar la gráfica.
@@ -75,9 +69,12 @@ Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 // Variables globales
 // ===============================
 
-unsigned long sampleIndex = 0;
+SampleQueue sampleQueue;
+char mqttPayload[PAYLOAD_BUFFER_BYTES];
+bool mqttBufferReady = false;
+uint32_t maxPublishDurationMs = 0;
+uint32_t lastPublishDurationMs = 0;
 
-unsigned long lastSampleTime = 0;
 unsigned long lastPublishTime = 0;
 unsigned long lastDisplayUpdateTime = 0;
 unsigned long lastStatusTime = 0;
@@ -271,10 +268,11 @@ void handleTimeSync(unsigned long currentTime) {
 }
 
 // ===============================
-// MQTT TLS no bloqueante
+// Reintentos MQTT espaciados; connect/write TLS son operaciones síncronas.
 // ===============================
 
 void handleMqttConnection(unsigned long currentTime) {
+  if (!mqttBufferReady) return;
   if (WiFi.status() != WL_CONNECTED) {
     lastPublishOk = false;
     return;
@@ -377,29 +375,21 @@ void handleSerialPlotterOutput(unsigned long currentTime, int rawValue) {
 // Publicación MQTT
 // ===============================
 
-void publishEcgSample() {
+void publishEcgBatch() {
   if (!mqttClient.connected()) {
     lastPublishOk = false;
     return;
   }
 
-  char payload[512];
-
-  snprintf(
-    payload,
-    sizeof(payload),
-    "{\"device_id\":\"%s\",\"session_id\":\"%s\",\"subject_id\":\"%s\",\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\",\"sample_index\":%lu,\"time_ms\":%lu,\"acquisition_sampling_rate_hz\":%lu,\"publish_interval_ms\":%lu,\"value\":%d}",
-    DEVICE_ID,
-    SESSION_ID,
-    SUBJECT_ID,
-    lastEcgSampleIndex,
-    lastEcgTimeMs,
-    ACQUISITION_SAMPLING_RATE_HZ,
-    PUBLISH_INTERVAL_MS,
-    lastEcgValue
-  );
-
-  lastPublishOk = mqttClient.publish(MQTT_TOPIC, payload);
+  const uint32_t started = millis();
+  lastPublishOk = publishBatch(sampleQueue, mqttPayload, sizeof(mqttPayload),
+    [](const char* payload, size_t length) {
+      return mqttClient.publish(MQTT_TOPIC,
+        reinterpret_cast<const uint8_t*>(payload), static_cast<unsigned int>(length), false);
+    }, maxPublishDurationMs, lastPublishDurationMs);
+  // El lote actual informa del intento anterior; su propio coste aún no se conoce.
+  lastPublishDurationMs = millis() - started;
+  if (lastPublishDurationMs > maxPublishDurationMs) maxPublishDurationMs = lastPublishDurationMs;
 
   if (DEBUG_SERIAL_LOGS && !lastPublishOk) {
     Serial.print("Error publicando MQTT. mqtt_connected=");
@@ -414,13 +404,15 @@ void publishEcgSample() {
     Serial.print(", published=");
     Serial.print(lastPublishOk ? "true" : "false");
     Serial.print(", payload=");
-    Serial.println(payload);
+    Serial.println(mqttPayload);
   }
 }
 
 // ===============================
 // Setup
 // ===============================
+
+void acquireIfDue();
 
 void setup() {
   Serial.begin(115200);
@@ -447,11 +439,12 @@ void setup() {
     Serial.println(SAMPLE_INTERVAL_MS);
     Serial.print("Intervalo publicacion MQTT ms: ");
     Serial.println(PUBLISH_INTERVAL_MS);
-    Serial.println("Modo Serial Plotter: ACTIVADO");
+    Serial.print("Modo Serial Plotter: ");
+    Serial.println(SERIAL_PLOTTER_MODE ? "ACTIVADO" : "DESACTIVADO");
     Serial.println("Salida Serial Plotter: A0_CRUDO");
     Serial.print("Intervalo Serial Plotter ms: ");
     Serial.println(SERIAL_PLOTTER_INTERVAL_MS);
-    Serial.println("Reconexiones WiFi/MQTT: no bloqueantes");
+    Serial.println("Reintentos espaciados; TLS/MQTT sincrono puede bloquear");
     Serial.println("=================================");
   }
 
@@ -468,8 +461,15 @@ void setup() {
   // al broker esperado.
   secureClient.setFingerprint(MQTT_SERVER_FINGERPRINT);
 
-  // Aumenta el tamaño máximo del paquete MQTT.
-  mqttClient.setBufferSize(512);
+  // session_010: todos los huecos grandes separaban lotes. TX por defecto
+  // (512 bytes) fragmentaba cada lote y BearSSL esperaba ACK TCP por fragmento.
+  // RX conserva el máximo estándar de 16 KiB; TX permite un lote completo.
+  // Sigue siendo síncrono: reducir fragmentos no garantiza lecturas cada 5 ms.
+  secureClient.setBufferSizes(16384, TLS_TX_BUFFER_BYTES);
+
+  // Reserva única del buffer interno de PubSubClient; sin allocation por muestra.
+  mqttBufferReady = mqttClient.setBufferSize(MQTT_BUFFER_BYTES);
+  if (!mqttBufferReady) showBootMessage("MQTT BUFFER ERROR", "No se publicara");
 
   // Reduce el tiempo de espera interno de PubSubClient.
   // Si MQTT falla, el firmware no debe bloquear indefinidamente
@@ -478,65 +478,66 @@ void setup() {
 
   mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
 
-  updateDisplay();
+  if (mqttBufferReady) updateDisplay();
+
+  // CONT/usuario, no interrupción: se atiende también cuando TCP cede CPU
+  // esperando ACK. Una sola reserva al registrar; sin allocation por lectura.
+  if (!schedule_recurrent_function_us([]() {
+        acquireIfDue();
+        return true;
+      }, SAMPLE_INTERVAL_MS * 1000)) {
+    mqttBufferReady = false;
+    showBootMessage("ACQ SCHEDULE ERROR", "No se publicara");
+  }
 }
 
 // ===============================
 // Loop principal
 // ===============================
 
-void loop() {
-  unsigned long currentTime = millis();
-
-  handleWiFiConnection(currentTime);
-  handleTimeSync(currentTime);
-  handleMqttConnection(currentTime);
-  handleDeviceStatus(currentTime);
-
-  if (mqttClient.connected()) {
-    mqttClient.loop();
-  }
-
-  if (currentTime - lastSampleTime >= SAMPLE_INTERVAL_MS) {
-    lastSampleTime = currentTime;
-
-    // Valor crudo de A0. Este es el dato base del sistema.
-    lastEcgSampleIndex = sampleIndex;
+void acquireIfDue() {
+  const uint32_t currentTime = millis();
+  sampleQueue.acquireIfDue(currentTime, [currentTime]() -> uint16_t {
+    // Timestamp inmediatamente antes de la llamada real. El core con WiFi
+    // puede cachear analogRead unos 5 ms: esto no certifica conversión nueva.
+    lastEcgSampleIndex = sampleQueue.nextIndex();
     lastEcgTimeMs = currentTime;
     lastEcgValue = analogRead(ECG_PIN);
+    return static_cast<uint16_t>(lastEcgValue);
+  });
+}
 
-    if (SERIAL_PLOTTER_MODE) {
-      handleSerialPlotterOutput(currentTime, lastEcgValue);
-    } else {
-      Serial.print("sample=");
-      Serial.print(lastEcgSampleIndex);
-      Serial.print(", time_ms=");
-      Serial.print(lastEcgTimeMs);
-      Serial.print(", A0=");
-      Serial.print(lastEcgValue);
-      Serial.print(", serial_plotter_value=");
-      Serial.print(lastSerialPlotterValue);
-      Serial.print(", wifi_status=");
-      Serial.print(WiFi.status() == WL_CONNECTED ? "connected" : "disconnected");
-      Serial.print(", mqtt_tls_status=");
-      Serial.println(mqttClient.connected() ? "connected" : "disconnected");
-    }
+void loop() {
+  // Una lectura como máximo por comprobación. Nunca se atribuyen lecturas al pasado.
+  acquireIfDue();
+  handleWiFiConnection(millis());
+  handleTimeSync(millis());
+  handleMqttConnection(millis());
+  acquireIfDue(); // Permite observar el hueco real de una conexión TLS lenta.
 
-    sampleIndex++;
-  }
+  if (mqttClient.connected()) mqttClient.loop();
+  acquireIfDue();
 
+  unsigned long currentTime = millis();
   if (currentTime - lastPublishTime >= PUBLISH_INTERVAL_MS) {
+    // Cadencia desde el INICIO: las lecturas adquiridas durante el envío
+    // quedan para el siguiente lote, sin añadir otros 100 ms de espera.
     lastPublishTime = currentTime;
-
-    if (mqttClient.connected()) {
-      publishEcgSample();
+    if (mqttClient.connected() && sampleQueue.size() > 0) {
+      publishEcgBatch();
     } else {
       lastPublishOk = false;
     }
+    // Un lote por turno, sin bucle de drenaje que monopolice adquisición.
+    acquireIfDue();
   }
 
-  if (currentTime - lastDisplayUpdateTime >= DISPLAY_UPDATE_INTERVAL_MS) {
+  currentTime = millis();
+  // La tarea recurrente no puede imprimir ni ceder CPU; salida sólo en loop.
+  if (SERIAL_PLOTTER_MODE) handleSerialPlotterOutput(currentTime, lastEcgValue);
+  if (LIVE_DISPLAY_ENABLED && currentTime - lastDisplayUpdateTime >= DISPLAY_UPDATE_INTERVAL_MS) {
     lastDisplayUpdateTime = currentTime;
     updateDisplay();
   }
+  handleDeviceStatus(millis());
 }

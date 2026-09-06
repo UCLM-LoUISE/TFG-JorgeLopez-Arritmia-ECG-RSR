@@ -1,3 +1,5 @@
+import { expectedSampleIntervalMs, isSampleDiscontinuity } from "./ecgStream.js";
+
 const DEFAULT_OPTIONS = {
   lookbackMs: 10000,
   minPeakDistanceMs: 300,
@@ -5,7 +7,16 @@ const DEFAULT_OPTIONS = {
   minRrIntervalMs: 300,
   minSignalRange: 35,
   thresholdRatio: 0.65,
-  averageWindow: 3
+  averageWindow: 3,
+  minIntervals: 3,
+  minAnalysisDurationMs: 2000,
+  recentQualityWindowMs: 1000,
+  // Guardas conservadoras del prototipo, no criterios QRS ni un SQI clínico validado.
+  maxSampleIntervalMs: 20,
+  minPeakWidthMs: 20,
+  maxPeakWidthMs: 180,
+  saturationMargin: 2,
+  maxRoughnessRatio: 0.25
 };
 
 function isValidSample(sample) {
@@ -19,17 +30,26 @@ function getOptions(options = {}) {
   };
 }
 
+export function isPulseEstimateStale(lastReceivedAt, now) {
+  const receivedAt = typeof lastReceivedAt === "string" && lastReceivedAt.trim()
+    ? Date.parse(lastReceivedAt) : null;
+  return !Number.isFinite(receivedAt) || !Number.isFinite(now) ||
+    now - receivedAt > DEFAULT_OPTIONS.maxRrIntervalMs;
+}
+
 function getRecentTimedSamples(samples, options) {
-  const timedSamples = Array.isArray(samples) ? samples.filter(isValidSample) : [];
-
-  if (timedSamples.length === 0 || !Number.isFinite(options.lookbackMs)) {
-    return timedSamples;
+  if (!Array.isArray(samples) || !isValidSample(samples[samples.length - 1])) return [];
+  const minTimeMs = samples[samples.length - 1].time_ms - options.lookbackMs;
+  let start = samples.length - 1;
+  while (start >= 0 && isValidSample(samples[start]) && samples[start].time_ms >= minTimeMs) start -= 1;
+  const recent = samples.slice(start + 1);
+  const expectedIntervalMs = expectedSampleIntervalMs(recent);
+  let segmentStart = 0;
+  for (let index = 1; index < recent.length; index += 1) {
+    if (isSampleDiscontinuity(recent[index - 1], recent[index], expectedIntervalMs)) segmentStart = index;
   }
-
-  const latestSample = timedSamples[timedSamples.length - 1];
-  const minTimeMs = latestSample.time_ms - options.lookbackMs;
-
-  return timedSamples.filter((sample) => sample.time_ms >= minTimeMs);
+  // Solo el último segmento permite un pulso actual. No se reutilizan R-R anteriores a un gap.
+  return recent.slice(segmentStart);
 }
 
 function getSignalRange(samples) {
@@ -56,26 +76,64 @@ function getSignalRange(samples) {
   };
 }
 
+function assessExperimentalQuality(samples, range, options) {
+  const insufficient = (reason) => ({ sufficient: false, reason });
+  if (samples.length < 3) return insufficient("Continuidad insuficiente para estimar pulso.");
+  if (samples.some((sample) => sample.time_source && sample.time_source !== "recorded")) {
+    return insufficient("El tiempo fue generado o ajustado; solo se permite visualizarlo.");
+  }
+  const intervalMs = expectedSampleIntervalMs(samples);
+  if (!(intervalMs > 0) || intervalMs > options.maxSampleIntervalMs) {
+    return insufficient("Cadencia temporal insuficiente para este detector experimental.");
+  }
+  const latestTime = samples[samples.length - 1].time_ms;
+  if (latestTime - samples[0].time_ms < options.minAnalysisDurationMs) {
+    return insufficient("Se necesitan al menos 2 s continuos antes de estimar pulso.");
+  }
+  if (samples.some((sample) => sample.value <= options.saturationMargin ||
+      sample.value >= 1023 - options.saturationMargin)) {
+    return insufficient("Saturación ADC o señal fuera de rango.");
+  }
+  const recentRange = getSignalRange(samples.filter((sample) =>
+    sample.time_ms >= latestTime - options.recentQualityWindowMs));
+  if (range.spread < options.minSignalRange || recentRange.spread < options.minSignalRange) {
+    return insufficient("Señal reciente prácticamente plana o de amplitud insuficiente.");
+  }
+  const sortedValues = samples.map((sample) => sample.value).sort((a, b) => a - b);
+  const robustRange = sortedValues[Math.floor((sortedValues.length - 1) * 0.95)] -
+    sortedValues[Math.floor((sortedValues.length - 1) * 0.05)];
+  let totalVariation = 0;
+  for (let index = 1; index < samples.length; index += 1) {
+    totalVariation += Math.abs(samples[index].value - samples[index - 1].value);
+  }
+  if (robustRange < options.minSignalRange ||
+      totalVariation / (samples.length - 1) > robustRange * options.maxRoughnessRatio) {
+    return insufficient("Ruido o impulsos dominantes; calidad insuficiente para estimar pulso.");
+  }
+  return { sufficient: true, reason: "Guardas experimentales superadas; no implica calidad clínica." };
+}
+
 export function detectExperimentalPeaks(samples, options = {}) {
   const resolvedOptions = getOptions(options);
   const timedSamples = getRecentTimedSamples(samples, resolvedOptions);
   const range = getSignalRange(timedSamples);
+  const quality = assessExperimentalQuality(timedSamples, range, resolvedOptions);
 
   if (
-    timedSamples.length < 3 ||
-    !Number.isFinite(range.spread) ||
-    range.spread < resolvedOptions.minSignalRange
+    !quality.sufficient
   ) {
     return {
       label: "experimental",
       threshold: null,
       signalRange: range,
+      quality,
       peaks: []
     };
   }
 
   const threshold = range.min + range.spread * resolvedOptions.thresholdRatio;
   const peaks = [];
+  const intervalMs = expectedSampleIntervalMs(timedSamples);
 
   for (let index = 1; index < timedSamples.length - 1; index += 1) {
     const previous = timedSamples[index - 1];
@@ -90,11 +148,19 @@ export function detectExperimentalPeaks(samples, options = {}) {
       continue;
     }
 
+    let left = index;
+    let right = index;
+    while (left > 0 && timedSamples[left - 1].value >= threshold) left -= 1;
+    while (right < timedSamples.length - 1 && timedSamples[right + 1].value >= threshold) right += 1;
+    const widthMs = timedSamples[right].time_ms - timedSamples[left].time_ms + intervalMs;
+    if (widthMs < resolvedOptions.minPeakWidthMs || widthMs > resolvedOptions.maxPeakWidthMs) continue;
+
     const peak = {
       label: "experimental",
       type: "experimental_r_peak",
       sample_index: current.sample_index,
       time_ms: current.time_ms,
+      segment_start_time_ms: timedSamples[0].time_ms,
       value: current.value,
       threshold,
       source: current.source || "A0",
@@ -120,6 +186,7 @@ export function detectExperimentalPeaks(samples, options = {}) {
     label: "experimental",
     threshold,
     signalRange: range,
+    quality,
     peaks
   };
 }
@@ -131,6 +198,7 @@ export function estimateRrIntervals(peaks, options = {}) {
   for (let index = 1; index < peaks.length; index += 1) {
     const previous = peaks[index - 1];
     const current = peaks[index];
+    if (previous.segment_start_time_ms !== current.segment_start_time_ms) continue;
     const intervalMs = current.time_ms - previous.time_ms;
 
     if (!Number.isFinite(intervalMs) || intervalMs <= 0) {
@@ -156,11 +224,17 @@ export function estimateRrIntervals(peaks, options = {}) {
 
 export function estimatePulseFromRr(rrIntervals, options = {}) {
   const resolvedOptions = getOptions(options);
-  const acceptedIntervals = rrIntervals.filter((interval) => interval.accepted);
+  // Un intervalo rechazado rompe la serie usada para promediar; no se rescatan números antiguos.
+  let acceptedStart = 0;
+  for (let index = 0; index < rrIntervals.length; index += 1) {
+    if (!rrIntervals[index].accepted || !Number.isFinite(rrIntervals[index].interval_ms) ||
+        rrIntervals[index].interval_ms <= 0) acceptedStart = index + 1;
+  }
+  const acceptedIntervals = rrIntervals.slice(acceptedStart);
   const recentIntervals = acceptedIntervals.slice(-resolvedOptions.averageWindow);
   const latestInterval = acceptedIntervals[acceptedIntervals.length - 1] || null;
 
-  if (recentIntervals.length === 0 || !latestInterval) {
+  if (recentIntervals.length < resolvedOptions.minIntervals || !latestInterval) {
     return {
       label: "experimental",
       pulse_bpm: null,
@@ -189,10 +263,17 @@ export function estimateExperimentalPulse(samples, options = {}) {
   const detection = detectExperimentalPeaks(samples, options);
   const rrIntervals = estimateRrIntervals(detection.peaks, options);
   const pulse = estimatePulseFromRr(rrIntervals, options);
+  const latestTime = samples?.[samples.length - 1]?.time_ms;
+  const lastPeakTime = detection.peaks[detection.peaks.length - 1]?.time_ms;
+  if (Number.isFinite(lastPeakTime) && latestTime - lastPeakTime > getOptions(options).maxRrIntervalMs) {
+    Object.assign(pulse, { pulse_bpm: null, latest_rr_ms: null, average_rr_ms: null,
+      intervals_used: 0, confidence: "insufficient_data" });
+  }
 
   return {
     label: "experimental",
     nonDiagnostic: true,
+    quality: detection.quality,
     detection,
     peaks: detection.peaks,
     rrIntervals,

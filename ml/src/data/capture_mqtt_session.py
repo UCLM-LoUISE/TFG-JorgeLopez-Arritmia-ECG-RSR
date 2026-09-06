@@ -210,6 +210,24 @@ def extract_json_from_line(line: str) -> dict[str, Any]:
     return json.loads(json_text)
 
 
+def extract_samples(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Expand object batches in arrival order, inheriting shared metadata."""
+    if not isinstance(payload, dict):
+        raise ValueError("Se esperaba un objeto JSON.")
+
+    if "samples" not in payload:
+        if payload.get("type") == "ecg_batch":
+            raise ValueError("El lote no contiene samples.")
+        return [payload]
+
+    samples = payload["samples"]
+    if not isinstance(samples, list) or any(not isinstance(sample, dict) for sample in samples):
+        raise ValueError("samples debe ser una lista de objetos de muestra.")
+
+    inherited = {key: value for key, value in payload.items() if key not in {"samples", "type"}}
+    return [{**inherited, **sample} for sample in samples]
+
+
 def normalize_message(payload: dict[str, Any], topic: str) -> dict[str, Any]:
     time_ms = payload.get("time_ms", "")
 
@@ -367,14 +385,16 @@ def main() -> int:
 
                 try:
                     payload = extract_json_from_line(line)
-                    row = normalize_message(payload, args.topic)
-                    writer.writerow(row)
-                    valid_messages += 1
+                    samples = extract_samples(payload)
+                    for sample in samples:
+                        row = normalize_message(sample, args.topic)
+                        writer.writerow(row)
+                        valid_messages += 1
 
-                    if first_payload is None:
-                        first_payload = payload
+                        if first_payload is None:
+                            first_payload = sample
 
-                    last_payload = payload
+                        last_payload = sample
 
                 except Exception as exc:
                     invalid_lines += 1
