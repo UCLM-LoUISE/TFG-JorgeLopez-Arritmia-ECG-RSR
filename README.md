@@ -390,11 +390,11 @@ Las funcionalidades principales implementadas son:
 * comunicación MQTT sobre TLS con Mosquitto;
 * validación del broker mediante fingerprint del certificado TLS;
 * autenticación MQTT mediante usuario y contraseña;
-* publicación de muestras en formato JSON;
+* conservación de lecturas en FIFO y publicación de lotes JSON `ecg_batch`;
 * visualización de estado en pantalla OLED;
 * uso de identificadores pseudónimos de sesión y sujeto.
 
-La pantalla OLED muestra información básica del estado del dispositivo:
+La pantalla OLED conserva los avisos de arranque y conexión. Su actualización periódica está desactivada por defecto para reducir pausas de adquisición; al activar el diagnóstico puede mostrar:
 
 ```text
 ECG DEVICE
@@ -404,7 +404,7 @@ A0:520    PUB:OK
 IP:10.59.233.101
 ```
 
-Esta visualización permite comprobar rápidamente si el dispositivo está conectado a la red, si la comunicación MQTT está activa y si las publicaciones se están realizando correctamente.
+Esta visualización de diagnóstico permite comprobar la conexión y el resultado local de publicación; no confirma que el broker o el backend hayan recibido las muestras.
 
 ## Formato de muestras ECG reales
 
@@ -414,7 +414,7 @@ Las muestras publicadas por el dispositivo se envían al topic MQTT:
 ecg/devices/ecg_001/samples
 ```
 
-El formato actual del payload es:
+El firmware de #84 publica `ecg_batch`, con metadatos comunes y objetos `{sample_index, time_ms, value}` dentro de `samples`. El [contrato completo](docs/architecture/formato_muestras_ecg.md) define tamaños y contadores. El siguiente formato individual histórico continúa siendo compatible con backend y frontend:
 
 ```json
 {
@@ -440,7 +440,9 @@ Los campos `session_id` y `subject_id` se utilizan como identificadores pseudón
 
 El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware, actualmente establecida en 200 Hz. Esta frecuencia objetivo no debe confundirse con la frecuencia efectiva alcanzada durante la adquisición ni con la frecuencia de transmisión de muestras.
 
-El campo `publish_interval_ms` indica el intervalo de publicación MQTT, actualmente configurado en aproximadamente 100 ms. En la implementación actual se transmite únicamente la muestra más reciente disponible en cada publicación, por lo que parte de las muestras adquiridas internamente no se conserva en la transmisión. Esta limitación será corregida mediante el envío agrupado de muestras.
+El campo `publish_interval_ms` conserva el objetivo de 100 ms entre publicaciones. Una FIFO estática de 512 lecturas envía hasta 32 muestras por lote y cuenta el overflow en `dropped_samples`. Solo retira lecturas cuando PubSubClient acepta localmente el envío QoS 0; esto no es un ACK del broker. La FIFO no reconstruye lecturas omitidas mientras WiFi/TLS ocupa el bucle. Las capturas físicas verifican la mejora de continuidad, con pérdidas explícitas ante bloqueos acumulados. `session_015` mide 163,841 muestras recibidas/s y 1871 descartes nuevos; véase el [resultado y trabajo pendiente](docs/architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015).
+
+La validación física final de #84 es `session_016`: 15613 muestras en 83,451 s, 187,080 muestras recibidas/s y 61 descartes nuevos (0,389 % del rango de índices), todos contabilizados. No se afirma adquisición sin pérdidas ni 200 Hz efectivos. Los bloqueos prolongados WiFi/TLS quedan documentados como trabajo futuro en el [informe final](docs/architecture/issue_84_tolerancia_latencia.md#validación-física-final-session_016).
 
 ## Plataforma web ECG
 

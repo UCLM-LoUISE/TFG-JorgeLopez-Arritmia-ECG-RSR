@@ -85,7 +85,7 @@ El buffer está limitado a:
 12000 muestras
 ```
 
-Cuando se supera este límite se descartan las muestras más antiguas y el contador técnico registra el descarte.
+Cuando se supera este límite se retiran las muestras más antiguas del visor. El contador `Retiradas del visor` describe este límite de memoria, separado de `Overflow acumulado dispositivo`, que procede de `dropped_samples` del firmware. Retirar puntos del visor no elimina las capturas del backend.
 
 ## Arquitectura visual
 
@@ -120,19 +120,9 @@ ecg_sample
 ecg_batch
 ```
 
-y normaliza las muestras válidas.
+y normaliza las muestras válidas. Cada lote se expande en orden, conservando `sample_index`, `time_ms`, `value` y los metadatos heredados. Un tiempo ausente permanece ausente; no se interpreta `null` como cero.
 
-La compatibilidad con `ecg_batch` permite que el frontend esté preparado para la evolución prevista en la Issue #84.
-
-Sin embargo:
-
-```text
-compatibilidad con ecg_batch
-≠
-firmware actual enviando lotes
-```
-
-Antes de resolver la Issue #84, el dispositivo publica una única muestra por mensaje MQTT y descarta las muestras intermedias adquiridas entre publicaciones.
+La implementación de #84 incorpora FIFO y publicación `ecg_batch` en firmware. El visor conserva la compatibilidad con mensajes individuales y capturas históricas; la frecuencia efectiva y el overflow deben comprobarse con hardware.
 
 La interfaz distingue:
 
@@ -201,11 +191,9 @@ frecuencia efectiva
 frecuencia recibida por WebSocket
 ```
 
-Antes de la Issue #84, el firmware conserva para publicación únicamente la muestra más reciente disponible.
+El panel muestra la frecuencia recibida reciente como `(N − 1) · 1000 / (último time_ms − primer time_ms)` sobre hasta 800 muestras de la cronología actual. Es una medida de las muestras recibidas respecto al tiempo del dispositivo; no mide por sí sola todas las conversiones A0 ni la velocidad de llegada WebSocket. Los tiempos generados o ajustados de Replay no se usan como evidencia de frecuencia medida.
 
-Por ello, el frontend recibe muchos menos puntos que los adquiridos internamente.
-
-Cuando la Issue #84 implemente y valide el envío agrupado, este README deberá actualizarse con el contrato definitivo.
+También muestra discontinuidades y mayor `dt` de esa ventana, además de los contadores acumulados del dispositivo cuando existen: `dropped_samples`, `max_sample_gap_ms` y `max_publish_duration_ms`. Un reinicio de tiempo o cambio de dispositivo/sesión inicia una cronología visual nueva sin borrar RAW del buffer.
 
 ## Congelación del trazado
 
@@ -297,6 +285,8 @@ Reglas principales:
   - `protocol = replay_csv`;
 - valores fuera de `0–1023` se conservan y generan advertencia.
 
+`source_time_ms` conserva el tiempo original válido del CSV y `time_source` distingue `recorded`, `generated` y `adjusted`. La cronología segura de Replay no rellena muestras: sigue habiendo una muestra por fila válida. Un tiempo reajustado corta la continuidad del trazado y del análisis; un tiempo generado permite reproducción, pero no justifica estimar pulso.
+
 El parser no implementa carga JSON ni TXT.
 
 ## Transporte de Replay
@@ -352,6 +342,12 @@ Controles disponibles:
 - cambios de ventana;
 - redimensionamiento.
 
+El eje X utiliza `time_ms` cuando existe. El intervalo esperado es el menor entre `1000 / acquisition_sampling_rate_hz` y la mediana de los `dt` positivos recientes; si falta la frecuencia nominal, se utiliza la mediana. Un `dt` mayor que tres intervalos esperados inicia otro segmento con `moveTo()`. El margen de tres intervalos tolera jitter pequeño sin convertir los 100 ms históricos entre puntos en una señal continua nominal de 200 Hz. También se corta ante índices no consecutivos, tiempos ausentes/no crecientes, reajustes y cambios de dispositivo/sesión. Los puntos aislados permanecen visibles y no se interpola a través del hueco.
+
+En Directo, un reloj de presentación sobre el mismo buffer RAW desacopla la llegada de lotes y el refresco `requestAnimationFrame`. Su retraso local objetivo es **150 ms**: un periodo nominal de publicación de 100 ms y 50 ms de margen. Se muestran únicamente muestras ya recibidas cuyo tiempo ha alcanzado el cursor; no se generan valores, no se añade otra cola y el almacenamiento sigue limitado a 12000 muestras. El cursor se detiene al alcanzar la última muestra y se reancla ante backlog/reinicio. Este retraso no es una medida de latencia extremo a extremo ni garantiza fluidez si TLS bloquea durante más tiempo; `session_016` es la validación física final de la cadena y su representación. No se han medido FPS ni latencia extremo a extremo.
+
+Congelar conserva también el cursor visual. Replay utiliza exclusivamente su propio reloj y sus controles. La estimación de pulso se recalcula al cambiar las muestras o la ventana de análisis, no en cada frame del reloj visual.
+
 La cuadrícula no representa una calibración clínica como:
 
 ```text
@@ -368,13 +364,36 @@ value
 time_ms
 ```
 
-La lógica:
+El trazado y el detector utilizan el mismo `value` RAW recibido. No se aplica paso alto, notch, paso bajo ni Wavelet en producción. Escalar el canvas no filtra ni modifica ADC. Los filtros requieren primero capturas suficientemente continuas y una evaluación reproducible; los huecos no se corrigen filtrando.
 
-- busca máximos locales;
-- utiliza umbral adaptativo;
-- exige al menos 300 ms entre candidatos;
-- acepta intervalos entre 300 y 2200 ms;
-- calcula pulso aproximado mediante hasta tres intervalos aceptados.
+La auditoría de las diez capturas locales encontró tramos con `0 < dt ≤ 10 ms` de como máximo 144 ms. No permiten aplicar una FFT/PSD uniforme a 200 Hz ni identificar de forma fiable interferencia de 50 Hz o comparar filtros ECG sobre señal propia continua. Algunas capturas proceden de versiones de firmware no presentes en el checkout inicial; no son validación del nuevo firmware.
+
+Se realizó una comparación **offline exploratoria**, sin incorporar código de filtrado a producción: [MIT-BIH 100, MLII](https://physionet.org/content/mitdb/1.0.0/), segundos 60–180, `resample_poly(5,9)` de 360 a 200 Hz con antialias y ADC sintético `round(512 + señal centrada)`. Se añadieron deriva de 0,2 Hz/amplitud 24 cuentas, 50 Hz/amplitud 12 y ruido gaussiano σ=6; semillas 84–88, sin clipping. Se evaluaron 110 s centrales y 137 latidos anotados. La fase cero de este ensayo no representa un filtro causal en directo.
+
+Todos los candidatos compartieron Butterworth paso alto de orden 2 a 0,5 Hz y notch 50 Hz, Q=30 (justificado por el ruido añadido conocido). La cadena clásica añadió Butterworth paso bajo de orden 4 a 40 Hz. SWT Coif5 usó dos o tres niveles, aproximación conservada y soft-threshold universal `MAD(D1)/0.67448975 × sqrt(2 ln N)`, sin ajustar contra la referencia. Se verificó reconstrucción sin umbral con error máximo `2.665e-15`.
+
+| Candidato offline | RMSE, cuentas | PRD centrado | Correlación | SNR centrada | Sesgo mediano de amplitud R |
+|---|---:|---:|---:|---:|---:|
+| Entrada con ruido | 19,904 | 56,929 % | 0,869124 | 4,893 dB | +1,78 % |
+| Clásico | 8,885 | 25,414 % | 0,967171 | 11,899 dB | −5,52 % |
+| Común + SWT, 2 niveles | 8,876 | 25,387 % | 0,967670 | 11,908 dB | −8,89 % |
+| Común + SWT, 3 niveles | 9,583 | 27,410 % | 0,965916 | 11,242 dB | −14,71 % |
+
+Son medias de cinco semillas, retirando únicamente DC constante para RMSE/PRD/SNR. El desplazamiento de máximos próximos a las anotaciones tuvo mediana 0 ms y p95 5 ms; no mide precisión de un detector QRS. Incluso sin ruido añadido el filtro clásico tuvo RMSE 8,109 cuentas frente a la referencia, evidenciando alteración de la señal original.
+
+La ganancia de SWT de dos niveles fue sólo 0,009 dB sobre la cadena clásica, con mayor atenuación de amplitud R en el ensayo ruidoso; no justifica su complejidad en #84. Este ensayo utiliza un único registro y un umbral universal: **no reproduce** el umbral estadístico adaptativo del [artículo TECNIA sobre SWT](https://revistas.uni.edu.pe/index.php/tecnia/article/download/2322/3414), que trabaja principalmente con 1000 Hz, 60 Hz y otra resolución. No valida ST/P/T, otros pacientes ni las capturas propias. Queda pendiente la comparación con una captura propia suficientemente continua.
+
+La lógica conserva únicamente el tramo continuo más reciente y aplica guardas experimentales:
+
+- tiempo registrado, intervalo esperado no superior a 20 ms y al menos 2 s continuos;
+- ausencia de valores próximos a saturación (`≤2` o `≥1021`);
+- amplitud mínima de 35 cuentas ADC, también en el último segundo;
+- rango entre percentiles 5 y 95 de al menos 35 cuentas en el tramo analizado; variación absoluta media no superior al 25 % del rango robusto, comprobada tanto en el tramo como en el último segundo, para rechazar ruido/impulsos dominantes recientes;
+- en Directo, si el lote informa `oldest_sample_age_ms > 2200`, se suspende la estimación actual hasta recibir datos frescos; es una guarda conservadora basada en la primera lectura del lote al prepararlo, no una medida de latencia total. El campo es opcional para formatos históricos y no limita Replay;
+- máximos locales sobre `mínimo + 0.65 · rango`, separados al menos 300 ms y con anchura sobre el umbral entre 20 y 180 ms;
+- tres intervalos R-R consecutivos aceptados entre 300 y 2200 ms, cuyo promedio produce el pulso aproximado.
+
+Los valores anteriores son guardas conservadoras del prototipo, no límites diagnósticos ni un SQI validado. Una discontinuidad descarta los R-R anteriores; un intervalo rechazado interrumpe la serie y una señal reciente plana, saturada o insuficiente muestra `Sin estimación`. En Directo también se ocultan pulso/R-R tras más de 2200 ms sin recepción, coherente con el máximo R-R admitido; congelar mantiene el instante de análisis y Replay conserva su propia autoridad temporal. Superar las guardas no demuestra que los candidatos sean QRS reales. El detector puede rechazar señal aprovechable o aceptar artefactos que imiten picos.
 
 Estos resultados son experimentales.
 
@@ -401,11 +420,11 @@ No mide:
 - sin calibración en mV;
 - tres electrodos físicos pero un único canal analógico;
 - `lead = unknown`;
-- sin filtrado digital robusto;
+- sin filtrado digital en el trazado ni el detector;
 - sin detección QRS validada;
 - sin clasificador de ritmos integrado;
 - frecuencia objetivo de 200 Hz distinta de frecuencia efectiva;
-- pérdida de muestras antes de la Issue #84;
+- capturas históricas con pérdida de muestras; FIFO/batching no reconstruye lecturas ausentes;
 - ruido, saturación, movimiento y deriva pueden afectar al análisis;
 - sin validación clínica;
 - sin finalidad diagnóstica.
@@ -595,7 +614,13 @@ npm run build
 npm run preview
 ```
 
-La evidencia registrada durante el rediseño incluye:
+La validación automática de #84 incluye `npm test` (21 pruebas correctas), `npm run lint` y `npm run build` (37 módulos). El runner existente incorpora diez pruebas de batch/RAW, continuidad y reinicios, métricas, reloj visual, pulso, señal insuficiente, ruido reciente, datos atrasados y Replay, sin nuevos archivos de tests. La simulación temporal de lotes de 100 ms produce 60 posiciones de cursor en 60 frames, frente a 10 cambios del último tiempo recibido; esto comprueba el reloj, no FPS reales de navegador ni rendimiento físico.
+
+La revisión de `session_015` detectó dos fallos de guardas: 1–1,5 s de ruido sintético intenso podían quedar diluidos por el historial y conservar 75 bpm anteriores; recibir un lote con muestras antiguas renovaba la recepción sin garantizar actualidad. Ambas regresiones están cubiertas. Reproduciendo los 589 lotes, la protección de antigüedad retira 25 estimaciones que antes se mostraban y quedan 444 lotes con BPM.
+
+Los 141 bpm de la imagen se reproducen como `60000 / media(474, 465, 335) = 141,287`; no hay error aritmético. Los candidatos dependen de umbral y anchura sobre RAW: un máximo de 528 ADC y 25 ms se acepta, mientras otro próximo de 586 ADC queda fuera por anchura de 185 ms. Sin referencia anotada esto no identifica cuál corresponde a una onda R ni valida los 141 bpm. Las nuevas guardas no ajustan parámetros a esta captura ni convierten el algoritmo en detector QRS validado.
+
+La evidencia histórica registrada durante el rediseño incluye:
 
 - `npm ci`: correcto;
 - `npm test`: 11 pruebas correctas;
@@ -654,21 +679,13 @@ Documentación relacionada:
 - [`docs/tests/prueba_estimacion_rr_pulso_experimental.md`](../docs/tests/prueba_estimacion_rr_pulso_experimental.md)
 - [`docs/tests/prueba_redisenio_frontend_ecg.md`](../docs/tests/prueba_redisenio_frontend_ecg.md)
 
-La Issue #84 modificará el comportamiento del flujo directo cuando se implemente y valide la conservación y transmisión agrupada de muestras.
-
-En ese momento deberán actualizarse este README y las pruebas afectadas para comprobar que `ecg_batch` conserva:
-
-- orden;
-- índices;
-- tiempos;
-- continuidad;
-- compatibilidad con el visor.
+La Issue #84 conserva orden, índices, tiempos y valores de los lotes y representa explícitamente las discontinuidades. La compilación y las regresiones sintéticas no sustituyen la validación física de conservación, cadencia y fluidez.
 
 ## Conclusión
 
 El frontend permite visualizar señal ECG experimental tanto en directo como mediante replay de capturas.
 
-Actualmente está preparado para recibir mensajes individuales y lotes normalizados, pero el firmware todavía publica muestras individuales y pierde muestras intermedias antes de la Issue #84.
+Recibe mensajes individuales y lotes normalizados del firmware actualizado, conservando compatibilidad con las capturas históricas. La FIFO hace observables los descartes por overflow; el frontend muestra los huecos que existan en las muestras recibidas.
 
 La plataforma mantiene explícitamente la diferencia entre señal experimental y validación clínica.
 

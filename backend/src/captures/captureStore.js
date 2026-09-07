@@ -43,12 +43,8 @@ function csvEscape(value) {
   return text;
 }
 
-function appendCsvRow(filePath, row) {
-  fs.appendFileSync(
-    filePath,
-    `${CSV_COLUMNS.map((column) => csvEscape(row[column])).join(",")}\n`,
-    "utf8"
-  );
+function serializeCsvRow(row) {
+  return `${CSV_COLUMNS.map((column) => csvEscape(row[column])).join(",")}\n`;
 }
 
 function ensureDir(directoryPath) {
@@ -300,6 +296,9 @@ class CaptureStore {
       return;
     }
 
+    const rows = [];
+    const validSamples = [];
+
     for (const sample of samples) {
       if (sample.value === undefined || sample.value === null || sample.value === "") {
         capture.invalidLines += 1;
@@ -312,14 +311,16 @@ class CaptureStore {
         topic: capture.topic
       });
 
-      appendCsvRow(capture.paths.csv, row);
-      capture.validMessages += 1;
+      rows.push(serializeCsvRow(row));
+      validSamples.push(sample);
+    }
 
-      if (!capture.firstSample) {
-        capture.firstSample = sample;
-      }
-
-      capture.lastSample = sample;
+    if (rows.length > 0) {
+      // One CSV append per MQTT message, even when it contains many samples.
+      fs.appendFileSync(capture.paths.csv, rows.join(""), "utf8");
+      capture.validMessages += rows.length;
+      capture.firstSample ??= validSamples[0];
+      capture.lastSample = validSamples[validSamples.length - 1];
     }
   }
 

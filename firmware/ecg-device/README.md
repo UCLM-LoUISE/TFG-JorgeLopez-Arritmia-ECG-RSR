@@ -239,7 +239,7 @@ equivalente aproximadamente a:
 
 La publicación no se realiza a la misma frecuencia que la adquisición.
 
-Antes de resolver la Issue #84, el firmware adquiere varias muestras entre publicaciones, pero transmite únicamente la muestra más reciente disponible.
+Antes de #84, el firmware adquiría varias muestras entre publicaciones, pero transmitía únicamente la muestra más reciente disponible.
 
 Por tanto:
 
@@ -247,9 +247,9 @@ Por tanto:
 200 Hz objetivo de adquisición ≠ 200 muestras/s transmitidas
 ```
 
-Esta limitación provoca pérdida de muestras intermedias en el flujo MQTT.
+La Issue #84 sustituye esa sobrescritura por una FIFO estática de 512 lecturas y lotes de hasta 32 objetos. Se conserva el topic existente. Una cola llena rechaza lecturas nuevas e incrementa `dropped_samples`, sin sobrescribir las pendientes. Se comprueban 100 ms desde el inicio del envío anterior, con un lote como máximo por vuelta del loop; TLS puede alargar ese intervalo.
 
-La Issue #84 se encargará de corregir este comportamiento mediante almacenamiento temporal y publicación agrupada.
+La FIFO cubre aproximadamente 2,56 s al objetivo si empieza vacía (6144 bytes). El límite calculado del payload es 2505 bytes y PubSubClient dispone de 2560 bytes para payload, topic y cabeceras. El buffer de salida TLS usa 4096 bytes de aplicación para alojar un lote completo. Fórmula, contrato y semántica de diagnósticos: [formato de muestras](../../docs/architecture/formato_muestras_ecg.md#memoria-y-tamaño-máximo).
 
 ## Modo Serial Plotter
 
@@ -280,6 +280,8 @@ Esto evita mezclar la señal con logs de WiFi, MQTT o mensajes JSON.
 
 El Serial Plotter es una herramienta de validación local y no representa la frecuencia completa de adquisición.
 
+`SERIAL_PLOTTER_MODE` y `DEBUG_SERIAL_LOGS` están desactivados por defecto para quitar trabajo serie de la ruta de adquisición. La primera opción permite recuperar la salida numérica de diagnóstico; los logs ya no se activan automáticamente al desactivar el plotter.
+
 ## Gestión de logs y estado
 
 El estado general del dispositivo se registra periódicamente mediante:
@@ -292,25 +294,27 @@ La adquisición de señal se mantiene separada de los logs.
 
 Esto permite que la salida numérica continúe siendo utilizable para visualización local.
 
-## Reconexión WiFi/MQTT no bloqueante
+## Temporización y reconexión
 
-La lógica de conexión está diseñada para que los reintentos de WiFi y MQTT no bloqueen indefinidamente la lectura de `A0`.
+Los reintentos están espaciados, pero `connect()` y `publish()` de MQTT/TLS son síncronos. `setSocketTimeout(2)` no limita a 2 s todo el handshake o cada escritura TLS. No se garantiza adquisición mientras una llamada bloquea.
+
+La adquisición se comprueba en el loop y mediante una tarea recurrente del core durante las cesiones de CPU de red. Ambas comparten el control de vencimiento de 5 ms y de reentrada. Se toma `millis()` inmediatamente antes de `analogRead`, una lectura como máximo por comprobación, sin catch-up ni marcas temporales ficticias. La [documentación del core ESP8266](https://arduino-esp8266.readthedocs.io/en/latest/reference.html#analog-input) advierte de cache del ADC de al menos 5 ms con WiFi: 200 Hz es un objetivo en ese límite, no prueba de 200 conversiones físicas independientes/s. [BearSSL](https://arduino-esp8266.readthedocs.io/en/latest/esp8266wifi/bearssl-client-secure-class.html#cpu-requirements) también documenta el coste de CPU de TLS.
 
 Comportamiento esperado:
 
 ```text
 Mosquitto disponible:
-    Serial Plotter -> señal local
-    MQTT           -> publicación JSON
+    Serial Plotter -> opcional
+    MQTT           -> publicación JSON agrupada
     OLED           -> WiFi:OK, MQTT:OK, TLS:OK, PUB:OK
 
 Mosquitto no disponible:
-    Serial Plotter -> señal local
+    Serial Plotter -> opcional; los bloqueos de red producen huecos
     MQTT           -> sin publicación
     OLED           -> WiFi:OK, MQTT:ERR, TLS:OK, PUB:--
 ```
 
-La adquisición local puede continuar aunque el broker no esté temporalmente disponible.
+Entre reintentos puede continuar la adquisición local. Una desconexión larga desborda la FIFO; no hay almacenamiento duradero en el dispositivo.
 
 ## Pantalla OLED
 
@@ -335,6 +339,8 @@ IP:10.102.131.101
 Su finalidad es supervisar el funcionamiento del prototipo.
 
 No muestra información diagnóstica.
+
+La actualización periódica está desactivada (`LIVE_DISPLAY_ENABLED = false`) para evitar transferir toda la pantalla por I2C durante adquisición. Permanecen los mensajes de arranque/conexión. Si se activa para diagnóstico, se actualiza cada 1000 ms y debe medirse su efecto sobre los huecos; la pantalla por defecto no es telemetría continua.
 
 ## Comunicación MQTT sobre TLS
 
@@ -392,9 +398,9 @@ pio run
 pio run --target upload
 ```
 
-## Formato actual del mensaje MQTT
+## Formato histórico compatible del mensaje MQTT
 
-Antes de resolver la Issue #84, el firmware publica una muestra individual en:
+Antes de #84, el firmware publicaba una muestra individual en:
 
 ```text
 ecg/devices/ecg_001/samples
@@ -426,7 +432,9 @@ El contrato completo del mensaje se documenta en:
 docs/architecture/formato_muestras_ecg.md
 ```
 
-## Limitación actual de transmisión
+El firmware actual publica `type: "ecg_batch"` con `samples: [{sample_index, time_ms, value}, ...]` y metadatos comunes. Los IDs y cotas residen en `lib/EcgCore/src/EcgCore.h`.
+
+## Conservación de lecturas y límites
 
 El firmware mantiene internamente la información de la última muestra adquirida:
 
@@ -436,11 +444,98 @@ unsigned long lastEcgTimeMs = 0;
 int lastEcgValue = 0;
 ```
 
-Cuando llega el momento de publicar, se utiliza esa última muestra.
+Estas variables sirven para diagnóstico; cada lectura se copia además a la FIFO con índice y tiempo. Sólo se retira un lote después de éxito local de `publish()`. QoS 0 no da ACK del broker ni confirma recepción extremo a extremo.
 
-Por tanto, si entre dos publicaciones se han adquirido varias lecturas, las anteriores no se incluyen en el mensaje MQTT.
+Se distinguen:
 
-Esta limitación debe mantenerse explícita hasta que la Issue #84 implemente y valide el envío agrupado.
+- Pérdida A: lecturas realizadas y no conservadas por el transporte. La sobrescritura se elimina; overflow queda contabilizado y QoS 0 sigue sin garantía de entrega.
+- Pérdida B: `analogRead()` no ejecutado durante un intervalo ocupado. La FIFO no lo reconstruye; aparece como hueco temporal.
+- RAW-A0: lecturas realizadas, sujetas al posible cache del core. RAW-MQTT: subconjunto recibido; nunca se denomina RAW completo sin evidencia.
+
+El lote incluye `dropped_samples`, `max_sample_gap_ms` y `max_publish_duration_ms`. Los tres se acumulan desde arranque; la duración de la publicación actual sólo puede verse en lotes posteriores. Para un tramo estable debe observarse el incremento del contador y analizar su propio CSV, sin exigir `dropped_samples == 0` desde arranque.
+
+Además, `last_publish_duration_ms` informa de la duración del intento anterior (serialización y publicación, también si falló), para relacionarla con los intervalos entre lotes cuando no haya reconexiones/backlog. Un máximo desde arranque no permite hacer esa comparación por evento.
+
+## Pruebas de conservación sin hardware
+
+Desde la raíz del repositorio, con compilador C++ del sistema:
+
+```bash
+g++ -std=c++11 -Wall -Wextra -Werror -pedantic \
+  -I firmware/ecg-device/lib/EcgCore/src \
+  firmware/ecg-device/test/test_ecg_core.cpp -o /tmp/test_ecg_core
+/tmp/test_ecg_core
+```
+
+Comprueba orden, overflow, wrap del índice/tiempo, JSON de extremos, límites de buffer, truncado y conservación tras fallo local. Incluye esperas simuladas con oportunidades de adquisición para evaluar la capacidad y el drenaje de la FIFO; no reproduce el funcionamiento físico de WiFi/TLS ni añade entornos PlatformIO.
+
+## Primera validación física: session_010
+
+La captura de 46,715 s del dispositivo conserva 4414 muestras en 211 lotes; frecuencia efectiva 94,466 Hz frente al objetivo de 200. Índices 4245–8658 consecutivos, CSV idéntico al RAW y `dropped_samples` constante en 324: no se observan nuevos descartes de la FIFO en ese tramo.
+
+Sin embargo, hay 210 huecos >20 ms, todos entre lotes; 187 >50 ms y 162 >100 ms. El máximo de la captura es 237 ms. Dentro de los lotes, dt mediano/p95/p99 = 5 ms; entre lotes, mediana 106 ms y media 122,319 ms. Ningún segmento continuo supera 100 ms. El visor representa estos huecos reales y correctamente deja el pulso sin estimación. ADC observado 412–594, sin saturación; esto no valida calidad ECG.
+
+El código instalado de BearSSL 3.1.2 usa salida de 512 bytes y hace `flush()` con espera de ACK TCP por fragmento. Los paquetes MQTT de esta captura ocupan 1281–1381 bytes: tres fragmentos. Esto identifica trabajo síncrono evitable; la captura no distingue por sí sola retraso de ACK, latencia WiFi y coste criptográfico.
+
+Se ajusta exclusivamente la capacidad de salida TLS a 4096 bytes (recepción intacta en 16384), suficiente para el peor lote. El motor redondea a potencias de dos: 2432 permitiría sólo 2048. Este cambio añade 3584 bytes de heap TLS y reduce la fragmentación de aplicación, pero **no elimina la espera TCP ni garantiza 200 Hz**. Se añade `last_publish_duration_ms` para medir el próximo ensayo. No se cambian cadencias, CPU, ahorro WiFi, filtros ni umbral de huecos.
+
+## Segunda validación física: session_011
+
+Con TX TLS ampliado se reciben 9044 muestras en 432 lotes, con 80,138 s entre primera y última muestra: **112,843 Hz efectivos**. El CSV reproduce exactamente índices, tiempos y valores del RAW. Los índices son consecutivos y `dropped_samples` permanece en 340. La duración de captura de la web (86,4 s) incluye tiempo fuera de ese intervalo de muestras.
+
+Persisten 431 huecos >20 ms, todos entre lotes; 344 >50 ms y 291 >100 ms, máximo 148 ms. El tramo continuo más largo sigue siendo de 100 ms. La mediana de `last_publish_duration_ms` es 104 ms; al restarla del hueco inmediatamente anterior al lote que la informa, la mediana de la diferencia es 0 ms. Esto confirma que ampliar TX no basta: el loop no atendía A0 durante la espera del envío.
+
+### Corrección tras session_011: adquisición durante las cesiones de CPU
+
+Se registra una única `schedule_recurrent_function_us` a 5000 µs. El core la atiende en contexto CONT (usuario), también al volver de `yield`, sin ISR ni temporizador que lea ADC en interrupción. `ClientContext::wait_until_acked()` cede CPU durante su espera; la tarea puede adquirir y añadir lecturas a la FIFO mientras `publish()` sigue pendiente. Fuentes del core 3.1.2: [Schedule.h](https://github.com/esp8266/Arduino/blob/3.1.2/cores/esp8266/Schedule.h), [ClientContext.h](https://github.com/esp8266/Arduino/blob/3.1.2/libraries/ESP8266WiFi/src/include/ClientContext.h).
+
+La tarea sólo comprueba el tiempo, lee A0 y registra en la FIFO estática: sin serie, pantalla, red, `delay`, `yield` ni reserva por muestra. El registro de la tarea reserva memoria una vez; si falla se deshabilita la conexión MQTT y se muestra error en OLED. Las secciones que no ceden CPU aún pueden retrasarla: no es una garantía de tiempo real.
+
+El payload se serializa antes del envío. Las lecturas añadidas durante éste quedan para el lote siguiente; sólo se retira el número originalmente serializado si la publicación se acepta localmente. La cadencia se cuenta ahora desde el **inicio** del envío: añadir 100 ms al final de un envío de 104 ms limitaría la salida a unas 157 muestras/s incluso con lotes completos de 32, insuficiente para adquirir a 200 Hz.
+
+Pruebas host con ASan/UBSan: vencimiento, ausencia de catch-up, reentrada, rollover, lecturas durante envíos aceptados/fallidos y overflow durante envío. Una simulación con esperas de 105 ms y cesiones cada 5 ms mantiene intervalos de 5 ms sin overflow; **es una simulación, no un resultado del dispositivo**. Compilación `d1_mini` correcta: RAM estática 35636/81920 bytes y flash 397343/1044464 bytes. Heap y continuidad física aún deben medirse.
+
+## Tercera validación física: session_012
+
+Con la tarea recurrente y CPU todavía a 80 MHz se reciben 18215 muestras en 965 lotes, a **178,285 Hz efectivos** durante 102,162 s de señal. El CSV coincide con índices, tiempos y valores del RAW; índices consecutivos y `dropped_samples` constante en 541. No hay intervalos >20 ms (tampoco >50 ni >100); el máximo baja de 148 a 19 ms. Esto confirma la mejora física de atender adquisición durante las esperas.
+
+Persisten 179 intervalos de 16–19 ms, 127 en fronteras entre lotes. El visor considera discontinuidad un intervalo >15 ms a 200 Hz y reinicia ahí el detector. Hay 12 segmentos de al menos 2 s y el mayor dura 5,524 s, pero el último es más corto de 2 s. Reproduciendo el detector al final de cada lote, 773/965 evaluaciones fallan por continuidad y 192 superan las guardas de calidad; superar esas guardas no asegura suficientes R-R ni detección QRS válida. Los cortes pequeños y el mensaje de la captura concuerdan con la implementación.
+
+El siguiente ajuste establece `board_build.f_cpu = 160000000L` en `platformio.ini`. [BearSSL para ESP8266 recomienda 160 MHz para TLS](https://arduino-esp8266.readthedocs.io/en/3.1.2/esp8266wifi/bearssl-client-secure-class.html#cpu-requirements). Se espera reducir las secciones de procesamiento que no ceden CPU; atribuir el coste restante exclusivamente al cifrado sería una inferencia, no una medición separada. No se altera la escala de `millis()`, la cadencia objetivo de 5 ms, los valores ADC ni el umbral de discontinuidad. La mejora de continuidad y el consumo con esta frecuencia deben validarse físicamente.
+
+Compilación `pio run -e d1_mini` a 160 MHz: correcta, RAM estática 35636/81920 bytes y flash 397359/1044464 bytes. Las advertencias corresponden a comparación de signos en PubSubClient y escapes de Python en `elf2bin.py`.
+
+## Cuarta validación física: session_014
+
+La captura posterior al ajuste a 160 MHz contiene 13932 muestras en 655 lotes durante 75,747 s de señal: **183,915 muestras recibidas/s**. El CSV coincide exactamente con los índices, tiempos y valores del RAW. En pares de índices consecutivos, los intervalos son de 5–13 ms: desaparecen los cortes periódicos de 16–19 ms de `session_012`. El tramo continuo más largo dura **37,987 s**. Excluyendo los siete pares con saltos de índice, la cadencia observada es 187,716 Hz; no debe confundirse con la tasa global recibida ni con una garantía de 200 Hz.
+
+La sesión aún presenta pérdidas puntuales: `dropped_samples` aumenta de 1998 a 2293 (**295 descartes nuevos**). Los siete saltos omiten 30, 52, 1, 149, 33, 21 y 9 índices, sumando exactamente 295. Sus intervalos son 166, 271, 13, 779, 179, 112 y 51 ms; el salto de un índice debe seguir cortando la línea aunque su intervalo sea menor de 15 ms. Todos los intervalos >15 ms de esta captura están asociados a índices perdidos.
+
+La mediana de `last_publish_duration_ms` es 34 ms, pero seis intentos superan 1 s y el mayor alcanza 1488 ms. Los incrementos de descartes y los lotes completos posteriores son coherentes con FIFO llena durante esperas prolongadas y su drenaje. La cola de 256 entradas cubre nominalmente 1,28 s a 200 Hz si empieza vacía; las lecturas del lote pendiente siguen ocupándola hasta el retorno de `publish()`. El timestamp del lote con el salto puede aparecer después del mensaje que informó del descarte, porque primero se transmiten las lecturas antiguas conservadas. No hay evidencia de pérdidas adicionales a los descartes contabilizados en este tramo.
+
+Al reproducir el detector existente al final de cada lote, 589/655 evaluaciones superan sus guardas, 66 quedan sin continuidad suficiente y 550 producen estimación de pulso. La última devuelve 95,745 bpm a partir de tres intervalos. No corresponde necesariamente al instante de la captura de pantalla, que muestra 97 bpm. Esto verifica el funcionamiento del algoritmo sobre el registro; no valida la identificación de ondas R ni su exactitud fisiológica.
+
+Resultado: la continuidad durante operación estable mejora físicamente y permite analizar ventanas largas. **No se considera una captura íntegra sin pérdidas**: queda por caracterizar la tolerancia a latencias de red prolongadas y el heap libre bajo TLS antes de cambiar la capacidad de almacenamiento. Se conservan firmware, RAW y umbrales del visor en esta revisión de resultados.
+
+## Validación de robustez ante latencia de red
+
+El ensayo posterior a `session_014` amplía la FIFO a **512 lecturas** y añade diagnósticos de cola, antigüedad y heap al lote. La compilación utiliza 38976/81920 bytes de RAM estática (47,6 %) y 397539/1044464 de flash. No implica que ese resto sea heap disponible durante TLS. `session_015` verifica la configuración y mide heap libre de 3768–5112 bytes antes de serializar.
+
+Las pruebas sintéticas cubren dos bloqueos cercanos de 1500 y 1050 ms sin pérdida, máximo de 438 entradas y posterior drenaje; un fallo de publicación de 1500 ms conserva las pendientes para reintentar. Un bloqueo de 3000 ms con 20 pendientes provoca 108 descartes, correctamente contabilizados. No se presentan estas simulaciones como reproducción exacta de `session_014`.
+
+La validación física de `session_015` conserva 13001 muestras en 79,345 s, a 163,841 Hz recibidos; CSV y RAW coinciden. Hay un segmento continuo de 39,716 s. Se absorben varios envíos aislados de 1,3–2,2 s sin nuevos descartes inmediatos, pero los bloqueos encadenados, hasta 3597 ms por envío, provocan 1871 descartes nuevos y diez saltos de índice. La muestra más antigua acumula hasta 10743 ms; al final la cola se recupera a 26 pendientes y 134 ms. La ampliación es una mejora parcial, no una solución a pérdidas bajo cualquier condición de red.
+
+`session_016`, con la misma configuración, recibe 15613 muestras en 83,451 s (187,080 Hz), con RAW y CSV idénticos y un tramo continuo de 42,977 s. Se observan dos saltos que suman 61 descartes nuevos (0,389 % del rango de índices), dt máximo de 256 ms, publicación máxima de 2606 ms y heap observado de 3768–5112 bytes. Al final la cola tiene 18 pendientes y 92 ms de edad. Esta variación entre sesiones confirma la dependencia de las condiciones de red, no una garantía de 200 Hz o de cero pérdidas.
+
+El [registro del ensayo y trabajo futuro](../../docs/architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015) contiene las métricas, el margen de memoria, los criterios de evaluación y la reversión. Permite aplazar el problema de latencia acumulada sin presentarlo como resuelto.
+
+1. `pio run -e d1_mini` y `pio run -e d1_mini -t upload` con las credenciales locales ya configuradas.
+2. Arrancar Mosquitto TLS, backend (`npm run dev`) y frontend (`npm run dev`).
+3. Esperar conexión estable; electrodos según el montaje habitual, permanecer quieto.
+4. Iniciar captura desde la web, registrar 2–3 minutos para observar bloqueos intermitentes y detenerla; conservar CSV y TXT RAW.
+5. Calcular `(N-1)*1000/(time_final-time_inicial)`, mediana/media/p95/p99 de dt, conteos dt >20/50/100 ms, máximo, saltos de índice y delta de `dropped_samples` en TXT. Comprobar que las lecturas continúan durante publicaciones largas, que no aumenta el backlog y que existen segmentos continuos de al menos 2 s (condición necesaria, no suficiente, para estimar pulso).
+
+Índices consecutivos con huecos indican intervalos sin lectura; saltos de índice indican lecturas ausentes del flujo recibido, atribuibles a overflow sólo si los contadores lo sustentan. La estabilidad real de 200 Hz y la latencia extremo a extremo no se deducen de que compile. La tarea recurrente está medida en `session_012` y el ajuste a 160 MHz en `session_014`. Contar también intervalos >15 ms y saltos de índice, pues ambos interrumpen el trazo y el análisis del pulso.
 
 ## Comandos básicos
 
@@ -580,7 +675,8 @@ La versión actual del firmware presenta, entre otras, las siguientes limitacion
 - derivación clínica no confirmada;
 - señal sin validación clínica;
 - frecuencia efectiva variable respecto al objetivo de 200 Hz;
-- pérdida de muestras entre adquisición y publicación MQTT antes de la Issue #84;
+- overflow posible con FIFO llena y entrega QoS 0 sin confirmación del broker;
+- intervalos sin lectura durante operaciones bloqueantes de WiFi/TLS;
 - señal expresada en valores ADC crudos;
 - ausencia de ground truth clínico en las capturas propias;
 - ausencia de filtrado avanzado integrado;
@@ -591,12 +687,11 @@ La versión actual del firmware presenta, entre otras, las siguientes limitacion
 
 Las siguientes tareas relacionadas con el firmware incluyen:
 
-- corregir la pérdida de muestras mediante buffering;
-- publicar lotes de muestras;
-- validar que se conserva el orden temporal;
+- caracterizar la tolerancia a bloqueos acumulados y reconexiones;
+- validar que se conserva el orden temporal tras reconexiones;
 - comprobar continuidad mediante `sample_index` y `time_ms`;
 - medir la frecuencia efectiva;
-- actualizar el contrato MQTT tras la Issue #84;
+- caracterizar duración de TLS/publicaciones y memoria libre con hardware;
 - integrar posteriormente inferencia con modelos seleccionados;
 - medir latencia y estabilidad extremo a extremo.
 

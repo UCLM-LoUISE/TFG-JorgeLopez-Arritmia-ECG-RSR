@@ -458,7 +458,7 @@ Las capturas reproducidas por el frontend utilizan el mismo contrato lógico con
 }
 ```
 
-## Frecuencia y limitación actual del firmware
+## Frecuencia y conservación de muestras
 
 El backend debe interpretar correctamente la diferencia entre:
 
@@ -478,25 +478,31 @@ PUBLISH_INTERVAL_MS = 100 ms
 → ~10 publicaciones/s
 ```
 
-Antes de resolver la Issue #84, el firmware publica únicamente la muestra más reciente disponible en cada intervalo MQTT.
+Antes de la Issue #84, el firmware publicaba únicamente la muestra más reciente disponible en cada intervalo MQTT.
 
-Por tanto, el backend no recibe actualmente todas las muestras adquiridas internamente por el dispositivo.
+El contrato de #84 transmite las lecturas conservadas en lotes. El backend conserva sus índices, tiempos y valores ADC sin filtrarlos. Una FIFO evita la sobrescritura silenciosa de lecturas pendientes mientras tenga capacidad; no recupera periodos en los que no se ejecutó `analogRead()` ni garantiza la entrega extremo a extremo con QoS 0.
 
-Esta pérdida se produce **antes de que el mensaje llegue al backend** y no puede reconstruirse a partir de las muestras individuales recibidas.
+Las pérdidas anteriores al backend no pueden reconstruirse a partir de las muestras recibidas. La frecuencia efectiva debe calcularse con `time_ms` y la continuidad con `sample_index`; `dropped_samples` se conserva en el TXT RAW, incluso si ya era distinto de cero al iniciar la captura.
 
 ## Compatibilidad con lotes de muestras
 
-La evolución prevista en la Issue #84 consiste en conservar las muestras adquiridas y transmitirlas agrupadas.
+El backend acepta tanto la muestra individual histórica como `ecg_batch` con `samples` como lista de objetos `{sample_index, time_ms, value}`. Los campos comunes del lote se heredan en cada fila; un campo explícito de la muestra tiene prioridad. El orden y el ADC se conservan.
 
-El backend y el frontend disponen de una base preparada para trabajar con mensajes que representen varias muestras, pero el contrato definitivo de lotes debe fijarse después de implementar y validar la solución en el firmware.
+Durante una captura se realiza una escritura RAW por mensaje MQTT y una única escritura CSV con todas sus filas válidas. El formato CSV histórico permanece igual. Las escrituras siguen siendo síncronas: agruparlas reduce las operaciones, pero no elimina la latencia del disco. `valid_messages` mantiene su significado histórico de **muestras CSV**, mientras `total_lines_received` cuenta mensajes MQTT.
 
-Hasta entonces, el formato operativo del dispositivo continúa siendo la muestra individual documentada en:
+El contrato completo está documentado en:
 
 ```text
 docs/architecture/formato_muestras_ecg.md
 ```
 
-La documentación del backend deberá actualizarse de nuevo si la Issue #84 modifica el contrato MQTT definitivo.
+El capturador CLI `ml/src/data/capture_mqtt_session.py` también expande estos lotes. Los TXT históricos con `sample_format=tuple_v1` no forman parte de este contrato de objetos; sus CSV existentes siguen disponibles para Replay.
+
+Pruebas del contrato y de la escritura agrupada, desde `backend/`:
+
+```bash
+node --test
+```
 
 ## Prueba del endpoint de estado
 
@@ -629,7 +635,7 @@ Estas limitaciones son compatibles con el carácter experimental de la plataform
 
 Las siguientes ampliaciones previstas incluyen:
 
-- adaptar y validar el backend frente al formato de lotes definido en la Issue #84;
+- validar físicamente la recepción de lotes y su frecuencia efectiva;
 - comprobar continuidad mediante índices y tiempos;
 - medir frecuencia efectiva de las sesiones;
 - integrar modelos seleccionados;
@@ -643,8 +649,8 @@ El backend constituye el puente actual entre MQTT/TLS y la plataforma web.
 
 Permite recibir, normalizar, almacenar y reenviar señal ECG experimental sin exponer las credenciales MQTT al navegador.
 
-Actualmente trabaja con el flujo de muestras individuales generado por el firmware, cuya frecuencia objetivo de adquisición es de 200 Hz pero cuya publicación se realiza aproximadamente cada 100 ms.
+Actualmente admite muestras individuales históricas y lotes de objetos, con una fila CSV por muestra y conservación del mensaje MQTT original. La frecuencia objetivo de adquisición es de 200 Hz; el intervalo de publicación de 100 ms es un objetivo distinto.
 
-La pérdida de muestras intermedias se produce en el firmware antes de la recepción por backend y será abordada en la Issue #84.
+La recepción y la frecuencia efectiva del firmware corregido requieren una captura física nueva; los registros históricos no validan el rendimiento de esta implementación.
 
 La integración de modelos de Machine Learning se realizará posteriormente y tendrá carácter experimental y no diagnóstico.

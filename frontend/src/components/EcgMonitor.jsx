@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { advanceLivePlayout, expectedSampleIntervalMs, isSampleDiscontinuity, latestTimelineStart, LIVE_PLAYOUT_DELAY_MS } from "../lib/ecgStream";
 
 const ADC_MIN = 0;
 const ADC_MAX = 1023;
@@ -41,13 +42,14 @@ function resolveSampleTime(sample, index, samples, latestTime) {
 }
 
 function findVisibleStart(samples, latestTime, windowMs) {
-  for (let index = samples.length - 1; index >= 0; index -= 1) {
+  const timelineStart = latestTimelineStart(samples);
+  for (let index = samples.length - 1; index >= timelineStart; index -= 1) {
     if (resolveSampleTime(samples[index], index, samples, latestTime) < latestTime - windowMs) {
       return index + 1;
     }
   }
 
-  return 0;
+  return timelineStart;
 }
 
 function getEmptyState(dataSourceMode, replayState, runtimeState) {
@@ -112,6 +114,8 @@ export function EcgMonitor({
   const frozenSamplesRef = useRef(null);
   const frozenLastSampleRef = useRef(null);
   const frozenPeaksRef = useRef([]);
+  const playoutClockRef = useRef(null);
+  const frozenViewTimeRef = useRef(null);
   const [frozenMeta, setFrozenMeta] = useState(null);
   const latestSampleRef = useRef(lastSample);
   const latestSampleCountRef = useRef(sampleCount);
@@ -132,7 +136,8 @@ export function EcgMonitor({
     scaleMode,
     showGrid,
     showPeakMarkers,
-    windowSeconds
+    windowSeconds,
+    livePlayout: dataSourceMode === "live" && !freezeActive
   };
 
   useEffect(() => {
@@ -140,6 +145,7 @@ export function EcgMonitor({
       frozenSamplesRef.current = sampleBufferRef.current.slice();
       frozenLastSampleRef.current = latestSampleRef.current;
       frozenPeaksRef.current = latestPeaksRef.current.slice();
+      frozenViewTimeRef.current = playoutClockRef.current?.timeMs ?? null;
       setFrozenMeta({
         lastSample: latestSampleRef.current,
         sampleCount: latestSampleCountRef.current,
@@ -149,6 +155,7 @@ export function EcgMonitor({
       frozenSamplesRef.current = null;
       frozenLastSampleRef.current = null;
       frozenPeaksRef.current = [];
+      frozenViewTimeRef.current = null;
       setFrozenMeta(null);
     }
 
@@ -179,6 +186,15 @@ export function EcgMonitor({
 
       const samples = frozenSamplesRef.current || sampleBufferRef.current;
       const config = configRef.current;
+      let viewTimeMs = frozenSamplesRef.current ? frozenViewTimeRef.current : null;
+      if (config.livePlayout && samples.length > 0) {
+        playoutClockRef.current = advanceLivePlayout(
+          playoutClockRef.current, samples[samples.length - 1], performance.now()
+        );
+        viewTimeMs = playoutClockRef.current?.timeMs ?? null;
+      } else if (!frozenSamplesRef.current) {
+        playoutClockRef.current = null;
+      }
 
       if (!palette || paletteMode !== config.colorMode) {
         palette = readMonitorPalette(surface);
@@ -187,6 +203,7 @@ export function EcgMonitor({
 
       drawMonitor(context, width, height, samples, {
         ...config,
+        viewTimeMs,
         palette,
         peaks: frozenSamplesRef.current
           ? frozenPeaksRef.current
@@ -195,6 +212,10 @@ export function EcgMonitor({
           ? frozenLastSampleRef.current
           : config.lastSample
       });
+      if (config.livePlayout && playoutClockRef.current &&
+          playoutClockRef.current.timeMs < playoutClockRef.current.latestTime) {
+        scheduleDraw();
+      }
     }
 
     function scheduleDraw() {
@@ -274,6 +295,7 @@ export function EcgMonitor({
         <div className="monitor-hud monitor-hud-left" aria-hidden="true">
           <span>{dataSourceMode === "live" ? "DIRECTO" : "REPLAY"}</span>
           <strong>{scaleMode === "auto" ? "Escala visual automática" : "Escala ADC completa"}</strong>
+          {dataSourceMode === "live" && <span>Retardo visual objetivo {LIVE_PLAYOUT_DELAY_MS} ms</span>}
         </div>
 
         <span className="grid-calibration-note">
@@ -336,18 +358,25 @@ function drawMonitor(ctx, width, height, samples, options) {
   }
 
   const latestIndex = samples.length - 1;
-  const latestTime = Number.isFinite(samples[latestIndex]?.time_ms)
-    ? samples[latestIndex].time_ms
-    : samples.length * DEFAULT_SAMPLE_STEP_MS;
+  const latestTime = Number.isFinite(options.viewTimeMs)
+    ? options.viewTimeMs
+    : Number.isFinite(samples[latestIndex]?.time_ms)
+      ? samples[latestIndex].time_ms
+      : samples.length * DEFAULT_SAMPLE_STEP_MS;
   const windowMs = options.windowSeconds * 1000;
   const startTime = latestTime - windowMs;
   const startIndex = findVisibleStart(samples, latestTime, windowMs);
+  let endIndex = samples.length;
+  while (endIndex > startIndex &&
+         resolveSampleTime(samples[endIndex - 1], endIndex - 1, samples, latestTime) > latestTime) {
+    endIndex -= 1;
+  }
   const range = options.scaleMode === "full"
     ? { min: ADC_MIN, max: ADC_MAX }
-    : computeAdaptiveRange(samples, startIndex);
+    : computeAdaptiveRange(samples, startIndex, endIndex);
 
   drawAxes(ctx, plot, range, options.windowSeconds, palette);
-  drawSignal(ctx, plot, samples, startIndex, startTime, windowMs, range, palette);
+  drawSignal(ctx, plot, samples, startIndex, endIndex, startTime, windowMs, range, palette);
 
   if (options.showPeakMarkers && options.peaks.length > 0) {
     drawPeakMarkers(ctx, plot, options.peaks, startTime, windowMs, range, palette);
@@ -408,10 +437,12 @@ function drawAxes(ctx, plot, range, windowSeconds, palette) {
   ctx.restore();
 }
 
-function drawSignal(ctx, plot, samples, startIndex, startTime, windowMs, range, palette) {
+function drawSignal(ctx, plot, samples, startIndex, endIndex, startTime, windowMs, range, palette) {
   let started = false;
+  let previousSample = null;
   let latestPoint = null;
   const latestTime = startTime + windowMs;
+  const expectedIntervalMs = expectedSampleIntervalMs(samples);
 
   ctx.save();
   ctx.beginPath();
@@ -419,10 +450,12 @@ function drawSignal(ctx, plot, samples, startIndex, startTime, windowMs, range, 
   ctx.clip();
   ctx.beginPath();
 
-  for (let index = startIndex; index < samples.length; index += 1) {
+  ctx.fillStyle = palette.signal;
+  for (let index = startIndex; index < endIndex; index += 1) {
     const sample = samples[index];
 
     if (!Number.isFinite(sample?.value)) {
+      previousSample = null;
       continue;
     }
 
@@ -430,13 +463,16 @@ function drawSignal(ctx, plot, samples, startIndex, startTime, windowMs, range, 
     const x = plot.x + ((time - startTime) / windowMs) * plot.width;
     const y = mapValueToY(sample.value, plot, range);
 
-    if (!started) {
+    if (isSampleDiscontinuity(previousSample, sample, expectedIntervalMs)) {
       ctx.moveTo(x, y);
-      started = true;
+      // Un segmento de una sola muestra sigue visible sin inventar una línea hacia la siguiente.
+      ctx.fillRect(x - 1, y - 1, 2, 2);
     } else {
       ctx.lineTo(x, y);
     }
 
+    started = true;
+    previousSample = sample;
     latestPoint = { x, y };
   }
 
@@ -496,11 +532,11 @@ function drawPeakMarkers(ctx, plot, peaks, startTime, windowMs, range, palette) 
   ctx.restore();
 }
 
-function computeAdaptiveRange(samples, startIndex) {
+function computeAdaptiveRange(samples, startIndex, endIndex) {
   let min = Infinity;
   let max = -Infinity;
 
-  for (let index = startIndex; index < samples.length; index += 1) {
+  for (let index = startIndex; index < endIndex; index += 1) {
     const value = samples[index]?.value;
 
     if (Number.isFinite(value)) {

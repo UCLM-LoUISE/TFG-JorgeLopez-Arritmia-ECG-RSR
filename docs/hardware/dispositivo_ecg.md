@@ -106,9 +106,9 @@ El ESP8266 se encarga actualmente de:
 
 ### Pantalla OLED
 
-La pantalla se utiliza para mostrar información básica del estado del dispositivo durante las pruebas.
+La pantalla conserva los avisos de arranque y conexión. Su refresco periódico de estado está desactivado por defecto en #84 para reducir pausas de adquisición; puede habilitarse para diagnóstico durante las pruebas.
 
-Entre los datos mostrados se encuentran:
+Entre los datos disponibles en ese modo de diagnóstico se encuentran:
 
 - estado WiFi;
 - estado TLS;
@@ -235,7 +235,7 @@ La frecuencia efectiva realmente alcanzada puede ser inferior debido al tiempo e
 
 - comunicación WiFi;
 - MQTT/TLS;
-- actualización de pantalla;
+- actualización de pantalla cuando se habilita el refresco de diagnóstico;
 - gestión del bucle principal.
 
 Por ello, en el proyecto se distinguen siempre:
@@ -244,7 +244,7 @@ Por ello, en el proyecto se distinguen siempre:
 2. frecuencia efectiva medida;
 3. frecuencia de transmisión o retención de muestras.
 
-## Publicación MQTT y limitación actual
+## Publicación MQTT y conservación de lecturas
 
 El firmware publica información mediante MQTT sobre TLS.
 
@@ -254,15 +254,13 @@ El intervalo nominal de publicación se encuentra actualmente alrededor de:
 100 ms
 ```
 
-equivalente aproximadamente a 10 publicaciones por segundo.
+equivalente a un objetivo de unas 10 publicaciones por segundo, que puede reducirse por las operaciones síncronas.
 
-La implementación actual, previa a la corrección de la Issue #84, adquiere muestras con mayor frecuencia de la que publica, pero transmite únicamente la muestra más reciente disponible en cada intervalo MQTT.
+Antes de #84 se publicaba solo la última lectura disponible, sobrescribiendo muestras ya adquiridas. La implementación actual conserva hasta 512 lecturas en una FIFO estática y publica hasta 32 por lote `ecg_batch`, con el objetivo de 100 ms entre publicaciones.
 
-Como consecuencia, parte de las muestras adquiridas internamente no queda retenida en el flujo transmitido.
+El overflow rechaza lecturas nuevas y aumenta `dropped_samples`. Las pendientes solo se retiran tras el éxito local de `PubSubClient::publish()`; con QoS 0 esto no significa ACK del broker. La FIFO no reconstruye periodos en los que no se ejecutó `analogRead()`.
 
-Esta limitación es conocida y debe distinguirse de la frecuencia de adquisición del ADC.
-
-La Issue #84 abordará específicamente la conservación y publicación agrupada de las muestras adquiridas. Este documento deberá actualizarse cuando dicha implementación esté finalizada y validada.
+La frecuencia efectiva y la continuidad están medidas con hardware. `session_015` verifica FIFO512 y segmentos continuos, pero también 1871 descartes ante bloqueos acumulados; véase el [ensayo y sus límites](../architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015). El [contrato de muestras](../architecture/formato_muestras_ecg.md) describe el lote, los contadores y la compatibilidad con el formato individual histórico.
 
 ## Comunicación implementada
 
@@ -401,7 +399,7 @@ Las principales limitaciones del prototipo son:
 - señal sin validación clínica;
 - ausencia de etiquetas clínicas en las capturas propias;
 - frecuencia efectiva inferior o variable respecto a la frecuencia objetivo;
-- pérdida de muestras en la transmisión MQTT actual, pendiente de corrección en la Issue #84;
+- posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; tolerancia a bloqueos prolongados y reconexiones pendiente de ampliar;
 - dependencia de la calidad de contacto y colocación de los electrodos;
 - sensibilidad a movimiento, ruido y artefactos;
 - ausencia de calibración clínica del sistema.
@@ -412,7 +410,7 @@ Estas limitaciones delimitan el alcance experimental del dispositivo, pero no im
 
 Las tareas posteriores relacionadas con el dispositivo incluyen:
 
-- corregir la pérdida de muestras entre adquisición y publicación;
+- caracterizar la conservación de lecturas ante bloqueos acumulados y reconexiones;
 - medir de forma reproducible la frecuencia efectiva;
 - validar la continuidad temporal de las capturas;
 - mejorar el tratamiento de ruido cuando sea necesario;
