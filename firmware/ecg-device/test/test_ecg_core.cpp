@@ -50,17 +50,17 @@ void testCooperativeAcquisition() {
   // pendientes, tampoco detiene la cuenta de lecturas reales cuando está llena.
   SampleQueue full;
   char payload[PAYLOAD_BUFFER_BYTES];
-  for (uint32_t t = 0; t < 1280; t += 5) full.acquireIfDue(t, read);
+  for (uint32_t t = 0; t < FIFO_CAPACITY * 5; t += 5) full.acquireIfDue(t, read);
   assert(publishBatch(full, payload, sizeof(payload), [&](const char* body, size_t bytes) {
     const std::string snapshot(body, bytes);
-    for (uint32_t t = 1280; t < 1300; t += 5) full.acquireIfDue(t, read);
+    for (uint32_t t = FIFO_CAPACITY * 5; t < (FIFO_CAPACITY + 4) * 5; t += 5) full.acquireIfDue(t, read);
     assert(std::string(body, bytes) == snapshot);
     return true;
   }));
-  assert(full.size() == 224 && full.droppedSamples() == 4 && full.nextIndex() == 260);
-  assert(full.at(0).sample_index == 32 && full.at(223).sample_index == 255);
-  assert(full.acquireIfDue(1300, read));
-  assert(full.at(224).sample_index == 260);
+  assert(full.size() == FIFO_CAPACITY - 32 && full.droppedSamples() == 4 && full.nextIndex() == FIFO_CAPACITY + 4);
+  assert(full.at(0).sample_index == 32 && full.at(FIFO_CAPACITY - 33).sample_index == FIFO_CAPACITY - 1);
+  assert(full.acquireIfDue((FIFO_CAPACITY + 4) * 5, read));
+  assert(full.at(FIFO_CAPACITY - 32).sample_index == FIFO_CAPACITY + 4);
 
   // Simulación determinista, NO medición física: 105 ms de red por envío,
   // cesiones cada 5 ms y cadencia desde inicio conservan 200 lecturas/s sin overflow.
@@ -91,15 +91,69 @@ void testCooperativeAcquisition() {
   assert(stream.nextIndex() == now / 5 + 1);
 }
 
+void testNetworkStalls() {
+  // Escenario sintético inspirado en session_014, sin reconstruir su RAW:
+  // una espera de 1500 ms, seis envíos normales y otra espera de 1050 ms.
+  SampleQueue queue;
+  char payload[PAYLOAD_BUFFER_BYTES];
+  uint32_t now = 100;
+  uint32_t delivered = 0;
+  auto read = []() -> uint16_t { return 512; };
+  for (uint32_t t = 0; t <= now; t += 5) queue.acquireIfDue(t, read);
+  auto send = [&](uint32_t durationMs, bool success) {
+    const size_t count = queue.size() < MAX_BATCH_SAMPLES ? queue.size() : MAX_BATCH_SAMPLES;
+    for (size_t i = 0; i < count; ++i) assert(queue.at(i).sample_index == delivered + i);
+    PublishDiagnostics diagnostics;
+    diagnostics.freeHeapBytes = 12000;
+    diagnostics.oldestSampleAgeMs = now - queue.at(0).time_ms;
+    const std::string expectedDepth = "\"queue_depth\":" + std::to_string(queue.size()) + ",";
+    assert(publishBatch(queue, payload, sizeof(payload), [&](const char* body, size_t bytes) {
+      const std::string snapshot(body, bytes);
+      assert(snapshot.find(expectedDepth) != std::string::npos);
+      assert(snapshot.find("\"free_heap_bytes\":12000") != std::string::npos);
+      const uint32_t end = now + durationMs;
+      while (now < end) {
+        now += 5;
+        queue.acquireIfDue(now, read);
+      }
+      assert(std::string(body, bytes) == snapshot);
+      return success;
+    }, 0, 0, diagnostics) == success);
+    if (success) delivered += count;
+  };
+  send(1500, true);
+  assert(queue.size() == 300 && queue.droppedSamples() == 0);
+  for (unsigned i = 0; i < 6; ++i) send(100, true);
+  send(1050, true);
+  assert(queue.highWatermark() == 438); // La cola anterior de 256 no cubría este escenario.
+  assert(queue.droppedSamples() == 0);
+  for (unsigned i = 0; i < 40 && queue.size() > 20; ++i) send(100, true);
+  assert(queue.size() == 20); // Backlog drenado, no sólo retrasado indefinidamente.
+  send(1500, false); // Fallo local: retener el lote y lecturas nuevas para reintentar.
+  assert(queue.size() == 320 && queue.droppedSamples() == 0);
+  for (unsigned i = 0; i < 40 && queue.size() > 20; ++i) send(100, true);
+  assert(queue.size() == 20 && queue.droppedSamples() == 0);
+  assert(delivered + queue.size() == queue.nextIndex());
+
+  // Límite explícito: 3 s sin retirar muestras todavía desbordan una FIFO de 512.
+  const uint32_t priorIndex = queue.nextIndex();
+  send(3000, true);
+  assert(queue.droppedSamples() == 108); // 20 pendientes + 600 lecturas - 512.
+  assert(queue.nextIndex() == priorIndex + 600);
+  assert(queue.highWatermark() == FIFO_CAPACITY);
+  assert(queue.size() == FIFO_CAPACITY - 20);
+}
+
 int main(int argc, char**) {
   testCooperativeAcquisition();
+  testNetworkStalls();
   SampleQueue queue;
   for (size_t i = 0; i < FIFO_CAPACITY; ++i) {
     assert(queue.record(static_cast<uint32_t>(i * 5), static_cast<uint16_t>(i)));
   }
-  assert(!queue.record(1280, 1023));
-  assert(queue.droppedSamples() == 1 && queue.nextIndex() == 257);
-  assert(queue.at(0).sample_index == 0 && queue.at(255).sample_index == 255);
+  assert(!queue.record(FIFO_CAPACITY * 5, 1023));
+  assert(queue.droppedSamples() == 1 && queue.nextIndex() == FIFO_CAPACITY + 1);
+  assert(queue.at(0).sample_index == 0 && queue.at(FIFO_CAPACITY - 1).sample_index == FIFO_CAPACITY - 1);
   char payload[PAYLOAD_BUFFER_BYTES];
   size_t count = 0;
   const size_t length = serializeBatch(queue, payload, sizeof(payload), count);
@@ -113,15 +167,15 @@ int main(int argc, char**) {
     assert(std::string(body, bytes) == pending);
     return false;
   }));
-  assert(queue.size() == 256 && queue.at(0).sample_index == 0);
+  assert(queue.size() == FIFO_CAPACITY && queue.at(0).sample_index == 0);
   bool called = false;
   assert(!publishBatch(queue, payload, 20, [&](const char*, size_t) { called = true; return true; }));
-  assert(!called && queue.size() == 256);
+  assert(!called && queue.size() == FIFO_CAPACITY);
   assert(publishBatch(queue, payload, sizeof(payload), [](const char*, size_t) { return true; }));
-  assert(queue.size() == 224 && queue.at(0).sample_index == 32);
-  assert(queue.record(1285, 512));
-  assert(queue.at(224).sample_index == 257); // El overflow queda visible en el índice.
-  for (size_t i = 0; i < 224; ++i) assert(queue.at(i).sample_index == i + 32);
+  assert(queue.size() == FIFO_CAPACITY - 32 && queue.at(0).sample_index == 32);
+  assert(queue.record((FIFO_CAPACITY + 1) * 5, 512));
+  assert(queue.at(FIFO_CAPACITY - 32).sample_index == FIFO_CAPACITY + 1); // El overflow queda visible en el índice.
+  for (size_t i = 0; i < FIFO_CAPACITY - 32; ++i) assert(queue.at(i).sample_index == i + 32);
   while (queue.size()) {
     const size_t before = queue.size();
     assert(publishBatch(queue, payload, sizeof(payload), [](const char*, size_t) { return true; }));
@@ -139,23 +193,28 @@ int main(int argc, char**) {
 
   SampleQueue maximum(UINT32_MAX - 31);
   for (size_t i = 0; i < 32; ++i) maximum.record(UINT32_MAX, 1023);
-  const size_t maximumLength = serializeBatch(maximum, payload, sizeof(payload), count, UINT32_MAX, UINT32_MAX);
+  PublishDiagnostics maximumDiagnostics;
+  maximumDiagnostics.freeHeapBytes = UINT32_MAX;
+  maximumDiagnostics.oldestSampleAgeMs = UINT32_MAX;
+  const size_t maximumLength = serializeBatch(maximum, payload, sizeof(payload), count, UINT32_MAX, UINT32_MAX, maximumDiagnostics);
   assert(maximumLength > 0 && count == 32 && maximumLength <= MAX_PAYLOAD_BYTES);
   assert(strstr(payload, "{\"sample_index\":4294967295,\"time_ms\":4294967295,\"value\":1023}") != nullptr);
   assert(strstr(payload, "\"max_publish_duration_ms\":4294967295") != nullptr);
   assert(strstr(payload, "\"last_publish_duration_ms\":4294967295") != nullptr);
+  assert(strstr(payload, "\"free_heap_bytes\":4294967295") != nullptr);
+  assert(strstr(payload, "\"oldest_sample_age_ms\":4294967295") != nullptr);
   assert(MQTT_BUFFER_BYTES >= 5 + 2 + strlen(MQTT_TOPIC) + MAX_PAYLOAD_BYTES);
   assert(MQTT_BUFFER_BYTES - REQUIRED_MQTT_BYTES < 128);
   // Exact-fit/NUL y truncado en la cola: ninguna publicación parcial elimina datos.
-  assert(serializeBatch(maximum, payload, maximumLength + 1, count, UINT32_MAX, UINT32_MAX) == maximumLength);
-  assert(serializeBatch(maximum, payload, maximumLength, count, UINT32_MAX, UINT32_MAX) == 0 && count == 0);
+  assert(serializeBatch(maximum, payload, maximumLength + 1, count, UINT32_MAX, UINT32_MAX, maximumDiagnostics) == maximumLength);
+  assert(serializeBatch(maximum, payload, maximumLength, count, UINT32_MAX, UINT32_MAX, maximumDiagnostics) == 0 && count == 0);
   assert(!publishBatch(maximum, payload, sizeof(payload), [](const char* body, size_t) {
     assert(strstr(body, "\"max_publish_duration_ms\":276") != nullptr);
     assert(strstr(body, "\"last_publish_duration_ms\":106") != nullptr);
     return false;
   }, 276, 106));
   assert(maximum.size() == 32);
-  serializeBatch(maximum, payload, sizeof(payload), count, UINT32_MAX, UINT32_MAX);
+  serializeBatch(maximum, payload, sizeof(payload), count, UINT32_MAX, UINT32_MAX, maximumDiagnostics);
   if (argc > 1) std::cout << payload << '\n'; // Fixture sintético para validar JSON extremo a extremo.
   else std::cout << "EcgCore OK: sample=" << sizeof(Sample)
     << " fifo=" << sizeof(Sample) * FIFO_CAPACITY

@@ -28,6 +28,8 @@ class CaptureMqttSessionTest(unittest.TestCase):
             "type": "ecg_batch", "device_id": "test", "source": "A0",
             "lead": "unknown", "acquisition_sampling_rate_hz": 200,
             "publish_interval_ms": 100, "dropped_samples": 7,
+            "queue_capacity": 512, "queue_depth": 300, "queue_high_watermark": 438,
+            "free_heap_bytes": 12000, "oldest_sample_age_ms": 1500,
             "samples": [
                 {"sample_index": 40, "time_ms": 1000, "value": 512},
                 {"sample_index": 41, "time_ms": 1005, "value": 0, "protocol": 'a,"b"'},

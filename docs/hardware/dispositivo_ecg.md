@@ -256,11 +256,11 @@ El intervalo nominal de publicación se encuentra actualmente alrededor de:
 
 equivalente a un objetivo de unas 10 publicaciones por segundo, que puede reducirse por las operaciones síncronas.
 
-Antes de #84 se publicaba solo la última lectura disponible, sobrescribiendo muestras ya adquiridas. La implementación actual conserva hasta 256 lecturas en una FIFO estática y publica hasta 32 por lote `ecg_batch`, con el objetivo de 100 ms entre publicaciones.
+Antes de #84 se publicaba solo la última lectura disponible, sobrescribiendo muestras ya adquiridas. La implementación actual conserva hasta 512 lecturas en una FIFO estática y publica hasta 32 por lote `ecg_batch`, con el objetivo de 100 ms entre publicaciones.
 
 El overflow rechaza lecturas nuevas y aumenta `dropped_samples`. Las pendientes solo se retiran tras el éxito local de `PubSubClient::publish()`; con QoS 0 esto no significa ACK del broker. La FIFO no reconstruye periodos en los que no se ejecutó `analogRead()`.
 
-La frecuencia efectiva y la continuidad de esta implementación están **pendientes de validación con hardware**. El [contrato de muestras](../architecture/formato_muestras_ecg.md) describe el lote, los contadores y la compatibilidad con el formato individual histórico.
+La frecuencia efectiva y la continuidad están medidas con hardware. `session_015` verifica FIFO512 y segmentos continuos, pero también 1871 descartes ante bloqueos acumulados; véase el [ensayo y sus límites](../architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015). El [contrato de muestras](../architecture/formato_muestras_ecg.md) describe el lote, los contadores y la compatibilidad con el formato individual histórico.
 
 ## Comunicación implementada
 
@@ -399,7 +399,7 @@ Las principales limitaciones del prototipo son:
 - señal sin validación clínica;
 - ausencia de etiquetas clínicas en las capturas propias;
 - frecuencia efectiva inferior o variable respecto a la frecuencia objetivo;
-- posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; validación física de #84 pendiente;
+- posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; tolerancia a bloqueos prolongados y reconexiones pendiente de ampliar;
 - dependencia de la calidad de contacto y colocación de los electrodos;
 - sensibilidad a movimiento, ruido y artefactos;
 - ausencia de calibración clínica del sistema.
@@ -410,7 +410,7 @@ Estas limitaciones delimitan el alcance experimental del dispositivo, pero no im
 
 Las tareas posteriores relacionadas con el dispositivo incluyen:
 
-- validar físicamente la conservación y publicación agrupada de lecturas;
+- caracterizar la conservación de lecturas ante bloqueos acumulados y reconexiones;
 - medir de forma reproducible la frecuencia efectiva;
 - validar la continuidad temporal de las capturas;
 - mejorar el tratamiento de ruido cuando sea necesario;

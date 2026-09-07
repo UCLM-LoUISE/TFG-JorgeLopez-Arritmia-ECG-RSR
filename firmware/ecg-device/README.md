@@ -247,9 +247,9 @@ Por tanto:
 200 Hz objetivo de adquisición ≠ 200 muestras/s transmitidas
 ```
 
-La Issue #84 sustituye esa sobrescritura por una FIFO estática de 256 lecturas y lotes de hasta 32 objetos. Se conserva el topic existente. Una cola llena rechaza lecturas nuevas e incrementa `dropped_samples`, sin sobrescribir las pendientes. Se comprueban 100 ms desde el inicio del envío anterior, con un lote como máximo por vuelta del loop; TLS puede alargar ese intervalo.
+La Issue #84 sustituye esa sobrescritura por una FIFO estática de 512 lecturas y lotes de hasta 32 objetos. Se conserva el topic existente. Una cola llena rechaza lecturas nuevas e incrementa `dropped_samples`, sin sobrescribir las pendientes. Se comprueban 100 ms desde el inicio del envío anterior, con un lote como máximo por vuelta del loop; TLS puede alargar ese intervalo.
 
-La FIFO cubre aproximadamente 1,28 s al objetivo (3072 bytes). El límite calculado del payload es 2355 bytes y PubSubClient dispone de 2432 bytes para payload, topic y cabeceras. El buffer de salida TLS usa 4096 bytes de aplicación para alojar un lote completo. Fórmula, contrato y semántica de diagnósticos: [formato de muestras](../../docs/architecture/formato_muestras_ecg.md#memoria-y-tamaño-máximo).
+La FIFO cubre aproximadamente 2,56 s al objetivo si empieza vacía (6144 bytes). El límite calculado del payload es 2505 bytes y PubSubClient dispone de 2560 bytes para payload, topic y cabeceras. El buffer de salida TLS usa 4096 bytes de aplicación para alojar un lote completo. Fórmula, contrato y semántica de diagnósticos: [formato de muestras](../../docs/architecture/formato_muestras_ecg.md#memoria-y-tamaño-máximo).
 
 ## Modo Serial Plotter
 
@@ -467,7 +467,7 @@ g++ -std=c++11 -Wall -Wextra -Werror -pedantic \
 /tmp/test_ecg_core
 ```
 
-Comprueba orden, overflow, wrap del índice/tiempo, JSON de extremos, límites de buffer, truncado y conservación tras fallo local. No añade entornos PlatformIO ni simula tiempos de WiFi/TLS.
+Comprueba orden, overflow, wrap del índice/tiempo, JSON de extremos, límites de buffer, truncado y conservación tras fallo local. Incluye esperas simuladas con oportunidades de adquisición para evaluar la capacidad y el drenaje de la FIFO; no reproduce el funcionamiento físico de WiFi/TLS ni añade entornos PlatformIO.
 
 ## Primera validación física: session_010
 
@@ -519,10 +519,20 @@ Resultado: la continuidad durante operación estable mejora físicamente y permi
 
 ## Validación de robustez ante latencia de red
 
+El ensayo posterior a `session_014` amplía la FIFO a **512 lecturas** y añade diagnósticos de cola, antigüedad y heap al lote. La compilación utiliza 38976/81920 bytes de RAM estática (47,6 %) y 397539/1044464 de flash. No implica que ese resto sea heap disponible durante TLS. `session_015` verifica la configuración y mide heap libre de 3768–5112 bytes antes de serializar.
+
+Las pruebas sintéticas cubren dos bloqueos cercanos de 1500 y 1050 ms sin pérdida, máximo de 438 entradas y posterior drenaje; un fallo de publicación de 1500 ms conserva las pendientes para reintentar. Un bloqueo de 3000 ms con 20 pendientes provoca 108 descartes, correctamente contabilizados. No se presentan estas simulaciones como reproducción exacta de `session_014`.
+
+La validación física de `session_015` conserva 13001 muestras en 79,345 s, a 163,841 Hz recibidos; CSV y RAW coinciden. Hay un segmento continuo de 39,716 s. Se absorben varios envíos aislados de 1,3–2,2 s sin nuevos descartes inmediatos, pero los bloqueos encadenados, hasta 3597 ms por envío, provocan 1871 descartes nuevos y diez saltos de índice. La muestra más antigua acumula hasta 10743 ms; al final la cola se recupera a 26 pendientes y 134 ms. La ampliación es una mejora parcial, no una solución a pérdidas bajo cualquier condición de red.
+
+`session_016`, con la misma configuración, recibe 15613 muestras en 83,451 s (187,080 Hz), con RAW y CSV idénticos y un tramo continuo de 42,977 s. Se observan dos saltos que suman 61 descartes nuevos (0,389 % del rango de índices), dt máximo de 256 ms, publicación máxima de 2606 ms y heap observado de 3768–5112 bytes. Al final la cola tiene 18 pendientes y 92 ms de edad. Esta variación entre sesiones confirma la dependencia de las condiciones de red, no una garantía de 200 Hz o de cero pérdidas.
+
+El [registro del ensayo y trabajo futuro](../../docs/architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015) contiene las métricas, el margen de memoria, los criterios de evaluación y la reversión. Permite aplazar el problema de latencia acumulada sin presentarlo como resuelto.
+
 1. `pio run -e d1_mini` y `pio run -e d1_mini -t upload` con las credenciales locales ya configuradas.
 2. Arrancar Mosquitto TLS, backend (`npm run dev`) y frontend (`npm run dev`).
 3. Esperar conexión estable; electrodos según el montaje habitual, permanecer quieto.
-4. Iniciar captura desde la web, registrar 30–60 s y detenerla; conservar CSV y TXT RAW.
+4. Iniciar captura desde la web, registrar 2–3 minutos para observar bloqueos intermitentes y detenerla; conservar CSV y TXT RAW.
 5. Calcular `(N-1)*1000/(time_final-time_inicial)`, mediana/media/p95/p99 de dt, conteos dt >20/50/100 ms, máximo, saltos de índice y delta de `dropped_samples` en TXT. Comprobar que las lecturas continúan durante publicaciones largas, que no aumenta el backlog y que existen segmentos continuos de al menos 2 s (condición necesaria, no suficiente, para estimar pulso).
 
 Índices consecutivos con huecos indican intervalos sin lectura; saltos de índice indican lecturas ausentes del flujo recibido, atribuibles a overflow sólo si los contadores lo sustentan. La estabilidad real de 200 Hz y la latencia extremo a extremo no se deducen de que compile. La tarea recurrente está medida en `session_012` y el ajuste a 160 MHz en `session_014`. Contar también intervalos >15 ms y saltos de índice, pues ambos interrumpen el trazo y el análisis del pulso.
@@ -677,7 +687,7 @@ La versión actual del firmware presenta, entre otras, las siguientes limitacion
 
 Las siguientes tareas relacionadas con el firmware incluyen:
 
-- validar físicamente la FIFO y la publicación de lotes;
+- caracterizar la tolerancia a bloqueos acumulados y reconexiones;
 - validar que se conserva el orden temporal tras reconexiones;
 - comprobar continuidad mediante `sample_index` y `time_ms`;
 - medir la frecuencia efectiva;

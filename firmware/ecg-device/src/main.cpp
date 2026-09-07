@@ -382,11 +382,14 @@ void publishEcgBatch() {
   }
 
   const uint32_t started = millis();
+  PublishDiagnostics diagnostics;
+  diagnostics.freeHeapBytes = ESP.getFreeHeap();
+  diagnostics.oldestSampleAgeMs = sampleQueue.size() ? started - sampleQueue.at(0).time_ms : 0;
   lastPublishOk = publishBatch(sampleQueue, mqttPayload, sizeof(mqttPayload),
     [](const char* payload, size_t length) {
       return mqttClient.publish(MQTT_TOPIC,
         reinterpret_cast<const uint8_t*>(payload), static_cast<unsigned int>(length), false);
-    }, maxPublishDurationMs, lastPublishDurationMs);
+    }, maxPublishDurationMs, lastPublishDurationMs, diagnostics);
   // El lote actual informa del intento anterior; su propio coste aún no se conoce.
   lastPublishDurationMs = millis() - started;
   if (lastPublishDurationMs > maxPublishDurationMs) maxPublishDurationMs = lastPublishDurationMs;

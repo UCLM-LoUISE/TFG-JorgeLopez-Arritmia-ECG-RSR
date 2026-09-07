@@ -440,7 +440,9 @@ Los campos `session_id` y `subject_id` se utilizan como identificadores pseudón
 
 El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware, actualmente establecida en 200 Hz. Esta frecuencia objetivo no debe confundirse con la frecuencia efectiva alcanzada durante la adquisición ni con la frecuencia de transmisión de muestras.
 
-El campo `publish_interval_ms` conserva el objetivo de 100 ms entre publicaciones. Una FIFO estática de 256 lecturas envía hasta 32 muestras por lote y cuenta el overflow en `dropped_samples`. Solo retira lecturas cuando PubSubClient acepta localmente el envío QoS 0; esto no es un ACK del broker. La FIFO no reconstruye lecturas omitidas mientras WiFi/TLS ocupa el bucle. La frecuencia efectiva y la continuidad del firmware corregido están **pendientes de validación con hardware**.
+El campo `publish_interval_ms` conserva el objetivo de 100 ms entre publicaciones. Una FIFO estática de 512 lecturas envía hasta 32 muestras por lote y cuenta el overflow en `dropped_samples`. Solo retira lecturas cuando PubSubClient acepta localmente el envío QoS 0; esto no es un ACK del broker. La FIFO no reconstruye lecturas omitidas mientras WiFi/TLS ocupa el bucle. Las capturas físicas verifican la mejora de continuidad, con pérdidas explícitas ante bloqueos acumulados. `session_015` mide 163,841 muestras recibidas/s y 1871 descartes nuevos; véase el [resultado y trabajo pendiente](docs/architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015).
+
+La validación física final de #84 es `session_016`: 15613 muestras en 83,451 s, 187,080 muestras recibidas/s y 61 descartes nuevos (0,389 % del rango de índices), todos contabilizados. No se afirma adquisición sin pérdidas ni 200 Hz efectivos. Los bloqueos prolongados WiFi/TLS quedan documentados como trabajo futuro en el [informe final](docs/architecture/issue_84_tolerancia_latencia.md#validación-física-final-session_016).
 
 ## Plataforma web ECG
 

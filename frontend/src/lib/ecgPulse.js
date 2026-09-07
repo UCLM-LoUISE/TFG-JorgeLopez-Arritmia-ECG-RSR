@@ -76,29 +76,7 @@ function getSignalRange(samples) {
   };
 }
 
-function assessExperimentalQuality(samples, range, options) {
-  const insufficient = (reason) => ({ sufficient: false, reason });
-  if (samples.length < 3) return insufficient("Continuidad insuficiente para estimar pulso.");
-  if (samples.some((sample) => sample.time_source && sample.time_source !== "recorded")) {
-    return insufficient("El tiempo fue generado o ajustado; solo se permite visualizarlo.");
-  }
-  const intervalMs = expectedSampleIntervalMs(samples);
-  if (!(intervalMs > 0) || intervalMs > options.maxSampleIntervalMs) {
-    return insufficient("Cadencia temporal insuficiente para este detector experimental.");
-  }
-  const latestTime = samples[samples.length - 1].time_ms;
-  if (latestTime - samples[0].time_ms < options.minAnalysisDurationMs) {
-    return insufficient("Se necesitan al menos 2 s continuos antes de estimar pulso.");
-  }
-  if (samples.some((sample) => sample.value <= options.saturationMargin ||
-      sample.value >= 1023 - options.saturationMargin)) {
-    return insufficient("Saturación ADC o señal fuera de rango.");
-  }
-  const recentRange = getSignalRange(samples.filter((sample) =>
-    sample.time_ms >= latestTime - options.recentQualityWindowMs));
-  if (range.spread < options.minSignalRange || recentRange.spread < options.minSignalRange) {
-    return insufficient("Señal reciente prácticamente plana o de amplitud insuficiente.");
-  }
+function getSignalVariation(samples) {
   const sortedValues = samples.map((sample) => sample.value).sort((a, b) => a - b);
   const robustRange = sortedValues[Math.floor((sortedValues.length - 1) * 0.95)] -
     sortedValues[Math.floor((sortedValues.length - 1) * 0.05)];
@@ -106,8 +84,46 @@ function assessExperimentalQuality(samples, range, options) {
   for (let index = 1; index < samples.length; index += 1) {
     totalVariation += Math.abs(samples[index].value - samples[index - 1].value);
   }
-  if (robustRange < options.minSignalRange ||
-      totalVariation / (samples.length - 1) > robustRange * options.maxRoughnessRatio) {
+  return { robustRange, meanVariation: totalVariation / (samples.length - 1) };
+}
+
+function assessExperimentalQuality(samples, range, options) {
+  const insufficient = (reason) => ({ sufficient: false, reason });
+  if (samples.length < 3) return insufficient("Continuidad insuficiente para estimar pulso.");
+  if (samples.some((sample) => sample.time_source && sample.time_source !== "recorded")) {
+    return insufficient("El tiempo fue generado o ajustado; solo se permite visualizarlo.");
+  }
+  const latestSample = samples[samples.length - 1];
+  // Edad de la primera lectura del lote al prepararlo, no latencia extremo a extremo.
+  // Guarda conservadora de actualidad en Directo; Replay analiza el tiempo registrado.
+  if (latestSample.mode !== "replay" && Number.isFinite(latestSample.oldest_sample_age_ms) &&
+      latestSample.oldest_sample_age_ms > options.maxRrIntervalMs) {
+    return insufficient("Datos recibidos con retraso; no se estima pulso actual hasta recuperar el directo.");
+  }
+  const intervalMs = expectedSampleIntervalMs(samples);
+  if (!(intervalMs > 0) || intervalMs > options.maxSampleIntervalMs) {
+    return insufficient("Cadencia temporal insuficiente para este detector experimental.");
+  }
+  const latestTime = latestSample.time_ms;
+  if (latestTime - samples[0].time_ms < options.minAnalysisDurationMs) {
+    return insufficient("Se necesitan al menos 2 s continuos antes de estimar pulso.");
+  }
+  if (samples.some((sample) => sample.value <= options.saturationMargin ||
+      sample.value >= 1023 - options.saturationMargin)) {
+    return insufficient("Saturación ADC o señal fuera de rango.");
+  }
+  const recentSamples = samples.filter((sample) =>
+    sample.time_ms >= latestTime - options.recentQualityWindowMs);
+  const recentRange = getSignalRange(recentSamples);
+  if (range.spread < options.minSignalRange || recentRange.spread < options.minSignalRange) {
+    return insufficient("Señal reciente prácticamente plana o de amplitud insuficiente.");
+  }
+  const variation = getSignalVariation(samples);
+  const recentVariation = getSignalVariation(recentSamples);
+  // Una cola ruidosa no puede quedar diluida por los segundos anteriores de señal estable.
+  if (variation.robustRange < options.minSignalRange ||
+      variation.meanVariation > variation.robustRange * options.maxRoughnessRatio ||
+      recentVariation.meanVariation > recentVariation.robustRange * options.maxRoughnessRatio) {
     return insufficient("Ruido o impulsos dominantes; calidad insuficiente para estimar pulso.");
   }
   return { sufficient: true, reason: "Guardas experimentales superadas; no implica calidad clínica." };

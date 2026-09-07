@@ -32,6 +32,8 @@ test("ecg_batch conserva todas las muestras válidas, orden, tiempo y herencia s
     type: "ecg_batch", device_id: "test", session_id: "synthetic", lead: "unknown",
     source: "A0", acquisition_sampling_rate_hz: 200, publish_interval_ms: 100,
     dropped_samples: 7, received_at: "2026-01-01T00:00:00Z",
+    queue_capacity: 512, queue_depth: 300, queue_high_watermark: 438,
+    free_heap_bytes: 12000, oldest_sample_age_ms: 1500,
     samples: Object.freeze([Object.freeze({ value: 501, sample_index: 20, time_ms: 105 }),
       Object.freeze({ value: 502, sample_index: 21, time_ms: 111, lead: "unknown" })])
   });
@@ -162,6 +164,49 @@ test("saturación, planitud, ruido extremo e impulsos no producen BPM aparenteme
     assert.equal(result.quality.sufficient, false);
     assertFiniteNumbers(result);
   }
+});
+
+test("el ruido extremo reciente invalida el pulso aunque el historial conserve intervalos aceptables", () => {
+  const samples = syntheticSamples();
+  assert.equal(estimateExperimentalPulse(samples).pulseBpm, 75);
+  for (const noisySampleCount of [200, 300]) {
+    const noisyTail = samples.map((sample, index) => Object.freeze({
+      ...sample,
+      value: index >= samples.length - noisySampleCount ? (index % 2 ? 900 : 100) : sample.value
+    }));
+    const before = JSON.stringify(noisyTail);
+    const result = estimateExperimentalPulse(Object.freeze(noisyTail));
+    assert.equal(result.quality.sufficient, false);
+    assert.equal(result.pulseBpm, null);
+    assert.equal(result.intervalsUsed, 0);
+    assert.deepEqual(result.peaks, []);
+    assertFiniteNumbers(result);
+    assert.equal(JSON.stringify(noisyTail), before);
+  }
+});
+
+test("un lote atrasado no presenta pulso actual y la recepción fresca recupera el análisis", () => {
+  const samples = syntheticSamples();
+  const batch = (rawSamples, age) => samplesFromMessage({
+    type: "ecg_batch", oldest_sample_age_ms: age, samples: rawSamples
+  }).map(Object.freeze);
+  const delayed = Object.freeze([
+    ...samples.slice(0, -32), ...batch(samples.slice(-32), 2201)
+  ]);
+  const before = JSON.stringify(delayed);
+  const result = estimateExperimentalPulse(delayed);
+  assert.equal(result.quality.sufficient, false);
+  assert.match(result.quality.reason, /Datos recibidos con retraso/);
+  assert.equal(result.pulseBpm, null);
+  assert.equal(result.intervalsUsed, 0);
+  assert.equal(JSON.stringify(delayed), before);
+  const recovered = [...delayed, ...batch(syntheticSamples(1632).slice(1600), 160)];
+  assert.equal(estimateExperimentalPulse(recovered).pulseBpm, 75);
+  const atAgeLimit = [...samples.slice(0, -32), ...batch(samples.slice(-32), 2200)];
+  assert.equal(estimateExperimentalPulse(atAgeLimit).pulseBpm, 75);
+  assert.equal(estimateExperimentalPulse(samples).pulseBpm, 75);
+  const replay = delayed.map((sample) => ({ ...sample, mode: "replay", time_source: "recorded" }));
+  assert.equal(estimateExperimentalPulse(replay).pulseBpm, 75);
 });
 
 test("Replay conserva valores y gaps; los tiempos generados o reajustados no justifican pulso", () => {

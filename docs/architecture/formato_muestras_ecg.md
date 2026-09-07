@@ -16,7 +16,7 @@ El objetivo es mantener una estructura de datos sencilla, trazable y ampliable q
 - intervalo de publicación;
 - valor analógico adquirido.
 
-La primera versión de este documento se elaboró durante el Sprint 2. La Issue #84 incorpora el contrato de lotes descrito aquí; las capturas `session_010` a `session_014` documentan su cadencia medida y las pérdidas que aún persisten bajo latencia de red prolongada.
+La primera versión de este documento se elaboró durante el Sprint 2. La Issue #84 incorpora el contrato de lotes descrito aquí; las capturas `session_010` a `session_016` documentan su cadencia medida y las pérdidas que aún persisten bajo latencia de red prolongada.
 
 El sistema tiene carácter experimental y no diagnóstico.
 
@@ -308,7 +308,7 @@ No debe confundirse con una marca temporal clínica absoluta.
 
 ## Conservación y límites: pérdidas A y B
 
-Antes de #84 se sobrescribían las lecturas intermedias antes de MQTT (pérdida A). Ahora una FIFO estática conserva 256 entradas en orden. Si se llena, rechaza la lectura nueva y aumenta `dropped_samples`; el índice avanza igualmente, haciendo observable el descarte. No sobrescribe las pendientes.
+Antes de #84 se sobrescribían las lecturas intermedias antes de MQTT (pérdida A). Ahora una FIFO estática conserva 512 entradas en orden. Si se llena, rechaza la lectura nueva y aumenta `dropped_samples`; el índice avanza igualmente, haciendo observable el descarte. No sobrescribe las pendientes.
 
 Una llamada que no llega a ejecutarse por ocupación del loop (pérdida B) no crea entrada ni índice. El hueco aparece en `time_ms`; no se generan lecturas de compensación. Por tanto:
 
@@ -445,6 +445,17 @@ Se mantiene `ecg/devices/ecg_001/samples`. Ejemplo ilustrativo del JSON implemen
 | `max_sample_gap_ms` | Máximo intervalo entre llamadas de adquisición desde arranque, incluidas lecturas descartadas |
 | `max_publish_duration_ms` | Máximo tiempo de serialización + `publish()` desde arranque; el lote actual sólo puede informar de envíos anteriores |
 | `last_publish_duration_ms` | Duración de serialización + publicación del intento anterior, también si falló; cero antes del primer intento. No es un máximo ni la duración del lote que lo contiene |
+| `queue_capacity` | Capacidad configurada de FIFO: 512 desde el ensayo posterior a `session_014` |
+| `queue_depth` | Lecturas pendientes justo antes de serializar, incluidas las del lote que se enviará |
+| `queue_high_watermark` | Máxima ocupación de FIFO desde arranque; no se reinicia al iniciar captura ni al retirar muestras |
+| `free_heap_bytes` | Heap libre observado en loop antes de serializar con TLS conectado; no incluye mínimos transitorios del handshake ni mide fragmentación |
+| `oldest_sample_age_ms` | Antigüedad de la lectura más antigua pendiente al preparar el lote, en reloj del dispositivo; resta uint32 que admite rollover. No es latencia extremo a extremo |
+
+Estos cinco diagnósticos se incorporan después de `session_014`, sin cambiar los objetos `samples`. Son opcionales para consumidores históricos: su ausencia significa que no hay medición, no cero. El TXT RAW conserva los campos completos; el CSV mantiene sus columnas de muestras. Cada diagnóstico corresponde al lote, no a una medición individual de cada lectura.
+
+`session_015` los valida con `queue_capacity = 512`: heap libre observado de 3768–5112 bytes y edad máxima pendiente de 10743 ms. El incremento de 1871 descartes coincide con todos los índices ausentes; persisten pérdidas ante envíos largos encadenados. El [informe del ensayo](issue_84_tolerancia_latencia.md#resultado-físico-session_015) evita confundir éxito de serialización y almacenamiento con integridad total de la captura.
+
+El [control `session_016`](issue_84_tolerancia_latencia.md#validación-física-final-session_016) conserva 15613 muestras a 187,080 Hz recibidos, con dos saltos que explican los 61 descartes nuevos y 42,977 s como mayor tramo continuo. El resultado es compatible con una adquisición útil para el prototipo y pérdidas puntuales observables, no con una garantía de retención completa.
 
 Los máximos no se reinician al iniciar una captura: una conexión inicial lenta puede dominarlos. Para evaluar estabilidad se calculan dt del CSV y el incremento de `dropped_samples` entre mensajes RAW del tramo estable; no se exige contador absoluto cero.
 
@@ -452,16 +463,16 @@ Los máximos no se reinician al iniciar una captura: una conexión inicial lenta
 
 Las cotas se calculan en `lib/EcgCore/src/EcgCore.h` con los identificadores configurados, todos los uint32 a diez dígitos y ADC hasta 1023:
 
-- cabecera JSON: como máximo 370 bytes;
+- cabecera JSON: como máximo 520 bytes;
 - objeto de muestra: 61 bytes; 32 objetos, 31 comas y cierre `]}`;
-- payload máximo: `370 + 32 × 61 + 31 + 2 = 2355` bytes; buffer C de 2356 con NUL;
-- reserva MQTT: `5 + 2 + 27 + 2355 = 2389` bytes (cabecera máxima de PubSubClient, longitud del topic y topic);
-- buffer MQTT: 2432 bytes, redondeado al bloque superior de 128, margen 43 bytes;
-- FIFO: 256 × 12 = 3072 bytes en ESP8266, aproximadamente 1,28 s al objetivo. No cubre desconexiones indefinidas.
+- payload máximo: `520 + 32 × 61 + 31 + 2 = 2505` bytes; buffer C de 2506 con NUL;
+- reserva MQTT: `5 + 2 + 27 + 2505 = 2539` bytes (cabecera máxima de PubSubClient, longitud del topic y topic);
+- buffer MQTT: 2560 bytes, redondeado al bloque superior de 128, margen 21 bytes;
+- FIFO: 512 × 12 = 6144 bytes en ESP8266, aproximadamente 2,56 s al objetivo si empieza vacía. No cubre desconexiones indefinidas.
 
 32 entradas/lote supera las 20 esperadas por 100 ms a 200 Hz, dando margen teórico para drenar backlog. No supone que se alcancen 320 muestras/s: los 100 ms se cuentan desde el inicio del envío, y TLS puede tardar más. Se publica como máximo un lote por vuelta del loop.
 
-Tras `session_011`, una tarea recurrente cooperativa del core comprueba adquisición durante las cesiones de CPU de red, además del loop. Ejecuta en contexto de usuario, sin ISR, con el mismo control de vencimiento de 5 ms y sin compensar lecturas pasadas. El registro de la tarea reserva memoria una vez; las lecturas no reservan. Las muestras añadidas durante un envío permanecen para el siguiente lote. Las secciones sin cesiones pueden seguir causando huecos: véanse las [mediciones y validación pendiente](../../firmware/ecg-device/README.md#segunda-validación-física-session_011).
+Tras `session_011`, una tarea recurrente cooperativa del core comprueba adquisición durante las cesiones de CPU de red, además del loop. Ejecuta en contexto de usuario, sin ISR, con el mismo control de vencimiento de 5 ms y sin compensar lecturas pasadas. El registro de la tarea reserva memoria una vez; las lecturas no reservan. Las muestras añadidas durante un envío permanecen para el siguiente lote. Las secciones sin cesiones pueden seguir causando huecos: véanse las [mediciones de adquisición cooperativa](../../firmware/ecg-device/README.md#segunda-validación-física-session_011).
 
 `session_012` valida esa mejora a 80 MHz: 178,285 Hz efectivos, sin nuevos descartes ni saltos de índice, ningún intervalo >20 ms y máximo de 19 ms. Quedan 179 intervalos >15 ms que cortan el trazo. La configuración posterior usa CPU a 160 MHz, recomendada por BearSSL para TLS; no cambia el contrato ni convierte los 200 Hz nominales en una garantía.
 
@@ -507,7 +518,7 @@ El formato actual presenta las siguientes limitaciones:
 
 ## Decisión técnica vigente
 
-El estado implementado, con cadencia medida y pérdidas puntuales documentadas en `session_014`, es:
+El estado implementado, con cadencia medida y pérdidas puntuales documentadas en `session_014` a `session_016`, es:
 
 ```text
 Adquisición objetivo:

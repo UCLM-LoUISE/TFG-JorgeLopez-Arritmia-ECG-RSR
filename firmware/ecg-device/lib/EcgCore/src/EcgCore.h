@@ -17,9 +17,10 @@ constexpr uint32_t PUBLISH_INTERVAL_MS = 100;
 
 // 20 lecturas/100 ms nominales. 32 permite drenar backlog (320/s teóricos).
 constexpr size_t MAX_BATCH_SAMPLES = 32;
-// 256 * sizeof(Sample) = 3072 bytes en ESP8266; 1.28 s al objetivo.
+// 512 * sizeof(Sample) = 6144 bytes en ESP8266; 2.56 s al objetivo.
+// +3072 bytes frente a session_014; margen para esperas de red de 1.5 s.
 // Una desconexión más larga pierde lecturas nuevas de forma contabilizada.
-constexpr size_t FIFO_CAPACITY = 256;
+constexpr size_t FIFO_CAPACITY = 512;
 
 struct Sample {
   uint32_t sample_index;
@@ -34,7 +35,9 @@ constexpr size_t MAX_HEADER_BYTES = sizeof(
   "\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\","
   "\"acquisition_sampling_rate_hz\":4294967295,\"publish_interval_ms\":4294967295,"
   "\"dropped_samples\":4294967295,\"max_sample_gap_ms\":4294967295,"
-  "\"max_publish_duration_ms\":4294967295,\"last_publish_duration_ms\":4294967295,\"samples\":[") - 1
+  "\"max_publish_duration_ms\":4294967295,\"last_publish_duration_ms\":4294967295,"
+  "\"queue_capacity\":4294967295,\"queue_depth\":4294967295,\"queue_high_watermark\":4294967295,"
+  "\"free_heap_bytes\":4294967295,\"oldest_sample_age_ms\":4294967295,\"samples\":[") - 1
   + sizeof(DEVICE_ID) - 1 + sizeof(SESSION_ID) - 1 + sizeof(SUBJECT_ID) - 1;
 constexpr size_t MAX_SAMPLE_BYTES = sizeof(
   "{\"sample_index\":4294967295,\"time_ms\":4294967295,\"value\":1023}") - 1;
@@ -47,7 +50,7 @@ constexpr size_t REQUIRED_MQTT_BYTES = 5 + 2 + sizeof(MQTT_TOPIC) - 1 + MAX_PAYL
 constexpr size_t MQTT_BUFFER_BYTES = ((REQUIRED_MQTT_BYTES + 127) / 128) * 128;
 static_assert(MQTT_BUFFER_BYTES <= UINT16_MAX, "Buffer PubSubClient fuera de rango");
 // BearSSL 3.1.2 redondea el fragmento a potencias de dos. El paquete máximo
-// de 2389 bytes necesita 4096 de aplicación, no basta un buffer de 2432.
+// necesita 4096 de aplicación (véase REQUIRED_MQTT_BYTES), no basta 2048.
 // Sustituye TX por defecto de 512: +3584 bytes de heap TLS, sin cambiar RX.
 constexpr size_t TLS_TX_BUFFER_BYTES = 4096;
 static_assert(REQUIRED_MQTT_BYTES <= TLS_TX_BUFFER_BYTES, "El lote no cabe en un fragmento TLS");
@@ -88,10 +91,12 @@ class SampleQueue {
     }
     samples_[(head_ + size_) % FIFO_CAPACITY] = sample;
     ++size_;
+    if (size_ > highWatermark_) highWatermark_ = size_;
     return true;
   }
 
   size_t size() const { return size_; }
+  size_t highWatermark() const { return highWatermark_; }
   uint32_t nextIndex() const { return nextIndex_; }
   uint32_t droppedSamples() const { return droppedSamples_; }
   uint32_t maxSampleGapMs() const { return maxSampleGapMs_; }
@@ -108,6 +113,7 @@ class SampleQueue {
   Sample samples_[FIFO_CAPACITY] = {};
   size_t head_ = 0;
   size_t size_ = 0;
+  size_t highWatermark_ = 0;
   uint32_t nextIndex_ = 0;
   uint32_t droppedSamples_ = 0;
   uint32_t previousTime_ = 0;
@@ -116,9 +122,17 @@ class SampleQueue {
   bool acquiring_ = false;
 };
 
+// Snapshot tomado en loop antes de serializar; cero en pruebas sin dispositivo.
+// No se consulta heap ni se serializa desde la tarea de adquisición.
+struct PublishDiagnostics {
+  uint32_t freeHeapBytes = 0;
+  uint32_t oldestSampleAgeMs = 0;
+};
+
 inline size_t serializeBatch(const SampleQueue& queue, char* payload, size_t capacity,
                              size_t& sampleCount, uint32_t maxPublishDurationMs = 0,
-                             uint32_t lastPublishDurationMs = 0) {
+                             uint32_t lastPublishDurationMs = 0,
+                             const PublishDiagnostics& diagnostics = PublishDiagnostics()) {
   sampleCount = 0;
   if (!payload || capacity == 0 || queue.size() == 0) return 0;
   int written = snprintf(payload, capacity,
@@ -126,14 +140,20 @@ inline size_t serializeBatch(const SampleQueue& queue, char* payload, size_t cap
     "\"protocol\":\"mqtt_tls\",\"source\":\"A0\",\"lead\":\"unknown\","
     "\"acquisition_sampling_rate_hz\":%lu,\"publish_interval_ms\":%lu,"
     "\"dropped_samples\":%lu,\"max_sample_gap_ms\":%lu,\"max_publish_duration_ms\":%lu,"
-    "\"last_publish_duration_ms\":%lu,\"samples\":[",
+    "\"last_publish_duration_ms\":%lu,\"queue_capacity\":%lu,\"queue_depth\":%lu,"
+    "\"queue_high_watermark\":%lu,\"free_heap_bytes\":%lu,\"oldest_sample_age_ms\":%lu,\"samples\":[",
     DEVICE_ID, SESSION_ID, SUBJECT_ID,
     static_cast<unsigned long>(ACQUISITION_SAMPLING_RATE_HZ),
     static_cast<unsigned long>(PUBLISH_INTERVAL_MS),
     static_cast<unsigned long>(queue.droppedSamples()),
     static_cast<unsigned long>(queue.maxSampleGapMs()),
     static_cast<unsigned long>(maxPublishDurationMs),
-    static_cast<unsigned long>(lastPublishDurationMs));
+    static_cast<unsigned long>(lastPublishDurationMs),
+    static_cast<unsigned long>(FIFO_CAPACITY),
+    static_cast<unsigned long>(queue.size()),
+    static_cast<unsigned long>(queue.highWatermark()),
+    static_cast<unsigned long>(diagnostics.freeHeapBytes),
+    static_cast<unsigned long>(diagnostics.oldestSampleAgeMs));
   if (written < 0 || static_cast<size_t>(written) >= capacity) return 0;
   size_t used = static_cast<size_t>(written);
   const size_t count = queue.size() < MAX_BATCH_SAMPLES ? queue.size() : MAX_BATCH_SAMPLES;
@@ -157,10 +177,11 @@ inline size_t serializeBatch(const SampleQueue& queue, char* payload, size_t cap
 template <typename Publish>
 bool publishBatch(SampleQueue& queue, char* payload, size_t capacity,
                   Publish publish, uint32_t maxPublishDurationMs = 0,
-                  uint32_t lastPublishDurationMs = 0) {
+                  uint32_t lastPublishDurationMs = 0,
+                  const PublishDiagnostics& diagnostics = PublishDiagnostics()) {
   size_t count = 0;
   const size_t length = serializeBatch(queue, payload, capacity, count,
-                                       maxPublishDurationMs, lastPublishDurationMs);
+                                       maxPublishDurationMs, lastPublishDurationMs, diagnostics);
   if (length == 0 || !publish(payload, length)) return false;
   // QoS 0: aceptación local de la librería. NO es ACK del broker/backend.
   queue.acceptPublished(count);

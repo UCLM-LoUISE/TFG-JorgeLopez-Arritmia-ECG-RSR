@@ -344,7 +344,7 @@ Controles disponibles:
 
 El eje X utiliza `time_ms` cuando existe. El intervalo esperado es el menor entre `1000 / acquisition_sampling_rate_hz` y la mediana de los `dt` positivos recientes; si falta la frecuencia nominal, se utiliza la mediana. Un `dt` mayor que tres intervalos esperados inicia otro segmento con `moveTo()`. El margen de tres intervalos tolera jitter pequeño sin convertir los 100 ms históricos entre puntos en una señal continua nominal de 200 Hz. También se corta ante índices no consecutivos, tiempos ausentes/no crecientes, reajustes y cambios de dispositivo/sesión. Los puntos aislados permanecen visibles y no se interpola a través del hueco.
 
-En Directo, un reloj de presentación sobre el mismo buffer RAW desacopla la llegada de lotes y el refresco `requestAnimationFrame`. Su retraso local objetivo es **150 ms**: un periodo nominal de publicación de 100 ms y 50 ms de margen. Se muestran únicamente muestras ya recibidas cuyo tiempo ha alcanzado el cursor; no se generan valores, no se añade otra cola y el almacenamiento sigue limitado a 12000 muestras. El cursor se detiene al alcanzar la última muestra y se reancla ante backlog/reinicio. Este retraso no es una medida de latencia extremo a extremo ni garantiza fluidez si TLS bloquea durante más tiempo; queda pendiente comprobarlo con hardware y navegador.
+En Directo, un reloj de presentación sobre el mismo buffer RAW desacopla la llegada de lotes y el refresco `requestAnimationFrame`. Su retraso local objetivo es **150 ms**: un periodo nominal de publicación de 100 ms y 50 ms de margen. Se muestran únicamente muestras ya recibidas cuyo tiempo ha alcanzado el cursor; no se generan valores, no se añade otra cola y el almacenamiento sigue limitado a 12000 muestras. El cursor se detiene al alcanzar la última muestra y se reancla ante backlog/reinicio. Este retraso no es una medida de latencia extremo a extremo ni garantiza fluidez si TLS bloquea durante más tiempo; `session_016` es la validación física final de la cadena y su representación. No se han medido FPS ni latencia extremo a extremo.
 
 Congelar conserva también el cursor visual. Replay utiliza exclusivamente su propio reloj y sus controles. La estimación de pulso se recalcula al cambiar las muestras o la ventana de análisis, no en cada frame del reloj visual.
 
@@ -388,7 +388,8 @@ La lógica conserva únicamente el tramo continuo más reciente y aplica guardas
 - tiempo registrado, intervalo esperado no superior a 20 ms y al menos 2 s continuos;
 - ausencia de valores próximos a saturación (`≤2` o `≥1021`);
 - amplitud mínima de 35 cuentas ADC, también en el último segundo;
-- rango entre percentiles 5 y 95 de al menos 35 cuentas y variación absoluta media no superior al 25 % de ese rango, para rechazar ruido/impulsos dominantes;
+- rango entre percentiles 5 y 95 de al menos 35 cuentas en el tramo analizado; variación absoluta media no superior al 25 % del rango robusto, comprobada tanto en el tramo como en el último segundo, para rechazar ruido/impulsos dominantes recientes;
+- en Directo, si el lote informa `oldest_sample_age_ms > 2200`, se suspende la estimación actual hasta recibir datos frescos; es una guarda conservadora basada en la primera lectura del lote al prepararlo, no una medida de latencia total. El campo es opcional para formatos históricos y no limita Replay;
 - máximos locales sobre `mínimo + 0.65 · rango`, separados al menos 300 ms y con anchura sobre el umbral entre 20 y 180 ms;
 - tres intervalos R-R consecutivos aceptados entre 300 y 2200 ms, cuyo promedio produce el pulso aproximado.
 
@@ -613,7 +614,11 @@ npm run build
 npm run preview
 ```
 
-La validación automática de #84 incluye `npm test` (19 pruebas correctas), `npm run lint` y `npm run build` (37 módulos). El runner existente incorpora ocho pruebas de batch/RAW, continuidad y reinicios, métricas, reloj visual, pulso, señal insuficiente y Replay, sin nuevos archivos de tests. La simulación temporal de lotes de 100 ms produce 60 posiciones de cursor en 60 frames, frente a 10 cambios del último tiempo recibido; esto comprueba el reloj, no FPS reales de navegador ni rendimiento físico.
+La validación automática de #84 incluye `npm test` (21 pruebas correctas), `npm run lint` y `npm run build` (37 módulos). El runner existente incorpora diez pruebas de batch/RAW, continuidad y reinicios, métricas, reloj visual, pulso, señal insuficiente, ruido reciente, datos atrasados y Replay, sin nuevos archivos de tests. La simulación temporal de lotes de 100 ms produce 60 posiciones de cursor en 60 frames, frente a 10 cambios del último tiempo recibido; esto comprueba el reloj, no FPS reales de navegador ni rendimiento físico.
+
+La revisión de `session_015` detectó dos fallos de guardas: 1–1,5 s de ruido sintético intenso podían quedar diluidos por el historial y conservar 75 bpm anteriores; recibir un lote con muestras antiguas renovaba la recepción sin garantizar actualidad. Ambas regresiones están cubiertas. Reproduciendo los 589 lotes, la protección de antigüedad retira 25 estimaciones que antes se mostraban y quedan 444 lotes con BPM.
+
+Los 141 bpm de la imagen se reproducen como `60000 / media(474, 465, 335) = 141,287`; no hay error aritmético. Los candidatos dependen de umbral y anchura sobre RAW: un máximo de 528 ADC y 25 ms se acepta, mientras otro próximo de 586 ADC queda fuera por anchura de 185 ms. Sin referencia anotada esto no identifica cuál corresponde a una onda R ni valida los 141 bpm. Las nuevas guardas no ajustan parámetros a esta captura ni convierten el algoritmo en detector QRS validado.
 
 La evidencia histórica registrada durante el rediseño incluye:
 

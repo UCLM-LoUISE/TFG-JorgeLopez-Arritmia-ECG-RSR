@@ -314,11 +314,11 @@ Por ello deben distinguirse tres conceptos:
 
 Antes de #84 se transmitía únicamente la muestra más reciente disponible en cada publicación, sobrescribiendo lecturas intermedias ya adquiridas (pérdida A).
 
-La implementación de #84 utiliza una FIFO estática de 256 lecturas y hasta 32 muestras por lote, manteniendo el objetivo de publicación de 100 ms. Cuando la cola se llena se rechaza la lectura nueva y se incrementa `dropped_samples`; las pendientes conservan su orden.
+La implementación de #84 utiliza una FIFO estática de 512 lecturas y hasta 32 muestras por lote, manteniendo el objetivo de publicación de 100 ms. Cuando la cola se llena se rechaza la lectura nueva y se incrementa `dropped_samples`; las pendientes conservan su orden.
 
 Solo se retira el lote cuando `PubSubClient::publish()` devuelve éxito local. MQTT QoS 0 no proporciona ACK del broker ni confirmación extremo a extremo.
 
-La FIFO no reconstruye intervalos en los que `analogRead()` no se ejecutó por ocupación del bucle (pérdida B). `sample_index` y `time_ms` permiten estudiar ambas limitaciones. La frecuencia efectiva y la continuidad están **pendientes de validación con hardware**; véase el [contrato y sus contadores](formato_muestras_ecg.md).
+La FIFO no reconstruye intervalos en los que `analogRead()` no se ejecutó por ocupación del bucle (pérdida B). `sample_index` y `time_ms` permiten estudiar ambas limitaciones. La frecuencia efectiva y la continuidad están medidas en capturas físicas; persisten descartes ante bloqueos acumulados, documentados en [session_015](issue_84_tolerancia_latencia.md#resultado-físico-session_015). Véase también el [contrato y sus contadores](formato_muestras_ecg.md).
 
 ## Backend Node.js
 
@@ -472,7 +472,7 @@ La arquitectura presenta actualmente las siguientes limitaciones:
 - señal sin validación clínica;
 - ausencia de ground truth clínico en las capturas propias;
 - frecuencia efectiva inferior o variable respecto al objetivo;
-- posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; validación física de #84 pendiente;
+- posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; tolerancia a bloqueos prolongados y reconexiones pendiente de ampliar;
 - almacenamiento persistente basado actualmente en ficheros locales;
 - modelos ML todavía no integrados en el flujo en tiempo real;
 - estimaciones de pulso y picos con carácter experimental.
@@ -481,7 +481,7 @@ La arquitectura presenta actualmente las siguientes limitaciones:
 
 Las siguientes tareas relacionadas con esta arquitectura incluyen:
 
-- validar físicamente la conservación de lecturas y el envío agrupado;
+- caracterizar la conservación de lecturas ante bloqueos acumulados y reconexiones;
 - medir frecuencia efectiva y continuidad temporal;
 - integrar los modelos seleccionados;
 - aplicar inferencia sobre señal propia;
@@ -510,4 +510,4 @@ El sistema utiliza tres electrodos físicos, pero adquiere un único canal anal�
 
 La frecuencia objetivo actual es de 200 Hz, aunque debe distinguirse de la frecuencia efectiva y de la frecuencia de muestras retenidas durante la transmisión.
 
-La arquitectura permite adquirir, transmitir, recibir, almacenar y visualizar señal ECG experimental. La validación física de la FIFO y de los lotes de #84, y la integración posterior de modelos, constituyen los siguientes pasos técnicos.
+La arquitectura permite adquirir, transmitir, recibir, almacenar y visualizar señal ECG experimental. La FIFO y los lotes de #84 están medidos físicamente, con `session_016` como validación final; quedan como trabajo futuro la tolerancia a bloqueos acumulados, la estabilidad tras reconexiones y la integración de modelos.

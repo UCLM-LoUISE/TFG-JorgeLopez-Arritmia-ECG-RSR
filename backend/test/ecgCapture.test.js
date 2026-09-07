@@ -48,6 +48,8 @@ test("batch retains order and inherited metadata with one RAW and one CSV append
     type: "ecg_batch", device_id: "test-device", protocol: "mqtt_tls",
     source: "A0", lead: "unknown", acquisition_sampling_rate_hz: 200,
     publish_interval_ms: 100, dropped_samples: 17,
+    queue_capacity: 512, queue_depth: 300, queue_high_watermark: 438,
+    free_heap_bytes: 12000, oldest_sample_age_ms: 1500,
     samples: [
       { sample_index: 40, time_ms: 1000, value: 512 },
       { sample_index: 41, time_ms: 1005, value: 1023, protocol: 'custom,"quoted"' },
@@ -56,6 +58,8 @@ test("batch retains order and inherited metadata with one RAW and one CSV append
   };
   const before = JSON.stringify(message);
   const normalized = normalizeEcgMessage(Buffer.from(before), topic);
+  for (const field of ["queue_capacity", "queue_depth", "queue_high_watermark",
+    "free_heap_bytes", "oldest_sample_age_ms"]) assert.equal(normalized[field], message[field]);
   store.recordMessage(normalized, before);
   assert.equal(writes.length, 2);
   assert.ok(writes[0][0].endsWith("captura_mqtt_original.txt"));
