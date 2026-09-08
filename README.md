@@ -54,7 +54,7 @@ frontend/             # Visor web React/Vite para señal en directo y replay
 
 ml/
 ├── README.md          # Entrada rápida al área de Machine Learning
-├── configs/           # Configuraciones declarativas de futuros experimentos
+├── configs/           # Configuraciones declarativas y decisión congelada del #85
 ├── data/
 │   ├── raw/          # Datasets originales sin modificar
 │   ├── manifests/    # Identidad, procedencia y esquema de los datasets
@@ -346,6 +346,8 @@ Los notebooks históricos `01`–`04` se conservan como evidencia del Sprint 01.
 ```text
 ml/notebooks/05_exploracion_dataset_ecg_v2.ipynb
 ml/notebooks/06_preparacion_particionado_ecg_v2.ipynb
+ml/notebooks/07_seleccion_modelos_clasicos_ecg_v2.ipynb
+ml/notebooks/08_evaluacion_final_modelo_clasico_ecg_v2.ipynb
 ```
 
 El notebook `05` caracteriza exclusivamente el conjunto de desarrollo y verifica su identidad mediante el manifiesto canónico. El notebook `06` genera una única partición estratificada y compatible con grupos de señales exactamente iguales. La definición persistida se encuentra en:
@@ -360,6 +362,8 @@ Todos los modelos clásicos evaluados dentro de esta línea de clasificación de
 
 Los modelos temporales y basados en Transformers se estudiarán posteriormente sobre registros ECG continuos de la MIT-BIH Arrhythmia Database original, dentro de la línea experimental de clasificación de ritmos cardíacos. Esta segunda línea dispondrá de su propio protocolo de preparación y particionado, con separación por paciente o registro para evitar fugas de información.
 
+El #85 completó la selección en 07 y la evaluación final en 08: LightGBM obtuvo macro-F1 0,921320 y balanced accuracy 0,902811 sobre latidos segmentados. Con los artefactos locales existentes, la reejecución verifica y muestra la decisión congelada sin repetir la selección ni abrir de nuevo el test. Las limitaciones y evidencias están en [el informe del #85](docs/ml/issue_85_modelos_clasicos_ecg.md).
+
 La guía completa del flujo reproducible se encuentra en [`docs/ml/README.md`](docs/ml/README.md).
 
 ## Línea experimental 2: detección y clasificación de ritmos cardíacos
@@ -367,6 +371,8 @@ La guía completa del flujo reproducible se encuentra en [`docs/ml/README.md`](d
 La segunda línea experimental utilizará la versión original de la [MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/1.0.0/), distribuida por PhysioNet. A diferencia del dataset de Kaggle empleado para clasificación de latidos individuales, esta base de datos conserva registros ECG continuos y anotaciones temporales, lo que permite estudiar patrones que dependen de la evolución de la señal a lo largo del tiempo.
 
 Esta línea dispondrá de un protocolo experimental independiente. La preparación de los datos, la selección de ritmos y la generación de ventanas temporales se definirán a partir de una auditoría específica del dataset. Las particiones se realizarán por paciente o registro para reducir el riesgo de fuga de información entre entrenamiento, validación y prueba.
+
+La [auditoría del #86](docs/ml/issue_86_auditoria_mitbih_original.md) ya está completada: 48 registros, 47 grupos de sujetos y 15 etiquetas de ritmo. 201/202 comparten grupo. La fuente canónica está en `ml/data/raw/mitbih_original/1.0.0/`; todavía no se han creado ventanas ni splits de ritmos.
 
 Sobre esta representación temporal se estudiarán modelos clásicos de referencia y, posteriormente, arquitecturas como 1D-CNN, RNN, LSTM, BiLSTM, TCN y modelos basados en Transformers como TST y PatchTST.
 
@@ -756,7 +762,11 @@ En el Sprint 5 se consolidó la reproducibilidad del flujo experimental de Machi
 * separación del conjunto de desarrollo respecto al test;
 * definición de F1 macro como métrica principal para la selección de modelos;
 * revisión y documentación del protocolo experimental;
-* organización y documentación del área `ml/`;
+* incorporación de los manifiestos y particiones necesarios, sin dar por completadas las tareas generales #73 y #74;
 * preparación de la base metodológica para cerrar la clasificación de latidos en el Sprint 6.
 
-El Sprint 6 se centra en cerrar de forma reproducible la clasificación de latidos ECG con modelos clásicos, corregir las incoherencias técnicas y documentales detectadas y preparar formalmente la MIT-BIH Arrhythmia Database original para la posterior línea de clasificación de ritmos cardíacos.
+### Sprint 6
+
+El Sprint 6 ha alineado el alcance científico (#83), corregido la transmisión mediante FIFO y lotes con `session_016` como validación física final (#84), completado los modelos clásicos de latidos (#85) y auditado MIT-BIH original para ritmos (#86).
+
+Las validaciones globales, resultados, limitaciones, estado conocido del backlog y resumen para tutoría se recogen en [el cierre del Sprint 06](docs/sprint/cierreSprint06.md).

@@ -32,6 +32,8 @@ El flujo reproducible se ejecuta en este orden:
 
 1. `ml/notebooks/05_exploracion_dataset_ecg_v2.ipynb`
 2. `ml/notebooks/06_preparacion_particionado_ecg_v2.ipynb`
+3. `ml/notebooks/07_seleccion_modelos_clasicos_ecg_v2.ipynb`
+4. `ml/notebooks/08_evaluacion_final_modelo_clasico_ecg_v2.ipynb`
 
 El notebook `05` caracteriza exclusivamente el conjunto de desarrollo y verifica su identidad mediante el manifiesto canónico.
 
@@ -47,7 +49,8 @@ ml/
 ├── configs/                         # Configuraciones declarativas de experimentos
 ├── data/
 │   ├── manifests/                   # Identidad, procedencia y esquema de datasets
-│   │   └── mitbih_kaggle.json
+│   │   ├── mitbih_kaggle.json
+│   │   └── mitbih_original.json
 │   ├── raw/                         # Datos originales e inmutables; solo locales
 │   ├── processed/                   # Matrices o datasets derivados; solo locales
 │   ├── splits/                      # Índices y metadatos de particiones reproducibles

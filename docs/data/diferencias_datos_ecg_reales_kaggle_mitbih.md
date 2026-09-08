@@ -193,7 +193,7 @@ Las capturas experimentales realizadas han mostrado que la frecuencia efectiva d
 
 Además, el intervalo de publicación MQTT está configurado aproximadamente cada 100 ms, es decir, alrededor de 10 publicaciones por segundo.
 
-En la implementación actual previa a la corrección de la Issue #84, el firmware transmite únicamente la muestra más reciente disponible en cada publicación. Como consecuencia, parte de las muestras adquiridas internamente no se conserva en la transmisión.
+La Issue #84 sustituyó la publicación de la última muestra por una FIFO estática de 512 lecturas y lotes de hasta 32 muestras. Se conservan índices y tiempos, y el contador `dropped_samples` hace visibles los descartes por desbordamiento. La aceptación local de un envío QoS 0 no constituye confirmación de entrega del broker.
 
 Por tanto, deben distinguirse siempre tres conceptos:
 
@@ -201,7 +201,7 @@ Por tanto, deben distinguirse siempre tres conceptos:
 2. **frecuencia efectiva de adquisición** realmente medida;
 3. **frecuencia de transmisión o retención** de muestras a través de MQTT.
 
-La Issue #84 corregirá esta pérdida mediante un mecanismo de almacenamiento temporal y publicación agrupada de muestras. La documentación deberá actualizarse de nuevo cuando dicha implementación esté validada.
+La validación física final es `session_016`: 15.613 muestras recibidas en 83,451 s, 187,080 muestras/s y 61 descartes nuevos, equivalentes al 0,389 % del rango de índices. No demuestra adquisición sin pérdidas ni 200 Hz efectivos. Los bloqueos prolongados o acumulados WiFi/TLS pueden agotar la cola y quedan documentados como trabajo futuro en [el informe del #84](../architecture/issue_84_tolerancia_latencia.md#validación-física-final-session_016).
 
 ## 7. Implicaciones para el procesamiento
 
@@ -272,7 +272,7 @@ Las capturas reales presentan actualmente varias limitaciones:
 - no contienen latidos segmentados de referencia;
 - no contienen etiquetas clínicas;
 - la frecuencia efectiva puede diferir de la frecuencia objetivo;
-- la implementación actual de transmisión descarta muestras intermedias antes de la corrección prevista en la Issue #84;
+- persisten descartes explícitos cuando los bloqueos acumulados WiFi/TLS desbordan la FIFO, y esta no recupera lecturas que nunca llegaron a adquirirse;
 - no existe un pipeline clínicamente validado de filtrado, segmentación y anotación.
 
 Estas limitaciones no invalidan la utilidad técnica de las capturas, pero delimitan claramente qué conclusiones pueden extraerse de ellas.

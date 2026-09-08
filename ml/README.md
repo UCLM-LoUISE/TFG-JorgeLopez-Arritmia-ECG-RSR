@@ -39,7 +39,9 @@ El flujo reproducible actual parte de:
               ↓
 06_preparacion_particionado_ecg_v2.ipynb
               ↓
-modelos clásicos de clasificación de latidos
+07_seleccion_modelos_clasicos_ecg_v2.ipynb
+              ↓
+08_evaluacion_final_modelo_clasico_ecg_v2.ipynb
 ```
 
 Los notebooks `05` y `06` utilizan exclusivamente `mitbih_train.csv`.
@@ -56,9 +58,13 @@ y no deben generar nuevas divisiones arbitrarias.
 
 La selección de modelos y configuraciones se realiza mediante validación, utilizando macro-F1 como métrica principal y complementándola con balanced accuracy, métricas por clase y matrices de confusión.
 
+La línea de clásicos quedó completada en el [Issue #85](../docs/ml/issue_85_modelos_clasicos_ecg.md): LightGBM obtuvo macro-F1 final 0,921320 y balanced accuracy 0,902811. La reejecución de 07/08 con los artefactos locales existentes verifica y muestra la decisión congelada; no equivale a repetir todo el entrenamiento desde cero.
+
 ## Línea experimental 2: clasificación de ritmos cardíacos
 
 La línea de ritmos utilizará la MIT-BIH Arrhythmia Database original y registros ECG continuos con contexto temporal.
+
+El [Issue #86](../docs/ml/issue_86_auditoria_mitbih_original.md) ya registra y audita la fuente canónica `ml/data/raw/mitbih_original/1.0.0/`. La generación de ventanas y las particiones de ritmos siguen pendientes.
 
 Esta línea dispondrá de un proceso independiente de:
 
