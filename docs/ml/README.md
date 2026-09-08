@@ -21,6 +21,13 @@ El repositorio conserva dos etapas correspondientes a la clasificación de latid
 
 Los notebooks históricos no se reescriben. En ellos se consultó y utilizó el conjunto de test para comparar modelos, por lo que sus resultados constituyen una referencia histórica y no el resultado definitivo del nuevo protocolo experimental.
 
+La aplicación del protocolo en **Issue #85** se documenta en [el informe de modelos clásicos](issue_85_modelos_clasicos_ecg.md) y en dos notebooks separados:
+
+- `07_seleccion_modelos_clasicos_ecg_v2.ipynb`: baselines, CV interna, balanceo, padding, estabilidad y decisión congelada; no abre el test.
+- `08_evaluacion_final_modelo_clasico_ecg_v2.ipynb`: reconstruye la decisión congelada, ajusta con train + validation y realiza la evaluación final sin volver a seleccionar.
+
+Ambos muestran tablas, figuras y conclusiones. La configuración pequeña se conserva en `ml/configs/classic_heartbeat_final_v2.json`; el modelo y los resultados derivados permanecen locales en `ml/models/classic_heartbeat_v2/` y `ml/reports/classic_heartbeat_v2/`. El informe indica el estado real de ejecución y los comandos de reproducción. Una decisión congelada no se sobrescribe al reejecutar; se muestran sus resultados verificados.
+
 El flujo reproducible se ejecuta en este orden:
 
 1. `ml/notebooks/05_exploracion_dataset_ecg_v2.ipynb`
