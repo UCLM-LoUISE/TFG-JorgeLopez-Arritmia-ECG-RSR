@@ -192,6 +192,9 @@ Este protocolo pertenece exclusivamente a la línea experimental de **clasificac
 
 ## Línea posterior de clasificación de ritmos cardíacos
 
+El registro, integridad, soporte de ritmos y propuesta de partición se documentan en
+[Issue #86 · Auditoría de MIT-BIH original](issue_86_auditoria_mitbih_original.md).
+
 La detección y clasificación de ritmos cardíacos utilizará la MIT-BIH Arrhythmia Database original distribuida por PhysioNet.
 
 Esta segunda línea experimental trabajará con registros ECG continuos para conservar el contexto temporal que no está disponible en los latidos aislados del dataset de Kaggle.
