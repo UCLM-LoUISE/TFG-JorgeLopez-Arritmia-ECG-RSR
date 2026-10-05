@@ -39,7 +39,7 @@ El notebook `05` caracteriza exclusivamente el conjunto de desarrollo y verifica
 
 El notebook `06` reutiliza la misma copia, detecta grupos de señales exactamente iguales y genera una única división reproducible de entrenamiento y validación. Ninguno de estos dos notebooks entrena modelos.
 
-La línea posterior de clasificación de ritmos cardíacos no reutilizará este particionado. Dispondrá de un protocolo independiente basado en registros ECG continuos de la MIT-BIH Arrhythmia Database original y en separación por paciente o registro.
+La línea de ritmos no reutiliza este particionado. Dispone del [protocolo #92](issue_92_protocolo_ritmos_ecg.md) y de una asignación persistida por grupos sobre MIT-BIH original. El dataset definitivo de ventanas permanece pendiente.
 
 ## Organización
 
@@ -136,17 +136,17 @@ El conjunto de test reservado no se abre durante estas comprobaciones.
 
 ## Entorno reproducible
 
-El entorno validado utiliza Python 3.12.3. Las dependencias directas están fijadas mediante versiones exactas en `requirements.txt`.
+El entorno histórico/base `.venv` y el de ritmos `.venv-ritmos` están separados y utilizan Python 3.12.3. Las dependencias base se fijan en `requirements.txt`. Los snapshots `ml/requirements-pre-issue95.lock.txt` y `ml/requirements-ritmos.lock.txt` conservan, respectivamente, las versiones observadas en cada entorno. PyTorch pertenece al de ritmos. Los snapshots no se instalan conjuntamente y no son locks multiplataforma con hashes de wheels.
 
-Desde la raíz del repositorio:
+Para una instalación nueva del entorno base, desde la raíz del repositorio:
 
 ```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+python3.12 -m venv .venv
+.venv/bin/python -m pip install --no-cache-dir -r requirements.txt -r ml/requirements-pre-issue95.lock.txt
 .venv/bin/python -m pip check
 ```
 
-Los comandos documentados utilizan explícitamente `.venv/bin/python` y no dependen de la existencia de un alias global `python`.
+La reproducción independiente de `.venv-ritmos`, el índice CUDA y las comprobaciones reales se describen en [#95](issue_95_candidatos_entorno_ritmos.md). Es un perfil Linux x86_64/Python 3.12.3. La operación GPU verificada no garantiza que todas las arquitecturas quepan en memoria. Colab sigue como contingencia. Los comandos siguientes de latidos utilizan explícitamente `.venv/bin/python`.
 
 La ejecución limpia de los notebooks reproducibles se realiza mediante:
 
@@ -193,36 +193,19 @@ El padding presente en los latidos segmentados y la longitud efectiva de las se�
 
 Este protocolo pertenece exclusivamente a la línea experimental de **clasificación de latidos ECG**.
 
-## Línea posterior de clasificación de ritmos cardíacos
+## Línea de clasificación de ritmos cardíacos
 
-El registro, integridad, soporte de ritmos y propuesta de partición se documentan en
-[Issue #86 · Auditoría de MIT-BIH original](issue_86_auditoria_mitbih_original.md).
+La [auditoría #86](issue_86_auditoria_mitbih_original.md) registra la procedencia e integridad de MIT-BIH original. El [protocolo #92](issue_92_protocolo_ritmos_ecg.md), aceptado en el [cierre del Sprint 07](../sprint/cierreSprint07.md), fija N frente a AFIB sobre MLII seleccionado por nombre, amplitud física en mV y frecuencia de origen de 360 Hz. La cohorte tiene 44 registros y 43 grupos.
 
-La detección y clasificación de ritmos cardíacos utilizará la MIT-BIH Arrhythmia Database original distribuida por PhysioNet.
+La [asignación persistida](../../ml/data/splits/mitbih_original/rhythm_protocol_v1.json), con semilla 42, fija 27/8/8 grupos y 28/8/8 registros para train/validation/test. 201/202 permanecen juntos en un grupo, con registros y relojes separados. No debe regenerarse la asignación ni reutilizarse la de Kaggle.
 
-Esta segunda línea experimental trabajará con registros ECG continuos para conservar el contexto temporal que no está disponible en los latidos aislados del dataset de Kaggle.
+#86 exploró el corpus completo antes de fijar las particiones. El test no fue completamente desconocido desde el inicio, pero desde la asignación permanece reservado y no se utiliza para elegir ventanas, preparación, características, arquitecturas, hiperparámetros o modelos.
 
-Dispondrá de su propio proceso de:
+El Sprint 07 y #92–#97 están completados. El dataset definitivo de ventanas permanece pendiente y Sprint 08 comienza por construir train/validation. Cinco y diez segundos son los candidatos principales, comparados sobre instantes y población comunes de desarrollo. Treinta segundos queda como análisis secundario. La rejilla parte de la muestra 0, conserva ventanas completas con pureza del 100 % y usa stride L como referencia. Stride L/2 solo podrá estudiarse en train después de fijar duración y preparación. El entrenamiento comparativo requiere verificar primero cobertura, exclusiones y preparación común.
 
-- auditoría del dataset;
-- selección justificada de ritmos;
-- selección de canal;
-- preparación y preprocesamiento;
-- generación de ventanas temporales;
-- definición de conjuntos de entrenamiento, validación y prueba;
-- separación por paciente o registro;
-- entrenamiento de modelos;
-- evaluación reproducible.
+El [contrato #94](../architecture/issue_94_contrato_senal_procesamiento_inferencia.md) es una especificación, todavía no un pipeline implementado. Define unidades, tiempos, continuidad y ventanas independientes del canvas, junto con la separación entre anotaciones y entradas del predictor. No equipara MLII/mV con A0/ADC.
 
-Sobre esta representación podrán estudiarse modelos clásicos de referencia y posteriormente arquitecturas temporales y de aprendizaje profundo como:
-
-- 1D-CNN;
-- RNN;
-- LSTM;
-- BiLSTM;
-- TCN;
-- TST;
-- PatchTST.
+Los siete candidatos principales de [#95](issue_95_candidatos_entorno_ritmos.md) son Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación queda como opción acotada. G2 permite empezar sin QRS. G1/RR requiere validar XQRS en desarrollo, con beats anotados únicamente para evaluación o control. La comparación no está entrenada y seguirá el presupuesto de #95.
 
 Los índices almacenados en `ml/data/splits/mitbih_kaggle/` no deben utilizarse para esta segunda línea experimental.
 
@@ -267,3 +250,8 @@ No constituyen un conjunto de validación clínica.
 - [Protocolo experimental](protocolo_experimental.md)
 - [Auditoría del Sprint 01](auditoria_sprint_01.md)
 - [Diferencias entre datos públicos y capturas reales](../data/diferencias_datos_ecg_reales_kaggle_mitbih.md)
+- [Protocolo vigente de ritmos #92](issue_92_protocolo_ritmos_ecg.md)
+- [Caracterización de capturas #93](../architecture/issue_93_caracterizacion_ruido_discontinuidades.md)
+- [Contrato común #94](../architecture/issue_94_contrato_senal_procesamiento_inferencia.md)
+- [Candidatos y entornos #95](issue_95_candidatos_entorno_ritmos.md)
+- [Cierre del Sprint 07](../sprint/cierreSprint07.md)

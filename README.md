@@ -360,7 +360,7 @@ ml/data/splits/mitbih_kaggle/
 
 Todos los modelos clásicos evaluados dentro de esta línea de clasificación de latidos deben reutilizar estos índices y no deben crear nuevas divisiones ni utilizar el conjunto de test para seleccionar modelos, transformaciones o hiperparámetros. El conjunto `mitbih_test.csv` queda reservado para la evaluación final de las configuraciones seleccionadas.
 
-Los modelos temporales y basados en Transformers se estudiarán posteriormente sobre registros ECG continuos de la MIT-BIH Arrhythmia Database original, dentro de la línea experimental de clasificación de ritmos cardíacos. Esta segunda línea dispondrá de su propio protocolo de preparación y particionado, con separación por paciente o registro para evitar fugas de información.
+Los modelos temporales y basados en Transformers se estudiarán sobre registros ECG continuos de la MIT-BIH Arrhythmia Database original. Esta línea dispone del [protocolo #92](docs/ml/issue_92_protocolo_ritmos_ecg.md) y de una asignación persistida por grupos, independiente del particionado de latidos. El dataset definitivo de ventanas y la comparación de modelos permanecen pendientes.
 
 El #85 completó la selección en 07 y la evaluación final en 08: LightGBM obtuvo macro-F1 0,921320 y balanced accuracy 0,902811 sobre latidos segmentados. Con los artefactos locales existentes, la reejecución verifica y muestra la decisión congelada sin repetir la selección ni abrir de nuevo el test. Las limitaciones y evidencias están en [el informe del #85](docs/ml/issue_85_modelos_clasicos_ecg.md).
 
@@ -370,11 +370,13 @@ La guía completa del flujo reproducible se encuentra en [`docs/ml/README.md`](d
 
 La segunda línea experimental utilizará la versión original de la [MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/1.0.0/), distribuida por PhysioNet. A diferencia del dataset de Kaggle empleado para clasificación de latidos individuales, esta base de datos conserva registros ECG continuos y anotaciones temporales, lo que permite estudiar patrones que dependen de la evolución de la señal a lo largo del tiempo.
 
-Esta línea dispondrá de un protocolo experimental independiente. La preparación de los datos, la selección de ritmos y la generación de ventanas temporales se definirán a partir de una auditoría específica del dataset. Las particiones se realizarán por paciente o registro para reducir el riesgo de fuga de información entre entrenamiento, validación y prueba.
+El [protocolo #92](docs/ml/issue_92_protocolo_ritmos_ecg.md), aceptado en el [cierre del Sprint 07](docs/sprint/cierreSprint07.md), define el problema inicial N frente a AFIB sobre MLII seleccionado por nombre, amplitud física en mV y frecuencia de origen de 360 Hz. La cohorte experimental contiene 44 registros y 43 grupos. La [asignación persistida](ml/data/splits/mitbih_original/rhythm_protocol_v1.json), con semilla 42, fija 27/8/8 grupos y 28/8/8 registros para train/validation/test. 201/202 permanecen en un único grupo, con señales y relojes separados.
 
-La [auditoría del #86](docs/ml/issue_86_auditoria_mitbih_original.md) ya está completada: 48 registros, 47 grupos de sujetos y 15 etiquetas de ritmo. 201/202 comparten grupo. La fuente canónica está en `ml/data/raw/mitbih_original/1.0.0/`; todavía no se han creado ventanas ni splits de ritmos.
+La [auditoría del #86](docs/ml/issue_86_auditoria_mitbih_original.md) cubrió el corpus completo: 48 registros, 47 grupos y 15 etiquetas de ritmo. Esa exploración precedió a la asignación, por lo que el test no fue completamente desconocido desde el inicio. Desde la asignación permanece reservado y no se utiliza para elegir ventanas, preparación, características, arquitecturas, hiperparámetros o modelos.
 
-Sobre esta representación temporal se estudiarán modelos clásicos de referencia y, posteriormente, arquitecturas como 1D-CNN, RNN, LSTM, BiLSTM, TCN y modelos basados en Transformers como TST y PatchTST.
+La fuente canónica está en `ml/data/raw/mitbih_original/1.0.0/`. El dataset definitivo de ventanas todavía no está materializado. Sprint 08 comenzará por train/validation, reutilizando la asignación existente. Las ventanas de 5 y 10 segundos son las alternativas principales y se compararán sobre instantes y población comunes de desarrollo. Treinta segundos queda como análisis secundario. La referencia usa ventanas puras y sin solapamiento, con origen de rejilla en la muestra 0. Solo train podrá estudiar stride L/2 después de fijar duración y preparación.
+
+El [Issue #95](docs/ml/issue_95_candidatos_entorno_ritmos.md) establece siete candidatos principales: Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación queda como opción acotada. Las características G2 permiten iniciar las referencias sin QRS. El bloque G1/RR exige validar XQRS en desarrollo antes de incorporarlo. La comparación respetará el presupuesto de #95 y no reutilizará la selección ni el test del experimento de latidos #85.
 
 ## Firmware del dispositivo ECG
 
@@ -444,7 +446,7 @@ El campo `lead` se mantiene como `unknown`, porque todavía no se ha validado cl
 
 Los campos `session_id` y `subject_id` se utilizan como identificadores pseudónimos para diferenciar capturas sin incluir datos personales identificativos.
 
-El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware, actualmente establecida en 200 Hz. Esta frecuencia objetivo no debe confundirse con la frecuencia efectiva alcanzada durante la adquisición ni con la frecuencia de transmisión de muestras.
+El campo `acquisition_sampling_rate_hz` indica la frecuencia objetivo de adquisición configurada en firmware, actualmente establecida en 200 Hz. Esta frecuencia objetivo debe distinguirse de la cadencia de lecturas registradas, de muestras recibidas y de publicación MQTT. Las capturas no certifican la frecuencia física exacta de conversión ADC.
 
 El campo `publish_interval_ms` conserva el objetivo de 100 ms entre publicaciones. Una FIFO estática de 512 lecturas envía hasta 32 muestras por lote y cuenta el overflow en `dropped_samples`. Solo retira lecturas cuando PubSubClient acepta localmente el envío QoS 0; esto no es un ACK del broker. La FIFO no reconstruye lecturas omitidas mientras WiFi/TLS ocupa el bucle. Las capturas físicas verifican la mejora de continuidad, con pérdidas explícitas ante bloqueos acumulados. `session_015` mide 163,841 muestras recibidas/s y 1871 descartes nuevos; véase el [resultado y trabajo pendiente](docs/architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015).
 
@@ -770,3 +772,9 @@ En el Sprint 5 se consolidó la reproducibilidad del flujo experimental de Machi
 El Sprint 6 ha alineado el alcance científico (#83), corregido la transmisión mediante FIFO y lotes con `session_016` como validación física final (#84), completado los modelos clásicos de latidos (#85) y auditado MIT-BIH original para ritmos (#86).
 
 Las validaciones globales, resultados, limitaciones, estado conocido del backlog y resumen para tutoría se recogen en [el cierre del Sprint 06](docs/sprint/cierreSprint06.md).
+
+### Sprint 7
+
+El Sprint 7 está completado y las issues #92–#97 están cerradas. Se han fijado el protocolo de ritmos y la asignación por grupos, caracterizado `session_016` y `session_017`, especificado el contrato común de señal e inferencia, acotado los candidatos y verificado los entornos separados `.venv` y `.venv-ritmos`. El Capítulo 4 de la memoria local está completo para el estado actual del proyecto.
+
+El [cierre del Sprint 07](docs/sprint/cierreSprint07.md) recoge las evidencias y límites. El contrato #94 es una especificación, no un pipeline implementado. El dataset definitivo, los filtros, la mejora de adquisición y la comparación de ritmos no se dan por terminados. Sprint 08 comienza por construir y validar train/validation. El entrenamiento comparativo depende de comprobar cobertura, entradas y preparación común, manteniendo #85 congelado y el test de ritmos reservado.

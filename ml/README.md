@@ -4,7 +4,7 @@ Esta carpeta reúne las líneas experimentales de Machine Learning del TFG y la 
 
 La primera línea experimental aborda la **clasificación de latidos ECG segmentados** en las clases `N`, `S`, `V`, `F` y `Q` mediante el `ECG Heartbeat Categorization Dataset` de Kaggle, derivado de MIT-BIH.
 
-La segunda línea experimental abordará la **detección y clasificación de ritmos cardíacos** utilizando registros ECG continuos de la MIT-BIH Arrhythmia Database original distribuida por PhysioNet. Esta segunda línea contará con un protocolo experimental y un particionado independientes.
+La segunda línea experimental aborda la **clasificación de ritmos cardíacos** sobre registros ECG continuos de la MIT-BIH Arrhythmia Database original. Dispone del [protocolo #92](../docs/ml/issue_92_protocolo_ritmos_ecg.md) y de una asignación por grupos independiente del particionado de latidos. El dataset definitivo de ventanas y la comparación de modelos permanecen pendientes.
 
 La guía metodológica y de reproducción completa se encuentra en [`docs/ml/README.md`](../docs/ml/README.md), y el protocolo vigente de clasificación de latidos en [`docs/ml/protocolo_experimental.md`](../docs/ml/protocolo_experimental.md).
 
@@ -62,32 +62,15 @@ La línea de clásicos quedó completada en el [Issue #85](../docs/ml/issue_85_m
 
 ## Línea experimental 2: clasificación de ritmos cardíacos
 
-La línea de ritmos utilizará la MIT-BIH Arrhythmia Database original y registros ECG continuos con contexto temporal.
+El [protocolo #92](../docs/ml/issue_92_protocolo_ritmos_ecg.md) fija N frente a AFIB, MLII seleccionado por nombre, amplitud en mV y frecuencia de origen de 360 Hz. La cohorte experimental tiene 44 registros y 43 grupos. La asignación con semilla 42 está guardada en `ml/data/splits/mitbih_original/rhythm_protocol_v1.json`: 27/8/8 grupos y 28/8/8 registros para train/validation/test. 201/202 comparten grupo, sin concatenar señales ni relojes.
 
-El [Issue #86](../docs/ml/issue_86_auditoria_mitbih_original.md) ya registra y audita la fuente canónica `ml/data/raw/mitbih_original/1.0.0/`. La generación de ventanas y las particiones de ritmos siguen pendientes.
+La [auditoría #86](../docs/ml/issue_86_auditoria_mitbih_original.md) identifica la fuente canónica `ml/data/raw/mitbih_original/1.0.0/` y exploró el corpus completo antes de fijar la asignación. El test no fue completamente desconocido desde el inicio. Desde la asignación se reserva para la evaluación final y no se utiliza en la selección experimental.
 
-Esta línea dispondrá de un proceso independiente de:
-
-- auditoría del dataset;
-- selección de ritmos;
-- selección de canal;
-- generación de ventanas temporales;
-- preprocesamiento;
-- particionado por paciente o registro;
-- entrenamiento;
-- evaluación.
+El Sprint 07 está completado, incluidas #92–#97, conforme al [cierre](../docs/sprint/cierreSprint07.md). El dataset definitivo de ventanas todavía no está materializado. Sprint 08 comenzará por train/validation y reutilizará la asignación existente. Se compararán 5/10 s sobre instantes y población comunes de desarrollo. Treinta segundos queda como análisis secundario. La rejilla parte de la muestra 0, exige ventanas completas con pureza del 100 % y usa stride L como referencia. Stride L/2 solo podrá estudiarse en train, después de fijar duración y preparación. La cobertura, las exclusiones y la preparación definitiva se verificarán antes del entrenamiento comparativo.
 
 Los índices de `ml/data/splits/mitbih_kaggle/` **no se reutilizarán** para esta segunda línea experimental.
 
-Sobre los registros continuos podrán estudiarse modelos clásicos de referencia y arquitecturas temporales o profundas como:
-
-- 1D-CNN;
-- RNN;
-- LSTM;
-- BiLSTM;
-- TCN;
-- TST;
-- PatchTST.
+El [Issue #95](../docs/ml/issue_95_candidatos_entorno_ritmos.md) delimita siete candidatos principales: Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación es opcional. G2 permite empezar sin QRS. G1/RR exige validar XQRS en desarrollo, sin utilizar beats anotados como entrada del predictor. El presupuesto está acotado y no se retoman los doce clásicos de latidos.
 
 ## Capturas experimentales del dispositivo
 
@@ -97,14 +80,17 @@ El dispositivo utiliza una configuración de tres electrodos conectados a un mó
 
 Estas capturas no disponen de etiquetas clínicas de referencia, por lo que no se utilizan como conjunto principal de entrenamiento supervisado ni para calcular métricas clínicas como accuracy o F1 frente a ground truth.
 
-Su finalidad es validar técnicamente la adquisición, transmisión, almacenamiento, inferencia e integración de los modelos seleccionados con la plataforma web.
+Su finalidad actual es comprobar técnicamente la adquisición, transmisión, almacenamiento, visualización e integración de la cadena de datos. La inferencia sobre señal propia se estudiará cuando exista un perfil de entrada compatible y justificado. En ausencia de ese perfil, `incompatible_input` o un estado equivalente es correcto. Este uso no constituye validación clínica.
 
 ## Entorno y validación
 
-El entorno validado utiliza Python 3.12.3 y las versiones fijadas en `requirements.txt`.
+El entorno histórico/base `.venv` y el entorno experimental `.venv-ritmos` están separados. Ambos utilizan Python 3.12.3. Sus versiones observadas se conservan en `ml/requirements-pre-issue95.lock.txt` y `ml/requirements-ritmos.lock.txt`, respectivamente, junto con los requisitos base de `requirements.txt`. PyTorch pertenece únicamente al entorno de ritmos. Los snapshots no se instalan conjuntamente ni garantizan reconstrucción idéntica en cualquier plataforma.
+
+Los comandos para instalaciones nuevas y los límites de Linux x86_64, CUDA y Colab se documentan en [#95](../docs/ml/issue_95_candidatos_entorno_ritmos.md). La GPU está verificada mediante una operación tensorial, pero cada arquitectura requiere todavía su propia prueba de memoria y ejecución.
 
 ```bash
 .venv/bin/python -m pip check
+.venv-ritmos/bin/python -m pip check
 .venv/bin/python -m unittest discover -s ml/tests -p "test_*.py"
 ```
 

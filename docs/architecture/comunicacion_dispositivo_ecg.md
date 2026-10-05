@@ -288,7 +288,7 @@ correspondiente a un intervalo nominal de adquisición de aproximadamente:
 
 Esta cifra representa la **frecuencia objetivo o programada**, no una frecuencia efectiva garantizada.
 
-La frecuencia efectiva puede ser inferior debido a la carga introducida por:
+La cadencia de lecturas registradas puede ser inferior al objetivo debido a la carga introducida por:
 
 - WiFi;
 - TLS;
@@ -307,8 +307,10 @@ equivalente a un objetivo de unas 10 publicaciones por segundo; las operaciones 
 Por ello deben distinguirse tres conceptos:
 
 1. **frecuencia objetivo de adquisición**;
-2. **frecuencia efectiva de adquisición**;
-3. **frecuencia de transmisión o retención de muestras**.
+2. **cadencia de lecturas registradas o de muestras recibidas**, indicando el flujo medido;
+3. **frecuencia de publicación MQTT**, que cuenta lotes.
+
+Estas cadencias no certifican la frecuencia física exacta de conversión ADC. Las marcas preceden a `analogRead(A0)` y el core puede devolver un valor cacheado aproximadamente durante 5 ms, como explica el [contrato de muestras](formato_muestras_ecg.md#cadencia-de-muestras-recibidas-u-observadas).
 
 ## Conservación y límites de las muestras
 
@@ -318,7 +320,7 @@ La implementación de #84 utiliza una FIFO estática de 512 lecturas y hasta 32 
 
 Solo se retira el lote cuando `PubSubClient::publish()` devuelve éxito local. MQTT QoS 0 no proporciona ACK del broker ni confirmación extremo a extremo.
 
-La FIFO no reconstruye intervalos en los que `analogRead()` no se ejecutó por ocupación del bucle (pérdida B). `sample_index` y `time_ms` permiten estudiar ambas limitaciones. La frecuencia efectiva y la continuidad están medidas en capturas físicas; persisten descartes ante bloqueos acumulados, documentados en [session_015](issue_84_tolerancia_latencia.md#resultado-físico-session_015). Véase también el [contrato y sus contadores](formato_muestras_ecg.md).
+La FIFO no reconstruye intervalos en los que `analogRead()` no se ejecutó por ocupación del bucle (pérdida B). `sample_index` y `time_ms` permiten estudiar ambas limitaciones. La cadencia de muestras recibidas y la continuidad están medidas en capturas físicas; persisten descartes ante bloqueos acumulados, documentados en [session_015](issue_84_tolerancia_latencia.md#resultado-físico-session_015). Véase también el [contrato y sus contadores](formato_muestras_ecg.md).
 
 ## Backend Node.js
 
@@ -471,7 +473,7 @@ La arquitectura presenta actualmente las siguientes limitaciones:
 - un único canal analógico;
 - señal sin validación clínica;
 - ausencia de ground truth clínico en las capturas propias;
-- frecuencia efectiva inferior o variable respecto al objetivo;
+- cadencia de muestras recibidas inferior o variable respecto al objetivo;
 - posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; tolerancia a bloqueos prolongados y reconexiones pendiente de ampliar;
 - almacenamiento persistente basado actualmente en ficheros locales;
 - modelos ML todavía no integrados en el flujo en tiempo real;
@@ -482,7 +484,7 @@ La arquitectura presenta actualmente las siguientes limitaciones:
 Las siguientes tareas relacionadas con esta arquitectura incluyen:
 
 - caracterizar la conservación de lecturas ante bloqueos acumulados y reconexiones;
-- medir frecuencia efectiva y continuidad temporal;
+- medir cadencia de lecturas registradas y de muestras recibidas por separado, y continuidad temporal;
 - integrar los modelos seleccionados;
 - aplicar inferencia sobre señal propia;
 - medir latencia extremo a extremo;
@@ -508,6 +510,6 @@ Electrodos
 
 El sistema utiliza tres electrodos físicos, pero adquiere un único canal analógico y mantiene la derivación como `unknown`.
 
-La frecuencia objetivo actual es de 200 Hz, aunque debe distinguirse de la frecuencia efectiva y de la frecuencia de muestras retenidas durante la transmisión.
+La frecuencia objetivo actual es de 200 Hz, aunque debe distinguirse de la cadencia de lecturas registradas, la de muestras recibidas y la frecuencia de publicación MQTT.
 
 La arquitectura permite adquirir, transmitir, recibir, almacenar y visualizar señal ECG experimental. La FIFO y los lotes de #84 están medidos físicamente, con `session_016` como validación final; quedan como trabajo futuro la tolerancia a bloqueos acumulados, la estabilidad tras reconexiones y la integración de modelos.

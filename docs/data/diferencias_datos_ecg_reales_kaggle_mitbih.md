@@ -78,20 +78,13 @@ La base original contiene registros ambulatorios de aproximadamente 30 minutos, 
 
 Esta fuente se utilizará para estudiar la **detección y clasificación de ritmos cardíacos**.
 
-Su protocolo será independiente del utilizado para los latidos de Kaggle e incluirá, entre otras decisiones:
+El [protocolo #92](../ml/issue_92_protocolo_ritmos_ecg.md), aceptado en el [cierre del Sprint 07](../sprint/cierreSprint07.md), es independiente del de latidos. Fija N frente a AFIB sobre MLII seleccionado por nombre y amplitud física en mV. La cohorte contiene 44 registros y 43 grupos. La [asignación persistida](../../ml/data/splits/mitbih_original/rhythm_protocol_v1.json), con semilla 42, distribuye 27/8/8 grupos y 28/8/8 registros en train/validation/test. 201/202 comparten grupo, sin concatenar sus señales ni relojes.
 
-- auditoría de registros y sujetos;
-- selección del canal o canales utilizados;
-- selección y justificación de las clases de ritmo;
-- tratamiento de las anotaciones y transiciones;
-- generación de ventanas temporales;
-- preprocesamiento;
-- particionado por paciente o registro;
-- entrenamiento de modelos clásicos de referencia;
-- entrenamiento posterior de arquitecturas temporales y de aprendizaje profundo;
-- evaluación reproducible.
+La exploración de #86 cubrió el corpus completo antes del particionado. El test no fue completamente desconocido desde el inicio. Desde la asignación permanece reservado y no dirige la selección de ventanas, preparación, características o modelos.
 
-Arquitecturas como 1D-CNN, RNN, LSTM, BiLSTM, TCN, TST y PatchTST se estudiarán principalmente sobre esta representación temporal continua.
+El dataset definitivo de ventanas todavía no está materializado. Sprint 08 comienza por train/validation, reutilizando la asignación. Las alternativas principales de 5/10 s se compararán sobre instantes y población comunes de desarrollo. Treinta segundos queda como análisis secundario. Se conserva el origen de rejilla en la muestra 0 y la referencia de ventanas completas, puras y sin solapamiento. Stride L/2 solo podrá estudiarse en train después de fijar duración y preparación. Transiciones, desconocidos y otros ritmos se excluyen y contabilizan, sin convertirlos en N.
+
+El [Issue #95](../ml/issue_95_candidatos_entorno_ritmos.md) delimita Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas como siete candidatos principales. Dummy es el control y PatchTST-clasificación es opcional. Dataset, preparación, cobertura y detector QRS cuando se utilice RR deben verificarse antes de ampliar la comparación.
 
 El particionado de Kaggle almacenado en `ml/data/splits/mitbih_kaggle/` no se reutilizará en esta línea.
 
@@ -145,9 +138,9 @@ No se utilizarán para calcular métricas supervisadas como accuracy o F1 frente
 | Contexto temporal | No se conserva de forma útil entre filas | Sí | Sí |
 | Identificadores de paciente/registro | No disponibles en los CSV | Sí, a nivel de registros/sujetos | Identificadores pseudónimos propios |
 | Canal/derivación | No inequívoco en el CSV | Canales documentados por registro | Un canal analógico, `lead=unknown` |
-| Frecuencia | No debe asumirse desde el CSV sin documentación de procedencia | 360 Hz | Objetivo de firmware 200 Hz; frecuencia efectiva y de transmisión medidas por separado |
+| Frecuencia | No debe asumirse desde el CSV sin documentación de procedencia | 360 Hz | Objetivo de firmware 200 Hz; cadencia recibida y publicación MQTT distintas; conversión física ADC no certificada |
 | Uso para entrenamiento supervisado | Sí | Sí, en la línea de ritmos | No como fuente principal sin ground truth |
-| Particionado | Índices reproducibles de `mitbih_kaggle/` | Protocolo independiente por paciente o registro | No aplica actualmente como dataset supervisado |
+| Particionado | Índices reproducibles de `mitbih_kaggle/` | Asignación persistida por grupos en `mitbih_original/rhythm_protocol_v1.json`, con ventanas definitivas pendientes | No aplica actualmente como dataset supervisado |
 
 ## 5. Diferencia en la unidad de análisis
 
@@ -185,21 +178,22 @@ En el firmware actual, la frecuencia **objetivo o programada** de adquisición e
 
 Esta cifra no debe confundirse con:
 
-- la frecuencia efectiva realmente alcanzada durante la adquisición;
+- la cadencia de lecturas registradas o de muestras finalmente retenidas/recibidas;
+- la frecuencia física de conversión ADC, no certificada por estas capturas;
 - la frecuencia de publicación MQTT;
-- la frecuencia de muestras que finalmente quedan retenidas en el flujo transmitido.
 
-Las capturas experimentales realizadas han mostrado que la frecuencia efectiva de adquisición puede ser inferior a la frecuencia objetivo.
+Las capturas experimentales realizadas han mostrado una cadencia de muestras recibidas inferior a la frecuencia objetivo.
 
 Además, el intervalo de publicación MQTT está configurado aproximadamente cada 100 ms, es decir, alrededor de 10 publicaciones por segundo.
 
 La Issue #84 sustituyó la publicación de la última muestra por una FIFO estática de 512 lecturas y lotes de hasta 32 muestras. Se conservan índices y tiempos, y el contador `dropped_samples` hace visibles los descartes por desbordamiento. La aceptación local de un envío QoS 0 no constituye confirmación de entrega del broker.
 
-Por tanto, deben distinguirse siempre tres conceptos:
+Por tanto, deben distinguirse siempre cuatro conceptos:
 
 1. **frecuencia objetivo de adquisición** configurada en firmware;
-2. **frecuencia efectiva de adquisición** realmente medida;
-3. **frecuencia de transmisión o retención** de muestras a través de MQTT.
+2. **cadencia de lecturas registradas o de muestras recibidas**, indicando el flujo medido;
+3. **frecuencia de publicación MQTT**, que cuenta lotes, no muestras;
+4. **frecuencia física de conversión ADC**, no certificada por los índices y marcas temporales de las capturas.
 
 La validación física final es `session_016`: 15.613 muestras recibidas en 83,451 s, 187,080 muestras/s y 61 descartes nuevos, equivalentes al 0,389 % del rango de índices. No demuestra adquisición sin pérdidas ni 200 Hz efectivos. Los bloqueos prolongados o acumulados WiFi/TLS pueden agotar la cola y quedan documentados como trabajo futuro en [el informe del #84](../architecture/issue_84_tolerancia_latencia.md#validación-física-final-session_016).
 
@@ -220,17 +214,9 @@ El procesamiento parte de latidos ya segmentados y se centra en:
 
 ### MIT-BIH original
 
-Será necesario definir:
+El protocolo #92 ya fija la cohorte y los registros, la agrupación por sujetos, MLII, las clases N/AFIB, la interpretación de las anotaciones y el tratamiento de transiciones, desconocidos y otros ritmos, así como la asignación train/validation/test.
 
-- selección de registros;
-- selección de sujetos;
-- selección de canal;
-- anotaciones de ritmo;
-- clases finales;
-- tratamiento de transiciones;
-- ventanas temporales;
-- preprocesamiento;
-- partición por paciente o registro.
+En Sprint 08 queda pendiente materializar el dataset de ventanas, medir las exclusiones y la cobertura efectiva, comparar 5/10 s y fijar la preparación definitiva. El remuestreo, el filtrado y la normalización solo se incorporarán si se justifican sobre desarrollo.
 
 ### Capturas propias
 
@@ -240,7 +226,7 @@ Antes de cualquier análisis fisiológico avanzado será necesario considerar:
 - ruido y artefactos;
 - línea base;
 - posibles complejos QRS;
-- frecuencia efectiva;
+- cadencia de muestras recibidas;
 - pérdidas o discontinuidades;
 - derivación no confirmada;
 - ausencia de ground truth clínico.
@@ -271,7 +257,7 @@ Las capturas reales presentan actualmente varias limitaciones:
 - dependen de la colocación de los electrodos;
 - no contienen latidos segmentados de referencia;
 - no contienen etiquetas clínicas;
-- la frecuencia efectiva puede diferir de la frecuencia objetivo;
+- la cadencia de muestras recibidas puede diferir de la frecuencia objetivo;
 - persisten descartes explícitos cuando los bloqueos acumulados WiFi/TLS desbordan la FIFO, y esta no recupera lecturas que nunca llegaron a adquirirse;
 - no existe un pipeline clínicamente validado de filtrado, segmentación y anotación.
 
@@ -283,8 +269,8 @@ Las tres fuentes de señal ECG del TFG cumplen funciones diferentes y no deben t
 
 El dataset de Kaggle se utiliza para cerrar una primera línea reproducible de **clasificación de latidos ECG**.
 
-La MIT-BIH Arrhythmia Database original se utilizará posteriormente para desarrollar la línea de **detección y clasificación de ritmos cardíacos** sobre registros continuos y con un protocolo independiente.
+La MIT-BIH Arrhythmia Database original sustenta la línea de **clasificación de ritmos cardíacos**. Su protocolo y asignación por grupos quedaron fijados en Sprint 07. La construcción del dataset definitivo de ventanas y la experimentación comienzan en Sprint 08.
 
-Las capturas propias se utilizan como fuente de **validación técnica, inferencia e integración**, pero no constituyen actualmente un conjunto de validación clínica supervisada.
+Las capturas propias se utilizan como fuente de **validación técnica e integración**, y servirán posteriormente para estudiar inferencia experimental sobre señal propia con un perfil de entrada compatible y justificado. No constituyen actualmente un conjunto de validación clínica supervisada.
 
 Mantener estas fuentes separadas permite conservar la trazabilidad del proyecto, evitar fugas metodológicas y presentar de forma correcta el alcance científico y técnico del TFG.

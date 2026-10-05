@@ -4,7 +4,7 @@
 
 Este documento describe el hardware utilizado para la adquisición experimental de señales ECG dentro del TFG, su relación con el firmware desarrollado y las limitaciones técnicas que deben tenerse en cuenta al interpretar las capturas obtenidas.
 
-El dispositivo forma parte de la línea de integración tecnológica del proyecto. Su finalidad es validar la cadena de adquisición, transmisión, almacenamiento, visualización e inferencia sobre señal propia, y no constituye un dispositivo médico ni un sistema clínicamente validado.
+El dispositivo forma parte de la línea de integración tecnológica del proyecto. Su finalidad es validar la cadena de adquisición, transmisión, almacenamiento y visualización, y servir como base para la futura integración e inferencia experimental sobre señal propia, cuando exista un perfil de entrada compatible y justificado. No constituye un dispositivo médico ni un sistema clínicamente validado.
 
 ## Contexto dentro del TFG
 
@@ -231,7 +231,7 @@ mediante un intervalo nominal de adquisición de aproximadamente:
 
 Esta cifra debe describirse como **frecuencia objetivo o programada**, no como frecuencia garantizada.
 
-La frecuencia efectiva realmente alcanzada puede ser inferior debido al tiempo empleado por otras tareas del firmware, como:
+La cadencia de lecturas registradas puede ser inferior al objetivo debido al tiempo empleado por otras tareas del firmware, como:
 
 - comunicación WiFi;
 - MQTT/TLS;
@@ -241,8 +241,10 @@ La frecuencia efectiva realmente alcanzada puede ser inferior debido al tiempo e
 Por ello, en el proyecto se distinguen siempre:
 
 1. frecuencia objetivo de adquisición;
-2. frecuencia efectiva medida;
-3. frecuencia de transmisión o retención de muestras.
+2. cadencia de lecturas registradas o de muestras recibidas, indicando el flujo medido;
+3. frecuencia de publicación MQTT, que cuenta lotes.
+
+Estas cadencias no certifican la frecuencia física exacta de conversión ADC. Las marcas preceden a `analogRead(A0)` y el core puede devolver un valor cacheado aproximadamente durante 5 ms, como explica el [contrato de muestras](../architecture/formato_muestras_ecg.md#cadencia-de-muestras-recibidas-u-observadas).
 
 ## Publicación MQTT y conservación de lecturas
 
@@ -260,7 +262,7 @@ Antes de #84 se publicaba solo la última lectura disponible, sobrescribiendo mu
 
 El overflow rechaza lecturas nuevas y aumenta `dropped_samples`. Las pendientes solo se retiran tras el éxito local de `PubSubClient::publish()`; con QoS 0 esto no significa ACK del broker. La FIFO no reconstruye periodos en los que no se ejecutó `analogRead()`.
 
-La frecuencia efectiva y la continuidad están medidas con hardware. `session_015` verifica FIFO512 y segmentos continuos, pero también 1871 descartes ante bloqueos acumulados; véase el [ensayo y sus límites](../architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015). El [contrato de muestras](../architecture/formato_muestras_ecg.md) describe el lote, los contadores y la compatibilidad con el formato individual histórico.
+La cadencia de muestras recibidas y la continuidad están medidas en capturas físicas. `session_015` verifica FIFO512 y segmentos continuos, pero también 1871 descartes ante bloqueos acumulados; véase el [ensayo y sus límites](../architecture/issue_84_tolerancia_latencia.md#resultado-físico-session_015). El [contrato de muestras](../architecture/formato_muestras_ecg.md) describe el lote, los contadores y la compatibilidad con el formato individual histórico.
 
 ## Comunicación implementada
 
@@ -318,7 +320,7 @@ source = A0
 lead = unknown
 ```
 
-El campo `acquisition_sampling_rate_hz` representa la frecuencia objetivo configurada en firmware y no debe interpretarse automáticamente como frecuencia efectiva medida.
+El campo `acquisition_sampling_rate_hz` representa la frecuencia objetivo configurada en firmware, no una medición de cadencia ni de conversión ADC.
 
 ## Relación con derivaciones ECG
 
@@ -398,7 +400,7 @@ Las principales limitaciones del prototipo son:
 - derivación ECG concreta no confirmada;
 - señal sin validación clínica;
 - ausencia de etiquetas clínicas en las capturas propias;
-- frecuencia efectiva inferior o variable respecto a la frecuencia objetivo;
+- cadencia de muestras recibidas inferior o variable respecto a la frecuencia objetivo;
 - posibles huecos de adquisición, overflow de FIFO y pérdidas de entrega QoS 0; tolerancia a bloqueos prolongados y reconexiones pendiente de ampliar;
 - dependencia de la calidad de contacto y colocación de los electrodos;
 - sensibilidad a movimiento, ruido y artefactos;
@@ -411,7 +413,7 @@ Estas limitaciones delimitan el alcance experimental del dispositivo, pero no im
 Las tareas posteriores relacionadas con el dispositivo incluyen:
 
 - caracterizar la conservación de lecturas ante bloqueos acumulados y reconexiones;
-- medir de forma reproducible la frecuencia efectiva;
+- medir de forma reproducible la cadencia de lecturas registradas y de muestras recibidas por separado;
 - validar la continuidad temporal de las capturas;
 - mejorar el tratamiento de ruido cuando sea necesario;
 - integrar modelos seleccionados con la plataforma;

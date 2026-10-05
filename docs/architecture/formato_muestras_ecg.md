@@ -115,9 +115,9 @@ El formato debe:
 - permitir su almacenamiento y reproducción;
 - conservar todas las lecturas encoladas en lotes, con overflow observable.
 
-## Frecuencia objetivo, frecuencia efectiva y transmisión
+## Frecuencia objetivo, cadencia observada y transmisión
 
-Deben distinguirse tres conceptos diferentes.
+La frecuencia objetivo, la cadencia observada y las salidas MQTT/Serial describen magnitudes distintas. Ninguna certifica por sí sola la frecuencia física de conversión ADC.
 
 ### Frecuencia objetivo de adquisición
 
@@ -142,20 +142,22 @@ Por tanto, la frecuencia **objetivo o programada** es:
 
 Esta cifra no significa que el dispositivo alcance exactamente 200 muestras por segundo durante toda la ejecución.
 
-### Frecuencia efectiva de adquisición
+### Cadencia de muestras recibidas u observadas
 
-La frecuencia efectiva es la realmente observada durante una captura.
+La cadencia recibida se calcula como `(N−1)/T`, donde N cuenta las muestras recibidas y T es la duración en segundos entre sus marcas extremas. En `session_016` y `session_017` es 187,080 y 183,923 muestras/s, respectivamente, según [#93](issue_93_caracterizacion_ruido_discontinuidades.md). Describe el flujo recibido, no la frecuencia física exacta de conversión ADC.
 
-Puede ser inferior a la frecuencia objetivo debido a tareas concurrentes del firmware, entre ellas:
+Las marcas de `millis()` preceden a `analogRead(A0)` y no identifican el instante interno de conversión. Con WiFi, el core puede devolver un valor ADC cacheado aproximadamente durante 5 ms, por lo que una llamada no certifica una conversión física nueva.
+
+La cadencia de lecturas registradas o de muestras recibidas puede ser inferior a la frecuencia objetivo debido a tareas concurrentes del firmware, entre ellas:
 
 - WiFi;
 - MQTT/TLS;
 - actualización de pantalla;
 - operaciones del bucle principal.
 
-Por ello, el campo `acquisition_sampling_rate_hz` documenta la **configuración objetivo del firmware**, no una medición directa de la frecuencia efectiva alcanzada.
+Por ello, el campo `acquisition_sampling_rate_hz` documenta la **configuración objetivo del firmware**, no una medición de la cadencia observada ni de la frecuencia física de conversión ADC.
 
-La frecuencia efectiva debe calcularse posteriormente a partir de los datos de adquisición cuando se necesite caracterizar una sesión.
+Al calcular una cadencia deben identificarse el flujo analizado y las marcas utilizadas. Las lecturas registradas por el firmware y las muestras recibidas no son equivalentes cuando hay descartes o pérdidas de entrega.
 
 ### Frecuencia de publicación MQTT
 
@@ -338,7 +340,7 @@ Estas capturas permiten:
 - replay;
 - visualización;
 - comprobación de continuidad;
-- cálculo posterior de frecuencia efectiva;
+- cálculo posterior de cadencia recibida;
 - validación de la integración.
 
 Los valores se conservan como ADC crudo y no como milivoltios clínicamente calibrados.
@@ -379,7 +381,7 @@ Los modelos entrenados sobre esos datos requieren una representación compatible
 
 La línea de clasificación de ritmos utilizará registros continuos anotados de la MIT-BIH Arrhythmia Database original.
 
-Esta línea tendrá su propio protocolo y particionado.
+Esta línea dispone del [protocolo #92](../ml/issue_92_protocolo_ritmos_ecg.md) y de una [asignación persistida por grupos](../../ml/data/splits/mitbih_original/rhythm_protocol_v1.json), independientes de los latidos de Kaggle. El dataset definitivo de ventanas y el pipeline de inferencia permanecen pendientes, conforme al [cierre del Sprint 07](../sprint/cierreSprint07.md).
 
 ### Capturas propias
 
@@ -474,13 +476,13 @@ Las cotas se calculan en `lib/EcgCore/src/EcgCore.h` con los identificadores con
 
 Tras `session_011`, una tarea recurrente cooperativa del core comprueba adquisición durante las cesiones de CPU de red, además del loop. Ejecuta en contexto de usuario, sin ISR, con el mismo control de vencimiento de 5 ms y sin compensar lecturas pasadas. El registro de la tarea reserva memoria una vez; las lecturas no reservan. Las muestras añadidas durante un envío permanecen para el siguiente lote. Las secciones sin cesiones pueden seguir causando huecos: véanse las [mediciones de adquisición cooperativa](../../firmware/ecg-device/README.md#segunda-validación-física-session_011).
 
-`session_012` valida esa mejora a 80 MHz: 178,285 Hz efectivos, sin nuevos descartes ni saltos de índice, ningún intervalo >20 ms y máximo de 19 ms. Quedan 179 intervalos >15 ms que cortan el trazo. La configuración posterior usa CPU a 160 MHz, recomendada por BearSSL para TLS; no cambia el contrato ni convierte los 200 Hz nominales en una garantía.
+`session_012` valida esa mejora a 80 MHz: 178,285 muestras recibidas/s, sin nuevos descartes ni saltos de índice, ningún intervalo >20 ms y máximo de 19 ms. Quedan 179 intervalos >15 ms que cortan el trazo. La configuración posterior usa CPU a 160 MHz, recomendada por BearSSL para TLS; no cambia el contrato ni convierte los 200 Hz nominales en una garantía.
 
 `session_014`, tras el ajuste a 160 MHz, registra 183,915 muestras recibidas/s y un tramo continuo de 37,987 s. Los pares con índices consecutivos tienen dt de 5–13 ms. Hay siete saltos de índice que suman 295 lecturas, coincidiendo con el incremento de `dropped_samples`; el mayor hueco es 779 ms. Publicaciones de hasta 1488 ms superan la cobertura disponible de la FIFO. Mejora la continuidad estable, pero persiste pérdida por overflow con latencias prolongadas. El [análisis de la captura](../../firmware/ecg-device/README.md#cuarta-validación-física-session_014) separa esos resultados de la validación del detector de pulso.
 
 La FIFO y el payload son estáticos. PubSubClient reserva su buffer una vez; se comprueba el resultado de `setBufferSize`. `snprintf` comprueba truncado y un lote incompleto nunca se publica ni se retira.
 
-Tras medir `session_010`, el buffer de salida TLS se configura con 4096 bytes de aplicación, manteniendo recepción de 16384. BearSSL 3.1.2 usa por defecto salida de 512 y espera al ACK TCP por cada fragmento. Sus tamaños efectivos son potencias de dos: 2432 daría 2048, insuficiente para el paquete máximo de 2389; 4096 permite un lote completo. El incremento de heap TLS es 3584 bytes frente a la configuración inicial, más los overheads que la librería ya reservaba. Las comprobaciones estáticas impiden que el contrato supere esa capacidad. `session_011` mejoró de 94,466 a 112,843 Hz efectivos, pero mantuvo huecos entre lotes: ampliar el buffer no resolvió la continuidad. Fuente: [implementación de BearSSL en ESP8266 3.1.2](https://github.com/esp8266/Arduino/blob/3.1.2/libraries/ESP8266WiFi/src/WiFiClientSecureBearSSL.cpp).
+Tras medir `session_010`, el buffer de salida TLS se configura con 4096 bytes de aplicación, manteniendo recepción de 16384. BearSSL 3.1.2 usa por defecto salida de 512 y espera al ACK TCP por cada fragmento. Sus tamaños efectivos son potencias de dos: 2432 daría 2048, insuficiente para el paquete máximo de 2389; 4096 permite un lote completo. El incremento de heap TLS es 3584 bytes frente a la configuración inicial, más los overheads que la librería ya reservaba. Las comprobaciones estáticas impiden que el contrato supere esa capacidad. `session_011` mejoró de 94,466 a 112,843 muestras recibidas/s, pero mantuvo huecos entre lotes: ampliar el buffer no resolvió la continuidad. Fuente: [implementación de BearSSL en ESP8266 3.1.2](https://github.com/esp8266/Arduino/blob/3.1.2/libraries/ESP8266WiFi/src/WiFiClientSecureBearSSL.cpp).
 
 Las entradas sólo se retiran si `PubSubClient::publish()` devuelve `true`. Para QoS 0 eso indica éxito local según la librería, **no ACK del broker ni recepción backend**. Una desconexión/reinicio aún puede perder datos. Fuente: [código de PubSubClient 2.8](https://github.com/knolleary/pubsubclient/blob/v2.8/src/PubSubClient.cpp).
 
@@ -506,7 +508,7 @@ Cualquier ampliación debe mantener compatibilidad, trazabilidad y una semántic
 El formato actual presenta las siguientes limitaciones:
 
 - `time_ms` es relativo a la ejecución del dispositivo;
-- `acquisition_sampling_rate_hz` representa el objetivo programado y no la frecuencia efectiva medida;
+- `acquisition_sampling_rate_hz` representa el objetivo programado, no una medición de cadencia ni de conversión ADC;
 - una FIFO finita puede desbordarse y QoS 0 no confirma recepción extremo a extremo;
 - `lead` permanece como `unknown`;
 - la señal se expresa como ADC crudo, no en milivoltios calibrados;
@@ -550,4 +552,4 @@ Cada lote conserva información de dispositivo, sesión, sujeto pseudónimo, fue
 
 La configuración actual utiliza una frecuencia objetivo de 200 Hz y un intervalo de publicación de aproximadamente 100 ms, pero estos valores no implican que se transmitan 200 muestras por segundo.
 
-La FIFO elimina la sobrescritura silenciosa, pero no recupera lecturas que nunca se ejecutaron ni proporciona entrega confirmada. La aceptación física requiere medir continuidad, frecuencia efectiva y evolución del overflow tras estabilizar la conexión.
+La FIFO elimina la sobrescritura silenciosa, pero no recupera lecturas que nunca se ejecutaron ni proporciona entrega confirmada. La aceptación física requiere medir continuidad, cadencia recibida y evolución del overflow tras estabilizar la conexión.
