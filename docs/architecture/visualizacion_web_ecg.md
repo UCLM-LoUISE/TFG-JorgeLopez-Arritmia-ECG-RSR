@@ -1,5 +1,7 @@
 # Visualización web de señal ECG
 
+**Evolución del alcance, 7 de octubre de 2026:** este documento conserva los requisitos iniciales de Sprint 04. La [adenda post-tutoría](decisiones_post_tutoria_2026-10-06.md) define el objetivo posterior: Directo físico, Replay principal de MIT-BIH y capturas, RAW/FILTERED, FC/zonas y futuras predicciones temporales. Los sintéticos son un recurso de desarrollo requerido y su Replay es opcional. Las funciones nuevas no se consideran implementadas por añadirse esta nota.
+
 ## Objetivo del documento
 
 Este documento define los requisitos iniciales del visor web de señal ECG que se desarrollará durante el Sprint 04.

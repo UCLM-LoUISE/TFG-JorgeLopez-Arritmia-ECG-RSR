@@ -19,6 +19,14 @@ La interfaz mantiene visible el carácter experimental mediante los chips `Uso e
 
 El frontend no confirma una derivación clínica, no determina el estado fisiológico de una persona, no valida clínicamente la señal y no sustituye a un dispositivo médico.
 
+## Dirección confirmada tras la tutoría del 06/10/2026
+
+El estado implementado es Directo del dispositivo y Replay CSV de capturas, con señal RAW y pulso experimental. El objetivo futuro es Directo de adquisición real y Replay con **dos fuentes principales**: capturas propias y registros ECG reales anotados de MIT-BIH. El visor deberá declarar canal, unidades y procedencia de cada fuente; la indicación ADC actual corresponde al dispositivo.
+
+La evolución incluye filtro visual OFF/ON (RAW/FILTERED, conservando RAW), FC estimada y cinco zonas visuales de aproximadamente 50–60, 60–70, 70–80, 80–90 y 90–100 % de una FC máxima de referencia todavía por justificar. HF significa High Frequency, FC > 200 lpm, y LF Low Frequency, FC < 25 lpm; son consignas distintas de las zonas, no bandas espectrales. El estimador actual no cubre esos extremos y requiere estudio. FN permanece pendiente de aclaración.
+
+La predicción de ritmo y localización temporal de episodios, junto con inferencia experimental sobre capturas propias compatibles, permanecen pendientes. El botón visual no cambiará la receta científica del modelo. El ECG sintético es un recurso requerido de desarrollo y pruebas, con entrenamiento/augmentación por justificar; su reproducción en Replay es opcional. Véanse las [decisiones post-tutoría](../docs/architecture/decisiones_post_tutoria_2026-10-06.md) y el [plan revisado de Sprint 08](../docs/sprint/planSprint08_post_tutoria.md).
+
 ## Funciones implementadas
 
 - modo `Directo` mediante WebSocket;
@@ -431,7 +439,7 @@ No mide:
 
 ## Relación con Machine Learning
 
-El frontend debe mantener separadas las tres fuentes experimentales del TFG.
+El frontend debe distinguir la línea congelada de latidos, las dos fuentes principales de Replay y el recurso sintético de desarrollo.
 
 ### Kaggle derivado de MIT-BIH
 
@@ -447,7 +455,7 @@ Los modelos entrenados con esta fuente no reciben directamente señal continua d
 
 Se utilizará para la línea de clasificación de ritmos sobre ECG continuo.
 
-Esta línea contará con protocolo y particionado propios.
+Esta línea dispone del protocolo inicial N/AFIB de #92 y de una asignación por grupos persistida, independiente de Kaggle. La auditoría de hasta una o dos clases adicionales y la materialización de ventanas quedan pendientes, sin regenerar particiones ni utilizar test para decidir.
 
 ### Capturas propias
 
@@ -463,6 +471,10 @@ Se utilizan para:
 No disponen actualmente de ground truth clínico.
 
 Por tanto, el frontend no debe mostrar accuracy, F1 u otras métricas clínicas supervisadas sobre estas capturas como si existiera una referencia diagnóstica válida.
+
+### ECG sintético generado en el proyecto
+
+Se generará de forma reproducible para experimentar, probar escenarios y estudiar entrenamiento/augmentación, con procedencia, parámetros y etiquetas de generación documentados. Método y usos concretos deben justificarse; no se afirma que mejorará el modelo. Replay sintético es opcional. MIT-BIH contiene ECG real de referencia y no se denomina sintético.
 
 ## Capturas locales
 

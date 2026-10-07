@@ -40,6 +40,14 @@ Las capturas propias obtenidas con este dispositivo se utilizan para validación
 
 No disponen actualmente de etiquetas clínicas de referencia y no se utilizan como conjunto principal de entrenamiento supervisado.
 
+## Dirección confirmada tras la tutoría del 06/10/2026
+
+El firmware mantiene adquisición A0/ADC y transmisión RAW como base de Directo y de capturas reproducibles. Replay tendrá **dos fuentes principales**: capturas propias y registros ECG reales anotados de MIT-BIH. El ECG sintético es un recurso requerido de desarrollo y experimentación, con usos en entrenamiento/augmentación/pruebas por justificar y Replay opcional.
+
+La web deberá permitir filtro OFF/ON preservando RAW y la receta científica del modelo, FC estimada y zonas visuales de 50–100 % de una FC máxima todavía por justificar. HF > 200 lpm y LF < 25 lpm expresan extremos de FC, independientes de las zonas; FN sigue pendiente. Estas funciones y la localización de episodios permanecen pendientes y no establecen cambios de firmware ni ubicación de cómputo.
+
+Las capturas propias tendrán presencia en IA mediante compatibilidad de dominio, evaluación técnica o inferencia experimental; entrenamiento/adaptación requiere justificación y no permite inventar etiquetas clínicas. La FIFO512 y la configuración de adquisición se conservan como baseline: cualquier intervención exige medir primero y comparar antes/después. Véanse las [decisiones post-tutoría](../../docs/architecture/decisiones_post_tutoria_2026-10-06.md) y el [plan revisado de Sprint 08](../../docs/sprint/planSprint08_post_tutoria.md).
+
 ## Configuración física
 
 El prototipo utiliza:
@@ -636,9 +644,9 @@ InfluxDB no forma parte actualmente de la arquitectura implementada.
 
 La señal propia es continua y no equivale directamente a los latidos presegmentados del dataset de Kaggle.
 
-La futura línea de clasificación de ritmos utilizará registros continuos de la MIT-BIH Arrhythmia Database original y un protocolo independiente.
+La línea de ritmos utilizará MIT-BIH Arrhythmia Database original y parte del protocolo N/AFIB de #92, independiente de Kaggle. La fibrilación auricular es prioritaria; hasta una o dos clases adicionales requieren auditoría de soporte sin utilizar test ni regenerar particiones.
 
-Las capturas del dispositivo se utilizarán principalmente para:
+El papel técnico y de integración previsto incluye:
 
 - inferencia experimental;
 - integración;

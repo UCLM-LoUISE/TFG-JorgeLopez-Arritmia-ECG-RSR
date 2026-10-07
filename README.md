@@ -2,7 +2,7 @@
 
 Este repositorio documenta el desarrollo del Trabajo Fin de Grado de Jorge López Gómez, estudiante del Grado en Ingeniería Informática de la Universidad de Castilla-La Mancha en Talavera de la Reina. El proyecto está tutorizado por Roberto Sánchez Reolid y cotutorizado por Carlos Blanco Martín, y se integra en el entorno académico e investigador del grupo LOUISE del I3A.
 
-El trabajo se articula en dos líneas experimentales de análisis automático de señales ECG y una línea de integración tecnológica. La primera aborda la clasificación de latidos ECG individuales mediante el `ECG Heartbeat Categorization Dataset`, disponible en Kaggle y derivado de MIT-BIH, utilizando las clases `N`, `S`, `V`, `F` y `Q`. La segunda abordará la detección y clasificación de ritmos cardíacos a partir de registros ECG continuos de la `MIT-BIH Arrhythmia Database` original distribuida por PhysioNet, conservando el contexto temporal necesario para estudiar modelos clásicos, arquitecturas de aprendizaje profundo y modelos basados en Transformers. De forma complementaria, el proyecto desarrolla una cadena técnica de adquisición, transmisión, almacenamiento y visualización de señal ECG experimental mediante un dispositivo físico y una plataforma web interactiva.
+El trabajo se articula en dos líneas experimentales de análisis automático de señales ECG y una línea de integración tecnológica. La primera, completada y congelada, aborda la clasificación de latidos ECG individuales mediante el `ECG Heartbeat Categorization Dataset`, disponible en Kaggle y derivado de MIT-BIH, utilizando las clases `N`, `S`, `V`, `F` y `Q`. La segunda aborda la detección y clasificación de ritmos cardíacos a partir de registros ECG continuos de la `MIT-BIH Arrhythmia Database` original distribuida por PhysioNet, conservando el contexto temporal necesario para estudiar modelos clásicos, arquitecturas de aprendizaje profundo y modelos basados en Transformers. De forma complementaria, el proyecto desarrolla una cadena técnica de adquisición, transmisión, almacenamiento y visualización de señal ECG experimental mediante un dispositivo físico y una plataforma web interactiva.
 
 ## Resumen ejecutivo
 
@@ -16,6 +16,20 @@ El proyecto se encuentra en desarrollo activo y combina investigación, ingenier
 * capturas reales organizadas de forma local para preservar trazabilidad y privacidad.
 
 Todo el sistema se mantiene como prototipo experimental y no tiene finalidad diagnóstica.
+
+**Actualización tras la tutoría del 6 de octubre de 2026:** las [decisiones técnicas vigentes](docs/architecture/decisiones_post_tutoria_2026-10-06.md) y la [propuesta revisada de Sprint 08](docs/sprint/planSprint08_post_tutoria.md) preparan el trabajo pendiente conservando las evidencias de Sprint 07. Estas funcionalidades todavía requieren implementación o validación:
+
+| Área | Estado actual | Dirección confirmada y pendiente |
+|---|---|---|
+| Ritmos e IA | Protocolo inicial N/AFIB y asignación por grupos; ventanas/modelos pendientes | AFIB prioritaria; estudiar como máximo 1–2 ritmos adicionales solo con desarrollo; seleccionar 1–2 métodos publicados frente a la propuesta propia |
+| Fuentes principales de Replay | Replay de capturas/CSV | Capturas propias y registros reales anotados MIT-BIH, conservando la diferencia entre predicción experimental y comparación con referencia |
+| ECG sintético | Fixtures de pruebas, sin generador de ECG del proyecto seleccionado | Generación requerida como recurso controlado de desarrollo; entrenamiento/augmentación/pruebas según se justifique, Replay opcional |
+| Procesamiento y FC | RAW conservado y estimación experimental de pulso | Filtro visual ON/OFF obligatorio, independiente de la receta del predictor; cinco zonas visuales y consignas extremas de FC |
+| Predicción temporal | Contrato e intervalos de anotación especificados | Estudiar inicio, final, duración y clase estimada de episodios, manteniendo referencia y predicción separadas |
+
+HF significa High Frequency y LF Low Frequency en las consignas de frecuencia cardíaca: `HF > 200 lpm` y `LF < 25 lpm`. Son distintas de las cinco zonas visuales orientativas 50–60 %, 60–70 %, 70–80 %, 80–90 % y 90–100 % de una FC máxima de referencia cuya obtención sigue pendiente de justificación. No designan bandas espectrales. `FN` sigue pendiente de aclaración.
+
+Las capturas propias deben tener presencia en la parte de IA mediante un papel experimental justificado. Siguen en cuentas ADC, con derivación no confirmada y sin ground truth clínico independiente: requieren un perfil compatible antes de inferir, adaptar o relacionarlas con MLII/mV de MIT-BIH, sin inventar etiquetas ni mezclarlas directamente. El ECG sintético tampoco sustituye automáticamente MIT-BIH ni aporta una verdad clínica; su método, etiquetas, procedencia y papel en el pipeline se justificarán antes de usarlo.
 
 ## Contexto institucional
 
@@ -368,15 +382,17 @@ La guía completa del flujo reproducible se encuentra en [`docs/ml/README.md`](d
 
 ## Línea experimental 2: detección y clasificación de ritmos cardíacos
 
-La segunda línea experimental utilizará la versión original de la [MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/1.0.0/), distribuida por PhysioNet. A diferencia del dataset de Kaggle empleado para clasificación de latidos individuales, esta base de datos conserva registros ECG continuos y anotaciones temporales, lo que permite estudiar patrones que dependen de la evolución de la señal a lo largo del tiempo.
+La segunda línea experimental utiliza como dataset principal la versión original de la [MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/1.0.0/), distribuida por PhysioNet. A diferencia del dataset de Kaggle empleado para clasificación de latidos individuales, esta base de datos conserva registros ECG continuos y anotaciones temporales, lo que permite estudiar patrones que dependen de la evolución de la señal a lo largo del tiempo.
 
 El [protocolo #92](docs/ml/issue_92_protocolo_ritmos_ecg.md), aceptado en el [cierre del Sprint 07](docs/sprint/cierreSprint07.md), define el problema inicial N frente a AFIB sobre MLII seleccionado por nombre, amplitud física en mV y frecuencia de origen de 360 Hz. La cohorte experimental contiene 44 registros y 43 grupos. La [asignación persistida](ml/data/splits/mitbih_original/rhythm_protocol_v1.json), con semilla 42, fija 27/8/8 grupos y 28/8/8 registros para train/validation/test. 201/202 permanecen en un único grupo, con señales y relojes separados.
+
+Tras la tutoría, el binario es el punto de partida, no un alcance definitivamente cerrado. La incorporación de hasta dos ritmos adicionales requiere auditar sujetos, registros, duración, episodios y ventanas utilizables únicamente en train/validation. El soporte de test, incluidas las tablas globales históricas, no decide las clases; se registrará al evaluar el protocolo congelado, limitando conclusiones si no permite evaluarlas. No hay clases adicionales aceptadas ni se sobrescribe o regenera la asignación existente.
 
 La [auditoría del #86](docs/ml/issue_86_auditoria_mitbih_original.md) cubrió el corpus completo: 48 registros, 47 grupos y 15 etiquetas de ritmo. Esa exploración precedió a la asignación, por lo que el test no fue completamente desconocido desde el inicio. Desde la asignación permanece reservado y no se utiliza para elegir ventanas, preparación, características, arquitecturas, hiperparámetros o modelos.
 
 La fuente canónica está en `ml/data/raw/mitbih_original/1.0.0/`. El dataset definitivo de ventanas todavía no está materializado. Sprint 08 comenzará por train/validation, reutilizando la asignación existente. Las ventanas de 5 y 10 segundos son las alternativas principales y se compararán sobre instantes y población comunes de desarrollo. Treinta segundos queda como análisis secundario. La referencia usa ventanas puras y sin solapamiento, con origen de rejilla en la muestra 0. Solo train podrá estudiar stride L/2 después de fijar duración y preparación.
 
-El [Issue #95](docs/ml/issue_95_candidatos_entorno_ritmos.md) establece siete candidatos principales: Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación queda como opción acotada. Las características G2 permiten iniciar las referencias sin QRS. El bloque G1/RR exige validar XQRS en desarrollo antes de incorporarlo. La comparación respetará el presupuesto de #95 y no reutilizará la selección ni el test del experimento de latidos #85.
+El [Issue #95](docs/ml/issue_95_candidatos_entorno_ritmos.md) preparó siete candidatos principales: Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación queda como opción acotada. Las características G2 permiten iniciar las referencias sin QRS. El bloque G1/RR exige validar XQRS en desarrollo antes de incorporarlo. Esta matriz no sustituye la selección pendiente de 1–2 métodos publicados apropiados y reproducibles para compararlos con la propuesta propia bajo condiciones comunes. Su incorporación deberá reflejarse en el presupuesto de ensayos, sin ampliarlo automáticamente. La planificación revisada propone la comparación completa DL/Transformers para Sprint 09 y no reutiliza la selección ni el test del experimento de latidos #85.
 
 ## Firmware del dispositivo ECG
 
@@ -466,8 +482,10 @@ El backend recibe las muestras publicadas por el dispositivo mediante MQTT sobre
 
 El frontend ofrece dos modos principales de trabajo:
 
-* `Directo`, para visualizar la señal recibida en tiempo real desde el backend.
+* `Directo`, para visualizar la adquisición real de una persona conectada al `ecg-device`, recibida en tiempo real desde el backend.
 * `Replay CSV`, para reproducir capturas locales o sesiones ya guardadas.
+
+La ampliación pendiente de Replay tiene dos fuentes principales: capturas reales propias y registros reales anotados de MIT-BIH. En MIT-BIH se comparará predicción con anotación; en capturas sin referencia independiente, la salida será experimental. Reproducir ECG sintético podrá estudiarse como opción adicional. El filtro visual permitirá `OFF → RAW` y `ON → FILTERED`, conservando siempre el original; el botón no cambiará la receta científica de entrada del modelo. El filtro concreto y sus parámetros deben justificarse experimentalmente.
 
 La interfaz también incorpora un panel de telemetría, una rejilla tipo ECG en `canvas`, una ventana temporal deslizante, un sistema de guardado local de capturas y una primera lógica experimental para estimar picos compatibles con complejos R, intervalos R-R y pulso aproximado.
 
@@ -775,6 +793,6 @@ Las validaciones globales, resultados, limitaciones, estado conocido del backlog
 
 ### Sprint 7
 
-El Sprint 7 está completado y las issues #92–#97 están cerradas. Se han fijado el protocolo de ritmos y la asignación por grupos, caracterizado `session_016` y `session_017`, especificado el contrato común de señal e inferencia, acotado los candidatos y verificado los entornos separados `.venv` y `.venv-ritmos`. El Capítulo 4 de la memoria local está completo para el estado actual del proyecto.
+El Sprint 7 está completado y las issues #92–#97 están cerradas. Se han fijado el protocolo inicial de ritmos y la asignación por grupos, caracterizado `session_016` y `session_017`, especificado el contrato común de señal e inferencia, acotado los candidatos y verificado los entornos separados `.venv` y `.venv-ritmos`. El Capítulo 4 de la memoria local quedó completo para el estado documentado al cierre de Sprint 07; su adaptación a las nuevas decisiones se hará posteriormente con evidencia técnica.
 
-El [cierre del Sprint 07](docs/sprint/cierreSprint07.md) recoge las evidencias y límites. El contrato #94 es una especificación, no un pipeline implementado. El dataset definitivo, los filtros, la mejora de adquisición y la comparación de ritmos no se dan por terminados. Sprint 08 comienza por construir y validar train/validation. El entrenamiento comparativo depende de comprobar cobertura, entradas y preparación común, manteniendo #85 congelado y el test de ritmos reservado.
+El [cierre del Sprint 07](docs/sprint/cierreSprint07.md) recoge las evidencias y límites. El contrato #94 es una especificación, no un pipeline implementado. El dataset definitivo, los filtros, la mejora de adquisición y la comparación de ritmos no se dan por terminados. La [propuesta de Sprint 08 tras la tutoría](docs/sprint/planSprint08_post_tutoria.md) organiza la auditoría de alcance y la construcción de train/validation antes de entrenar. El entrenamiento comparativo depende de comprobar cobertura, entradas y preparación común, manteniendo #85 congelado y el test de ritmos reservado.

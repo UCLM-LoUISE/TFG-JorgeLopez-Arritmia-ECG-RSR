@@ -3,6 +3,8 @@
 **Contrato:** `ecg_signal_inference`, revisión **1.0.0**. Fecha: 29/09/2026.
 **Estado:** especificación para revisión; no implementada. Base: `develop`, `a5b4274e3e9ea15fcca2c939a821352fbdfc3631`, con #92 y #93 integrados.
 
+**Nota posterior, 7 de octubre de 2026:** la [adenda post-tutoría del 6 de octubre](decisiones_post_tutoria_2026-10-06.md) precisa el alcance futuro: Replay con MIT-BIH y capturas propias como fuentes principales, sintéticos como recurso de desarrollo con Replay opcional, filtro visual requerido y estudio de episodios y FC/zonas. HF/LF/200/25 ya están aclarados como extremos de FC en lpm. FN y la obtención de FC máxima siguen pendientes. El texto que sigue conserva íntegra la especificación 1.0.0 de septiembre y su contexto, incluidas las cuestiones entonces abiertas. La adenda no modifica formatos implementados ni convierte los ejemplos o A01–A21 en tests ejecutados.
+
 ## 1. Alcance y fuentes normativas
 
 Este documento define las entidades, invariantes y casos de aceptación para compartir preparación offline, Replay y Directo. «Debe» establece un requisito de implementación futura; los ejemplos no describen una API existente. No se elige transporte, servicio, base de datos ni infraestructura nueva.

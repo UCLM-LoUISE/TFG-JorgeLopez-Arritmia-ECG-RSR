@@ -376,6 +376,8 @@ Esta separación permite desacoplar la comunicación IoT del dispositivo de la i
 
 ## Frontend React/Vite
 
+**Alcance posterior a la tutoría del 6 de octubre:** la [adenda técnica](decisiones_post_tutoria_2026-10-06.md) diferencia el estado implementado que se describe aquí del objetivo futuro de Replay para MIT-BIH y capturas, filtrado visual e IA experimental compatible. La generación sintética es un recurso de desarrollo, con Replay opcional. No se cambia la comunicación física ni se asigna todavía el cómputo de modelos a un componente concreto.
+
 La plataforma web ya permite trabajar con dos modos principales:
 
 - `Directo`: visualización de la señal recibida en tiempo real;

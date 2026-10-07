@@ -2,13 +2,15 @@
 
 ## Alcance
 
-La línea experimental actual de Machine Learning estudia la **clasificación multiclase de latidos ECG ya segmentados** en las clases `N`, `S`, `V`, `F` y `Q` mediante el `ECG Heartbeat Categorization Dataset` disponible en Kaggle y derivado de la MIT-BIH Arrhythmia Database.
+La primera línea experimental de Machine Learning, completada y congelada en #85, estudia la **clasificación multiclase de latidos ECG ya segmentados** en las clases `N`, `S`, `V`, `F` y `Q` mediante el `ECG Heartbeat Categorization Dataset` disponible en Kaggle y derivado de la MIT-BIH Arrhythmia Database.
 
 Los CSV públicos contienen latidos previamente segmentados y preprocesados, representados mediante 187 valores de señal y una etiqueta de clase. Por tanto, no corresponden a registros ECG continuos ni a capturas directas obtenidas con el dispositivo desarrollado en el TFG.
 
-Esta línea experimental debe distinguirse de la futura **detección y clasificación de ritmos cardíacos**, que utilizará registros ECG continuos de la MIT-BIH Arrhythmia Database original distribuida por PhysioNet y contará con un protocolo experimental independiente.
+Esta línea experimental debe distinguirse de la **detección y clasificación de ritmos cardíacos**, cuyo dataset principal es MIT-BIH Arrhythmia Database original distribuida por PhysioNet. Esta segunda línea ya dispone del protocolo independiente #92 y de una asignación persistida por grupos; el dataset de ventanas y los modelos permanecen pendientes.
 
 Los resultados son experimentales. No constituyen una validación clínica, no permiten diagnosticar y no deben extrapolarse directamente a ritmos continuos ni a las capturas reales del dispositivo, obtenidas mediante una configuración de tres electrodos y un único canal analógico cuya derivación no está clínicamente confirmada.
+
+**Actualización tras la tutoría del 6 de octubre de 2026:** las [decisiones técnicas vigentes](../architecture/decisiones_post_tutoria_2026-10-06.md) y la [propuesta revisada de Sprint 08](../sprint/planSprint08_post_tutoria.md) preparan AFIB prioritaria, una auditoría acotada de clases adicionales, ECG sintético como recurso controlado de desarrollo, presencia experimental de las capturas propias en IA y localización temporal. Replay tendrá dos fuentes principales: MIT-BIH real anotado y capturas reales; reproducir sintéticos será opcional. Se conservan los informes fechados y los artefactos científicos anteriores.
 
 ## Flujos experimentales
 
@@ -195,7 +197,9 @@ Este protocolo pertenece exclusivamente a la línea experimental de **clasificac
 
 ## Línea de clasificación de ritmos cardíacos
 
-La [auditoría #86](issue_86_auditoria_mitbih_original.md) registra la procedencia e integridad de MIT-BIH original. El [protocolo #92](issue_92_protocolo_ritmos_ecg.md), aceptado en el [cierre del Sprint 07](../sprint/cierreSprint07.md), fija N frente a AFIB sobre MLII seleccionado por nombre, amplitud física en mV y frecuencia de origen de 360 Hz. La cohorte tiene 44 registros y 43 grupos.
+La [auditoría #86](issue_86_auditoria_mitbih_original.md) registra la procedencia e integridad de MIT-BIH original. El [protocolo #92](issue_92_protocolo_ritmos_ecg.md), aceptado en el [cierre del Sprint 07](../sprint/cierreSprint07.md), fija para su versión inicial N frente a AFIB sobre MLII seleccionado por nombre, amplitud física en mV y frecuencia de origen de 360 Hz. La cohorte tiene 44 registros y 43 grupos.
+
+El binario sigue siendo el punto de partida. Tras la tutoría, se estudiará como máximo la incorporación de 1–2 ritmos adicionales, con AFIB como clase alterada prioritaria. La decisión exige contar registros, sujetos/grupos, duración, episodios y ventanas utilizables exclusivamente en train/validation. No se decide mediante test ni tablas globales históricas que lo incluyen, no se convierten ritmos ajenos/desconocidos en normal y no se afirma viabilidad antes de medir soporte de desarrollo. Si hay ampliación, se documentará una revisión explícita del protocolo sin sobrescribir su evidencia v1 ni mover sujetos de test.
 
 La [asignación persistida](../../ml/data/splits/mitbih_original/rhythm_protocol_v1.json), con semilla 42, fija 27/8/8 grupos y 28/8/8 registros para train/validation/test. 201/202 permanecen juntos en un grupo, con registros y relojes separados. No debe regenerarse la asignación ni reutilizarse la de Kaggle.
 
@@ -205,13 +209,19 @@ El Sprint 07 y #92–#97 están completados. El dataset definitivo de ventanas p
 
 El [contrato #94](../architecture/issue_94_contrato_senal_procesamiento_inferencia.md) es una especificación, todavía no un pipeline implementado. Define unidades, tiempos, continuidad y ventanas independientes del canvas, junto con la separación entre anotaciones y entradas del predictor. No equipara MLII/mV con A0/ADC.
 
-Los siete candidatos principales de [#95](issue_95_candidatos_entorno_ritmos.md) son Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación queda como opción acotada. G2 permite empezar sin QRS. G1/RR requiere validar XQRS en desarrollo, con beats anotados únicamente para evaluación o control. La comparación no está entrenada y seguirá el presupuesto de #95.
+Los siete candidatos principales preparados en [#95](issue_95_candidatos_entorno_ritmos.md) son Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación queda como opción acotada. G2 permite empezar sin QRS. G1/RR requiere validar XQRS en desarrollo, con beats anotados únicamente para evaluación o control. La comparación no está entrenada; la planificación revisada mantiene el presupuesto acotado y propone la comparación completa DL/Transformers para Sprint 09.
+
+La selección de 1–2 métodos publicados frente a la propuesta propia del TFG es una tarea pendiente de literatura, adecuación al problema y reproducibilidad. Las familias de #95 y sus referencias no sustituyen esa selección; se fijarán dataset, particiones, clases, ventanas, métricas y reglas comunes, sin exigir superioridad de la propuesta propia. Su incorporación se reflejará explícitamente en el presupuesto de ensayos.
+
+La generación reproducible de ECG sintético es requerida como recurso controlado de desarrollo, pero todavía no están elegidos generador, ritmos, parámetros ni usos. Deberá documentar procedencia, semillas, etiquetas asociadas al método y separación de train/validation/test; los fixtures o tensores de smoke no constituyen este recurso. Entrenamiento/augmentación, experimentación, pruebas y validación técnica de escenarios dependerán de la justificación experimental; Replay sintético será opcional. No se afirma mejora del modelo, equivalencia con señal clínica ni sustitución automática de MIT-BIH.
+
+Los intervalos semiabiertos, tiempos y motivos de exclusión de #92/#94 permiten preparar la localización temporal de episodios. Se estudiarán inicio, final, duración y clase estimada separando anotaciones de referencia y predicciones. La evaluación de ventanas puras no demuestra localización de límites ni comportamiento sobre transiciones; la política temporal y la visualización siguen pendientes. Replay de MIT-BIH permitirá contrastar predicción con anotación; el de capturas sin referencia independiente solo permitirá predicción experimental.
 
 Los índices almacenados en `ml/data/splits/mitbih_kaggle/` no deben utilizarse para esta segunda línea experimental.
 
 ## Capturas reales del dispositivo
 
-Las capturas obtenidas mediante el dispositivo desarrollado en el TFG constituyen una tercera fuente de señal, independiente de los datasets públicos utilizados para entrenamiento supervisado.
+Las capturas obtenidas mediante el dispositivo desarrollado en el TFG constituyen una fuente de señal experimental, independiente de los datasets públicos utilizados para entrenamiento supervisado.
 
 El dispositivo utiliza una configuración física de tres electrodos conectados a un módulo de adquisición ECG cuya salida se captura mediante un único canal analógico en `A0`.
 
@@ -219,7 +229,7 @@ La presencia de tres electrodos no implica la adquisición simultánea de tres d
 
 Estas capturas no disponen actualmente de anotaciones clínicas de referencia, por lo que no pueden utilizarse para calcular de forma válida métricas supervisadas como accuracy o F1 frente a un diagnóstico real.
 
-Su finalidad dentro del TFG es principalmente:
+Su papel técnico actual dentro del TFG incluye:
 
 - validar técnicamente la adquisición de señal;
 - comprobar la transmisión y almacenamiento;
@@ -227,6 +237,10 @@ Su finalidad dentro del TFG es principalmente:
 - aplicar posteriormente modelos seleccionados sobre señal propia;
 - analizar latencia, estabilidad y comportamiento de la plataforma;
 - visualizar los resultados obtenidos en la interfaz web.
+
+Tras la tutoría, las capturas deben tener presencia explícita en IA mediante inferencia, comparación de dominio, evaluación técnica o adaptación científicamente justificada. Siguen en cuentas ADC y no tienen conversión clínicamente validada a mV ni cadencia efectiva equivalente a 360 Hz. La falta de ground truth impide inventar etiquetas supervisadas; tampoco se concatenan directamente con MIT-BIH. El perfil de compatibilidad y el papel exacto deben verificarse antes de usar un modelo sobre ellas.
+
+El filtro de visualización ON/OFF es obligatorio: OFF muestra RAW, ON muestra FILTERED y el original se conserva. Su elección y parámetros se justificarán, con la receta científica del predictor independiente del botón. Las consignas HF/LF ya significan FC >200/<25 lpm, no bandas espectrales; las zonas visuales tienen una FC máxima de referencia aún por justificar y `FN` permanece sin aclarar.
 
 No constituyen un conjunto de validación clínica.
 

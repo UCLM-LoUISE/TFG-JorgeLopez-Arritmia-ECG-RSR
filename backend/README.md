@@ -32,6 +32,14 @@ Además, el backend permite almacenar capturas experimentales bajo `ml/data/real
 
 Actualmente no realiza inferencia mediante modelos de Machine Learning.
 
+## Dirección confirmada tras la tutoría del 06/10/2026
+
+El estado actual es recepción de adquisición real, transporte y almacenamiento de capturas RAW; Replay CSV se ejecuta en el frontend. La arquitectura futura contempla **dos fuentes principales de Replay**: capturas propias y registros reales de MIT-BIH, con identidad, reloj, canal y unidades explícitos. El ECG sintético será un recurso de desarrollo, entrenamiento/augmentación y pruebas según justificación; su reproducción en Replay es opcional.
+
+Se requiere filtro visual OFF/ON sin sobrescribir RAW ni alterar la receta del predictor. La web incorporará FC estimada y zonas visuales de 50–100 % de una FC máxima por justificar; HF > 200 lpm y LF < 25 lpm son extremos de FC independientes de las zonas. FN sigue pendiente. La ubicación del filtrado, cálculo de FC e inferencia no está decidida.
+
+La IA con capturas propias requiere estudiar compatibilidad de dominio y un perfil de entrada documentado. Predicciones y futuros intervalos de alteración serán experimentales; la ausencia de ground truth impide atribuir normalidad o métricas clínicas supervisadas. Véanse las [decisiones post-tutoría](../docs/architecture/decisiones_post_tutoria_2026-10-06.md) y el [plan revisado de Sprint 08](../docs/sprint/planSprint08_post_tutoria.md).
+
 ## Papel dentro del TFG
 
 Las capturas recibidas por este backend proceden de un dispositivo experimental formado por tres electrodos físicos y una única salida analógica adquirida mediante `A0`.
@@ -47,7 +55,7 @@ La derivación concreta no está clínicamente confirmada.
 
 Las capturas propias no disponen actualmente de ground truth clínico y no se utilizan para calcular métricas supervisadas como accuracy o F1 frente a un diagnóstico real.
 
-Su finalidad es principalmente:
+Sus funciones actuales y la integración ya prevista incluyen:
 
 - validar la comunicación extremo a extremo;
 - almacenar y reproducir sesiones;
@@ -578,7 +586,7 @@ Los modelos seleccionados en esa línea podrán integrarse posteriormente con la
 
 ### Capturas propias
 
-Las capturas reales se utilizarán principalmente para:
+El papel técnico y de integración previsto incluye:
 
 - inferencia experimental;
 - validación técnica;
@@ -635,7 +643,7 @@ Estas limitaciones son compatibles con el carácter experimental de la plataform
 
 Las siguientes ampliaciones previstas incluyen:
 
-- validar físicamente la recepción de lotes y su frecuencia efectiva;
+- ampliar la caracterización física de recepción de lotes, latencia y pérdidas bajo condiciones registradas;
 - comprobar continuidad mediante índices y tiempos;
 - medir frecuencia efectiva de las sesiones;
 - integrar modelos seleccionados;
@@ -651,6 +659,6 @@ Permite recibir, normalizar, almacenar y reenviar señal ECG experimental sin ex
 
 Actualmente admite muestras individuales históricas y lotes de objetos, con una fila CSV por muestra y conservación del mensaje MQTT original. La frecuencia objetivo de adquisición es de 200 Hz; el intervalo de publicación de 100 ms es un objetivo distinto.
 
-La recepción y la frecuencia efectiva del firmware corregido requieren una captura física nueva; los registros históricos no validan el rendimiento de esta implementación.
+La validación física histórica parcial de #84 quedó aceptada con `session_016`: 15.613 muestras recibidas en 83,451 s, 187,080 muestras/s y 61 descartes nuevos. No garantiza 200 Hz efectivos ni ausencia de pérdidas. Los ensayos futuros deben medir la configuración y las condiciones de red utilizadas, conservando esta evidencia de cierre.
 
 La integración de modelos de Machine Learning se realizará posteriormente y tendrá carácter experimental y no diagnóstico.

@@ -28,6 +28,8 @@ El TFG distingue tres fuentes de señal ECG con funciones diferentes:
 2. la MIT-BIH Arrhythmia Database original distribuida por PhysioNet, destinada a la futura clasificación de ritmos cardíacos sobre registros continuos;
 3. las capturas experimentales generadas por el dispositivo físico.
 
+Tras la tutoría del 06/10/2026, la generación reproducible de ECG sintético se incorpora como recurso futuro de desarrollo y experimentación. No constituye una fuente física ni un dataset implementado y queda fuera del payload MQTT/A0. Las dos fuentes principales previstas de Replay siguen siendo MIT-BIH original y capturas propias. Replay sintético es opcional.
+
 El dispositivo propio utiliza una configuración de **tres electrodos físicos** conectados a un módulo ECG cuya salida se adquiere mediante **un único canal analógico** en `A0`.
 
 Por tanto:
@@ -354,6 +356,8 @@ También gestiona capturas locales y comunica los datos al frontend mediante Web
 Por tanto, el backend ya forma parte de la arquitectura implementada y no debe describirse como componente futuro.
 
 ## Relación con el frontend
+
+La [adenda post-tutoría del 6 de octubre de 2026](decisiones_post_tutoria_2026-10-06.md) recoge la adaptación futura de referencias MIT-BIH y capturas para Replay e inferencia. Esa adaptación no extiende el payload MQTT implementado ni convierte registros de referencia o sintéticos en lecturas A0. Se conservan RAW, índices, tiempos y significado de los contadores.
 
 El frontend React/Vite dispone actualmente de:
 

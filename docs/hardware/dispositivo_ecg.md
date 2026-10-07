@@ -6,13 +6,16 @@ Este documento describe el hardware utilizado para la adquisición experimental 
 
 El dispositivo forma parte de la línea de integración tecnológica del proyecto. Su finalidad es validar la cadena de adquisición, transmisión, almacenamiento y visualización, y servir como base para la futura integración e inferencia experimental sobre señal propia, cuando exista un perfil de entrada compatible y justificado. No constituye un dispositivo médico ni un sistema clínicamente validado.
 
+Actualización de alcance tras la tutoría del **06/10/2026**: las capturas propias deben tener presencia en IA, además de la integración. Directo representa adquisición real; Replay tendrá como fuentes principales capturas propias y registros reales de MIT-BIH. El sintético será un recurso de desarrollo/experimentación y entrenamiento o augmentación si se justifica; Replay sintético es opcional. El filtro visual OFF/ON, FC y zonas visuales, y localización de episodios son objetivos futuros con decisiones experimentales pendientes. Véanse las [decisiones post-tutoría](../architecture/decisiones_post_tutoria_2026-10-06.md) y el [plan revisado de Sprint 08](../sprint/planSprint08_post_tutoria.md).
+
 ## Contexto dentro del TFG
 
-El TFG distingue tres fuentes de señal ECG con funciones diferentes:
+El TFG distingue cuatro orígenes o recursos de datos, con funciones diferentes:
 
-- el `ECG Heartbeat Categorization Dataset` de Kaggle, derivado de MIT-BIH, utilizado para la clasificación de latidos individuales;
+- el `ECG Heartbeat Categorization Dataset` de Kaggle, derivado de MIT-BIH, utilizado para la clasificación de latidos individuales y congelado en #85;
 - la MIT-BIH Arrhythmia Database original distribuida por PhysioNet, destinada a la futura detección y clasificación de ritmos cardíacos sobre registros continuos;
-- las capturas experimentales obtenidas mediante el dispositivo físico descrito en este documento.
+- las capturas experimentales obtenidas mediante el dispositivo físico descrito en este documento;
+- el ECG sintético que se generará para el proyecto, con método y usos por justificar.
 
 Las capturas propias se mantienen separadas de los datasets públicos en:
 
@@ -160,7 +163,7 @@ Es importante distinguir los siguientes conceptos:
 | Electrodo | Punto físico de contacto con el cuerpo | `R`, `L`, `F` |
 | Derivación ECG | Diferencia de potencial definida entre puntos de medida | `Lead I`, `Lead II`, `Lead III` |
 | Canal de adquisición | Señal independiente adquirida por el sistema | Un único canal analógico en `A0` |
-| Clase del modelo | Categoría que predice un clasificador | `N`, `S`, `V`, `F`, `Q` |
+| Clase del modelo | Categoría que predice un clasificador | `N/S/V/F/Q` en latidos (#85). `N/AFIB` como punto de partida en ritmos, con posibles clases adicionales pendientes de auditoría. |
 
 Por tanto:
 
@@ -380,7 +383,7 @@ Las capturas obtenidas con el dispositivo no se consideran equivalentes a:
 
 Actualmente no disponen de ground truth clínico.
 
-Por tanto, su papel dentro del TFG será principalmente:
+El papel técnico ya previsto incluye:
 
 - validar técnicamente el funcionamiento del hardware;
 - verificar adquisición y transmisión;
@@ -389,6 +392,8 @@ Por tanto, su papel dentro del TFG será principalmente:
 - estudiar latencia y estabilidad;
 - comprobar la integración extremo a extremo;
 - visualizar predicciones de forma experimental.
+
+Tras la tutoría del 06/10/2026 se estudiará además su papel científico en comparación de dominio, evaluación técnica e inferencia, y si resulta defendible alguna adaptación o uso en entrenamiento. Se requieren perfiles explícitos de canal, unidades, tiempos, discontinuidades y preparación: MIT-BIH MLII/mV a 360 Hz no equivale a A0/ADC con cadencia observada variable. No se concatenarán directamente las fuentes ni se etiquetarán las capturas como normales por ausencia de anotación.
 
 No se utilizarán para afirmar rendimiento clínico supervisado mientras no exista una referencia válida.
 
@@ -415,7 +420,8 @@ Las tareas posteriores relacionadas con el dispositivo incluyen:
 - caracterizar la conservación de lecturas ante bloqueos acumulados y reconexiones;
 - medir de forma reproducible la cadencia de lecturas registradas y de muestras recibidas por separado;
 - validar la continuidad temporal de las capturas;
-- mejorar el tratamiento de ruido cuando sea necesario;
+- justificar el filtro visual requerido para OFF/ON, conservando RAW y separándolo de la receta científica del modelo;
+- estudiar FC y zonas visuales sin fijar una fórmula de FC máxima ni atribuir exactitud clínica al estimador;
 - integrar modelos seleccionados con la plataforma;
 - aplicar inferencia sobre señal propia;
 - medir latencia, estabilidad y comportamiento extremo a extremo;

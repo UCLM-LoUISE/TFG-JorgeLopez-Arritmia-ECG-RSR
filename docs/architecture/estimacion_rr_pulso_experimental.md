@@ -1,5 +1,13 @@
 # Estimación experimental de intervalo R-R y pulso
 
+## Evolución post-tutoría del 6 de octubre de 2026
+
+La [adenda técnica](decisiones_post_tutoria_2026-10-06.md) incorpora niveles visuales de FC y las consignas HF > 200 lpm y LF < 25 lpm. HF/LF no son aquí bandas espectrales de HRV. La obtención de FC máxima y FN siguen pendientes de aclaración o justificación.
+
+El [estimador implementado](../../frontend/src/lib/ecgPulse.js) acepta R-R entre 300 y 2200 ms, con separación mínima de picos de 300 ms. Estas guardas impiden cubrir los extremos solicitados. Se necesita estudiar detección, contexto, calidad y cobertura antes de modificarlo. No se ha cambiado el algoritmo y una estimación ausente no debe interpretarse como cero o LF.
+
+Esta nota se añade el 7 de octubre. Las secciones siguientes conservan el alcance y la evidencia de la primera versión.
+
 ## Objetivo
 
 Este documento define una primera base técnica para estimar, de forma experimental, intervalos R-R y una frecuencia de pulso aproximada a partir de la señal ECG adquirida por el prototipo.

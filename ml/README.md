@@ -62,7 +62,9 @@ La línea de clásicos quedó completada en el [Issue #85](../docs/ml/issue_85_m
 
 ## Línea experimental 2: clasificación de ritmos cardíacos
 
-El [protocolo #92](../docs/ml/issue_92_protocolo_ritmos_ecg.md) fija N frente a AFIB, MLII seleccionado por nombre, amplitud en mV y frecuencia de origen de 360 Hz. La cohorte experimental tiene 44 registros y 43 grupos. La asignación con semilla 42 está guardada en `ml/data/splits/mitbih_original/rhythm_protocol_v1.json`: 27/8/8 grupos y 28/8/8 registros para train/validation/test. 201/202 comparten grupo, sin concatenar señales ni relojes.
+El [protocolo #92](../docs/ml/issue_92_protocolo_ritmos_ecg.md) fija para su versión inicial N frente a AFIB, MLII seleccionado por nombre, amplitud en mV y frecuencia de origen de 360 Hz. La cohorte experimental tiene 44 registros y 43 grupos. La asignación con semilla 42 está guardada en `ml/data/splits/mitbih_original/rhythm_protocol_v1.json`: 27/8/8 grupos y 28/8/8 registros para train/validation/test. 201/202 comparten grupo, sin concatenar señales ni relojes.
+
+**Tutoría del 6 de octubre de 2026:** AFIB es prioritaria y el binario es el punto de partida. Como máximo se estudiarán 1–2 ritmos adicionales mediante soporte real de sujetos, registros, duración, episodios y ventanas utilizables en train/validation, sin utilizar test ni soporte global que lo incluya para decidir clases. No hay clases adicionales aceptadas ni se regenera o sobrescribe el split. Las [decisiones técnicas vigentes](../docs/architecture/decisiones_post_tutoria_2026-10-06.md) y la [propuesta revisada de Sprint 08](../docs/sprint/planSprint08_post_tutoria.md) recogen las dependencias.
 
 La [auditoría #86](../docs/ml/issue_86_auditoria_mitbih_original.md) identifica la fuente canónica `ml/data/raw/mitbih_original/1.0.0/` y exploró el corpus completo antes de fijar la asignación. El test no fue completamente desconocido desde el inicio. Desde la asignación se reserva para la evaluación final y no se utiliza en la selección experimental.
 
@@ -70,7 +72,13 @@ El Sprint 07 está completado, incluidas #92–#97, conforme al [cierre](../docs
 
 Los índices de `ml/data/splits/mitbih_kaggle/` **no se reutilizarán** para esta segunda línea experimental.
 
-El [Issue #95](../docs/ml/issue_95_candidatos_entorno_ritmos.md) delimita siete candidatos principales: Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación es opcional. G2 permite empezar sin QRS. G1/RR exige validar XQRS en desarrollo, sin utilizar beats anotados como entrada del predictor. El presupuesto está acotado y no se retoman los doce clásicos de latidos.
+El [Issue #95](../docs/ml/issue_95_candidatos_entorno_ritmos.md) preparó siete candidatos principales: Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación es opcional. G2 permite empezar sin QRS. G1/RR exige validar XQRS en desarrollo, sin utilizar beats anotados como entrada del predictor. El presupuesto permanece acotado y no se retoman los doce clásicos de latidos. La comparación completa DL/Transformers se propone para Sprint 09.
+
+| Trabajo tras la tutoría | Estado y condición |
+|---|---|
+| ECG sintético generado en el proyecto | Generación requerida como recurso controlado de desarrollo; método, ritmos, parámetros, etiquetas, semillas y usos por justificar. Entrenamiento/augmentación/pruebas dependerán de evidencia; Replay sintético es opcional. Los fixtures existentes no sustituyen esta tarea ni los sintéticos sustituyen automáticamente MIT-BIH. |
+| 1–2 métodos publicados frente a propuesta propia | Selección pendiente de revisión de literatura y reproducibilidad. La matriz de familias de #95 no cumple por sí sola este objetivo; se compararán con dataset, particiones, clases, ventanas y evaluación comunes, dentro de un presupuesto de ensayos revisado explícitamente. |
+| Localización temporal de episodios | Contrato e intervalos existentes; detección estimada de inicio/final/duración por estudiar. Macro-F1 sobre ventanas puras no valida límites de episodios ni rendimiento en transiciones. |
 
 ## Capturas experimentales del dispositivo
 
@@ -80,7 +88,11 @@ El dispositivo utiliza una configuración de tres electrodos conectados a un mó
 
 Estas capturas no disponen de etiquetas clínicas de referencia, por lo que no se utilizan como conjunto principal de entrenamiento supervisado ni para calcular métricas clínicas como accuracy o F1 frente a ground truth.
 
-Su finalidad actual es comprobar técnicamente la adquisición, transmisión, almacenamiento, visualización e integración de la cadena de datos. La inferencia sobre señal propia se estudiará cuando exista un perfil de entrada compatible y justificado. En ausencia de ese perfil, `incompatible_input` o un estado equivalente es correcto. Este uso no constituye validación clínica.
+Su finalidad actual es comprobar técnicamente la adquisición, transmisión, almacenamiento, visualización e integración de la cadena de datos. Tras la tutoría, su presencia en IA debe estudiarse explícitamente: inferencia, comparación de dominio, evaluación técnica o adaptación cuando pueda justificarse. Permanecen en cuentas ADC, sin conversión clínicamente validada a mV, con cadencia efectiva distinta de los 360 Hz de MIT-BIH; no se mezclan directamente ni reciben etiquetas clínicas inventadas. La inferencia exige un perfil de entrada compatible y justificado. En ausencia de ese perfil, `incompatible_input` o un estado equivalente es correcto. Este uso no constituye validación clínica.
+
+Replay tendrá como fuentes principales capturas propias y MIT-BIH real anotado: este último permite contrastar predicción con referencia; las capturas sin ground truth solo permiten predicción experimental. El ECG sintético es un recurso adicional de desarrollo, con procedencia y aislamiento de particiones que deberán documentarse; su Replay es opcional.
+
+El filtro visual RAW/FILTERED ON/OFF es un requisito funcional pendiente de implementación y no modifica la receta de preprocesamiento del modelo. HF/LF del tutor designan consignas extremas de FC (>200/<25 lpm), independientes de las zonas visuales y de las bandas espectrales; la FC máxima de referencia y `FN` siguen pendientes.
 
 ## Entorno y validación
 
