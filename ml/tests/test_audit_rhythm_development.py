@@ -282,6 +282,56 @@ class RhythmDevelopmentAuditTest(unittest.TestCase):
         self.assertEqual(expected, development.summarize(list(reversed(records)), self.criteria))
         self.assertEqual(records, before)
 
+    def test_principal_temporal_impossibility_is_distinct_from_independence(self):
+        """Muchos episodios/grupos no rescatan una duración inferior a 5 s."""
+        for label in ("(T", "(VT", "(B"):
+            records = [
+                record_fixture("100", "train", [(label, 10)]),
+                record_fixture("201", "train", [(label, 10)]),
+                record_fixture("203", "validation", [(label, 3), ("(N", 1), (label, 3)]),
+                record_fixture("204", "validation", [(label, 4)]),
+            ]
+            with self.subTest(label=label):
+                rows, result = self.rows(records)
+                row = rows[label]
+                self.assertEqual(row["independence_screen"]["status"], "candidato a validación con #103")
+                self.assertEqual(row["provisional"]["status"], "descartado antes de #103")
+                self.assertIn("protocolo principal", row["provisional"]["reason"])
+                self.assertIn("validation", row["provisional"]["reason"])
+                self.assertIsNone(result["effective_coverage"])
+
+    def test_temporal_condition_uses_strict_episode_length_not_total_support(self):
+        """1799 muestras no bastan, 1800 solo evita el descarte necesario."""
+        records = [
+            record_fixture("100", "train", [("(T", 10)]),
+            record_fixture("201", "train", [("(T", 10)]),
+            record_fixture("203", "validation", [("(T", 5)]),
+            record_fixture("204", "validation", [("(T", 5)]),
+        ]
+        for record in records[2:]:
+            record["episodes"][0]["start_sample"] = 1
+        rows, _ = self.rows(records)
+        self.assertEqual(rows["(T"]["provisional"]["status"], "descartado antes de #103")
+        records[2]["episodes"][0]["start_sample"] = 0
+        rows, result = self.rows(records)
+        self.assertEqual(rows["(T"]["provisional"]["status"], "candidato a validación con #103")
+        self.assertIsNone(result["effective_coverage"])
+        self.assertIsNone(result["final_additional_classes"])
+
+    def test_b_retains_only_potential_five_second_coverage(self):
+        """Un episodio de duración suficiente no certifica rejilla ni calidad."""
+        records = development_records()
+        for record in records:
+            if record["split"] == "validation":
+                record["episodes"] = [{"label": "(B", "start_sample": 1, "end_sample": 2146}]
+        rows, result = self.rows(records)
+        b = rows["(B"]
+        self.assertEqual(b["provisional"]["status"], "candidato a validación con #103")
+        self.assertEqual(b["independence_screen"]["status"], "candidato a validación con #103")
+        self.assertAlmostEqual(b["validation"]["episode_duration_s"]["max"], 2145 / 360)
+        self.assertIsNone(result["quality_loss"])
+        self.assertIsNone(result["effective_coverage"])
+
     def test_report_keeps_coverage_quality_and_final_classes_pending_for_103(self):
         rows, result = self.rows()
         self.assertEqual(result["pending_issue"], 103)

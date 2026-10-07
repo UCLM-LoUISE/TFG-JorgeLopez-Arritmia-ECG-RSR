@@ -27,6 +27,9 @@ CRITERIA = ROOT / "ml/configs/rhythm_v1/criterios_predeclarados_v1.json"
 CRITERIA_SHA256 = "95ed5cd93ee01a64018535f92c9c9922aa22b3858ae1d1563dead49bdf9f675a"
 REPORT = ROOT / "ml/reports/rhythm_development_audit_v1.json"
 DEVELOPMENT = ("train", "validation")
+# Duraciones principales vigentes de #92 §4.2, no mínimos nuevos de soporte.
+PRINCIPAL_WINDOW_SECONDS = (5, 10)
+TEMPORAL_PROTOCOL = ROOT / "docs/ml/issue_92_protocolo_ritmos_ecg.md"
 
 
 def validate_assignment(manifest: dict, artifact: dict) -> dict:
@@ -179,6 +182,25 @@ def provisional_decision(label: str, stats: dict, criteria: dict) -> dict:
                       "Supera independencia anotada, no suficiencia efectiva. C3/C4/C5 pendientes de #103."}
 
 
+def principal_protocol_decision(label: str, stats: dict, criteria: dict, screen: dict) -> dict:
+    """Distingue una imposibilidad temporal necesaria de la cobertura no medida."""
+    rule = criteria["criteria"]["C6_provisional_decision"]
+    if (screen["status"] != rule["candidate_status"]
+            or criteria["criteria"]["C5_effective_coverage"]["pure_label_fraction"] != 1.0):
+        return screen
+    for name in DEVELOPMENT:
+        maximum = stats[name]["episode_duration_s"]["max"]
+        if maximum is not None and maximum < min(PRINCIPAL_WINDOW_SECONDS):
+            return {
+                "status": rule["pending_status"] if label in criteria["baseline_labels"]
+                          else rule["rejected_status"],
+                "reason": f"{name}: episodio máximo={maximum:.6f} s < 5 s. "
+                          "Imposible una ventana pura completa de 5/10 s del protocolo principal "
+                          "vigente (#92 §4.1–4.2), sin contar ventanas. #103 no puede cambiar "
+                          "esta condición. No excluye otros diseños temporales."}
+    return screen
+
+
 def summarize(records: list[dict], criteria: dict) -> dict:
     """Resume solo desarrollo y desconocidos, sin construir o contar ventanas."""
     if any(r["split"] not in DEVELOPMENT for r in records):
@@ -191,8 +213,10 @@ def summarize(records: list[dict], criteria: dict) -> dict:
     rows = []
     for label in sorted(observed | set(criteria["baseline_labels"])):
         stats = {name: label_statistics(subset, label) for name, subset in populations.items()}
+        screen = provisional_decision(label, stats, criteria)
         rows.append({"label": label, "meaning_es": RHYTHM_MEANINGS.get(label), **stats,
-                     "provisional": provisional_decision(label, stats, criteria)})
+                     "independence_screen": screen,
+                     "provisional": principal_protocol_decision(label, stats, criteria, screen)})
     unknown = {name: label_statistics(subset, None) for name, subset in populations.items()}
     return {"rhythms": rows, "unannotated": unknown,
             "quality_loss": None, "effective_coverage": None,
@@ -235,11 +259,14 @@ def audit_development() -> dict:
     records = [read_development_record(rid, assignment, raw, manifest, checksums) for rid in ids]
     result = summarize(records, criteria)
     result.update({
-        "audit_id": "rhythm_development_audit_v1", "revision": "1.0.0",
+        "audit_id": "rhythm_development_audit_v1", "revision": "1.0.1",
         "status": "provisional_pending_issue_103", "identity": artifact["identity"],
         "provenance": {
             "criteria_path": CRITERIA.relative_to(ROOT).as_posix(), "criteria_sha256": criteria_hash,
             "protected_sources": criteria["protected_sources"],
+            "temporal_protocol_path": TEMPORAL_PROTOCOL.relative_to(ROOT).as_posix(),
+            "temporal_protocol_sha256": sha256_file(TEMPORAL_PROTOCOL),
+            "principal_window_durations_s": list(PRINCIPAL_WINDOW_SECONDS),
             "script_sha256": sha256_file(Path(__file__)),
             "environment": {"python": platform.python_version(),
                             "wfdb": importlib.metadata.version("wfdb"),

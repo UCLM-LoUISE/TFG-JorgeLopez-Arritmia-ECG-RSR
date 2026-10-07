@@ -2,9 +2,11 @@
 
 **Fecha:** 7 de octubre de 2026. **Base:** `8be8d08`. **Rama:** `feature/issue-102-auditoria-alcance-ritmos`. **Estado:** auditoría preliminar, pendiente de #103.
 
+**Revisión crítica:** sobre el commit `7fa1c37` de la primera ejecución. El auditor y el JSON pasan a revisión correctiva 1.0.1, sin cambiar los criterios predeclarados ni el protocolo v1.
+
 ## 1. Resultado y alcance
 
-Se confirma N/AFIB como punto de partida por su soporte anotado de desarrollo. Ninguna clase adicional está aceptada y no cambia el mapping v1. Tres etiquetas superan el cribado de independencia: `(B`, `(T` y `(VT`. Las dos últimas son incompatibles temporalmente con ventanas puras de 5/10 s en validation. `(B` solo presenta posibilidad temporal para 5 s y requiere comprobar cobertura efectiva y revisar explícitamente el procedimiento temporal antes de una eventual incorporación.
+Se confirma N/AFIB como punto de partida por su soporte anotado de desarrollo. Ninguna clase adicional está aceptada y no cambia el mapping v1. Tres etiquetas superan el cribado de independencia: `(B`, `(T` y `(VT`. Las dos últimas se descartan antes de #103 para el protocolo principal vigente: sus episodios de validation no pueden contener ventanas puras completas de 5/10 s. `(B` solo presenta posibilidad temporal para 5 s y requiere comprobar cobertura efectiva y revisar explícitamente el procedimiento temporal antes de una eventual incorporación.
 
 El límite sigue siendo como máximo una o dos clases adicionales, no tres. Pasar un cribado de grupos no implica proponer una ampliación. No se entrena ni se construyen o cuentan ventanas. #103 debe comenzar con la construcción mínima N/AFIB.
 
@@ -292,7 +294,11 @@ La auditoría no lee `.dat`, no mide ruido/saturación, no aplica criterios de c
 
 ## 9. Cribado automático y dictamen provisional
 
-El campo `provisional` del JSON es el cribado automático C2/C6 de independencia y significado documentado. No constituye aceptación ni dictamen de compatibilidad temporal. Esta revisión lo distingue del dictamen provisional integral que también interpreta las reglas temporales ya vigentes. No cambian los criterios predeclarados ni los resultados automáticos.
+El campo `independence_screen` del JSON conserva el cribado automático C2/C6 de independencia y significado documentado, calculado por `provisional_decision()` sin cambiar su regla. El campo `provisional` contiene ahora el dictamen integral, que añade mediante `principal_protocol_decision()` la condición temporal necesaria ya vigente en #92 §4.1–4.2. Ninguno constituye aceptación final.
+
+En la primera ejecución, T/VT se dejaron pendientes de una confirmación documental de #103. La revisión detecta que esa dependencia no puede modificar la conclusión: una ventana pura completa de longitud L debe estar contenida en un episodio contiguo cuya duración sea al menos L. Si todos los episodios de validation son menores que 5 s, no puede existir una ventana pura de 5 s ni de 10 s, cualquiera que sea la rejilla. Calidad, filtrado y modelo no alargan el intervalo anotado. Esta condición necesaria no cuenta ventanas teóricas ni estima cobertura efectiva, y no introduce un umbral nuevo de soporte. No existe una excepción documentada para duraciones menores de 5 s dentro del protocolo principal.
+
+Se confirma la nomenclatura del proyecto: `(T` significa trigeminismo ventricular y `(VT`, taquicardia ventricular. Sus máximos de validation son 1367/360 y 1417/360 s, respectivamente. Los episodios contiguos iguales ya están fusionados y no se concatenan registros. **El descarte se limita al protocolo temporal principal vigente y no implica que esos ritmos no puedan estudiarse bajo otro diseño temporal, otra duración de ventana o en otro estudio.** Los criterios `criterios_predeclarados_v1` y su hash permanecen intactos.
 
 | Ritmo | Cribado automático C2/C6 | Dictamen provisional | Justificación | Necesita #103 |
 |---|---|---|---|---|
@@ -306,11 +312,11 @@ El campo `provisional` del JSON es el cribado automático C2/C6 de independencia
 | `(P` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=0/1, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
 | `(PREX` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=1/0, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
 | `(SVTA` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=5/1, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(T` | candidato a validación con #103 | pendiente | Supera C2, pero todos los episodios de validation duran menos de 5 s. Incompatible con ventanas puras principales de 5/10 s. #103 debe confirmar y registrar la exclusión, sin rescatar la clase con otra duración o rejilla. | Sí, confirmar y documentar exclusiones |
+| `(T` | candidato a validación con #103 | descartado antes de #103 | Supera C2, pero sus dos episodios de validation duran 3,758333 y 3,797222 s. Imposible una ventana pura completa de 5/10 s del protocolo principal vigente. | No para este descarte temporal |
 | `(VFL` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=1/0, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(VT` | candidato a validación con #103 | pendiente | Supera C2, pero todos los episodios de validation duran menos de 5 s. Incompatible con ventanas puras principales de 5/10 s. #103 debe confirmar y registrar la exclusión, sin rescatar la clase con otra duración o rejilla. | Sí, confirmar y documentar exclusiones |
+| `(VT` | candidato a validación con #103 | descartado antes de #103 | Supera C2, pero el episodio máximo de validation dura 3,936111 s. Imposible una ventana pura completa de 5/10 s del protocolo principal vigente. | No para este descarte temporal |
 
-No hay ninguna adicional aceptada. T/VT quedan pendientes de cierre documental con #103, con incompatibilidad temporal ya identificada, y no habilitan entrenamiento multiclase. B es la única adicional que llega con posibilidad temporal parcial al gate de 5 s, sin una comparación 5/10 vigente evaluable para esa clase. Mantener N/AFIB es una salida válida y la construcción mínima autorizada.
+No hay ninguna adicional aceptada. T/VT quedan descartadas para el protocolo principal vigente sin requerir confirmación de #103. B es la única adicional que llega con posibilidad temporal parcial al gate de 5 s: ambos grupos de validation contienen episodios superiores a 5 s (máximos 5,958333 s en 217 y 5,863889 s en 233), sin demostrar alineación en origen 0 ni calidad. No dispone de una comparación 5/10 vigente evaluable. Mantener N/AFIB es una salida válida y la construcción mínima autorizada.
 
 ## 10. Qué debe aportar #103
 
@@ -323,7 +329,7 @@ Toda la evidencia siguiente debe salir del flujo único de construcción de #103
 5. Rechazo técnico por motivo, incluidos datos incompletos/ausentes/no finitos, tiempo/índices, canal/unidades y constancia exacta. No atribuir automáticamente la pérdida a ruido sin medirlo.
 6. Cobertura efectiva final de train/validation y concentración por clase/grupo, junto con duraciones originales y excluidas. Distinguir calidad técnica de fallos posteriores de una representación o clasificador.
 7. Verificación de los mínimos AFIB: tres grupos train, dos validation y al menos dos ventanas elegibles por cada grupo AFIB de desarrollo, bajo el procedimiento principal.
-8. Para cerrar adicionales, comprobar desde el mismo flujo la distribución efectiva y las exclusiones de sus intervalos retenidos. Mantener la incompatibilidad T/VT identificada y comprobar la posibilidad parcial de B, sin elegir test, otra rejilla o una duración ajena para compensarla.
+8. Para cerrar la candidatura parcial de B, comprobar desde el mismo flujo la distribución efectiva y las exclusiones de sus intervalos retenidos, sin elegir test, otra rejilla o una duración ajena para compensarla. T/VT no necesitan confirmación para su descarte temporal. Sus intervalos se conservarán como ritmos ajenos para el futuro recorrido continuo, sin convertirlos en clases de entrenamiento ni eliminarlos del origen.
 
 #103 empieza con N/AFIB. Retener intervalos ajenos no los convierte en clases del dataset de entrenamiento. Si el estudio justificara incorporar B u otra adicional, antes de adaptar el experimento se necesita una revisión distinta que documente mapping, reglas, alcance temporal y compatibilidad de la comparación. No se sobrescribe v1, no se asignan registros excluidos y no se mueve test.
 
@@ -354,7 +360,7 @@ No requiere dependencias nuevas ni instalaciones. Utiliza el entorno `.venv` exi
 .venv/bin/python -B -m unittest discover -s ml/tests -p 'test_audit_rhythm_development.py' -v
 ```
 
-El informe se guarda exclusivamente en `ml/reports/rhythm_development_audit_v1.json`, ignorado por Git. Contiene metadata, intervalos autorizados, resúmenes por registro/grupo, procedencia y estados pendientes. No contiene amplitudes ECG ni estadísticas analíticas de test. La opción `--output` permite una reproducción JSON fuera del repositorio y no sobrescribir otros artefactos de datos/modelos/historia.
+El informe se guarda exclusivamente en `ml/reports/rhythm_development_audit_v1.json`, ignorado por Git. Contiene metadata, intervalos autorizados, resúmenes por registro/grupo, procedencia, cribado de independencia y dictamen integral. Su revisión correctiva 1.0.1 identifica también la fuente y el hash del protocolo temporal y sus duraciones principales. No contiene amplitudes ECG ni estadísticas analíticas de test. La opción `--output` permite una reproducción JSON fuera del repositorio y no sobrescribir otros artefactos de datos/modelos/historia.
 
 
 | Artefacto | SHA-256 |
@@ -364,18 +370,18 @@ El informe se guarda exclusivamente en `ml/reports/rhythm_development_audit_v1.j
 | `ml/data/splits/mitbih_original/rhythm_protocol_v1.json` | `28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c` |
 | `ml/src/data/audit_mitbih_original.py` | `7fb50c79249175b52495736aacfb81bdf2a39a4d31255d61304044be3f51a032` |
 | `ml/src/data/prepare_rhythm_protocol.py` | `faafd318fb1884d0c9cfb1a8e6ea1338e1e0ed189921290ad27590617bde25e3` |
-| `Auditor específico` | `2270a10431202f94bd076c6ce7d3c37f9983802d5ac3e306f02bb82a2ec5e3a4` |
-| `Informe local` | `241062d3845e1ec9b3ed6569d8663fb1ea2697665543d69be5e7c662a6b08ee6` |
+| `Auditor específico` | `a93fe135cfce54464d46a98e5ae3d7c9ed658b94519c7e2a80e335c9d6b13ab7` |
+| `Informe local` | `5a8c80b7c6676f1f407ec33d6d8289df5f43b03498c2af1bcbca75e860b26110` |
 
 ## 14. Validación y privacidad
 
-- **14 tests específicos superados**, con fixtures sintéticos y sin leer RAW real. Cubren pertenencia sin consumir soporte histórico, disjunción, 201/202, criterios congelados, rechazo de test antes de lectores/hashes, selección MLII por nombre, desconocidos, unidades de soporte, concentración, ausencias, reproducibilidad y gates pendientes.
-- Dos ejecuciones finales del auditor producen JSON idénticos byte a byte en el mismo entorno. Las estadísticas coinciden con la primera ejecución, antes del endurecimiento de guardas de identidad/configuración.
-- Constancia previa de criterios y guarda independiente de accesos RAW conservadas como evidencia local temporal. El hash de criterios del informe coincide con la predeclaración.
-- Manifiesto, asignación v1, código previo y los 147 archivos previamente versionados mantienen su contenido. No se modifican #85, #92–#95, notebooks, señales, backend, frontend, firmware, entornos ni memoria académica.
-- `git diff --check` sin errores y revisión separada de whitespace/enlaces de los cuatro archivos nuevos, ya que no están en el índice. Los únicos entregables Git son informe Markdown, configuración, auditor y tests nuevos.
+- **17 tests específicos superados**, con fixtures sintéticos y sin leer RAW real. A los 14 originales se añaden tres regresiones: imposibilidad temporal pese a superar C2, frontera estricta de 1799/1800 muestras y posibilidad parcial de B sin certificar rejilla o calidad. Se conservan las pruebas de pertenencia sin soporte histórico, disjunción, 201/202, criterios congelados, exclusión de test antes de lectores/hashes, MLII por nombre, desconocidos, unidades de soporte, concentración, ausencias, reproducibilidad y gates pendientes.
+- Dos ejecuciones finales del auditor producen JSON idénticos byte a byte en el mismo entorno. Las estadísticas e intervalos conservan los valores de la primera ejecución de #102. El cribado C2/C6 no cambia, y únicamente T/VT cambian de dictamen integral.
+- Constancia previa de criterios y guarda independiente de accesos RAW conservadas como evidencia local temporal. Cada ejecución accede únicamente a 74 archivos autorizados de metadata, sin lecturas de test ni `.dat`. El hash de criterios del informe coincide con la predeclaración.
+- Respecto al commit `7fa1c37`, solo cambian este informe, el auditor y sus tests. Los 148 archivos versionados restantes mantienen su contenido, incluidos criterios predeclarados, manifiesto, asignación v1, #85, #92–#95, notebooks, backend, frontend y firmware. No se modifican señales, entornos ni memoria académica.
+- `git diff --check` sin errores y revisión de enlaces. No se crean nuevos entregables Git en esta revisión. El JSON derivado sigue ignorado.
 - Sin nuevas credenciales, capturas privadas, señales ECG, modelos, entornos o artefactos generados incluidos en los entregables Git. El informe JSON derivado permanece local e ignorado.
-- Sin commit, push, PR, merge, modificación remota de GitHub, cierre de issue ni movimiento de Project.
+- El commit `7fa1c37` contiene la primera ejecución. Esta revisión no realiza un nuevo commit, push, PR, merge, modificación remota de GitHub, cierre de issue ni movimiento de Project.
 
 ## 15. Estado de los criterios de aceptación
 
