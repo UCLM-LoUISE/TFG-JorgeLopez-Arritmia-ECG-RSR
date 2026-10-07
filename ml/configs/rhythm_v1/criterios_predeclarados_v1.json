@@ -1,0 +1,54 @@
+{
+  "criteria_id": "criterios_predeclarados_v1",
+  "revision": "1.0.0",
+  "predeclared_on": "2026-10-07",
+  "issue": 102,
+  "analysis_splits": ["train", "validation"],
+  "baseline_labels": ["(N", "(AFIB"],
+  "priority_label": "(AFIB",
+  "max_additional_classes": 2,
+  "protected_sources": {
+    "ml/data/manifests/mitbih_original.json": "fe305b3f1d7dbb752e7f5b47afec7d667639ce53349cab0bfb418c9bea00b0e9",
+    "ml/data/splits/mitbih_original/rhythm_protocol_v1.json": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "ml/src/data/audit_mitbih_original.py": "7fb50c79249175b52495736aacfb81bdf2a39a4d31255d61304044be3f51a032",
+    "ml/src/data/prepare_rhythm_protocol.py": "faafd318fb1884d0c9cfb1a8e6ea1338e1e0ed189921290ad27590617bde25e3"
+  },
+  "criteria": {
+    "C1_identity": {
+      "rule": "Manifiesto, cohorte, exclusiones, asignación, semilla y mapping v1 inmutables. Análisis únicamente de train/validation. Un error de identidad o parsing interrumpe la auditoría.",
+      "sources": ["docs/ml/issue_92_protocolo_ritmos_ecg.md", "docs/architecture/decisiones_post_tutoria_2026-10-06.md"]
+    },
+    "C2_independence": {
+      "minimum_groups": {"train": 2, "validation": 2},
+      "afib_minimum_groups": {"train": 3, "validation": 2},
+      "rule": "Para las adicionales se aplica uniformemente en desarrollo el mínimo operativo de dos grupos por clase y partición de #92. Es una extensión explícita a las candidatas, no un cálculo de potencia. AFIB conserva su mínimo específico. Registros, episodios y ventanas no equivalen a sujetos.",
+      "sources": ["docs/ml/issue_92_protocolo_ritmos_ecg.md#31-criterios-antes-de-asignar-sujetos", "docs/ml/issue_92_protocolo_ritmos_ecg.md#42-duraciones-y-stride"]
+    },
+    "C3_temporal_support": {
+      "minimum_seconds": null,
+      "minimum_episodes": null,
+      "rule": "Publicar duración y episodios por registro/grupo, split y desarrollo, y distribución de duración de episodios. Sin mínimo nuevo de segundos o episodios ni conteos teóricos de ventanas. La capacidad de formar ventanas puras y válidas corresponde a #103."
+    },
+    "C4_concentration": {
+      "maximum_share_threshold": null,
+      "rule": "Para cada split y desarrollo, p_i=duración_i/duración_total. Publicar max(p_i), suma de los tres mayores p_i (o todos si hay menos de tres), 1/sum(p_i^2) y duración sin el dominante, por grupos y registros. Son descriptores sin umbral de aceptación. El número efectivo no es un recuento de pacientes. Con soporte ausente, concentración no aplicable."
+    },
+    "C5_effective_coverage": {
+      "responsible_issue": 103,
+      "quality_measured_here": false,
+      "pure_label_fraction": 1.0,
+      "afib_minimum_valid_windows_per_group": 2,
+      "additional_minimum_valid_windows_per_group": null,
+      "maximum_quality_loss_fraction": null,
+      "rule": "Después de #103 verificar mínimos de grupos que conservan ventanas válidas, como aplicación operativa explícita de C2. El mínimo de dos ventanas por grupo está documentado solo para AFIB. Para adicionales se revisará distribución efectiva y concentración sin inventar ahora mínimos por grupo o porcentajes de rechazo. No hay aceptación automática al superar C2.",
+      "technical_rejections": ["ventana incompleta", "tiempos o índices incoherentes", "datos no finitos o ausentes", "canal o unidades incompatibles", "señal exactamente constante"],
+      "sources": ["docs/ml/issue_92_protocolo_ritmos_ecg.md#44-calidad-inicial-y-decisiones-pendientes", "docs/ml/issue_95_candidatos_entorno_ritmos.md#10-promocion-parada-y-medicion-de-coste"]
+    },
+    "C6_provisional_decision": {
+      "rejected_status": "descartado antes de #103",
+      "candidate_status": "candidato a validación con #103",
+      "pending_status": "pendiente",
+      "rule": "Descartar una candidata adicional si falta el mínimo C2 en train o validation. Una etiqueta observada y documentada que supera C2 llega a #103, sin aceptación final ni ranking. Una etiqueta de significado incierto queda pendiente. Desconocido no es clase ni se convierte en N. La calidad y suficiencia temporal/concentración definitivas siguen abiertas. Mantener N/AFIB como construcción mínima. No seleccionar más de dos adicionales ni modificar v1 en esta ejecución."
+    }
+  }
+}
