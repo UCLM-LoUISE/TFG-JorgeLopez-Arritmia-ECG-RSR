@@ -1,0 +1,213 @@
+{
+  "budget": {
+    "learned_parameters": 0,
+    "max_scientific_preparations_total": 3,
+    "model_fits_in_issue104": 0,
+    "rf_duration_fit_limit": 2,
+    "rf_duration_fits_consumed": 0,
+    "scientific_preparations_identified": 1,
+    "visual_candidates_documented_not_evaluated": 2
+  },
+  "profiles": {
+    "device_adc": {
+      "analog_channels": 1,
+      "artifact_semantics": "preparation_reference_not_signal_or_model_artifact",
+      "calibration_ref": null,
+      "clinical_ground_truth": false,
+      "clinical_lead_confirmed": false,
+      "config_hash": "eac2c0eb396a0b25d2e1d7c9c457d349c6e3b2b4f29a8c8d03dde41220757527",
+      "contract_ref": "ecg_signal_inference/1.0.0",
+      "conversion_to_mv": null,
+      "documented_device_target_hz": 200,
+      "filter": null,
+      "fit_artifact_ref": null,
+      "future_context_samples": 0,
+      "gap_policy": "preserve_events_no_fill_support_quality_external",
+      "grid_origin_policy": "preserve_epoch_origin; no reanchoring on fragment or gap",
+      "identity_policy": "capture_id separate from device_session_id; no inferred clinical identity",
+      "implementation": {
+        "path": "ml/src/rhythm/signal_preparation.py",
+        "sha256": "a858df6cfde7d7d535acba7f6d503d58ea6dba23665b7144273f23ca1a94c0ba"
+      },
+      "input": {
+        "channel_name": "A0",
+        "continuity_policy_ref": "device_observed_200_v1",
+        "grid_origin_tick": null,
+        "lead": "unknown",
+        "nominal_sampling_rate_hz": 200,
+        "resolution_ticks": 1,
+        "ticks_per_second": 1000,
+        "timestamp_origin": "source_observed",
+        "uniform_period_ticks": null,
+        "unit": "ADC_count"
+      },
+      "invalid_values_policy": "preserve_in_source_no_repair_window_quality_external",
+      "nominal_rate_policy": "preserve_declared_200_or_null; never replace observed time",
+      "normalization": null,
+      "operations": [],
+      "output": {
+        "channel_name": "A0",
+        "continuity_policy_ref": "device_observed_200_v1",
+        "grid_origin_tick": null,
+        "lead": "unknown",
+        "nominal_sampling_rate_hz": 200,
+        "resolution_ticks": 1,
+        "ticks_per_second": 1000,
+        "timestamp_origin": "source_observed",
+        "uniform_period_ticks": null,
+        "unit": "ADC_count"
+      },
+      "past_context_samples": 0,
+      "physical_electrodes": 3,
+      "predictor_compatibility": "not compatible with mitbih_mlii_identity_v1; explicit future study required",
+      "processing_id": "device_a0_adc_identity_v1",
+      "raw_preserved": true,
+      "received_rate_policy": "descriptive_over_identified_interval_not_uniform_sampling_rate",
+      "resampling": null,
+      "reset_policy": "no_processing_state",
+      "role": "capture_raw",
+      "sample_correspondence": "identity",
+      "stateful": false,
+      "version": "1.0.0",
+      "warmup_samples": 0
+    },
+    "mitbih_predictor": {
+      "artifact_semantics": "preparation_reference_not_signal_or_model_artifact",
+      "config_hash": "46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+      "contract_ref": "ecg_signal_inference/1.0.0",
+      "dataset": {
+        "dataset_id": "mitbih_original",
+        "name": "MIT-BIH Arrhythmia Database",
+        "version": "1.0.0",
+        "wfdb_collection": "mitdb"
+      },
+      "filter": null,
+      "fit_artifact_ref": null,
+      "future_context_samples": 0,
+      "gap_policy": "preserve_events_no_fill_support_quality_external",
+      "implementation": {
+        "path": "ml/src/rhythm/signal_preparation.py",
+        "sha256": "a858df6cfde7d7d535acba7f6d503d58ea6dba23665b7144273f23ca1a94c0ba"
+      },
+      "input": {
+        "channel_name": "MLII",
+        "continuity_policy_ref": "reference_uniform_v1",
+        "grid_origin_tick": 0,
+        "lead": "MLII",
+        "nominal_sampling_rate_hz": 360,
+        "resolution_ticks": 1,
+        "ticks_per_second": 360,
+        "timestamp_origin": "uniform_source_reconstructed",
+        "uniform_period_ticks": 1,
+        "unit": "mV"
+      },
+      "invalid_values_policy": "preserve_in_source_no_repair_window_quality_external",
+      "normalization": null,
+      "operations": [],
+      "output": {
+        "channel_name": "MLII",
+        "continuity_policy_ref": "reference_uniform_v1",
+        "grid_origin_tick": 0,
+        "lead": "MLII",
+        "nominal_sampling_rate_hz": 360,
+        "resolution_ticks": 1,
+        "ticks_per_second": 360,
+        "timestamp_origin": "uniform_source_reconstructed",
+        "uniform_period_ticks": 1,
+        "unit": "mV"
+      },
+      "past_context_samples": 0,
+      "phase_a_ref": {
+        "build_id": "rhythm_development_build_v1",
+        "construction_path": "ml/configs/rhythm_v1/construccion_desarrollo_v1.json",
+        "construction_sha256": "82eecfd19256a128d0e9a5b25fb2a86c2dfa9aa4fb66f489073f1500ea2e72a2",
+        "historical_preparation_ref": null,
+        "manifest_path": "ml/data/manifests/rhythm_development_build_v1.json",
+        "manifest_sha256": "22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607",
+        "scientific_identity_sha256": "345a1bc1730f6f1f847fae8e99fa1d51778b04358f295a49a608f7a84aed39cd"
+      },
+      "physical_input_origin": {
+        "builder_path": "ml/src/data/build_rhythm_development.py",
+        "builder_sha256": "e43672b731037d1167c5c5b51ad2e815eb174ad059752fc8c1ad62ed34f2f158",
+        "conversion": "WFDB Record.dac: (digital-baseline)/adc_gain, return_res=64",
+        "conversion_reapplied": false,
+        "missing_format_212": "digital -2048 preserved as missing mask and physical NaN upstream"
+      },
+      "processing_id": "mitbih_mlii_identity_v1",
+      "raw_preserved": true,
+      "resampling": null,
+      "reset_policy": "no_processing_state",
+      "role": "predictor",
+      "sample_correspondence": "identity",
+      "scope_closure_ref": {
+        "commit": "2d72a9b",
+        "main_labels": [
+          "(N",
+          "(AFIB"
+        ],
+        "path": "docs/ml/issue_102_auditoria_alcance_ritmos.md",
+        "sha256": "879d7e84691d5390a2df00cc9c097e0ea62c375d2fd36a781ef4d8837f3a562f"
+      },
+      "stateful": false,
+      "support": {
+        "future_context": 0,
+        "gap_interval": "(left_tick,right_tick)",
+        "interval": "[start_tick,end_tick)",
+        "length_preserved": true,
+        "past_context": 0,
+        "sample_time_s": "source_index/360",
+        "window_quality_owner": "issue103/issue94; not per transport batch"
+      },
+      "version": "1.0.0",
+      "warmup_samples": 0
+    }
+  },
+  "schema_version": "1.0.0",
+  "visual_profile": {
+    "candidates": [
+      {
+        "candidate_id": "causal_first_order_smoothing",
+        "causal": true,
+        "delay": "no lookahead; phase delay depends on signal, dt and unselected time constant",
+        "edges": "explicit initialization per continuous segment; no future padding",
+        "future_samples": 0,
+        "implemented": false,
+        "output_unit": "ADC_count",
+        "parameters_selected": false,
+        "previous_context": "source_epoch_channel_state",
+        "reset": "gap, invalid timestamp, source/epoch change, or seek reconstruction",
+        "state": "one prior filtered value per source/epoch/channel",
+        "status": "candidate",
+        "time_policy": "observed_dt_no_resampling",
+        "warmup": "pending initialization and transient tolerance; unavailable until justified"
+      },
+      {
+        "candidate_id": "causal_slow_baseline_subtraction",
+        "causal": true,
+        "delay": "no lookahead; distortion and phase depend on signal and unselected time constant",
+        "edges": "explicit initialization per continuous segment; no future padding",
+        "future_samples": 0,
+        "implemented": false,
+        "output_unit": "ADC_count",
+        "parameters_selected": false,
+        "previous_context": "source_epoch_channel_state",
+        "reset": "gap, invalid timestamp, source/epoch change, or seek reconstruction",
+        "state": "one prior baseline estimate per source/epoch/channel",
+        "status": "candidate",
+        "time_policy": "observed_dt_no_resampling",
+        "warmup": "pending initialization and transient tolerance; unavailable until justified"
+      }
+    ],
+    "config_hash": "89782fe7ba4f2d916518e97edbe1d30ded41aa1c0b94663bdfa30b3db9322a1b",
+    "executable_processing_ref": null,
+    "implemented": false,
+    "independent_of_model_preprocessing_ref": true,
+    "processed_unavailable_policy": "no signal returned; never label RAW as FILTERED_VISUAL",
+    "processing_id": "visual_filter_study_v1",
+    "raw_preserved": true,
+    "relationship": "future derivative linked to raw_ref, recipe and exact time correspondence",
+    "selected_filter": null,
+    "status": "investigation_pending",
+    "version": "1.0.0"
+  }
+}
