@@ -1,5 +1,9 @@
 # Issue #103 — Dataset de desarrollo de ritmos: construcción y cobertura
 
+**Estado actual: Fase B completada, pendiente de revisión humana para el cierre de #103.** La regla predeclarada selecciona 10 s. Ambos RF tienen sensibilidad AFIB muy baja y esta decisión no acredita un predictor adecuado. **RF duración consumidos = 2/2.** Resultados y validación final en los apartados R–Y.
+
+Los apartados A–P conservan el checkpoint histórico de Fase A. Sus referencias a gates pendientes y a cero ajustes describen ese momento, no el estado de la continuación. La Fase B se documenta separadamente a partir del apartado Q, sin modificar la configuración, el manifiesto ni los resultados históricos.
+
 **Fase A completa — esperando cierre de alcance #102.** No se declara #103 terminada ni se ejecuta RF. La evidencia actual permite revisar el alcance antes de ajustar modelos.
 
 ## A. Estado Git inicial
@@ -217,3 +221,230 @@ Se añaden exactamente los siete archivos para versionar de la tabla D. No se mo
 **Fase A completa — esperando cierre de alcance #102.**
 
 El siguiente gate real es revisar esta evidencia y documentar el alcance final de #102. Después podrán comprobarse la identificación mínima de preparación y la especificación exacta G2 antes de autorizar los dos ajustes RF.
+
+## Q. Fase B: predeclaración antes del primer fit
+
+La continuación parte de `develop` limpio en `bc7c2b9`, con #102 y #104 integradas, en la nueva rama `feature/issue-103-fase-b-rf-g2-duration`. El alcance final es N/AFIB, con AFIB positiva. Se consume el bundle identificado de Fase A, sin reconstruirlo sobre documentos posteriores ni alterar su `preparation_ref=null`.
+
+La configuración propia [comparacion_duracion_v1.json](../../ml/configs/rhythm_v1/comparacion_duracion_v1.json) enlaza Fase A, cierre #102, preparación identidad #104, G2, RF, población común y regla de selección. Antes de entrenar se verifica y conserva un preflight con hashes y entorno. Las dos únicas configuraciones autorizadas son RF-G2 5 s y RF-G2 10 s. No hay Dummy, 30 s, L/2 ni otras familias en esta ejecución.
+
+### G2 congelado
+
+La búsqueda de una definición operacional previa en documentación, configuraciones, código, tests y fuentes de notebooks no encontró una especificación exacta. Se fija v1 antes de observar resultados, en [g2_features_v1.json](../../ml/configs/rhythm_v1/g2_features_v1.json), mediante [g2_features.py](../../ml/src/rhythm/g2_features.py). Orden: `std`, `median`, `iqr`, `rms`, `robust_range`, `mean_abs_diff`. Cálculo float64, todas las salidas en mV, sin escalado, normalización, RR, QRS, etiquetas ni muestras exteriores.
+
+| Característica | Fórmula fijada |
+|---|---|
+| std | `np.std(x, ddof=0)` |
+| median | `np.median(x)` |
+| iqr | `quantile(x,0.75,method="linear") - quantile(x,0.25,method="linear")` |
+| rms | `sqrt(mean(x**2))` |
+| robust_range | `quantile(x,0.95,method="linear") - quantile(x,0.05,method="linear")` |
+| mean_abs_diff | `mean(abs(diff(x)))` |
+
+Se rechazan entradas no finitas, longitud menor de dos muestras y desbordamientos sin reparar ni reescalar datos.
+
+Referencia G2: `g2_simple_ecg_v1/1.0.0/sha256:4b7f23370891be7ddf07db8aa3fbe090b1251b87be25543b9d7c983db63f96ee`.
+
+### RF, población y coste fijados
+
+Se mantiene exactamente #95 §9.1: 200 árboles, `min_samples_leaf=5`, `max_features="sqrt"`, `class_weight="balanced"` exclusivamente desde train, seed 42 y cuatro hilos. Train nativo: 8.626 ventanas a 5 s y 4.165 a 10 s. Validation común: 1.154 pares fijos, 1.019 N y 135 AFIB, ocho grupos, sin selección por predicciones.
+
+El coste sigue #95 §10: batch 1, `perf_counter`, diez calentamientos, mediana y p95. Se concreta antes del fit una pasada de cien pares comunes seleccionados por recorrido circular de grupos ordenados y orden original de pares dentro de cada grupo. Incluye los ocho grupos, con nueve pares de 217 y trece de cada otro grupo. Los IDs y su hash se conservan en la configuración, iguales para ambas duraciones, sin consultar aciertos.
+
+La latencia completa incluye la llamada al preparador #104 con sus comprobaciones internas, extracción G2, transferencia CPU de las características y `predict` del RF. Incluye también las lecturas y hashes de implementación que realizan los validadores de #104/G2. Excluye carga desde disco de señales y modelos, verificación del bundle, entrenamiento y espera de adquisición de L segundos. Se registra una medición por ventana tras el calentamiento, en ms. El tamaño de inferencia suma el modelo serializado y las configuraciones e implementaciones G2/#104 requeridas, con desglose del componente RF y del soporte común. Los IDs de coste corresponden a `window_id_10s`, que identifica de forma única el registro e instante del par común.
+
+### Regla exacta
+
+Se aplica #92 §6.3 y #95 §10 sin cambios: conservar macro-F1 a no más de 0,005 del máximo, después balanced accuracy a no más de 0,005 del máximo del subconjunto, después menor mediana de latencia completa, menor tamaño serializado y menor ID lexicográfico. Los márgenes son operativos, no significación estadística. No se escoge duración por cobertura, accuracy aislada ni tiempo de entrenamiento.
+
+## R. Fase B: gates, poblaciones e identidades verificadas
+
+#102 está integrada mediante `2d72a9b` y su merge `5b129b4`. Su dictamen cierra N/AFIB, mapping `(N -> 0`, `(AFIB -> 1`, con AFIB positiva. B, T y VT quedan fuera del benchmark principal. No se regeneró el split, no se movieron sujetos y 201/202 sigue siendo un grupo con dos registros y relojes separados.
+
+#104 está integrada mediante `11941af` y su merge `bc7c2b9`. Su referencia comprobada es `mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e`: MIT-BIH v1.0.0, canal MLII por nombre, mV, 360 Hz, identidad sin filtro, remuestreo, normalización ni contexto futuro, con RAW conservado. Cada ventana elegible pasa por ese preparador y por G2 sin reducir soporte. No se modificó la implementación de #104.
+
+| Población nativa | Total | N | AFIB |
+|---|---:|---:|---:|
+| Train 5 s | 8.626 | 8.042 | 584 |
+| Train 10 s | 4.165 | 3.883 | 282 |
+| Validation 5 s | 2.382 | 2.079 | 303 |
+| Validation 10 s | 1.154 | 1.019 | 135 |
+| Validation común 5/10 | 1.154 pares | 1.019 | 135 |
+
+| Gate AFIB train | 201/202 | 210 | 222 | Estado |
+|---|---:|---:|---:|---|
+| 5 s | 230 | 346 | 8 | Tres grupos, mínimo dos ventanas por grupo |
+| 10 s | 111 | 169 | 2 | Tres grupos, mínimo dos ventanas por grupo |
+
+Validation AFIB nativa conserva 274/29 ventanas a 5 s y 126/9 a 10 s en 203/217. La población común mantiene exactamente los ocho grupos y conteos del apartado H. Los pares se fijaron por instante, pureza y calidad, antes de observar predicciones. La preparación identidad no cambió etiquetas, exclusiones ni elegibilidad.
+
+Identidades de esta continuación:
+
+- Fase A histórica: `345a1bc1730f6f1f847fae8e99fa1d51778b04358f295a49a608f7a84aed39cd`, con `preparation_ref=null` intacto.
+- Protocolo Fase B: `acb98efa7fb8d1582cf10d202e59393f618b9fe99419bf6f28f2868e63b1b2f3`.
+- Preflight estable: `34e755452f3fa44141ce20ce93efd27a2841b7c9ba952fc6627618b6ce5230f0`, persistido el 8 de octubre de 2026 a las 16:45:37 UTC, antes del primer fit a las 16:46:20 UTC.
+- Resultado Fase B: `1097d9b28678e3cd49086886adacb38873fce1b26427ae661ec10d3df17ebf65`.
+
+El [manifiesto Fase B](../../ml/data/manifests/rhythm_duration_comparison_v1.json) identifica explícitamente Fase A, cierre #102, preparación #104, G2, RF, población común, configuración, entorno y los 17 artefactos locales con sus hashes. G2 y el runner conservan las identidades fijadas antes del entrenamiento.
+
+## S. Resultados RF sobre validation común
+
+Los dos RF utilizaron la misma configuración del apartado Q. Los pesos equilibrados calculados desde train fueron N/AFIB = 0,536309376/7,385273973 a 5 s y 0,536312130/7,384751773 a 10 s. No se aplicó selección de características ni ajuste de umbral.
+
+| Métrica | RF-G2 5 s | RF-G2 10 s |
+|---|---:|---:|
+| Macro-F1 | 0,456429581 | 0,463446818 |
+| Balanced accuracy | 0,475466143 | 0,481623233 |
+| Precision N | 0,877717391 | 0,879061372 |
+| Recall N / especificidad N | 0,950932287 | 0,955839058 |
+| F1 N | 0,912859162 | 0,915843912 |
+| Precision AFIB | 0 | 0,021739130 |
+| Recall / sensibilidad AFIB | 0 | 0,007407407 |
+| F1 AFIB | 0 | 0,011049724 |
+| Pares evaluados | 1.154 | 1.154 |
+| Latencia completa mediana, ms | 23,631211021 | 23,756487994 |
+| Latencia completa p95, ms | 24,536328897 | 24,264494333 |
+| RF serializado, bytes | 3.983.065 | 1.977.625 |
+| Tamaño total de inferencia, bytes | 4.010.079 | 2.004.639 |
+| Tiempo de fit, s | 0,398902946 | 0,261508987 |
+
+Matrices de confusión, filas reales y columnas predichas en orden N/AFIB:
+
+```text
+5 s:  [[969, 50], [135, 0]]
+10 s: [[974, 45], [134, 1]]
+```
+
+El manifiesto conserva también las matrices normalizadas por fila y las métricas por grupo. La balanced accuracy por grupo se registra como `null` cuando falta una clase de referencia, sin sustituir ese dato por cero ni interpretarlo como una evaluación binaria completa.
+
+| Grupo común | N | AFIB | Correctas N, 5 s / 10 s | Correctas AFIB, 5 s / 10 s |
+|---|---:|---:|---:|---:|
+| 108 | 179 | 0 | 132 / 141 | — |
+| 116 | 179 | 0 | 179 / 179 | — |
+| 118 | 179 | 0 | 179 / 179 | — |
+| 203 | 0 | 126 | — | 0 / 1 |
+| 209 | 161 | 0 | 161 / 160 | — |
+| 212 | 179 | 0 | 176 / 173 | — |
+| 217 | 0 | 9 | — | 0 / 0 |
+| 233 | 142 | 0 | 142 / 142 | — |
+
+**El RF de 5 s no detecta ninguna de las 135 ventanas AFIB. El de 10 s detecta una de 135, sensibilidad del 0,74 %. Ambos resultados son muy desfavorables para la detección de AFIB.** Las cifras se conservan sin introducir un tercer ajuste ni cambiar features, datos, población o regla.
+
+Los costes corresponden a CPU AMD Ryzen 7 5800H, Linux x86_64, Python 3.12.3, NumPy 2.4.4, scikit-learn 1.8.0, SciPy 1.17.1, joblib 1.5.3, threadpoolctl 3.6.0 y WFDB 4.3.1, con cuatro hilos. Se conservaron cien mediciones por duración sobre los mismos pares y diez calentamientos. El soporte común de inferencia ocupa 27.014 bytes en ambas duraciones y comprende el esquema G2, la configuración #104 y sus dos implementaciones. El tamaño total es el utilizado por la regla predeclarada.
+
+La latencia incluye las validaciones y lecturas/hashes internos de implementación, por lo que no representa exclusivamente el coste matemático de seis estadísticas y un RF. Tampoco incluye adquirir una ventana ni representa el rendimiento de la web desplegada. Se aplicaron guardas de RSS máximo de 10 GiB y de fit de 7.200 s. No se persistió el valor numérico de RSS máximo, por lo que no se atribuye un consumo de memoria medido a cada modelo.
+
+## T. Aplicación de la regla y decisión 5/10
+
+Se aplica literalmente la regla del apartado Q, tomada de #92 §6.3 y #95 §10:
+
+1. Máximo macro-F1 = 0,463446817684753, correspondiente a `rf_g2_10s`.
+2. Umbral de conservación = máximo − 0,005 = 0,458446817684753.
+3. `rf_g2_5s` obtiene 0,45642958078191237, inferior al umbral. La diferencia es 0,007017236902840618 y supera 0,005.
+4. Solo queda `rf_g2_10s`. Balanced accuracy, latencia, tamaño e ID no intervienen en la elección. Se registran para completar la comparación, pero no se les atribuye la decisión.
+
+**Duración elegida: 10 s.** Es la duración seleccionada para continuar el experimento bajo esta regla de desarrollo. No significa que RF-G2 sea un predictor final adecuado ni que la diferencia sea estadísticamente significativa. La comparación sobre instantes comunes hace comparable la evaluación, pero no aísla causalmente la duración porque los train nativos son distintos.
+
+## U. Limitaciones de Fase B
+
+1. El 93,33 % de AFIB común de validation procede del grupo 203, 126 de 135 ventanas.
+2. Solo nueve ventanas AFIB comunes proceden del grupo 217. Ninguno de los dos RF acierta esas nueve.
+3. Las poblaciones train 5/10 difieren, tanto en tamaño como en muestras.
+4. La comparación común mejora la comparabilidad de evaluación, pero no constituye un aislamiento causal perfecto de la duración.
+5. Los resultados son de desarrollo, exclusivamente train/validation. No se ha evaluado test.
+6. No constituyen validación clínica ni permiten confirmar arritmias de una persona.
+7. G2 contiene amplitud y estadísticas, y puede explotar diferencias de sujeto o adquisición. Los resultados no demuestran que haya aprendido patrones de ritmo transferibles.
+8. No se ha evaluado transferencia a las capturas propias A0/ADC, que no equivalen directamente a MLII/mV ni tienen ground truth clínico.
+9. No se ha utilizado 30 s para entrenamiento, ranking o promoción. Sigue como `secondary_coverage` histórica.
+10. No se ha ejecutado L/2. Se conserva `stride=L`, origen de rejilla 0 y pureza del 100 %.
+
+Además, el grupo 222 aporta exactamente dos ventanas AFIB train de 10 s. Cumple el gate fijado, pero su soporte es frágil. La selección de duración no elimina la necesidad de los controles posteriores de robustez previstos en #92/#95. Los RF de este estudio no acreditan una detección útil de AFIB.
+
+## V. Presupuesto y artefactos
+
+**RF duración consumidos = 2/2.** El ledger registra dos intentos y dos ajustes científicos completados, sin intentos fallidos, reintentos ni tercer RF. Las pruebas utilizan estimadores simulados y prohíben fits reales. No se entrenaron Dummy, 30 s, otras familias ni solapamiento.
+
+| Archivo para versionar | Función |
+|---|---|
+| `ml/configs/rhythm_v1/g2_features_v1.json` | Esquema G2 congelado e identidad |
+| `ml/configs/rhythm_v1/comparacion_duracion_v1.json` | Referencias, gates, RF, regla y costes predeclarados |
+| `ml/src/rhythm/g2_features.py` | Extracción G2 independiente de #104 |
+| `ml/src/rhythm/compare_duration.py` | Preflight, guardas, dos fits, persistencia y selección |
+| `ml/tests/test_g2_features.py` | Fórmulas, orden, identidad y rechazos |
+| `ml/tests/test_compare_duration.py` | Gates, población, regla, guardas y presupuesto |
+| `ml/notebooks/10_comparacion_duracion_rf_g2.ipynb` | Explicación en español y lectura de resultados sin fits |
+| `ml/data/manifests/rhythm_duration_comparison_v1.json` | Identidad científica, resultados, costes y hashes |
+| `docs/ml/issue_103_dataset_desarrollo_ritmos.md` | Informe histórico A y cierre técnico B |
+
+Los ocho primeros archivos son nuevos. Solo se modifica este informe entre los archivos previamente versionados. No se cambian requisitos, entornos ni `.gitignore`.
+
+Las salidas locales ignoradas siguen la política existente:
+
+- `ml/data/processed/rhythm_v1/phase_b_duration_v1/`: ocho arrays X/y y referencias de ventanas.
+- `ml/models/rhythm_v1/issue103_duration_v1/`: RF 5/10 s, identificados por SHA-256.
+- `ml/reports/rhythm_v1/issue103_duration_v1/`: preflight, ledger, resultados por duración, predicciones comunes, latencias y comparación.
+
+SHA-256 RF 5 s: `3724390cdf26eafb1b80a174d2d7432049e870ca5bc20b6a0732f2b67f4d209f`.
+
+SHA-256 RF 10 s: `6938771616eb3f589b3abcb74875b9002181da85cda64f156772bcd29adc54bb`.
+
+Ambos modelos guardados se recargaron y produjeron las mismas predicciones, sin reentrenamiento.
+
+## W. Validación final y revisión reproducible
+
+- **124/124 tests correctos**: 18 G2, 23 comparación, 40 construcción #103, 26 preparación #104 y 17 auditoría de alcance #102. La ejecución final se realizó bajo guarda que prohibía abrir RAW, datos reales y derivados locales. Hubo cero intentos de esas aperturas.
+- Las ocho celdas de código del notebook 10 se ejecutaron en memoria, sin entrenar, abrir datos reales ni modificar el notebook o los resultados.
+- Los 17 hashes de artefactos B coinciden. La identidad científica B se recalculó desde el JSON canónico y coincide. El manifiesto versionable y el informe local son byte a byte idénticos.
+- Matrices, macro-F1 y balanced accuracy se contrastaron con las predicciones persistidas, y mediana/p95 con el CSV de costes. La revisión independiente reprodujo las predicciones con los modelos guardados y las características de validation ya persistidas. No se extrajeron nuevas ventanas ni se ajustaron modelos.
+- Los 42 artefactos de A coinciden con el snapshot previo. Sus configuración y manifiesto históricos permanecen intactos.
+- De los 162 archivos versionados previos, solo cambia este informe. #104, #102, #92, #95, split y #85 conservan sus hashes. Los 134 modelos e informes locales previos conservan también sus hashes.
+- Las guardas y el resultado registran cero aperturas RAW o test en B, cero features o inferencias test, cero clases nuevas, ningún split regenerado, ningún RF 30 s y ningún L/2.
+- JSON, AST Python, notebook, rutas relativas y archivos nuevos se revisaron por separado. `git diff --check` correcto. No se incluyeron secretos, rutas absolutas personales ni binarios pesados en los entregables para versionar.
+
+Comandos de revisión que no consumen fits:
+
+```bash
+.venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p 'test_g2_features.py'
+.venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p 'test_compare_duration.py'
+.venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p 'test_build_rhythm_development.py'
+.venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p 'test_signal_preparation.py'
+.venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p 'test_audit_rhythm_development.py'
+git diff --check
+git status --short
+```
+
+La ejecución original congeló mediante `--preflight-only` y después lanzó el runner una sola vez para los dos ajustes. El ledger impide repetirlos. **No borrar el ledger ni volver a entrenar para revisar este cierre.** El notebook 10 consulta el manifiesto sin ejecutar el runner.
+
+Los comandos de construcción del apartado L pertenecen al checkpoint histórico A. Su configuración conserva referencias documentales anteriores al cierre #102, por lo que no debe ejecutarse el constructor sobre esta base actual para sustituir el bundle. B consume y verifica el bundle existente. Reproducir A desde cero requiere su revisión histórica identificada, preservando esta evidencia y sin autorización implícita para nuevos fits.
+
+## X. Definition of Done final de #103
+
+| Criterio | Estado | Evidencia | Bloqueo |
+|---|---|---|---|
+| notebook explicado en español | Cumplido | Notebooks 09 y 10, ocho celdas B verificadas | — |
+| construcción reproducible | Cumplido | Dos construcciones A idénticas y 42 hashes conservados | — |
+| datos locales identificados | Cumplido | Manifiestos A/B y hashes de artefactos | — |
+| grupos/etiquetas/límites/reloj/exclusiones correctos | Cumplido | 40 tests A, gates B y grupo 201/202 intacto | — |
+| cobertura efectiva por sujeto/clase | Cumplido | CSV A y población nativa/común B | — |
+| intervalos y exclusiones conservados | Cumplido | Índices A intactos y referencias B | — |
+| sin concatenar fuentes | Cumplido | Ventanas y relojes por registro | — |
+| test intacto | Cumplido | Guardas, cero aperturas y split intacto | — |
+| dataset coherente con #102 | Cumplido | N/AFIB exclusivamente, dictamen integrado | — |
+| preparación inicial coherente con #104 | Cumplido | Referencia identidad exacta verificada | — |
+| G2 congelado antes del primer fit | Cumplido | Esquema, hashes y preflight anterior al ledger | — |
+| exactamente RF 5 s + RF 10 s | Cumplido | Dos entradas completas del ledger | — |
+| population common fija | Cumplido | 1.154 pares, referencia inmutable y hash | — |
+| regla 5/10 predeclarada aplicada | Cumplido | #92 §6.3, #95 §10 y pasos persistidos | — |
+| decisión 5/10 justificada | Cumplido | 10 s por macro-F1, apartado T | — |
+| resultados/config/modelos identificados | Cumplido | Manifiesto B, configuración y hashes RF | — |
+| 30 s secundario | Cumplido | Cobertura A conservada, sin RF/ranking | — |
+| sin L/2 | Cumplido | stride=L y guardas de configuración | — |
+| presupuesto = 2/2 | Cumplido | Dos intentos, dos fits y ningún tercero | — |
+| limitaciones documentadas | Cumplido | Apartados S/U y notebook 10 | — |
+| Fase A histórica intacta | Cumplido | Identidad, preparation_ref=null y 42 hashes | — |
+
+## Y. Veredicto técnico
+
+No quedan bloqueos para el cierre técnico de #103 conforme a su DoD. La selección de 10 s queda resuelta y se conserva el resultado desfavorable de ambos RF sin alterarlo. El cierre no acredita calidad predictiva suficiente ni habilita conclusiones clínicas. No se realizaron commit, push, PR, merge, cierre remoto, cambios del Project ni modificaciones de la memoria.
+
+**#103 lista para revisión final y cierre**
