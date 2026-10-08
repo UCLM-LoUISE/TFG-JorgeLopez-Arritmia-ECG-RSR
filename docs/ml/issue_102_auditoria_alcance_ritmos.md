@@ -1,16 +1,20 @@
 # Issue #102 — Auditoría de alcance de ritmos sobre desarrollo
 
-**Fecha:** 7 de octubre de 2026. **Base:** `8be8d08`. **Rama:** `feature/issue-102-auditoria-alcance-ritmos`. **Estado:** auditoría preliminar, pendiente de #103.
+**Cierre metodológico:** 8 de octubre de 2026. **Base integrada:** `253f53a`, merge del PR #111 con la Fase A de #103. **Rama:** `docs/issue-102-cierre-alcance-post-103`. **Estado:** dictamen final de alcance, preparado para cierre de #102 mediante revisión y merge.
 
-**Revisión crítica:** sobre el commit `7fa1c37` de la primera ejecución. El auditor y el JSON pasan a revisión correctiva 1.0.1, sin cambiar los criterios predeclarados ni el protocolo v1.
+**Antecedente:** auditoría del 7 de octubre sobre `8be8d08`, en `feature/issue-102-auditoria-alcance-ritmos`. Los apartados 3–7 conservan sus estadísticas de anotaciones de desarrollo. El cierre incorpora la cobertura efectiva de #103, sin volver a auditar RAW ni modificar resultados históricos.
+
+**Revisión crítica anterior:** sobre el commit `7fa1c37` de la primera ejecución. El auditor y el JSON pasan a revisión correctiva 1.0.1, sin cambiar los criterios predeclarados ni el protocolo v1.
 
 ## 1. Resultado y alcance
 
-Se confirma N/AFIB como punto de partida por su soporte anotado de desarrollo. Ninguna clase adicional está aceptada y no cambia el mapping v1. Tres etiquetas superan el cribado de independencia: `(B`, `(T` y `(VT`. Las dos últimas se descartan antes de #103 para el protocolo principal vigente: sus episodios de validation no pueden contener ventanas puras completas de 5/10 s. `(B` solo presenta posibilidad temporal para 5 s y requiere comprobar cobertura efectiva y revisar explícitamente el procedimiento temporal antes de una eventual incorporación.
+El alcance principal de la revisión vigente queda cerrado como clasificación binaria N/AFIB: `(N`→0 y `(AFIB`→1, con AFIB como clase positiva. La cobertura efectiva de la Fase A de #103 satisface los mínimos AFIB para 5 y 10 s. No se incorpora ninguna clase adicional ni cambia el mapping v1.
 
-El límite sigue siendo como máximo una o dos clases adicionales, no tres. Pasar un cribado de grupos no implica proponer una ampliación. No se entrena ni se construyen o cuentan ventanas. #103 debe comenzar con la construcción mínima N/AFIB.
+B conserva 314 ventanas puras y técnicamente válidas de 5 s en siete grupos de train y dos en dos grupos de validation, una por grupo. Esta escasez es una limitación descriptiva, no un nuevo umbral de descarte. El motivo decisivo para dejar B fuera del benchmark principal actual es la ausencia de ventanas puras de 10 s en validation. No puede participar en la comparación común 5/10 vigente sin revisar previamente alcance, mapping, procedimiento temporal e identidad experimental.
 
-**#102 permanece abierta a la espera del gate de cobertura efectiva de #103.**
+T/VT permanecen descartados para el protocolo principal 5/10 por la incompatibilidad temporal ya demostrada. El resto de adicionales observadas incumple el mínimo predeclarado de grupos en al menos una partición. Estos dictámenes son experimentales para este diseño, no juicios de invalidez clínica ni de imposibilidad de estudiar esos ritmos bajo otro protocolo.
+
+**El gate de alcance de #102 queda resuelto. #102 está preparada para cierre mediante merge, sin cierre manual en esta ejecución.** El siguiente experimento puede mantener N/AFIB, pero #103 sigue incompleta: antes de los RF aún se necesitan la referencia mínima de preparación de #104 y la definición exacta congelada de G2. No se ejecuta entrenamiento ni se elige aquí entre 5 y 10 s.
 
 ## 2. Fuentes y procedencia
 
@@ -25,6 +29,15 @@ Antecedentes consultados en sus reglas pertinentes, sin usar sus tablas históri
 - [#95](issue_95_candidatos_entorno_ritmos.md), gates de cobertura, población común y límites de experimentación. Esta auditoría consume cero ajustes y cero entrenamientos.
 - [Contrato #94](../architecture/issue_94_contrato_senal_procesamiento_inferencia.md), identidad, canal/unidad, anotaciones separadas y calidad. No se implementa el contrato.
 - [#93](../architecture/issue_93_caracterizacion_ruido_discontinuidades.md), frontera entre caracterización propia y referencia MIT-BIH. Sus capturas y cifras no justifican clases ni filtros del experimento.
+
+Evidencia nueva incorporada desde la Fase A versionada de #103:
+
+- [Informe de construcción y cobertura](issue_103_dataset_desarrollo_ritmos.md), apartados F–H y K–M.
+- [Cobertura por duración, split, grupo y clase](issue_103_cobertura_desarrollo.csv), incluidos grupos con aportación cero.
+- [Manifiesto de construcción](../../ml/data/manifests/rhythm_development_build_v1.json) y [configuración histórica de Fase A](../../ml/configs/rhythm_v1/construccion_desarrollo_v1.json).
+- [Notebook 09](../../ml/notebooks/09_construccion_dataset_desarrollo_ritmos.ipynb), [constructor](../../ml/src/data/build_rhythm_development.py) y [tests de construcción](../../ml/tests/test_build_rhythm_development.py), conservados sin cambios.
+
+`develop` en `253f53a` contiene `c9a3e68` por el merge del PR #111. Los siete archivos de Fase A coinciden byte a byte con ese commit. La comprobación de integración es local: `fetch` y `pull --ff-only` no pudieron autenticarse, aunque las referencias locales `develop` y `origin/develop` coinciden en el merge. La consulta remota de #102 tampoco estuvo disponible. Los criterios originales se contrastan con S8-01 del plan versionado y con la lista de requisitos solicitada para este cierre.
 
 Artefactos y código reutilizados:
 
@@ -281,65 +294,94 @@ La lista siguiente incluye todos los grupos aportantes de desarrollo y sus regis
 
 ## 8. Interpretación temporal y limitaciones
 
-- **AFIB:** 3 grupos train y 2 validation antes de calidad. El grupo 210 aporta el 57,732 % del tiempo AFIB de train y 203 el 85,215 % del de validation. Se reporta dependencia de estos grupos sin excluirlos para mejorar resultados. Los episodios breves y las pérdidas futuras pueden reducir soporte. Se mantiene la obligación de comprobar al menos dos ventanas elegibles por cada grupo AFIB de desarrollo.
-- **N:** amplia presencia anotada, pero no se equipara cantidad de tiempo a independencia ni se certifica señal limpia. El desequilibrio se evaluará con la población efectiva.
-- **`(B`:** 7 grupos train y 2 validation. El episodio más largo de validation dura 5,958333 s. No puede aportar ventanas puras de 10 s. A 5 s, tener episodios suficientemente largos no garantiza que la rejilla desde 0 produzca ventanas ni que ambos grupos superen calidad. Además, la comparación común 5/10 s de #92 requiere bloques puros de 10 s, por lo que una futura incorporación necesitaría revisión explícita de ese procedimiento. No se decide reducir la duración o cambiar alineación para rescatarla.
+- **AFIB:** conserva 3 grupos train y 2 validation después de pureza y calidad técnica a 5/10 s, con al menos dos ventanas elegibles por grupo. La concentración anotada previa permanece documentada: 210 aporta el 57,732 % del tiempo AFIB de train y 203 el 85,215 % del de validation. En la población común, 203 aporta 126 de las 135 ventanas AFIB. No se excluyen grupos para mejorar resultados. El grupo 222 conserva exactamente dos ventanas de 10 s, por lo que una receta futura deberá volver a verificar el soporte sin mover grupos ni consultar test.
+- **N:** conserva ventanas puras y técnicamente válidas en 26 grupos train y 6 validation a ambas duraciones. La cantidad de ventanas no equivale a sujetos ni certifica señal clínicamente limpia. El desequilibrio efectivo N/AFIB figura en el apartado 10.
+- **`(B`:** conserva 7 grupos train y 2 validation con ventanas puras y técnicamente válidas de 5 s. Cumple la condición necesaria de grupos C2/C5. En validation queda una ventana por grupo, sin aplicar retrospectivamente el mínimo de dos ventanas que corresponde solo a AFIB. No hay ventanas puras de 10 s en validation, lo que impide su participación en la comparación común vigente. No se reduce la duración ni cambia la alineación para rescatarla.
 - **`(T`:** 8 grupos train y 2 validation, pero sus únicos dos episodios de validation duran 3,758333 y 3,797222 s. No pueden contener una ventana pura de 5 o 10 s. Esto se deduce de longitudes de intervalos y reglas existentes, sin construir ni contar ventanas.
 - **`(VT`:** 8 grupos train y 3 validation, pero ningún episodio de validation supera 3,936111 s. Presenta la misma incompatibilidad necesaria con ventanas puras principales. Más episodios o grupos anotados no corrigen ese límite.
 - **Resto de adicionales:** falla el mínimo de independencia en al menos un split. El descarte se limita a esta asignación, MLII y protocolo. No afirma que el ritmo no exista, que MIT-BIH no lo contenga o que no pueda estudiarse en otros diseños.
 
 Bigeminismo y trigeminismo son etiquetas RHYTHM interpretadas según la nomenclatura ya documentada. Incorporarlos cambiaría el problema y exige justificar su significado y mapping. No se agrupan ritmos heterogéneos como «otras arritmias» ni se convierte `(SVTA` o `(VT` en una clase general «taquicardia» por intuición.
 
-La auditoría no lee `.dat`, no mide ruido/saturación, no aplica criterios de calidad sobre amplitudes y no calcula pérdidas por pureza/calidad. Esas magnitudes permanecen sin medir, no se presentan como cero. Los grupos son operativos según relaciones publicadas, no identidades clínicas verificadas. Las estadísticas del corpus completo conocidas desde #86 no se reutilizan para decidir nuevas clases.
+La auditoría inicial de anotaciones no leyó `.dat` ni midió calidad de amplitudes. Esa limitación se completa ahora con las pérdidas por pureza y calidad técnica calculadas en la Fase A de #103. No se añaden mediciones de ruido o saturación ni se equipara validez técnica con calidad clínica. Los grupos son operativos según relaciones publicadas, no identidades clínicas verificadas. Las estadísticas del corpus completo conocidas desde #86 no se reutilizan para decidir nuevas clases.
 
-## 9. Cribado automático y dictamen provisional
+## 9. Cribado histórico y dictamen final por clase
 
-El campo `independence_screen` del JSON conserva el cribado automático C2/C6 de independencia y significado documentado, calculado por `provisional_decision()` sin cambiar su regla. El campo `provisional` contiene ahora el dictamen integral, que añade mediante `principal_protocol_decision()` la condición temporal necesaria ya vigente en #92 §4.1–4.2. Ninguno constituye aceptación final.
+El JSON local del auditor de #102 conserva los campos históricos `independence_screen` y `provisional`, con la revisión correctiva 1.0.1. No se reescribe para aparentar que el auditor inicial produjo la cobertura posterior. La aceptación final de N/AFIB y la exclusión de B del benchmark vigente se documentan aquí a partir de la Fase A integrada de #103.
 
-En la primera ejecución, T/VT se dejaron pendientes de una confirmación documental de #103. La revisión detecta que esa dependencia no puede modificar la conclusión: una ventana pura completa de longitud L debe estar contenida en un episodio contiguo cuya duración sea al menos L. Si todos los episodios de validation son menores que 5 s, no puede existir una ventana pura de 5 s ni de 10 s, cualquiera que sea la rejilla. Calidad, filtrado y modelo no alargan el intervalo anotado. Esta condición necesaria no cuenta ventanas teóricas ni estima cobertura efectiva, y no introduce un umbral nuevo de soporte. No existe una excepción documentada para duraciones menores de 5 s dentro del protocolo principal.
+El descarte temporal previo de T/VT permanece válido: una ventana pura completa de longitud L debe estar contenida en un episodio contiguo de duración al menos L. Sus máximos de validation son 1367/360 y 1417/360 s, respectivamente, inferiores a 5 s. `(T` significa trigeminismo ventricular y `(VT`, taquicardia ventricular. No se reabren como una clase genérica de taquicardia.
 
-Se confirma la nomenclatura del proyecto: `(T` significa trigeminismo ventricular y `(VT`, taquicardia ventricular. Sus máximos de validation son 1367/360 y 1417/360 s, respectivamente. Los episodios contiguos iguales ya están fusionados y no se concatenan registros. **El descarte se limita al protocolo temporal principal vigente y no implica que esos ritmos no puedan estudiarse bajo otro diseño temporal, otra duración de ventana o en otro estudio.** Los criterios `criterios_predeclarados_v1` y su hash permanecen intactos.
+La tabla cubre las trece etiquetas RHYTHM observadas en el desarrollo autorizado. No incorpora candidatas procedentes de tablas globales históricas con test.
 
-| Ritmo | Cribado automático C2/C6 | Dictamen provisional | Justificación | Necesita #103 |
-|---|---|---|---|---|
-| `(AB` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=1/0, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(AFIB` | candidato a validación con #103 | candidato a validación con #103 | Punto de partida v1 confirmado por soporte anotado. Falta cobertura efectiva y calidad. AFIB mantiene prioridad y sus mínimos específicos. | Sí, cobertura y dictamen |
-| `(AFL` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=2/1, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(B` | candidato a validación con #103 | candidato a validación con #103 | Posibilidad temporal únicamente a 5 s, no aceptación. Validation no contiene episodios de 10 s. Rejilla, grupos válidos, calidad y una eventual revisión de la comparación temporal siguen pendientes. | Sí, cobertura y dictamen |
-| `(IVR` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=2/0, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(N` | candidato a validación con #103 | candidato a validación con #103 | Punto de partida v1 confirmado por soporte anotado. Falta cobertura efectiva y calidad. AFIB mantiene prioridad y sus mínimos específicos. | Sí, cobertura y dictamen |
-| `(NOD` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=3/0, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(P` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=0/1, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(PREX` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=1/0, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(SVTA` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=5/1, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(T` | candidato a validación con #103 | descartado antes de #103 | Supera C2, pero sus dos episodios de validation duran 3,758333 y 3,797222 s. Imposible una ventana pura completa de 5/10 s del protocolo principal vigente. | No para este descarte temporal |
-| `(VFL` | descartado antes de #103 | descartado antes de #103 | C2: grupos train/validation=1/0, mínimos=2/2. La cobertura posterior no puede crear grupos independientes ausentes. | No para este descarte estructural |
-| `(VT` | candidato a validación con #103 | descartado antes de #103 | Supera C2, pero el episodio máximo de validation dura 3,936111 s. Imposible una ventana pura completa de 5/10 s del protocolo principal vigente. | No para este descarte temporal |
+| Ritmo | Cribado histórico C2/C6 | Dictamen final #102 | Motivo |
+|---|---|---|---|
+| `(AB` | Descartado | Descartada para esta revisión | C2: grupos train/validation=1/0, por debajo de 2/2. |
+| `(AFIB` | Candidato a validación con #103 | Aceptada | Clase positiva prioritaria. Gates efectivos de 3 grupos train y 2 validation, con al menos dos ventanas por grupo a 5/10 s. |
+| `(AFL` | Descartado | Descartada para esta revisión | C2: grupos train/validation=2/1, por debajo de 2/2. |
+| `(B` | Candidato a validación con #103 | Fuera del benchmark principal actual | Validation no conserva ventanas puras de 10 s. A 5 s conserva dos ventanas en dos grupos, escasez registrada sin introducir un mínimo retrospectivo. |
+| `(IVR` | Descartado | Descartada para esta revisión | C2: grupos train/validation=2/0, por debajo de 2/2. |
+| `(N` | Candidato a validación con #103 | Aceptada | Clase base con cobertura pura y técnicamente válida a 5/10 s en 26 grupos train y 6 validation. |
+| `(NOD` | Descartado | Descartada para esta revisión | C2: grupos train/validation=3/0, por debajo de 2/2. |
+| `(P` | Descartado | Descartada para esta revisión | C2: grupos train/validation=0/1, por debajo de 2/2. |
+| `(PREX` | Descartado | Descartada para esta revisión | C2: grupos train/validation=1/0, por debajo de 2/2. |
+| `(SVTA` | Descartado | Descartada para esta revisión | C2: grupos train/validation=5/1, por debajo de 2/2. |
+| `(T` | Candidato a validación con #103 | Descartada para el protocolo principal 5/10 | Sus dos episodios de validation duran 3,758333 y 3,797222 s, incompatibles con ventanas puras completas de 5/10 s. |
+| `(VFL` | Descartado | Descartada para esta revisión | C2: grupos train/validation=1/0, por debajo de 2/2. |
+| `(VT` | Candidato a validación con #103 | Descartada para el protocolo principal 5/10 | El episodio máximo de validation dura 3,936111 s, incompatible con ventanas puras completas de 5/10 s. |
 
-No hay ninguna adicional aceptada. T/VT quedan descartadas para el protocolo principal vigente sin requerir confirmación de #103. B es la única adicional que llega con posibilidad temporal parcial al gate de 5 s: ambos grupos de validation contienen episodios superiores a 5 s (máximos 5,958333 s en 217 y 5,863889 s en 233), sin demostrar alineación en origen 0 ni calidad. No dispone de una comparación 5/10 vigente evaluable. Mantener N/AFIB es una salida válida y la construcción mínima autorizada.
+No se acepta ninguna adicional. Los ritmos ajenos y los intervalos desconocidos se conservan fuera del mapping principal, sin convertirlos en N. Su exclusión de este benchmark no impide estudiarlos mediante otro diseño justificado.
 
-## 10. Qué debe aportar #103
+## 10. Cobertura efectiva incorporada desde #103
 
-Toda la evidencia siguiente debe salir del flujo único de construcción de #103, no de un dataset paralelo creado en #102:
+La evidencia procede del flujo único de construcción de #103, integrado en `develop` por el PR #111. No se construye un dataset paralelo ni se vuelven a leer señales o anotaciones RAW en este cierre.
 
-1. Identidad/hash de fuentes, asignación intacta, receta, duración, stride, origen 0 y reglas de pureza/validez usadas.
-2. Número de ventanas válidas por clase, split, registro y grupo, con todos los derivados heredando grupo y split.
-3. Distribución de ventanas y duración temporal efectivamente cubierta por grupo, sin contar solapamiento como tiempo nuevo ni ventanas como sujetos.
-4. Pérdidas por pureza y motivo: transiciones, desconocidos y ritmos ajenos, conservando sus intervalos originales.
-5. Rechazo técnico por motivo, incluidos datos incompletos/ausentes/no finitos, tiempo/índices, canal/unidades y constancia exacta. No atribuir automáticamente la pérdida a ruido sin medirlo.
-6. Cobertura efectiva final de train/validation y concentración por clase/grupo, junto con duraciones originales y excluidas. Distinguir calidad técnica de fallos posteriores de una representación o clasificador.
-7. Verificación de los mínimos AFIB: tres grupos train, dos validation y al menos dos ventanas elegibles por cada grupo AFIB de desarrollo, bajo el procedimiento principal.
-8. Para cerrar la candidatura parcial de B, comprobar desde el mismo flujo la distribución efectiva y las exclusiones de sus intervalos retenidos, sin elegir test, otra rejilla o una duración ajena para compensarla. T/VT no necesitan confirmación para su descarte temporal. Sus intervalos se conservarán como ritmos ajenos para el futuro recorrido continuo, sin convertirlos en clases de entrenamiento ni eliminarlos del origen.
+**Identidad científica de Fase A:** `345a1bc1730f6f1f847fae8e99fa1d51778b04358f295a49a608f7a84aed39cd`.
 
-#103 empieza con N/AFIB. Retener intervalos ajenos no los convierte en clases del dataset de entrenamiento. Si el estudio justificara incorporar B u otra adicional, antes de adaptar el experimento se necesita una revisión distinta que documente mapping, reglas, alcance temporal y compatibilidad de la comparación. No se sobrescribe v1, no se asignan registros excluidos y no se mueve test.
+| Artefacto de evidencia versionado | SHA-256 |
+|---|---|
+| `ml/data/manifests/rhythm_development_build_v1.json` | `22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607` |
+| `docs/ml/issue_103_cobertura_desarrollo.csv` | `68e5878b4c22fa6edbfbe38918332d082368c2b03c21331f9e9e153fd504bbcf` |
 
-## 11. Cierre futuro de #102
+Se comprueban los 42 hashes de artefactos derivados y la concordancia del manifiesto y el CSV versionados con sus equivalentes locales. Los índices mantienen registro, grupo, split, límites y reloj. 201/202 comparten grupo en train, pero no concatenan señales ni intervalos. Las rejillas tienen origen 0, L=S, pureza 100 %, MLII seleccionado por nombre, 360 Hz y mV. La referencia de Fase A no añade filtrado, remuestreo ni normalización. `preparation_ref=null` conserva la identificación mínima de #104 pendiente para Fase B.
 
-Después de recibir la evidencia de #103, contrastar C1–C6 y documentar para cada candidata `aceptada`, `descartada` o, si persiste un bloqueo real, `bloqueada / evidencia insuficiente`, con motivos. No aceptar por superar únicamente grupos ni por conteos teóricos.
+### Ventanas puras y técnicamente válidas
 
-Para adicionales, confirmar que permanecen al menos dos grupos aportantes con ventanas válidas por split como aplicación operativa de independencia. La distribución restante y concentración requieren juicio metodológico explícito, sin inventar después un corte favorable de segundos o porcentaje. Si faltase una regla imprescindible, registrar la incertidumbre y, si procede, una nueva revisión justificada antes de entrenar.
+| Duración (s) | Split | N | Grupos N | AFIB | Grupos AFIB | B | Grupos B |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 5 | train | 8042 | 26 | 584 | 3 | 314 | 7 |
+| 5 | validation | 2079 | 6 | 303 | 2 | 2 | 2 |
+| 10 | train | 3883 | 26 | 282 | 3 | 126 | 6 |
+| 10 | validation | 1019 | 6 | 135 | 2 | 0 | 0 |
 
-La propuesta final no superará dos adicionales y puede quedarse en ninguna. Confirmar también que el procedimiento temporal común continúa siendo evaluable. Un cambio de mapping o de reglas requiere identidad nueva preservando v1, y no una reinterpretación retrospectiva de la auditoría.
+B figura exclusivamente como evidencia para decidir alcance, fuera del mapping y del índice principal. Los recuentos de ventanas no se interpretan como sujetos independientes.
+
+| Grupo AFIB | Split | Elegibles 5 s | Elegibles 10 s | Mínimo predeclarado por duración |
+|---|---|---:|---:|---:|
+| mitdb_subject_201_202 | train | 230 | 111 | 2 |
+| mitdb_subject_210 | train | 346 | 169 | 2 |
+| mitdb_subject_222 | train | 8 | 2 | 2 |
+| mitdb_subject_203 | validation | 274 | 126 | 2 |
+| mitdb_subject_217 | validation | 29 | 9 | 2 |
+
+Los cuatro gates AFIB pasan. La población común de validation conserva 1.154 pares de vistas 5/10 con el mismo instante y etiqueta: 1.019 N y 135 AFIB, en ocho grupos. Se exige pureza del bloque completo de 10 s y validez técnica de ambas vistas, sin observar predicciones. Este diseño está fijado en #92 §6.2 y #95 §9.1. No se decide aquí una duración ganadora ni se interpreta la comparación como aislamiento causal de la duración.
+
+### Pérdidas y límites de calidad
+
+Para B a 5 s, las candidatas que intersectan sus intervalos son 607 en train y 64 en validation. Se conservan 314 y 2 puras, respectivamente, y quedan fuera por mezcla 293 y 62. Las dos ventanas puras de validation pertenecen a `mitdb_subject_217` y `mitdb_subject_233`, una por grupo. A 10 s, las 43 candidatas de validation que intersectan B son impuras y no queda ninguna pura. Este resultado confirma su incompatibilidad con la comparación común 5/10 vigente.
+
+No hay pérdidas técnicas entre las ventanas puras de N/AFIB/B bajo la política inicial. Este cero no significa ausencia de ruido ni certificación clínica. Los flags y motivos de transiciones, desconocidos, ritmos ajenos, ausencias, gaps y colas permanecen en `windows.jsonl`, con sus intervalos originales en `intervals.jsonl`. Cada rejilla conserva 36 colas incompletas, sin rellenarlas ni concatenarlas. Los denominadores de candidatas y los flags globales del CSV se repiten por etiqueta y no se suman entre clases como pérdidas independientes.
+
+El índice principal contiene 16.327 entradas N/AFIB a 5/10 s. Los 30 s permanecen como cobertura secundaria, fuera del ranking y del índice principal. No se ejecuta L/2 ni ningún RF. El manifiesto conserva `test_records_opened=[]`, `split_regenerated=false`, `mapping_changed=false` y `adjustments_consumed_duration=0`.
+
+## 11. Cierre del alcance y conservación de identidades
+
+Se contrastan C1–C6 sin cambiar sus umbrales ni sus hashes. N/AFIB conserva el mapping v1. B supera la condición necesaria de dos grupos con ventanas válidas a 5 s en cada split. La cifra de una ventana por grupo de validation se registra como limitación, sin aplicar el mínimo de dos ventanas reservado a AFIB. La razón para mantener B fuera de la revisión vigente es que la comparación común necesita bloques puros de 10 s y B no los aporta en validation.
+
+Incorporar B requeriría una revisión explícita de alcance, mapping, compatibilidad temporal e identidad experimental antes de adaptar el experimento. No se cambian alineación, duración, pureza ni grupos para rescatarla. La revisión actual queda binaria, sin multiclase provisional ni un nuevo grupo «otras arritmias».
+
+El informe y el JSON históricos de #102, y los siete artefactos versionados de Fase A, mantienen su procedencia. El cambio de este documento altera su hash actual, pero no se actualiza el hash histórico dentro de `construccion_desarrollo_v1.json` o `rhythm_development_build_v1.json`. Para reproducir Fase A se usan las versiones originales de sus fuentes conservadas en `c9a3e68` y en el merge `253f53a`. El dictamen actual es posterior y no se presenta como una decisión ya conocida al construir Fase A.
+
+La futura Fase B de #103 deberá referenciar la identidad de Fase A, este dictamen final, la preparación mínima de #104 y la definición exacta de G2. El cierre de #102 resuelve únicamente el gate de alcance. #103 no está terminada y los dos ajustes RF permanecen sin ejecutar.
 
 ## 12. Test después del freeze
 
@@ -375,6 +417,8 @@ El informe se guarda exclusivamente en `ml/reports/rhythm_development_audit_v1.j
 
 ## 14. Validación y privacidad
 
+### Validación histórica del 7 de octubre
+
 - **17 tests específicos superados**, con fixtures sintéticos y sin leer RAW real. A los 14 originales se añaden tres regresiones: imposibilidad temporal pese a superar C2, frontera estricta de 1799/1800 muestras y posibilidad parcial de B sin certificar rejilla o calidad. Se conservan las pruebas de pertenencia sin soporte histórico, disjunción, 201/202, criterios congelados, exclusión de test antes de lectores/hashes, MLII por nombre, desconocidos, unidades de soporte, concentración, ausencias, reproducibilidad y gates pendientes.
 - Dos ejecuciones finales del auditor producen JSON idénticos byte a byte en el mismo entorno. Las estadísticas e intervalos conservan los valores de la primera ejecución de #102. El cribado C2/C6 no cambia, y únicamente T/VT cambian de dictamen integral.
 - Constancia previa de criterios y guarda independiente de accesos RAW conservadas como evidencia local temporal. Cada ejecución accede únicamente a 74 archivos autorizados de metadata, sin lecturas de test ni `.dat`. El hash de criterios del informe coincide con la predeclaración.
@@ -383,19 +427,59 @@ El informe se guarda exclusivamente en `ml/reports/rhythm_development_audit_v1.j
 - Sin nuevas credenciales, capturas privadas, señales ECG, modelos, entornos o artefactos generados incluidos en los entregables Git. El informe JSON derivado permanece local e ignorado.
 - El commit `7fa1c37` contiene la primera ejecución. Esta revisión no realiza un nuevo commit, push, PR, merge, modificación remota de GitHub, cierre de issue ni movimiento de Project.
 
+### Validación del cierre del 8 de octubre
+
+- 17 tests de `test_audit_rhythm_development.py` y 40 de `test_build_rhythm_development.py` superados con `.venv-ritmos`: **57/57**. No se modifica código ni tests.
+- Comprobación independiente del CSV, manifiesto e índices JSONL derivados, con 42 hashes coherentes. No se reconstruye el dataset ni se recalculan resultados de modelos.
+- Snapshot de 158 archivos versionados sobre `253f53a`: únicamente cambia este documento. Fase A de #103, #85, criterios predeclarados, manifiesto original y split mantienen su contenido.
+- Sin nuevas lecturas RAW de test o desarrollo, sin consultas de soporte histórico con test, sin entrenamientos y sin instalaciones.
+- `git diff --check` y comprobación de enlaces locales sin errores. No se incorporan señales, capturas privadas, artefactos pesados ni credenciales.
+
+Comandos de tests usados en el cierre:
+
+```bash
+.venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p 'test_audit_rhythm_development.py' -v
+.venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p 'test_build_rhythm_development.py' -v
+git diff --check
+git status --short
+```
+
 ## 15. Estado de los criterios de aceptación
 
-| Criterio de #102 | Estado en esta ejecución |
-|---|---|
-| Tabla de desarrollo con procedencia, predeclaración y dictamen | Completo para la auditoría preliminar. |
-| Alcance principal cerrado con soporte efectivo | Parcial. N/AFIB permanece como construcción mínima, sin ampliar. Falta gate de #103 para el dictamen definitivo. |
-| Split/201/202 intactos, test no inspeccionado y desconocidos no N | Verificado. |
-| Dictamen inconcluso explícito, sin habilitar multiclase provisional | Verificado. No hay adicionales aceptadas ni entrenamiento habilitado por este informe. |
+La DoD original de S8-01, conservada en el plan del Sprint 08, queda cubierta:
+
+| Criterio original de #102 | Estado | Evidencia |
+|---|---|---|
+| Tabla de desarrollo con procedencia, predeclaración y dictamen trazable | Cumplido | Apartados 2–7, 9–10, criterios v1 y manifiesto de Fase A. |
+| Alcance principal cerrado con soporte efectivo | Cumplido | N/AFIB final, gates AFIB 5/10 superados y B fuera del benchmark común por ausencia de ventanas puras de 10 s en validation. |
+| Split/201/202 intactos, test no inspeccionado y etiquetas ajenas no convertidas en N | Cumplido | Apartados 3, 5, 10, 12 y comprobación de integridad del cierre. |
+| Dictamen inconcluso explícito si existe bloqueo, sin multiclase provisional | Cumplido | No hay bloqueo de alcance pendiente. Se mantiene un dictamen binario final. Los gates restantes de #103 se distinguen en el apartado 11. |
+
+Lista ampliada de comprobación para este cierre:
+
+| Requisito | Estado | Evidencia |
+|---|---|---|
+| Manifiesto/asignación v1 verificados | Cumplido | Apartado 3, hashes del apartado 13 y snapshot del cierre. |
+| Criterios predeclarados | Cumplido | C1–C6 del apartado 4, configuración y hash sin cambios. |
+| Auditoría solo train/validation | Cumplido | Población autorizada, guarda inicial y evidencia Fase A. El cierre consulta solo derivados. |
+| Registros, grupos, duración y episodios documentados | Cumplido | Apartados 3, 6 y 7. |
+| Cobertura efectiva incorporada desde #103 | Cumplido | Apartado 10, CSV y manifiesto versionados en PR #111. |
+| Pérdidas y calidad incorporadas | Cumplido | Apartado 10, pureza, mezcla, pérdidas técnicas y exclusiones conservadas. |
+| Ninguna selección usando test | Cumplido | Política del apartado 12 y cero aperturas de test en el manifiesto. |
+| Ventanas/sintéticos no contados como sujetos | Cumplido | Recuentos separados por registros/grupos/ventanas. No se usan sintéticos para soporte. |
+| Clases aceptadas/descartadas con motivo | Cumplido | Trece etiquetas de desarrollo con dictamen final en el apartado 9. |
+| N/AFIB mantenido si no hay evidencia defendible para ampliar | Cumplido | Mapping principal binario y justificación temporal de B. |
+| Split intacto | Cumplido | Hash de asignación y snapshot sin cambios. No se regenera. |
+| 201/202 intactos | Cumplido | Mismo grupo train, relojes y señales independientes. |
+| Ritmos ajenos no convertidos en N | Cumplido | Intervalos retenidos y mapping exclusivamente `(N`/`(AFIB`. |
+| Protocolo futuro de test definido | Cumplido para #102 | Apartado 12: freeze previo, evaluación final y reporte fijo de ausencia/limitaciones sin selección. |
+| Ningún multiclase provisional habilitado | Cumplido | B fuera del mapping. No hay adicionales aceptadas. |
+| Alcance principal final cerrado | Cumplido | Apartados 1, 9 y 11. Preparado para cierre de #102 mediante merge. |
 
 La auditoría no registra horas reales de dedicación del autor ni las sustituye por estimaciones de planificación.
 
 ## 16. Siguiente paso
 
-Realizar la construcción mínima autorizada de #103 y recuperar su evidencia de ventanas, exclusiones, calidad y cobertura de desarrollo. Después incorporar esa evidencia al cierre de #102, sin auditar test, iniciar entrenamiento en esta issue ni duplicar el pipeline.
+Revisar y fusionar el cierre documental de #102. Después, la continuación de #103 podrá verificar su preparación mínima de #104 y congelar la definición exacta de G2 antes de autorizar los dos ajustes RF. No se inicia #104 ni se ejecutan modelos en este cierre.
 
-**#102 permanece abierta a la espera del gate de cobertura efectiva de #103.**
+**#102 preparada para cierre mediante merge. #103 sigue incompleta, con RF-G2 en 0/2.**
