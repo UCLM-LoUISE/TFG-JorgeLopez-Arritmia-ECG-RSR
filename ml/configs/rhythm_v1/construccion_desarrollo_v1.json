@@ -1,0 +1,83 @@
+{
+  "base_commit": "19a67aab735951c9d040886bab3a274119f5b19d",
+  "build_id": "rhythm_development_build_v1",
+  "durations_s": [
+    5,
+    10,
+    30
+  ],
+  "flag_priority": [
+    "incompatible_channel",
+    "incompatible_units",
+    "incompatible_fs",
+    "missing_data",
+    "non_finite",
+    "exact_constant",
+    "incoherent_indices",
+    "incoherent_time",
+    "gap",
+    "incomplete_window",
+    "end_of_source",
+    "mixed_rhythm",
+    "unknown_rhythm",
+    "other_rhythm"
+  ],
+  "grid_origin_sample": 0,
+  "initial_reference": {
+    "channel": "MLII",
+    "conversion": "WFDB DAC (digital-baseline)/adc_gain, missing212=-2048->NaN",
+    "documentation": [
+      "docs/ml/issue_92_protocolo_ritmos_ecg.md",
+      "docs/ml/issue_95_candidatos_entorno_ritmos.md"
+    ],
+    "filter": null,
+    "fs_hz": 360,
+    "normalization": null,
+    "resampling": null,
+    "status": "documented_semantics_pending_recipe_identity_104",
+    "units": "mV"
+  },
+  "main_dataset_labels": {
+    "(AFIB": 1,
+    "(N": 0
+  },
+  "phase": "A",
+  "phase_b": {
+    "G2_exact_definition": "pending_before_any_fit",
+    "adjustments_consumed_duration": 0,
+    "maximum_duration_fits": 2,
+    "status": "blocked_until_final_scope_102"
+  },
+  "positive_class": "(AFIB",
+  "preparation_ref": null,
+  "protected_sources": {
+    "docs/architecture/decisiones_post_tutoria_2026-10-06.md": "50408840561f2fa74b6faa1086a953d4d415bc4a13a1619e9993261e024c3351",
+    "docs/architecture/issue_94_contrato_senal_procesamiento_inferencia.md": "3d1da81234562131df6228e6ca49e45b4699d469cc65872ad2c8e48155f25eb9",
+    "docs/ml/issue_102_auditoria_alcance_ritmos.md": "89da9debbf879dd8a086d1a90805c95f0163942692ea8626f7a049860b398a8d",
+    "docs/ml/issue_92_protocolo_ritmos_ecg.md": "9b0f71139a803c142e8826af538870274ec8393e011be799d1068a1efc093d63",
+    "docs/ml/issue_95_candidatos_entorno_ritmos.md": "ce788d032087b4ceb43ab65396a53e278a1b3a08d2c1759d5e2dd800c9e0eccb",
+    "docs/sprint/planSprint08_post_tutoria.md": "dee36325e520324a238bed0606de544490fff67cdf3a0efa6d0a99a13b5b0609",
+    "ml/configs/rhythm_v1/criterios_predeclarados_v1.json": "95ed5cd93ee01a64018535f92c9c9922aa22b3858ae1d1563dead49bdf9f675a",
+    "ml/data/manifests/mitbih_original.json": "fe305b3f1d7dbb752e7f5b47afec7d667639ce53349cab0bfb418c9bea00b0e9",
+    "ml/data/splits/mitbih_original/rhythm_protocol_v1.json": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "ml/src/data/audit_mitbih_original.py": "7fb50c79249175b52495736aacfb81bdf2a39a4d31255d61304044be3f51a032",
+    "ml/src/data/audit_rhythm_development.py": "a93fe135cfce54464d46a98e5ae3d7c9ed658b94519c7e2a80e335c9d6b13ab7",
+    "ml/src/data/prepare_rhythm_protocol.py": "faafd318fb1884d0c9cfb1a8e6ea1338e1e0ed189921290ad27590617bde25e3"
+  },
+  "pure_label_fraction": 1.0,
+  "revision": "1.0.0",
+  "scope_additional": {
+    "B": "evidence_only_at_5s_not_main_class",
+    "T_VT": "discarded_do_not_reopen"
+  },
+  "secondary_duration_s": 30,
+  "stride_equals_duration": true,
+  "technical_rules": {
+    "clinical_thresholds": null,
+    "constant": "exact equality of all present finite values",
+    "gaps": "known open gaps intersect support including boundary samples; no imputation",
+    "label_validity_separate_from_technical_validity": true,
+    "missing": "digital212 sentinel -2048, missing length or absent/non-finite value",
+    "time": "index ticks / 360; per-record clock origin 0"
+  }
+}
