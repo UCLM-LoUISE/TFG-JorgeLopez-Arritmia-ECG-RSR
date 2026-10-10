@@ -260,6 +260,10 @@ Para redes/LightGBM en el control de cinco sujetos, fijar antes del control el n
 
 Después del freeze y su revisión, como máximo un reajuste train+validation por finalista (dos) con seed 42 y presupuesto ya fijado, sin parada sobre test. Solo esos artefactos/configuraciones congelados podrán evaluarse una vez en test conforme a #92. Esa fase queda fuera del trabajo de #95 y no selecciona un nuevo ganador con test.
 
+### 9.3 Reasignación documental para #105
+
+El 10 de octubre de 2026, [#105](issue_105_metodos_publicados_comparacion_propia.md) reasigna el único cribado y el único smoke opcionales de PatchTST a la adaptación ResNet de Andreotti. PatchTST queda inactivo y no se reactiva automáticamente como alternativa de recursos. Se conservan los siete principales, incluido TST, y Dummy. No cambian las cotas: 36 ajustes científicos previos al freeze, hasta once invocaciones smoke, dos configuraciones QRS y dos reajustes finales posteriores. Andreotti utiliza un fit base, sin refinamientos por defecto, y solo si es finalista las seeds y controles de los cupos compartidos. El RF-G2_common condicional de #105 consume como máximo un refinamiento RF si esa familia promociona conforme a §10, dentro de sus dos variantes y de las seis globales. No se añade otra bolsa de ajustes ni se reabren duración, preparación o resultados congelados de #103/#104.
+
 ## 10. Promoción, parada y medición de coste
 
 Promocionar solo configuraciones que superen los controles técnicos, sean compatibles con #92/#94, no usen datos privilegiados/futuro, tengan evaluación válida sobre ambas clases y publiquen población, fallos y cobertura. Debe mantenerse el soporte de desarrollo exigido en #92: tres sujetos AFIB en train y dos en validation, al menos dos ventanas elegibles por sujeto AFIB. No se compensa falta de soporte moviendo test.
