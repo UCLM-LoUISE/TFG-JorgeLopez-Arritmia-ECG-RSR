@@ -1,6 +1,8 @@
-# Issue #105 · Métodos publicados y comparación del pipeline propio
+# Issue rgb(111, 101, 148) · Métodos publicados y comparación del pipeline propio
 
-**Fecha:** 10 de octubre de 2026. **Base revisada:** `develop`, `8b497115a0002b14543291b699d85f37d7f5ec8a`. **Estado:** selección y plan documental congelados para revisión humana. No se implementan ni entrenan métodos en esta issue. El gate QRS y la viabilidad práctica de la red siguen condicionados a comprobaciones posteriores.
+**Fecha:** 10 de octubre de 2026.  
+**Base revisada:** `develop`, `8b497115a0002b14543291b699d85f37d7f5ec8a`.  
+**Estado:** selección y plan documental congelados para revisión humana. No se implementan ni entrenan métodos en esta issue. El gate QRS y la viabilidad práctica de la red siguen condicionados a comprobaciones posteriores.
 
 ## 1. Objetivo, evidencia y restricciones
 
@@ -130,8 +132,6 @@ No se transfiere ni siquiera el tronco: introduciría transfer learning y entren
 
 **R:** LICENSE contiene GPLv3 y los headers permiten GPLv3 o posterior, con autoría de los cinco autores del artículo. El acceso abierto al paper no determina la licencia del código. La publicidad de un repositorio tampoco elimina sus restricciones.
 
-**E/D: MIT del proyecto y regla de integración.** El [LICENSE raíz](../../LICENSE) se ha verificado como MIT. #105 incorpora solo documentación, especificaciones y metadatos propios, sin código ni pesos GPL. Una implementación realmente nueva desde la descripción del método puede mantenerse bajo MIT si no incorpora expresión protegible del código oficial. Si se copia, porta o traduce código GPL, se detendrá su integración hasta revisar licencia y distribución. [Compatibilidad MIT/GPL](https://www.gnu.org/licenses/license-list.html#Expat) no permite distribuir código GPL exclusivamente bajo MIT. Las obligaciones concretas dependen del componente derivado y de su distribución integrada, según [GPLv3](https://www.gnu.org/licenses/gpl-3.0.html), sin concluir automáticamente que deba relicenciarse todo el sistema.
-
 **D: `reimplementation_from_method_description`.** Es científicamente suficiente escribir una implementación propia desde esta especificación de operaciones y diferencias, citando paper y snapshot y usando el repo para verificar detalles. No se copia código, no se traduce línea a línea y no se presenta la ResNet publicada como arquitectura original del TFG. Hoy solo se documenta esa estrategia, no se certifica una implementación inexistente.
 
 | Acción futura | Tratamiento práctico |
@@ -201,7 +201,7 @@ Andreotti: **un fit base seed 42 y cero refinamientos por defecto**. Solo si pro
 
 El RF-G1G2 usa su cribado RF existente. Reutilizar RF-G2 #103 cuesta cero. El RF-G2_common condicional cuesta como máximo un refinamiento RF, sin seeds/controles independientes ni búsqueda propia. Los controles por sujeto se ejecutan después de seleccionar, con parámetros fijos y sin early stopping sobre el sujeto evaluado. La receta temporal permanece congelada.
 
-La única modificación de [#95 §9.3](issue_95_candidatos_entorno_ritmos.md) registra esa reasignación. Los manifiestos históricos de #103 conservan hashes de la revisión de #95 utilizada entonces. No se reescriben para apuntar a esta adenda: su validación histórica debe contrastar aquella revisión del commit correspondiente, no exigir que el documento actual siga teniendo el hash anterior. No se reejecuta el runner de #103.
+La única modificación de [#95 §9.3](issue_95_candidatos_entorno_ritmos.md#93-reasignacion-documental-para-105) registra esa reasignación. Los manifiestos históricos de #103 conservan hashes de la revisión de #95 utilizada entonces. No se reescriben para apuntar a esta adenda: su validación histórica debe contrastar aquella revisión del commit correspondiente, no exigir que el documento actual siga teniendo el hash anterior. No se reejecuta el runner de #103.
 
 ## 10. Limitaciones y condiciones posteriores
 
