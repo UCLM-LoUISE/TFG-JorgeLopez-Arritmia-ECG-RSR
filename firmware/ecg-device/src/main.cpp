@@ -75,6 +75,32 @@ bool mqttBufferReady = false;
 uint32_t maxPublishDurationMs = 0;
 uint32_t lastPublishDurationMs = 0;
 
+#if ECG_ACQUISITION_DIAGNOSTICS
+uint32_t diagnosticClockUs() { return static_cast<uint32_t>(micros()); }
+EcgInstrumentation::AcquisitionDiagnostics acquisitionDiagnostics(diagnosticClockUs);
+
+EcgInstrumentation::HeapSnapshot diagnosticHeapSnapshot() {
+  EcgInstrumentation::HeapSnapshot snapshot;
+  snapshot.freeAvailable = true;
+#if defined(UMM_INFO)
+  ESP.getHeapStats(&snapshot.freeBytes, &snapshot.largestBlock, &snapshot.fragmentationPct);
+  snapshot.largestAvailable = true;
+  snapshot.fragmentationAvailable = true;
+#else
+  snapshot.freeBytes = ESP.getFreeHeap();
+  // Unavailable API remains JSON null; it does not mean zero fragmentation.
+#endif
+  return snapshot;
+}
+
+template <typename Work>
+void diagnosticService(EcgInstrumentation::Service service, Work work) {
+  const uint32_t start = micros();
+  work();
+  acquisitionDiagnostics.observeService(service, static_cast<uint32_t>(micros()) - start);
+}
+#endif
+
 unsigned long lastPublishTime = 0;
 unsigned long lastDisplayUpdateTime = 0;
 unsigned long lastStatusTime = 0;
@@ -298,7 +324,15 @@ void handleMqttConnection(unsigned long currentTime) {
 
   String clientId = String("ecg-device-") + DEVICE_ID + "-" + String(ESP.getChipId());
 
-  if (mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD)) {
+#if ECG_ACQUISITION_DIAGNOSTICS
+  const uint32_t connectStartUs = micros();
+#endif
+  const bool connected = mqttClient.connect(clientId.c_str(), MQTT_USER, MQTT_PASSWORD);
+#if ECG_ACQUISITION_DIAGNOSTICS
+  acquisitionDiagnostics.observeService(EcgInstrumentation::MQTT_CONNECT_CALL,
+    static_cast<uint32_t>(micros()) - connectStartUs);
+#endif
+  if (connected) {
     if (DEBUG_SERIAL_LOGS) {
       Serial.println("Conexion MQTT TLS establecida correctamente.");
     }
@@ -382,17 +416,42 @@ void publishEcgBatch() {
   }
 
   const uint32_t started = millis();
+#if ECG_ACQUISITION_DIAGNOSTICS
+  const uint32_t attemptStartUs = micros();
+  acquisitionDiagnostics.beginAttempt(sampleQueue, millis(), attemptStartUs);
+  const uint32_t heapBeforeStartUs = micros();
+  const EcgInstrumentation::HeapSnapshot heapBefore = diagnosticHeapSnapshot();
+  acquisitionDiagnostics.heapBefore(heapBefore, static_cast<uint32_t>(micros()) - heapBeforeStartUs);
+#endif
   PublishDiagnostics diagnostics;
+#if ECG_ACQUISITION_DIAGNOSTICS
+  diagnostics.freeHeapBytes = heapBefore.freeBytes;
+#else
   diagnostics.freeHeapBytes = ESP.getFreeHeap();
+#endif
   diagnostics.oldestSampleAgeMs = sampleQueue.size() ? started - sampleQueue.at(0).time_ms : 0;
-  lastPublishOk = publishBatch(sampleQueue, mqttPayload, sizeof(mqttPayload),
-    [](const char* payload, size_t length) {
+  const auto publish = [](const char* payload, size_t length) {
       return mqttClient.publish(MQTT_TOPIC,
         reinterpret_cast<const uint8_t*>(payload), static_cast<unsigned int>(length), false);
-    }, maxPublishDurationMs, lastPublishDurationMs, diagnostics);
+    };
+#if ECG_ACQUISITION_DIAGNOSTICS
+  lastPublishOk = publishBatchWithObserver(sampleQueue, mqttPayload, sizeof(mqttPayload),
+    publish, maxPublishDurationMs, lastPublishDurationMs, diagnostics, acquisitionDiagnostics);
+#else
+  lastPublishOk = publishBatch(sampleQueue, mqttPayload, sizeof(mqttPayload),
+    publish, maxPublishDurationMs, lastPublishDurationMs, diagnostics);
+#endif
   // El lote actual informa del intento anterior; su propio coste aún no se conoce.
   lastPublishDurationMs = millis() - started;
   if (lastPublishDurationMs > maxPublishDurationMs) maxPublishDurationMs = lastPublishDurationMs;
+
+#if ECG_ACQUISITION_DIAGNOSTICS
+  const uint32_t heapAfterStartUs = micros();
+  const EcgInstrumentation::HeapSnapshot heapAfter = diagnosticHeapSnapshot();
+  acquisitionDiagnostics.heapAfter(heapAfter, static_cast<uint32_t>(micros()) - heapAfterStartUs);
+  const uint32_t attemptEndUs = micros();
+  acquisitionDiagnostics.completeAttempt(sampleQueue, millis(), attemptEndUs);
+#endif
 
   if (DEBUG_SERIAL_LOGS && !lastPublishOk) {
     Serial.print("Error publicando MQTT. mqtt_connected=");
@@ -505,7 +564,14 @@ void acquireIfDue() {
     // puede cachear analogRead unos 5 ms: esto no certifica conversión nueva.
     lastEcgSampleIndex = sampleQueue.nextIndex();
     lastEcgTimeMs = currentTime;
+#if ECG_ACQUISITION_DIAGNOSTICS
+    const uint32_t readStartUs = micros();
+#endif
     lastEcgValue = analogRead(ECG_PIN);
+#if ECG_ACQUISITION_DIAGNOSTICS
+    acquisitionDiagnostics.observeAcquisition(currentTime,
+      static_cast<uint32_t>(micros()) - readStartUs, SAMPLE_INTERVAL_MS);
+#endif
     return static_cast<uint16_t>(lastEcgValue);
   });
 }
@@ -513,12 +579,23 @@ void acquireIfDue() {
 void loop() {
   // Una lectura como máximo por comprobación. Nunca se atribuyen lecturas al pasado.
   acquireIfDue();
+#if ECG_ACQUISITION_DIAGNOSTICS
+  diagnosticService(EcgInstrumentation::WIFI_HANDLER, []() { handleWiFiConnection(millis()); });
+  diagnosticService(EcgInstrumentation::NTP_HANDLER, []() { handleTimeSync(millis()); });
+#else
   handleWiFiConnection(millis());
   handleTimeSync(millis());
+#endif
   handleMqttConnection(millis());
   acquireIfDue(); // Permite observar el hueco real de una conexión TLS lenta.
 
-  if (mqttClient.connected()) mqttClient.loop();
+  if (mqttClient.connected()) {
+#if ECG_ACQUISITION_DIAGNOSTICS
+    diagnosticService(EcgInstrumentation::MQTT_LOOP_CALL, []() { mqttClient.loop(); });
+#else
+    mqttClient.loop();
+#endif
+  }
   acquireIfDue();
 
   unsigned long currentTime = millis();

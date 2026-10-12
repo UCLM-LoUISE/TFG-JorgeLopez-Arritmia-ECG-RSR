@@ -91,8 +91,35 @@ function buildPaths(outputRoot, subjectId, sessionId) {
     processedDir: path.join(outputRoot, "processed", subjectId, sessionId),
     metadataDir: path.join(outputRoot, "metadata", subjectId),
     rawTxt: path.join(outputRoot, "raw", subjectId, sessionId, "captura_mqtt_original.txt"),
+    diagnosticReceipts: path.join(outputRoot, "raw", subjectId, sessionId, "receipts.jsonl"),
     csv: path.join(outputRoot, "processed", subjectId, sessionId, "samples.csv"),
     metadata: path.join(outputRoot, "metadata", subjectId, `${sessionId}.json`)
+  };
+}
+
+function optionalLiteral(value) {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function optionalUint32(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 0xffffffff ? value : null;
+}
+
+function buildDiagnosticReceipt(message, rawLine1based) {
+  const diagnostics = message.acquisition_diagnostics;
+  const recognized = diagnostics?.schema === "acq108/1";
+  const receivedAt = optionalLiteral(message.received_at);
+
+  // Use normalized transport metadata, never a timestamp from the original RAW.
+  // Current attempt IDs identify this carrier, not diagnostics.previous.
+  return {
+    raw_line_1based: rawLine1based,
+    received_at: receivedAt && Number.isFinite(Date.parse(receivedAt)) ? receivedAt : null,
+    topic: optionalLiteral(message.topic),
+    publish_attempt_id: recognized ? optionalUint32(diagnostics.publish_attempt_id) : null,
+    attempt_epoch: recognized ? optionalUint32(diagnostics.attempt_epoch) : null,
+    device_id: optionalLiteral(message.device_id),
+    device_session_id: optionalLiteral(message.session_id)
   };
 }
 
@@ -169,6 +196,7 @@ function buildMetadata(activeCapture, finishedAt = null) {
     },
     files: {
       raw_txt: activeCapture.relativePaths.rawTxt,
+      diagnostic_receipts_jsonl: activeCapture.relativePaths.diagnosticReceipts,
       processed_csv: activeCapture.relativePaths.csv,
       metadata_json: activeCapture.relativePaths.metadata
     },
@@ -215,6 +243,7 @@ class CaptureStore {
       started_at_utc: this.activeCapture.startedAtUtc,
       valid_messages: this.activeCapture.validMessages,
       raw_txt: this.activeCapture.relativePaths.rawTxt,
+      diagnostic_receipts_jsonl: this.activeCapture.relativePaths.diagnosticReceipts,
       processed_csv: this.activeCapture.relativePaths.csv,
       metadata_json: this.activeCapture.relativePaths.metadata
     };
@@ -250,6 +279,10 @@ class CaptureStore {
       encoding: "utf8",
       flag: "wx"
     });
+    fs.writeFileSync(paths.diagnosticReceipts, "", {
+      encoding: "utf8",
+      flag: "wx"
+    });
     fs.writeFileSync(paths.csv, `${CSV_COLUMNS.join(",")}\n`, {
       encoding: "utf8",
       flag: "wx"
@@ -257,6 +290,7 @@ class CaptureStore {
 
     const relativePaths = {
       rawTxt: path.relative(this.repoRoot, paths.rawTxt),
+      diagnosticReceipts: path.relative(this.repoRoot, paths.diagnosticReceipts),
       csv: path.relative(this.repoRoot, paths.csv),
       metadata: path.relative(this.repoRoot, paths.metadata)
     };
@@ -288,6 +322,9 @@ class CaptureStore {
     const capture = this.activeCapture;
     capture.totalLines += 1;
     fs.appendFileSync(capture.paths.rawTxt, `${rawPayload}\n`, "utf8");
+    // Persist the same receipt policy for CONTROL, instrumented and parse-error messages.
+    const receipt = buildDiagnosticReceipt(message, capture.totalLines);
+    fs.appendFileSync(capture.paths.diagnosticReceipts, JSON.stringify(receipt) + "\n", "utf8");
 
     const samples = extractSamples(message);
 
