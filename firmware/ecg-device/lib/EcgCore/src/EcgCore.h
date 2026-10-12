@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <AcquisitionDiagnostics.h>
 
 namespace EcgCore {
 
@@ -41,8 +42,13 @@ constexpr size_t MAX_HEADER_BYTES = sizeof(
   + sizeof(DEVICE_ID) - 1 + sizeof(SESSION_ID) - 1 + sizeof(SUBJECT_ID) - 1;
 constexpr size_t MAX_SAMPLE_BYTES = sizeof(
   "{\"sample_index\":4294967295,\"time_ms\":4294967295,\"value\":1023}") - 1;
-constexpr size_t MAX_PAYLOAD_BYTES = MAX_HEADER_BYTES
+constexpr size_t BASE_MAX_PAYLOAD_BYTES = MAX_HEADER_BYTES
   + MAX_BATCH_SAMPLES * MAX_SAMPLE_BYTES + (MAX_BATCH_SAMPLES - 1) + 2;
+constexpr size_t MAX_PAYLOAD_BYTES = BASE_MAX_PAYLOAD_BYTES
+#if ECG_ACQUISITION_DIAGNOSTICS
+  + EcgInstrumentation::MAX_ACQUISITION_DIAGNOSTICS_JSON_ADDITION_BYTES
+#endif
+  ;
 constexpr size_t PAYLOAD_BUFFER_BYTES = MAX_PAYLOAD_BYTES + 1; // NUL, fuera del MQTT.
 // PubSubClient reserva hasta 5 bytes de cabecera + 2 de longitud del topic.
 constexpr size_t REQUIRED_MQTT_BYTES = 5 + 2 + sizeof(MQTT_TOPIC) - 1 + MAX_PAYLOAD_BYTES;
@@ -129,10 +135,21 @@ struct PublishDiagnostics {
   uint32_t oldestSampleAgeMs = 0;
 };
 
-inline size_t serializeBatch(const SampleQueue& queue, char* payload, size_t capacity,
-                             size_t& sampleCount, uint32_t maxPublishDurationMs = 0,
-                             uint32_t lastPublishDurationMs = 0,
-                             const PublishDiagnostics& diagnostics = PublishDiagnostics()) {
+struct NullPublishObserver {
+  template <typename Queue> void prepareBatch(const Queue&, size_t) {}
+  void serializationStarted() {}
+  void serializationFinished(size_t) {}
+  void publishStarted() {}
+  void publishFinished(bool) {}
+  size_t append(char*, size_t, size_t used) const { return used; }
+};
+
+template <typename DiagnosticWriter>
+inline size_t serializeBatchWithWriter(const SampleQueue& queue, char* payload, size_t capacity,
+                                      size_t& sampleCount, uint32_t maxPublishDurationMs,
+                                      uint32_t lastPublishDurationMs,
+                                      const PublishDiagnostics& diagnostics,
+                                      const DiagnosticWriter& writer) {
   sampleCount = 0;
   if (!payload || capacity == 0 || queue.size() == 0) return 0;
   int written = snprintf(payload, capacity,
@@ -168,10 +185,43 @@ inline size_t serializeBatch(const SampleQueue& queue, char* payload, size_t cap
   }
   if (capacity - used < 3) return 0;
   payload[used++] = ']';
+  used = writer.append(payload, capacity, used);
+  if (used == 0 || used >= capacity - 1) return 0;
   payload[used++] = '}';
   payload[used] = '\0';
   sampleCount = count;
   return used;
+}
+
+inline size_t serializeBatch(const SampleQueue& queue, char* payload, size_t capacity,
+                             size_t& sampleCount, uint32_t maxPublishDurationMs = 0,
+                             uint32_t lastPublishDurationMs = 0,
+                             const PublishDiagnostics& diagnostics = PublishDiagnostics()) {
+  return serializeBatchWithWriter(queue, payload, capacity, sampleCount,
+    maxPublishDurationMs, lastPublishDurationMs, diagnostics, NullPublishObserver());
+}
+
+// One policy for CONTROL and INSTRUMENTED: same serializer, publish callback,
+// and removal only after local acceptance. Null observers add no telemetry.
+template <typename Publish, typename Observer>
+bool publishBatchWithObserver(SampleQueue& queue, char* payload, size_t capacity,
+                              Publish publish, uint32_t maxPublishDurationMs,
+                              uint32_t lastPublishDurationMs,
+                              const PublishDiagnostics& diagnostics, Observer& observer) {
+  observer.prepareBatch(queue, MAX_BATCH_SAMPLES);
+  size_t count = 0;
+  observer.serializationStarted();
+  const size_t length = serializeBatchWithWriter(queue, payload, capacity, count,
+    maxPublishDurationMs, lastPublishDurationMs, diagnostics, observer);
+  observer.serializationFinished(count);
+  if (length == 0) return false;
+  observer.publishStarted();
+  const bool accepted = publish(payload, length);
+  observer.publishFinished(accepted);
+  if (!accepted) return false;
+  // QoS 0: aceptación local de la librería. NO es ACK del broker/backend.
+  queue.acceptPublished(count);
+  return true;
 }
 
 template <typename Publish>
@@ -179,13 +229,9 @@ bool publishBatch(SampleQueue& queue, char* payload, size_t capacity,
                   Publish publish, uint32_t maxPublishDurationMs = 0,
                   uint32_t lastPublishDurationMs = 0,
                   const PublishDiagnostics& diagnostics = PublishDiagnostics()) {
-  size_t count = 0;
-  const size_t length = serializeBatch(queue, payload, capacity, count,
-                                       maxPublishDurationMs, lastPublishDurationMs, diagnostics);
-  if (length == 0 || !publish(payload, length)) return false;
-  // QoS 0: aceptación local de la librería. NO es ACK del broker/backend.
-  queue.acceptPublished(count);
-  return true;
+  NullPublishObserver observer;
+  return publishBatchWithObserver(queue, payload, capacity, publish,
+    maxPublishDurationMs, lastPublishDurationMs, diagnostics, observer);
 }
 
 } // namespace EcgCore
