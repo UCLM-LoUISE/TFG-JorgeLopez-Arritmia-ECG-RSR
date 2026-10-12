@@ -1,9 +1,16 @@
-# Issue #108 — Instrumentación de adquisición, Fases 1 y 1B
+# Issue #108 — Instrumentación y diagnóstico de adquisición
 
 **Fecha:** 12 de octubre de 2026. **Base:** `725860a6936a47b62436836d2e84dbe248a2c956`, develop con PR #117 integrado.
 **Rama local:** `feat/issue-108-acquisition-diagnostics`. No se crea desde la rama no integrada de #107 ni se modifica su documento.
+**Auditoría final de cierre:** 13 de octubre de 2026. La fecha de la campaña física y los estados históricos se conservan.
 
-## Estado tras Fase 1
+## Estado actual después de Fase 2
+
+La campaña física C1–I3 del **12 de octubre de 2026** superó el gate predeclarado en las tres parejas. La evaluación posterior localiza el tiempo de envío observado en la frontera medida de la llamada síncrona MQTT publish. No localiza su causa interna ni reproduce las pérdidas históricas de #93. El apartado 11 identifica evidencias, límites y trabajo posterior. #108 queda técnicamente listo para revisión y cierre manual del diagnóstico, sin declarar solucionada la adquisición.
+
+Las secciones de Fase 1/1B siguientes son históricas: los estados NO/PENDING y los hashes preliminares describen ese momento, no la campaña física posterior. Esta revisión no realizó nuevas capturas, cargas de firmware o intervenciones.
+
+## Estado histórico al finalizar Fase 1
 
 **Veredicto:** `INSTRUMENTATION_PREPARED_PHYSICAL_VALIDATION_PENDING`. Instrumentación implementada, pruebas técnicas correctas y ambos builds compilados. La aceptación de su efecto instrumental requiere el experimento físico posterior.
 
@@ -21,7 +28,7 @@ Los contextos maestro y v2 del 11 de octubre se reutilizan como continuidad, sin
 
 Grafo consultado primero: en Fase 1 cubría Python/ML y no contenía main.cpp ni backend. En Fase 1B ya incluye CaptureStore, pero no sustituye la lectura del firmware y herramientas no cubiertos. Se utiliza búsqueda global y lectura de las zonas relevantes, no una reconstrucción indiscriminada del TFG. Solo hay un analogRead productivo, compartido por loop y callback cooperativo. El capturador alternativo Python/shell existe, pero no se intercambia con CaptureStore durante el experimento.
 
-No se abre ECG, RAW privado, MIT-BIH ni test reservado. No se recalculan #93 o sus espectros, no se alteran #85/#94/#104/#107, no se modifica ML, no se inicia #109 ni se edita memoria. Los helpers estadísticos de #93 se importan en un wrapper fuera de ML. No se ejecutan sus entradas automáticas ni su generación de informes.
+En Fase 1/1B no se abre ECG, RAW privado, MIT-BIH ni test reservado. En Fase 2 se verifica exclusivamente la evidencia privada de #108. No se recalculan #93 o sus espectros, no se alteran #85/#94/#104/#107, no se modifica ML, no se inicia #109 ni se edita memoria. Los helpers estadísticos de #93 se importan en un wrapper fuera de ML. No se ejecutan sus entradas automáticas ni su generación de informes.
 
 ## 2. Auditoría anterior a programar
 
@@ -129,7 +136,7 @@ source_identity identifica las fuentes enumeradas en identity.json y es común a
 
 **Invariantes:** FIFO512, drop-newest, batch32, 5 ms/200 Hz nominales, publicación100 ms desde inicio, un lote por turno, mismo contexto cooperativo, sin RTOS/threads/cambios de hardware, QoS0/TLS/fingerprint/timeout existentes. Solo las reservas de payload/MQTT pueden aumentar en INSTRUMENTED para alojar el diagnóstico. El fragmento TLS4096 permanece intacto. Es overhead instrumental medible, no una optimización de publicación ni una ampliación de FIFO.
 
-## 5. Pruebas y compilación sin hardware
+## 5. Pruebas y compilación preliminar sin hardware — Fase 1
 
 **TESTED WITHOUT HARDWARE.** Comandos ejecutados desde la raíz:
 
@@ -185,7 +192,7 @@ Warnings de dependencias: comparación signed/unsigned de publish_P en PubSubCli
 
 **Esto no sustituye el control físico.** No se declara overhead aceptable por compilar. #93 observó heap de unos pocos KiB, por lo que el incremento estático y la reserva MQTT deben contrastarse con memoria y descartes físicos. No se ha medido aún coste temporal real de los snapshots o del payload adicional.
 
-## 6. Protocolo físico congelado — PENDING PHYSICAL VALIDATION
+## 6. Protocolo físico congelado — especificado antes de Fase 2
 
 ```text
 PHYSICAL_RUN_DURATION_SECONDS = 180
@@ -288,7 +295,7 @@ Usar un cliente con reloj monotónico para programar start/stop a 180 s, no cont
 
 Las rutas privadas habituales son `ml/data/real/raw/<subject>/<session>/`, `processed/<subject>/<session>/` y `metadata/<subject>/<session>.json`. El sidecar está junto al RAW. No se elige session_018 por suponer cuál será la siguiente: guardar la identidad realmente creada.
 
-### PRE_PHYSICAL_SMOKE_CHECK — futuro, no ejecutado
+### PRE_PHYSICAL_SMOKE_CHECK — futuro, no ejecutado en Fase 1/1B
 
 Antes de C1, revisar CONTROL e INSTRUMENTED sin electrodos sobre el cuerpo. Comprobar carga/identidad, WiFi/TLS/MQTT, recepción backend, escritura CaptureStore y ausencia de resets evidentes. En INSTRUMENTED comprobar además acq108/1, recibos, decodificación de previous/arrays y reserva MQTT runtime. No crear infraestructura nueva.
 
@@ -357,7 +364,7 @@ CaptureStore mantiene escrituras síncronas separadas de RAW, receipt y CSV, sin
 
 Una intervención posterior será única, acotada y justificada, `BOUNDED_INTERVENTION_PROPOSED_NOT_EXECUTED`. No se propone por defecto FIFO mayor, threads, RTOS, hardware nuevo, quitar TLS o bajar frecuencia. Nada de ello se implementa aquí.
 
-## 9. Registro final de validaciones y límites
+## 9. Registro histórico de validaciones y límites — Fase 1
 
 Fase 1 técnicamente preparada con los resultados del apartado 5. Ningún resultado de C1–I3 se rellena en esta fase. #108 permanece abierta para validación física y diagnóstico. La rama contiene únicamente cambios locales sin stage, commit, push o PR.
 
@@ -374,7 +381,7 @@ scientific fits / smokes / QRS / model evaluations / synthetic ECG generator exe
 commit / push / PR / merge / issue close: NO
 ```
 
-## 10. Auditoría Fase 1B pre-hardware
+## 10. Auditoría histórica Fase 1B pre-hardware
 
 **Estado inicial de la revisión:** reglas operativas documentadas sin validación ejecutable completa en el gate. La Fase 1B corrige únicamente esta integridad del protocolo/analizador y la documentación. No cambia firmware, backend, plataforma ni la adquisición.
 
@@ -412,3 +419,223 @@ PHYSICAL_OVERHEAD_VALIDATED = NO
 | Alcance | Solo tres archivos cambiados respecto al inicio de Fase 1B: este documento, analizador y sus tests. Sin stage/commit/push/PR. |
 
 Las recompilaciones finales reutilizan caché porque firmware/backend no cambiaron. No produjeron warnings nuevos. Los warnings de dependencias de la compilación inicial permanecen declarados en el apartado5. La suite Python puede avisar de que Matplotlib usa un caché temporal bajo /tmp al importar los helpers de #93, sin afectar sus resultados ni leer capturas históricas.
+
+## 11. Fase 2 — Validación física y diagnóstico
+
+### 11.1. Fecha, procedencia y alcance
+
+Campaña realizada por el operador el **12/10/2026**, con capturas entre las 22:06 y 23:09, hora Europe/Madrid. Revisión posterior en la rama feat/issue-108-acquisition-diagnostics, HEAD `d47e6b5403dee57d8358a9ed741a43af9d51e52f`, inicialmente limpio. Los seis registros son nuevos y se mantienen separados. Session_016/017 conservan su carácter histórico.
+
+Se verificaron manifest, informe oficial, seis metadata y sus RAW/receipts/CSV, binarios/ELF/identidades físicos y código de publicación. Los 24 hashes de entradas del informe coinciden. Una reejecución del analizador oficial, sin modificaciones, produjo un informe idéntico byte a byte. La evaluación de localización que sigue es posterior al informe: su campo diagnosis=NOT_PERFORMED permanece intacto porque el analizador solo ejecuta el gate de efecto instrumental.
+
+Esta revisión no conecta hardware, no carga firmware, no toma capturas adicionales, no modifica ECG, firmware, backend, analizador/gate, ML, #85/#93/#94/#107 o memoria académica. No realiza commit, push, PR, merge o cierre remoto.
+
+### 11.2. Protocolo y condiciones ejecutados
+
+Se conserva el protocolo predeclarado: 180 s, tolerancia backend ±1 s, diferencia emparejada ≤1 s, orden C1→I1→I2→C2→C3→I3 y parejas C1/I1, C2/I2, C3/I3. El informe verifica orden cronológico sin solapamiento, perfiles, identidad de captura y requisitos del manifiesto.
+
+El operador confirmó reinicio previo, recepción estable y preparación de 20 s por repetición, mismo montaje/postura, movimiento mínimo, habitación, hotspot móvil y broker/backend. El portátil utilizó batería interna, sin cargador AC, con ECG por USB al mismo portátil y CaptureStore con receipts. Los tres parches permanecieron en las mismas posiciones. Antes de reflashear se desconectaron los cables del sujeto. I1 registra una reconexión manual de conectores antes de estabilizar, sin cambiar las posiciones de los parches.
+
+Estas condiciones y la correspondencia build→firmware cargado son **declaraciones del operador**, no mediciones independientes de ambiente, reinicio o readback de flash. No se inventan logs de upload ni condiciones adicionales. El hardware sigue siendo ESP8266/D1 mini a 160 MHz, tres electrodos/un A0, ADC 0–1023 no calibrado a mV y lead desconocida. No hay ground truth clínico ni evaluación de ritmos en este experimento.
+
+#### Smoke técnico anterior a C1 — evidencia recuperada
+
+Las capturas privadas issue108_smoke_CONTROL e issue108_smoke_INSTRUMENTED, ambas bajo el pseudónimo issue108_smoke, verifican recepción, escritura CaptureStore e integridad RAW/receipts/CSV. Sus metadata están en `ml/data/real/metadata/issue108_smoke/`, con los mismos basenames de sesión. El análisis por captura es válido, sin incidencias ni líneas inválidas.
+
+| Smoke | Intervalo UTC del 12/10/2026 | Mensajes RAW/recibos | Muestras | Diagnóstico |
+|---|---|---:|---:|---|
+| CONTROL | 19:32:14.973–19:40:06.750 | 4.578 | 88.441 | Ausente, acorde con flag0. |
+| INSTRUMENTED | 19:44:43.648–19:45:13.658 | 299 | 5.402 | 299 objetos acq108/1 y 299 previous válidos. |
+
+Ambos terminaron antes de C1, iniciado a las 20:06:18.886 UTC. No forman parte de C1–I3 ni del gate, no validan ECG ni overhead temporal y no requieren electrodos sobre el cuerpo. El protocolo exigía realizarlos sin electrodos, pero los archivos conservados no registran ni permiten confirmar retrospectivamente la ausencia de contacto corporal. Se declara esta limitación sin convertir una instrucción del protocolo en un hecho observado.
+
+### 11.3. Identidad de los builds físicos finales
+
+La identidad común de fuentes se mantiene: `57174c74aec08fb14bae270458555ac8f484d2791cc81b19ba31672e34352039`. Los hashes siguientes se comprobaron contra los archivos reales, identity.json y manifest. Son los builds de la campaña, **distintos de los preliminares del apartado 5**.
+
+| Perfil | SHA-256 firmware.bin | build_id |
+|---|---|---|
+| CONTROL, diagnostics=false | `6761d087f2660f52f0563e6d0601b38213867042ba93228c0efe862b32144f10` | `62d6b614626d7885a82b59587909a098041d4b0849d389bef1f5a82e539d2e30` |
+| INSTRUMENTED, diagnostics=true | `cde8f0db2b707095d8dd5fd3da1dbe463614fd8ba606dbb08fe8f1e23f07d05d` | `392432a86400b6d86a0e2fe4b23c545da1895afb3bf11fa84ca1092d8de3b453` |
+
+| Recurso físico compilado | CONTROL | INSTRUMENTED |
+|---|---:|---:|
+| RAM estática, bytes | 38.972 | 40.364 |
+| Flash informada, bytes | 397.535 | 401.527 |
+| firmware.bin, bytes | 401.680 | 405.680 |
+
+Se verificaron ambos ELF, las identidades canónicas y los seis hashes de fuentes. FIFO 512, batch 32, muestreo nominal de 200 Hz, publicación cada 100 ms, política drop-newest, QoS0/TLS y contexto cooperativo permanecen iguales. Los logs de los builds físicos terminan en SUCCESS y conservan los warnings de escape de elf2bin.py. No se recompila sobre sus directorios ni se sustituye ningún artefacto físico.
+
+Los campos upload_performed=false y physical_validation=PENDING de identity.json describen el wrapper en el momento de compilar. No se editan para reflejar hechos posteriores. Hash local, perfil diagnóstico de RAW y declaración del operador sustentan la correspondencia, sin afirmar verificación independiente de la flash cargada.
+
+### 11.4. Capturas y gate físico
+
+| Repetición | Muestras | Lotes | Duración backend, s | Duración de marcas, s | Cadencia `(N−1)/T`, muestras/s | p95 dt, ms | Δdescartes | Índices omitidos |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| C1 | 34.004 | 1.767 | 180,004 | 180,008 | 188,897 | 7 | 0 | 0 |
+| I1 | 32.710 | 1.796 | 180,004 | 180,631 | 181,082 | 8 | 0 | 0 |
+| I2 | 32.950 | 1.764 | 180,006 | 180,009 | 183,041 | 8 | 0 | 0 |
+| C2 | 34.089 | 1.791 | 180,004 | 179,977 | 189,402 | 7 | 0 | 0 |
+| C3 | 34.071 | 1.791 | 180,004 | 179,954 | 189,326 | 8 | 0 | 0 |
+| I3 | 32.887 | 1.798 | 180,004 | 180,034 | 182,665 | 8 | 0 | 0 |
+
+Las seis capturas son válidas según el analizador. Duración UTC de registro y duración de marcas de muestra tienen relojes/fronteras diferentes y no se fuerzan a coincidir ni se restan para estimar latencia. El nominal sigue siendo 200 Hz. Las cadencias observadas son menores y las diferencias de número de muestras no prueban por sí solas un mecanismo causal.
+
+| Pareja | p95_I−p95_C, ms | Descartes_I−descartes_C | Criterio predeclarado |
+|---|---:|---:|---|
+| C1/I1 | +1 | 0 | PASS |
+| C2/I2 | +1 | 0 | PASS |
+| C3/I3 | 0 | 0 | PASS |
+
+**PHYSICAL_INSTRUMENTATION_GATE = PASS**, criteria_pass=true, issues=[]. Se aplican los criterios originales por pareja, sin promediar ni introducir nuevas métricas de aceptación. El efecto instrumental pasa este gate bajo estas condiciones/duraciones, no una validación universal de ausencia de efectos.
+
+INSTRUMENTED presenta menos muestras y menor cadencia que CONTROL en las tres parejas. Es un contraste descriptivo compatible con impacto instrumental que este gate no excluye. No identifica por sí solo el mecanismo ni cuantifica un efecto causal aislado de la variación entre repeticiones. PASS se limita a p95 y descartes predeclarados, no acredita igualdad de cadencia ni ausencia general de impacto.
+
+Los contadores de descartes acumulados desde arranque no son cero: C1 387→387, I1 505→505, I2 441→441, C2 707→707, C3 710→710 e I3 223→223. Lo observado es ausencia de **incremento dentro de las fronteras recibidas**, con índices consecutivos en esos registros. No cuantifica oportunidades de 5 ms nunca ejecutadas ni acredita entrega garantizada, pérdida cero o 200 Hz efectivos.
+
+### 11.5. Distribución de fases y comprobación por intento
+
+Se analizaron los **5.358 reportes completados observados**, manteniendo repeticiones separadas: I1 1.796, I2 1.764 e I3 1.798. La conservación FIFO, los deltas y la suma de fases respecto a total son coherentes. Todos los resultados locales reportados son OK, sin failed/not_called observados. No se convierten en ACK del broker.
+
+En cada repetición instrumentada hay cero IDs internos ausentes, un carrier recibido sin reporte de completion posterior y un completion cuyo carrier no está entre los recibidos de la captura. Es coherente con el cache previous y las fronteras inicial/final. Ese tail no se interpreta como fallo MQTT. El primer reporte puede pertenecer a un intento anterior al inicio de recepción de la captura. No se afirma una traza exhaustiva de todos los tiempos de servicio o de red.
+
+Tiempos en µs. Cada celda contiene mediana / p95 / máximo, con percentiles lower de #93:
+
+| Fase | I1 | I2 | I3 |
+|---|---|---|---|
+| total_us | 70.653 / 90.940 / 131.744 | 70.791 / 93.179 / 1.092.481 | 69.562 / 82.330 / 145.243 |
+| batch_prepare_us | 8 / 9 / 9 | 8 / 9 / 9 | 8 / 9 / 10 |
+| serialization_us | 3.861 / 3.959 / 5.095 | 3.746 / 3.850 / 5.051 | 3.803 / 3.935 / 4.565 |
+| publish_call_us | 66.537 / 86.853 / 127.632 | 66.811 / 89.193 / 1.087.308 | 65.483 / 78.233 / 141.294 |
+| heap_snapshot_us | 163 / 211 / 250 | 163 / 210 / 250 | 163 / 211 / 250 |
+
+Para evitar inferir concentración a partir de medias agregadas se calcularon, **por intento**, publish_fraction=publish_call_us/total_us y residual_us=total_us−publish_call_us. El residual incluye todas las otras fases y bookkeeping, no una nueva fase física aislada.
+
+| Resumen por intento | I1 | I2 | I3 |
+|---|---:|---:|---:|
+| n | 1.796 | 1.764 | 1.798 |
+| Fracción publish mínima, % | 82,263 | 82,116 | 83,543 |
+| Fracción publish mediana, % | 94,198 | 94,367 | 94,166 |
+| Fracción publish p95, % | 95,450 | 95,694 | 95,084 |
+| Fracción publish máxima, % | 96,879 | 99,526 | 97,281 |
+| Residual mediana, µs | 4.093 | 3.983 | 4.051 |
+| Residual p95, µs | 4.221 | 4.129 | 4.175 |
+| Residual máximo, µs | 5.342 | 5.310 | 4.777 |
+
+La concentración temporal en publish se reproduce en las tres repeticiones, con residual del orden de 4 ms y máximos muy inferiores a los de publicación. Esta lectura corresponde al tiempo dentro de la envoltura, que también puede incluir ejecución de callbacks cooperativos. No separa tiempo de CPU, espera de red o cesiones.
+
+### 11.6. Eventos correlacionados por ID y matiz de I2
+
+Extremos relevantes, sin muestras ECG. Todos tienen attempt_epoch=0:
+
+| Run/ID | publish, µs | total, µs | Lote | Cola antes→después | Edad antes→después, ms | Lecturas durante intento | Δdescartes |
+|---|---:|---:|---:|---|---|---:|---:|
+| I1/7206 | 127.632 | 131.744 | 18 | 18→23 | 89→120 | 23 | 0 |
+| I2/2021 | 1.087.308 | 1.092.481 | 32 | 62→242 | 309→1.239 | 212 | 0 |
+| I3/4396 | 141.294 | 145.243 | 17 | 17→27 | 89→134 | 27 | 0 |
+
+En I2, máximos de total, publish y lecturas sí coinciden en ID 2021. **Los máximos de cola y edad no pertenecen a ese intento.** Cola posterior 326 y edad posterior 1.684 ms corresponden a ID 2455. Cola previa 326 y edad previa 1.685 ms corresponden a ID 2456. La secuencia que acumula esa cola se conserva:
+
+| ID de I2 | publish, µs | total, µs | Lote | Cola antes→después | Edad antes→después, ms | Lecturas | Δdescartes |
+|---|---:|---:|---:|---|---|---:|---:|
+| 2452 | 319.038 | 323.094 | 19 | 19→63 | 97→319 | 63 | 0 |
+| 2453 | 818.542 | 823.770 | 32 | 64→191 | 319→979 | 159 | 0 |
+| 2454 | 711.210 | 716.520 | 32 | 191→297 | 979→1.535 | 138 | 0 |
+| 2455 | 314.543 | 319.809 | 32 | 297→326 | 1.536→1.684 | 61 | 0 |
+| 2456 | 29.059 | 34.255 | 32 | 326→299 | 1.685→1.552 | 5 | 0 |
+
+Las 212 lecturas de ID2021 corresponden al intervalo completo entre beginAttempt y completeAttempt, no exclusivamente a publish_call_us. La adquisición cooperativa puede ejecutarse durante cesiones de CPU de la publicación, sin paralelismo, threads ni ISR de adquisición. El contador no localiza cada lectura dentro de una subfase, pero descarta una suspensión total de adquisición durante todo el intento. El lote seleccionado permanece en FIFO hasta que publish retorna con aceptación local. Los aumentos entre cola posterior de un intento y previa del siguiente pueden incluir lecturas fuera del scope del intento.
+
+**EXPLORATORY SUPPORTING ANALYSIS:** se compararon los 18 intentos de mayor publish_call_us por repetición (ceil(n·0,01), desempate por epoch/ID) frente al resto. Es una exploración posterior, no un nuevo gate ni una prueba causal.
+
+| Mediana top1 % / resto | I1 | I2 | I3 |
+|---|---|---|---|
+| Cola posterior | 20 / 12 | 25 / 12 | 19 / 12 |
+| Edad posterior, ms | 104 / 64 | 128 / 65 | 102 / 63 |
+| Lecturas durante intento | 20 / 12 | 25 / 12 | 19 / 12 |
+| Cambio neto de cola | +2 / −6 | +7 / −6 | +1 / −6 |
+
+Los top10 completos de cada repetición y los extremos por campo quedan en el suplemento privado identificado en 11.9. La comprobación utiliza cada ID, no cruza máximos de distribuciones diferentes. No se calculan p-values ni se tratan intentos sucesivos como sujetos independientes.
+
+Errata comprobada del prompt de trabajo: en I2 el p95 de oldest_after_ms es **93 ms**, no 94. Se obtiene con lower sobre 1.764 reportes. No hay defecto del analizador ni cambio de resultados o del gate.
+
+### 11.7. Memoria y otros servicios
+
+I1 tiene endpoints de heap constantes de 2824 B libres, bloque mayor de 2760 B y fragmentación del 3 %. Su min_observed_free_heap=2176 B ya aparece en el primer reporte: ese acumulado desde arranque no fecha un mínimo dentro de la captura.
+
+I2 tiene valores modales de 2824 B/2256 B/19 %. El mínimo libre de 1480 B aparece después de 2020/2452 y antes de 2021/2453, coincidiendo con algunos intentos prolongados. El bloque mínimo de 960 B también aparece después de 1908 y antes de 1909. La fragmentación máxima del 42 % corresponde a 1908 después/1909 antes, mientras publish de 1909 dura 64.270 µs, sin ser extremo. No se atribuye automáticamente el máximo de fragmentación al máximo de publicación.
+
+I3 presenta un snapshot posterior aislado en ID 5711 con 2176 B libres, bloque de 1464 B y 27 % de fragmentación. Su publish dura 74.020 µs, fuera de los top10. Por tanto, generalmente estable no significa constante en todos los instantes.
+
+La memoria es una **observación secundaria y posible factor concomitante**, no causa raíz demostrada. Los cambios también aparecen con publicaciones ordinarias y la fragmentación modal difiere entre repeticiones. No se inventa una violación de condiciones físicas para explicar esa diferencia ni se reconstruyen mínimos transitorios entre snapshots.
+
+WiFi/NTP muestran p95 observado de 3 µs y mqtt_loop de 22 µs. MQTT connect conserva una sola observación por arranque: I1 693.017 µs, I2 950.431 µs e I3 1.004.771 µs. Son últimas llamadas observadas/acumulados, no una cronología completa. No se asignan a episodios durante captura solo por su magnitud.
+
+### 11.8. Localización, alcance causal y siguiente trabajo único
+
+```text
+PHYSICAL_RUNS_COMPLETED = YES
+PHYSICAL_INSTRUMENTATION_GATE = PASS
+DIAGNOSTIC_EXECUTED = YES
+PHASE_LOCALIZED = synchronous MQTT publish call
+ROOT_CAUSE_INSIDE_PUBLISH = NOT_LOCALIZED
+HISTORICAL_DROP_CAUSE = NOT_LOCALIZED
+ZERO_LOSS_CLAIM = NO
+EFFECTIVE_200_HZ_CLAIM = NO
+```
+
+PHASE_LOCALIZED significa **frontera dominante de tiempo transcurrido medida dentro del intento de envío**, no causa demostrada de las discontinuidades históricas de #93. La frontera incluye trabajo y cesiones, por lo que no mide exclusivamente espera inactiva.
+
+**OBSERVED:** el tiempo de los intentos se concentra repetidamente en publish_call_us y los eventos identificados de publicación prolongada se acompañan de lecturas y acumulación de cola/edad coherentes. **INFERRED:** se localiza la espera a esa frontera medida, con la resolución disponible. **NOT DETERMINED:** reparto interno entre MQTT/copia, TCP, WiFi, BearSSL/TLS, cifrado, socket, broker y callbacks. No se ha reproducido ni identificado causalmente el origen de los descartes históricos de #93: en C1–I3 no aumentaron los contadores observados.
+
+La frontera publish_call_us mide la lambda que invoca PubSubClient::publish, incluida su comprobación interna connected(), la consulta de recepción de BearSSL, validación de capacidad, copia de topic/payload y cabecera MQTT. La ruta principal de escritura continúa por BearSSL _write/flush→WiFiClient flush→wait_until_acked. mqttClient.loop() exterior se mide por separado. Existe espera de ACK **TCP**, sin PUBACK MQTT por QoS0. La aceptación local no acredita recepción en la aplicación backend. setSocketTimeout(2) de PubSubClient gobierna lecturas/CONNACK, no acota este write TLS/TCP. El límite de 300 ms de espera TCP reinicia su temporizador cuando hay progreso y no constituye un límite total del intento. Que exista esa ruta no demuestra qué submecanismo consumió cada espera observada.
+
+Con esta evidencia **no se justifica escoger una mejora funcional única**. Activar setNoDelay, retirar flush o sustituir la publicación por una ruta asíncrona elegiría un submecanismo no medido y podría cambiar datos pendientes, memoria o entrega. No se propone una solución artificial para cerrar la issue.
+
+El condicional «si existe evidencia suficiente» de #108 fue evaluado: la evidencia justifica localizar la frontera dominante, pero no discrimina una modificación funcional única. La siguiente acción acotada es una subdivisión diagnóstica, no una optimización escogida sin esa discriminación.
+
+Siguiendo la alternativa prevista en el encargo, se propone **un único siguiente trabajo: subdividir diagnósticamente el interior de publish_call_us**, sin cambiar las políticas actuales. Medir copia/cabecera MQTT, envoltura TLS, escritura/encolado TCP y espera ACK con scopes jerárquicos ligados al intento, sin sumar duraciones anidadas como fases independientes. El objetivo es discriminar el submecanismo antes de elegir una intervención.
+
+La única variable de ese trabajo sería la resolución instrumental interna. Riesgos: mayor coste de medición/payload y presión de heap. Acceder a fronteras internas de PubSubClient/BearSSL/TCP podría requerir patch local, fork, wrapper, flags o modificación del core, con versiones y hashes identificados. No se presupone acceso trivial ni se suman scopes anidados como tiempos independientes. Requeriría un control con la instrumentación actual frente a la nueva, condiciones/repeticiones equivalentes y el gate vigente de efecto instrumental. No es una comparación antes/después de una mejora. Solo tras localizar un submecanismo se elegiría una modificación funcional única, se declararía el invariante afectado y se preregistraría una comparación física antes/después sin prometer eficacia.
+
+```text
+BOUNDED_INTERVENTION_PROPOSED_NOT_EXECUTED = NO
+FINER_PUBLISH_DIAGNOSTICS_PROPOSED_NOT_EXECUTED = YES
+FUNCTIONAL_INTERVENTION_JUSTIFIED_BY_CURRENT_EVIDENCE = NO
+FUNCTIONAL_INTERVENTION_EXECUTED = NO
+PHYSICAL_BEFORE_AFTER_INTERVENTION = PENDING_FUTURE_WORK
+```
+
+La resolución insuficiente para una mejora concreta no invalida la localización de frontera ni debe interpretarse como root cause localizada. No se implementa aquí esa subdivisión ni se inicia #109.
+
+### 11.9. Evidencia privada preservada y reproducción
+
+Antes de copiar se comprobó git check-ignore -v: la regla ml/data/real/metadata/** excluye todos los destinos. Las copias son byte a byte, no versionadas, y se mantienen fuera de docs/tests. No se duplican RAW, CSV ni receipts. Se conservan manifest/report, suplemento reproducible y copias de las identidades y BIN/ELF físicos para evitar sustituirlos accidentalmente en compilaciones futuras.
+
+| Basename lógico privado | SHA-256 |
+|---|---|
+| issue108_physical_manifest_20261012T211506Z.json | `eb61eab4a730e4da385334aadc47c1250a9425b75af2987973db210622394a24` |
+| issue108_physical_report_20261012T211731Z.json | `2ba0376e21adbf9f7fad653c7ee0d604dd756007c6b7fa6508c89a19e0af4c34` |
+| issue108_quantitative_phase_review.py | `d6a6ffd9f4d1c0dee81e24e6fa66fe86f75b6990ee7abe67970a131077403a7b` |
+| issue108_quantitative_phase_review_20261012T2138.json | `8be4ded3301fbf32297b75384d2ab21f889683a3a05f70a6dd5a7fc7c6517782` |
+
+El informe oficial conserva los 24 hashes de RAW/receipts/metadata/CSV. El suplemento solo contiene telemetría y agregados, sin muestras ECG. No se publican rutas personales absolutas, direcciones de red/hotspot, identidades personales o secretos. BIN/ELF siguen privados porque pueden incorporar configuración local.
+
+Reproducción con rutas privadas explícitas y salidas nuevas, sin sobrescribir:
+
+```bash
+.venv/bin/python -B firmware/ecg-device/tools/analyze_acquisition_diagnostics.py --manifest '<MANIFEST PRIVADO VERIFICADO>' --output '<REPORT NUEVO FUERA DEL REPO>'
+.venv/bin/python -B '<SCRIPT PRIVADO PRESERVADO>' --report '<REPORT PRIVADO VERIFICADO>' --output '<SUPLEMENTO NUEVO PRIVADO>'
+```
+
+Ambas reejecuciones de esta revisión son byte a byte idénticas a sus informes de origen. El suplemento verificó 24 cuantiles contra numpy.quantile(method="lower"). No se recalcularon #93, espectros, filtros, modelos, QRS o datos MIT-BIH.
+
+### 11.10. Validación y cierre técnico
+
+Pruebas pertinentes: EcgCore CONTROL/INSTRUMENTED correctos, AcquisitionDiagnostics siete escenarios por perfil, backend siete casos definidos correctos y Python **38/38 tests correctos**. Node informa un archivo de tests. Los hashes de entradas, reportes y artefactos físicos permanecen intactos. No se recompila sobre los builds conservados. El aviso de caché temporal Matplotlib y los warnings históricos de elf2bin.py se distinguen de fallos de pruebas.
+
+Solo cambia este Markdown entre los archivos versionados. Sin RAW, CSV privados, receipts, manifest/report o binarios en el índice. Se comprueban git diff --check, status, stat y diff antes de entregar. Las copias privadas anteriores son adiciones ignoradas, no cambios de datos físicos o código ML.
+
+**Definition of Done del diagnóstico satisfecho, técnicamente listo para revisión y cierre manual de #108.** Hay evidencias identificadas, condiciones registradas, coherencia temporal/contadores, validación software y control físico, localización de frontera y límites explícitos. La mejora queda como trabajo posterior, con subdivisión diagnóstica única propuesta antes de elegirla. No se declara adquisición corregida, pérdida cero, 200 Hz efectivos o causa interna localizada.
+
+La auditoría final del **13/10/2026** reprodujo el informe oficial y el suplemento byte a byte, comprobó independientemente 210 valores de las tablas y volvió a ejecutar las cuatro suites nativas, los siete casos definidos del backend y los 38 tests Python, todos correctos. No recompiló los artefactos físicos. El cierre reconoce dos límites de trazabilidad: no hay readback independiente del firmware cargado ni registro corporal específico de los smoke. No invalidan el gate de C1–I3 ni se presentan como hechos verificados. La issue puede cerrarse tras integrar la documentación revisada mediante el workflow de PR/merge a develop.
