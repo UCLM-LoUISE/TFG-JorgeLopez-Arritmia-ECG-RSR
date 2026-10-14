@@ -1,0 +1,162 @@
+{
+  "allowed_annotations": {
+    "ml/data/raw/mitbih_original/1.0.0/203.atr": {
+      "kind": "beat_reference",
+      "record_id": "203",
+      "samples": 650000,
+      "sha256": "2573f948e54a538983a44bf946e3e61cdda60e898b4c65ca8559b57c4877c706",
+      "split": "validation"
+    },
+    "ml/data/raw/mitbih_original/1.0.0/208.atr": {
+      "kind": "beat_reference",
+      "record_id": "208",
+      "samples": 650000,
+      "sha256": "33878519ee34d00cb233fdb15b11c2b8da0b0aea2e643d31b07105cc3392edf4",
+      "split": "train"
+    },
+    "ml/data/raw/mitbih_original/1.0.0/210.atr": {
+      "kind": "beat_reference",
+      "record_id": "210",
+      "samples": 650000,
+      "sha256": "5a46bef3d185c903b1ce099a988898fc829cea7e6c5bc1984532efd694fa8db6",
+      "split": "train"
+    }
+  },
+  "approved_design_ref": {
+    "path": "ml/configs/rhythm_v1/xqrs_rr_preregistro_propuesto_v3.json",
+    "sha256": "67eef158492a69a6eb2a3ff3eb662891f3130474d94f4a8f1a70104f2ef9975f"
+  },
+  "campaign_implementation_ref": {
+    "path": "ml/configs/rhythm_v1/xqrs_rr_campana_implementacion_v2.json",
+    "sha256": "c35d584b63ec1cfef0cd0a19b5f406b6689b847251c5e44e032e41e5c1423783"
+  },
+  "classification_fits_new": 0,
+  "current_budget": {
+    "historical_fits_limit": 36,
+    "historical_fits_used": 3,
+    "qrs_limit": 2,
+    "qrs_used": 1
+  },
+  "design_hash": "65f1908688b151a66c98fde22235eda964a105029d8c5f21052024441270390f",
+  "destination": "ml/reports/rhythm_v1/sprint09/issue121_compact_reference_correction_v1/issue121_xqrs_default_01",
+  "g1_enabled": false,
+  "history_source_refs": {
+    "ml/configs/rhythm_v1/evaluacion_preregistro_v1.json": "6dc2b26ee3b493f11329ce1aac896ef1be480cd79310fdcb657f3d4466982146",
+    "ml/configs/rhythm_v1/xqrs_rr_campana_implementacion_v2.json": "c35d584b63ec1cfef0cd0a19b5f406b6689b847251c5e44e032e41e5c1423783",
+    "ml/configs/rhythm_v1/xqrs_rr_preregistro_propuesto_v3.json": "67eef158492a69a6eb2a3ff3eb662891f3130474d94f4a8f1a70104f2ef9975f",
+    "ml/src/rhythm/attempt_ledger.py": "e46ded12b0bf50814f580122a23fae6d31fe5c11d87fd1a18141844b08c1974d",
+    "ml/src/rhythm/automatic_qrs_output.py": "7055113567a085ea92349f532c20c7ec3b172223e1cf7ee21c6b3cdcd0d64d0d",
+    "ml/src/rhythm/cost_protocol.py": "1c15ad96865545c328ea42880826ec2c43d06073217c9159c8af44ad7a49aeee",
+    "ml/src/rhythm/evaluation_guards.py": "b60fd7142dccfb8a99cdf90865c4b5eba26970f7b77f80ffd04c26252f99c4c6",
+    "ml/src/rhythm/operational_evaluation.py": "f7a4463c7ed14dbb41fddfc356d6b653f137f81a603ecdee77dc96e3cc0d08a5",
+    "ml/src/rhythm/qrs_annotation_bytes.py": "0f786ca5ddc531f06c67c5c416ee4e71e43955f470e69afea846deb442c67dd8",
+    "ml/src/rhythm/qrs_annotation_bytes_candidate_v1.py": "66e32dc9600989f840162daafd4beef81ed7b5690df967470df1c59d30078bf5",
+    "ml/src/rhythm/qrs_campaign.py": "dc55811d89020daee82e0185e0f12101fbd7ef75e2e455fe4facb0f1134cb694",
+    "ml/src/rhythm/qrs_campaign_costs.py": "a0e628f43cab08551d4c97da42675a33e7574f934a1a49d1ad1eb8ab28e12333",
+    "ml/src/rhythm/qrs_campaign_reporting.py": "44b3d891b4c72b9b28d6cc7b24aa9d2dc24d980e6434e3bb4814c661aa5ac907",
+    "ml/src/rhythm/qrs_event_matching.py": "1c938ac655745f54c9e9fe2fb43fadbd8945a0662aa50be1a1fce8a338a05481",
+    "ml/src/rhythm/qrs_reference_adapter.py": "4e34ae1cb198fe2de41ba52972070f12a3f24be539cb022adc19961873354ffc",
+    "ml/src/rhythm/qrs_reference_reevaluation_adapter.py": "8f3b040c8a69235014e23d95aa5b50fa04d78d3b18607fd84b86f0507d0843d4",
+    "ml/src/rhythm/qrs_rr_evaluation.py": "680bef902116172087e77d86bd4aa9012eff2edd1533b672224c58b403239059",
+    "ml/src/rhythm/qrs_rr_validation.py": "903ecc52f1abbd15379b91a4df59defb2047603ceadde2c545fbe45f582f446b",
+    "ml/src/rhythm/reference_reevaluation.py": "fdf9a03898020c9104c89994e1776d4bf084228b06fcfeb16b760473b040fd26",
+    "ml/src/rhythm/reference_reevaluation_cli.py": "ea6c06138a4619735099aa4400240db427d1050054c8d97184e1a5dea05b5dad",
+    "ml/src/rhythm/reference_reevaluation_io.py": "8807be9542d8adac63a835174fa8c758572a4981cf5f1c14570bf396862cad33",
+    "ml/src/rhythm/reference_reevaluation_store.py": "066168de809c4a6a1338fabbc558c1357ba51a02a7b41eaa044a354e29d99ff3",
+    "ml/src/rhythm/xqrs_preregistration.py": "628f591d939a92c2a789d59c85f6475e565dcc76cd4ff7e2472befe6b6a33d5b",
+    "ml/src/rhythm/xqrs_rr.py": "d47ed7530f62f4a7f112a858c555a87f491d074297727fd01e1a090f9400bbb0",
+    "ml/tests/reference_reevaluation_fixtures.py": "ff661b1d479780ec050d4848e2ba4b174254cdf575bbb8a34c02dc1ac23d7ef0",
+    "ml/tests/run_issue121_campaign_safe_tests.py": "917da0463abd3affa1708b12111d52c17968045eb6fac00c278a49aec43e2693",
+    "ml/tests/run_issue121_phase_a_tests.py": "ea76cf8b75d0dad5f24bad1cc9f476286e53bbce5adcfd0372c0842ed74109dc",
+    "ml/tests/run_issue121_reference_reevaluation_safe_tests.py": "2bfc931dd09b51da367952b0316a0761502b534f25147e8697429d3b758edeaa",
+    "ml/tests/test_automatic_qrs_output.py": "71faca7441819e4dd94c9965c8d98ecff3dfb104c62bf8720f9f2ae9ce20bb5e",
+    "ml/tests/test_qrs_annotation_bytes.py": "707e8af82a78da00e1654026b522ecb232f4b28e1a362ec8a90a47e438149849",
+    "ml/tests/test_qrs_annotation_bytes_candidate_v1.py": "50f448bd839e66cee6127e8a5b707711c557b781fb87e471c62c973caae5935e",
+    "ml/tests/test_qrs_campaign.py": "4ff63dea1ff0d382ecc80fe11913ab5e109d5a10a50037f56879d0d6a306056e",
+    "ml/tests/test_qrs_campaign_costs.py": "52667ce46285afd38fd20aa3e6a9c476e1eb395d7fe4b2398495077dae3b0b72",
+    "ml/tests/test_qrs_campaign_execution_state.py": "915343cf79a5f4556bec2abf4e632252e7f1218ea673a36f21055d130e044509",
+    "ml/tests/test_qrs_campaign_recovery.py": "0901be6b55bc23e60c1f0766f393952d756e2b377842527904e7e88dfea6b7f9",
+    "ml/tests/test_qrs_campaign_reference_failures.py": "e6f5726ba1be213b63dafea6fa3b795b90d639fed1f1aae9a7b14450b9b5cf6b",
+    "ml/tests/test_qrs_campaign_reporting.py": "3ac8db8a4855ca49d44aabde23429e5e7d14f0bb985761cd498faa5741079c30",
+    "ml/tests/test_qrs_event_matching.py": "9266ed9c2ac9afea5662c058b451136a166578ee14f73d491fba8260c0603b5d",
+    "ml/tests/test_qrs_reference_adapter.py": "df518dee0524adea98bb7b7789b9ed1a0116fbb0597707c5cff370560535933b",
+    "ml/tests/test_qrs_reference_reevaluation_adapter.py": "4cf2da5276926958d0013c4919c0e86356b71e928168a2e666cdbcf097b2d974",
+    "ml/tests/test_qrs_rr_evaluation.py": "84abcc43bfbc32c02498f0242a682273a9c808b12525a65da49412d93d20254f",
+    "ml/tests/test_qrs_rr_validation.py": "ed97fd4bf316644c736f288848ede3a9509135b61b18df9e8526ffa1d887b973",
+    "ml/tests/test_reference_reevaluation.py": "567157aecf79377a8a747f7559c0a9bd46242ce5d2e810e4e5335ffcd1cfe0b6",
+    "ml/tests/test_reference_reevaluation_cli.py": "e80202cf0b0533053d0c6aa448422e4b8e8b3adf89186e32fce36614bbb83451",
+    "ml/tests/test_reference_reevaluation_io.py": "881860f33e08c3657e32d65c66e987a2641e07ac615ac9f430eb7d468085a4aa",
+    "ml/tests/test_reference_reevaluation_store.py": "5c99d2066a8efdafc4734c3bd9412dac71e000420e59c4acba89f822b164d990",
+    "ml/tests/test_xqrs_preregistration.py": "f442640493a04217bf8c6177ad62abf18d5a9778f1b46ad3f7796efd5423ffd3",
+    "ml/tests/test_xqrs_rr.py": "994333911b0d4379a7953bd6428be21e1cecf83868b1cff6790d5cde187bab58"
+  },
+  "implementation_files": [
+    "ml/src/rhythm/qrs_rr_cli.py",
+    "ml/src/rhythm/qrs_rr/__init__.py",
+    "ml/src/rhythm/qrs_rr/detector.py",
+    "ml/src/rhythm/qrs_rr/matching.py",
+    "ml/src/rhythm/qrs_rr/evaluation.py",
+    "ml/src/rhythm/qrs_rr/validation.py",
+    "ml/src/rhythm/qrs_rr/references.py",
+    "ml/src/rhythm/qrs_rr/reporting.py",
+    "ml/src/rhythm/qrs_rr/history.py",
+    "ml/src/rhythm/qrs_rr/workflow.py"
+  ],
+  "infrastructure120_refs": {
+    "ml/src/rhythm/attempt_ledger.py": "e46ded12b0bf50814f580122a23fae6d31fe5c11d87fd1a18141844b08c1974d",
+    "ml/src/rhythm/cost_protocol.py": "1c15ad96865545c328ea42880826ec2c43d06073217c9159c8af44ad7a49aeee",
+    "ml/src/rhythm/evaluation_guards.py": "b60fd7142dccfb8a99cdf90865c4b5eba26970f7b77f80ffd04c26252f99c4c6",
+    "ml/src/rhythm/operational_evaluation.py": "f7a4463c7ed14dbb41fddfc356d6b653f137f81a603ecdee77dc96e3cc0d08a5"
+  },
+  "mode": "authorized_development_campaign",
+  "new_detector_calls": 0,
+  "new_qrs_reservations": 0,
+  "operation_id": "issue121_reference_correction_compact_01",
+  "original_attempt_id": "issue121_xqrs_default_01",
+  "original_directory": "ml/reports/rhythm_v1/sprint09/issue121_xqrs_rr_campaign_v1/issue121_xqrs_default_01",
+  "original_file_refs": {
+    "ml/reports/rhythm_v1/sprint09/attempts.json": "a6cd7c82c955ef8a5b861754cdc656eeb3fb7365151830361e29a6b8cdb266e5",
+    "ml/reports/rhythm_v1/sprint09/issue121_xqrs_rr_campaign_v1/issue121_xqrs_default_01/automatic/identity.json": "d663884d0a9ed6f154bed6d077bad2beb6d087b0078e3f3b04ef4d6d6a8dee22",
+    "ml/reports/rhythm_v1/sprint09/issue121_xqrs_rr_campaign_v1/issue121_xqrs_default_01/automatic_masks.json": "24e69f99da12bba4933e4d7f31f648e820e6c2eecbb43c8fb892c3667c63cb1d",
+    "ml/reports/rhythm_v1/sprint09/issue121_xqrs_rr_campaign_v1/issue121_xqrs_default_01/costs.json": "92179731b4336d267f0d899027d309d788efa0bc63395c4387ac105e94cbc58a",
+    "ml/reports/rhythm_v1/sprint09/issue121_xqrs_rr_campaign_v1/issue121_xqrs_default_01/identity.json": "02bbe458cdc6b47ea99f79bf9687cacf3d13368879f7afb66b691d8daa308105",
+    "ml/reports/rhythm_v1/sprint09/issue121_xqrs_rr_campaign_v1/issue121_xqrs_default_01/report.json": "d697c214b20e4b0a277fcf9897357b5d470165288b409ec052048b41802045d1",
+    "ml/reports/rhythm_v1/sprint09/issue121_xqrs_rr_campaign_v1/issue121_xqrs_default_01/result.json": "a5a624688c9e0fab3352bab21f0ace4a875bcfe3dc51305ac22071e87443fb78"
+  },
+  "original_implementation_hash": "1b324f8eeda66f1523efb2de57c43a507f729723aa20f0c341fa58330810ed6e",
+  "original_report_hash": "5c2f3ba7d779d416f2044226a5ebf38770318ef477c21adb8c94c7d074e7d943",
+  "original_result_hash": "54be8f5c3c0ec89b2c6c332007fafbc8a8938b6f159b27fc873afd46837cffb6",
+  "partition": {
+    "affected": {
+      "count": 416,
+      "ids_sha256": "9ff92b3ad0650cacb252456ede71c278cb9986b3708ad1c3d02533ebb896badb"
+    },
+    "affected_by_record": {
+      "203": 126,
+      "208": 121,
+      "210": 169
+    },
+    "reused": {
+      "count": 4903,
+      "ids_sha256": "3e3b515454d09744f0269a15fe42639ccbf7cfc8051cdc5c4ec55c624bc71164"
+    }
+  },
+  "population": {
+    "count": 5319,
+    "ids_sha256": "c662d1112bda1b673308a77632f53c19648de450146f8e777d86c2e332b7b0ef"
+  },
+  "prepared_reference_correction": {
+    "g1_enabled": false,
+    "new_detector_calls": 0,
+    "new_qrs_reservations": 0,
+    "previous_authorization_reused": false,
+    "real_execution_requires": "new explicit authorization bound to final implementation identity",
+    "repeat_detector_costs": false
+  },
+  "real_measurement_authorized": false,
+  "schema_version": "qrs_rr_compact/1.0.0",
+  "window_input_inventory": {
+    "path": "ml/reports/rhythm_v1/sprint09/issue121_reference_reevaluation_software_v1/original_window_input_inventory.json",
+    "sha256": "bd2c2f27988e3e0c9d0e7d41f2d2236031f19cb260ad093adb9f62e77ada7d4c"
+  }
+}
