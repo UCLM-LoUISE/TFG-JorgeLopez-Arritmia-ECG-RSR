@@ -1,0 +1,206 @@
+{
+  "architecture": {
+    "activation": "ReLU",
+    "batchnorm": {
+      "affine": true,
+      "eps": 1e-05,
+      "momentum": 0.1,
+      "track_running_stats": true
+    },
+    "bias": true,
+    "channels": [
+      128,
+      256,
+      128
+    ],
+    "dilation": 1,
+    "expected_parameters": 264962,
+    "groups": 1,
+    "head_logits": 2,
+    "initialization": "Glorot_uniform_Conv_Linear_zero_bias_BN_gamma1_beta0_mean0_var1",
+    "kernels": [
+      8,
+      5,
+      3
+    ],
+    "padding": [
+      [
+        3,
+        4
+      ],
+      [
+        2,
+        2
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "pooling": "global_temporal_average",
+    "receptive_field_interior_offsets": [
+      -6,
+      7
+    ],
+    "receptive_field_samples": 14,
+    "stride": 1
+  },
+  "costs": "unchanged_issue120_policy_batch1_ten_warmups_100_frozen_IDs",
+  "decision": {
+    "rule": "argmax_logits_tie_N",
+    "scores": "softmax_AFIB_uncalibrated",
+    "threshold_tuning": false
+  },
+  "determinism": {
+    "algorithms": true,
+    "cublas_workspace_config": ":4096:8",
+    "cudnn_benchmark": false,
+    "cudnn_deterministic": true,
+    "tf32": false
+  },
+  "family": "FCN_1D",
+  "fit_attempt_id": "issue123_fcn_screening_01",
+  "input": {
+    "channel": "MLII",
+    "classes": {
+      "AFIB": 1,
+      "N": 0
+    },
+    "common_preparation": "identity_issue104",
+    "duration_s": 10,
+    "fs_hz": 360,
+    "shape": [
+      null,
+      3600,
+      1
+    ],
+    "stride_samples": 3600,
+    "train_windows": 4165,
+    "units": "mV",
+    "validation_windows": 1154
+  },
+  "loss": {
+    "label_smoothing": 0,
+    "name": "weighted_cross_entropy",
+    "oversampling": false,
+    "reduction": "sum(weight_y*CE)/sum(weight_y)",
+    "weights": "n_train/(2*n_class_train)"
+  },
+  "method_id": "fcn_wang_nafib_v1",
+  "normalization": {
+    "accumulation_dtype": "float64",
+    "constant_train": "error",
+    "constant_window": "valid",
+    "ddof": 0,
+    "epsilon_mv": 1e-08,
+    "method": "train_global_zscore",
+    "nonfinite": "error_no_imputation",
+    "scope": "all_amplitudes_of_authorized_train_inside_reserved_fit",
+    "tensor_dtype": "float32"
+  },
+  "optimizer": {
+    "amsgrad": false,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "capturable": false,
+    "decoupled_weight_decay": false,
+    "differentiable": false,
+    "eps": 1e-08,
+    "foreach": false,
+    "fused": false,
+    "lr": 0.001,
+    "maximize": false,
+    "name": "Adam",
+    "weight_decay": 0
+  },
+  "paths": {
+    "models": "ml/models/rhythm_v1/issue123_fcn_v1",
+    "reports": "ml/reports/rhythm_v1/issue123_fcn_v1"
+  },
+  "prohibited": [
+    "test",
+    "new_QRS",
+    "G1",
+    "G2_features",
+    "historical_model_predict",
+    "augmentation",
+    "refinement",
+    "additional_seed",
+    "subject_controls",
+    "automatic_failed_fit_retry"
+  ],
+  "provenance_of_new_choices": [
+    "PyTorch_BN_initialization_and_flags",
+    "train_only_inverse_frequency_weighted_CE",
+    "epsilon_and_finiteness_rules",
+    "batch_16_8_4_and_cpu_threads4",
+    "float32_and_determinism_flags",
+    "exact_tie_rule_and_reload_tolerance"
+  ],
+  "reload_tolerance": {
+    "atol": 1e-06,
+    "classes": "exact",
+    "rtol": 1e-05
+  },
+  "resources": {
+    "device": "cuda:0",
+    "guard_checks": "before_and_after_each_minibatch_and_validation_with_OS_peak_RSS_and_wall_timer",
+    "maximum_process_rss_bytes": 10737418240,
+    "maximum_wall_seconds": 7200,
+    "workers": 0
+  },
+  "schema": "issue123_fcn_design/1.0.0",
+  "seed": 42,
+  "smoke": {
+    "batches": [
+      "deterministic_manufactured_fixture",
+      "first_authorized_train_windows_in_frozen_order"
+    ],
+    "initial_id": "issue123_fcn_smoke_01",
+    "maximum_minibatches_total": 2,
+    "normalizer": "artificial_mu0_sigma1_not_fitted",
+    "retry_ids": [
+      "issue123_fcn_smoke_retry_01",
+      "issue123_fcn_smoke_retry_02"
+    ],
+    "retry_only": "CUDA_OOM_before_fit_next_batch_if_global_balance_available",
+    "selection_from_metrics": false,
+    "targets": "alternating_fixture_and_materialized_train_labels",
+    "weights": [
+      1.0,
+      1.0
+    ]
+  },
+  "source": {
+    "attribution": "architecture_and_Adam_basic_parameters_from_Wang_not_validation_of_this_ECG_benchmark",
+    "author_code": "https://github.com/cauchyturing/UCR_Time_Series_Classification_Deep_Learning_Baseline/blob/master/FCN.py",
+    "doi": "10.1109/IJCNN.2017.7966039",
+    "implementation": "own_PyTorch_implementation_no_external_weights",
+    "paper": "https://arxiv.org/abs/1611.06455"
+  },
+  "training": {
+    "amp": false,
+    "batch_sequence": [
+      16,
+      8,
+      4
+    ],
+    "checkpoint_metric": "validation_complete_operational_macro_f1",
+    "clipping": false,
+    "drop_last": false,
+    "improvement": "strictly_greater",
+    "interop_threads": 1,
+    "max_epochs": 60,
+    "nonconvergence_rule": "nonfinite_loss_gradients_outputs_or_invalid_checkpoint_fail_finite_early_stop_or_epoch_limit_valid_even_if_below_Dummy",
+    "order": "new_permutation_each_epoch_numpy_default_rng_seed42",
+    "patience": 8,
+    "patience_rule": "reset_to_zero_on_strict_improvement_else_increment_stop_at_8",
+    "precision": "float32",
+    "scheduler": false,
+    "threads": 4,
+    "ties": "first_epoch",
+    "workers": 0
+  }
+}
