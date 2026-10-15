@@ -31,6 +31,18 @@
     "sha256": "c35d584b63ec1cfef0cd0a19b5f406b6689b847251c5e44e032e41e5c1423783"
   },
   "classification_fits_new": 0,
+  "completed_correction": {
+    "configuration_sha256": "1e824915dc81da1f9404bad2de3b0ad5541902fe2f78f2a2fc05b3ce063e692a",
+    "files": {
+      "COMPLETED.json": "17043aaf2a02798b93afbab82964a08f0b9c2baf62ca51e846a8a58018fed7b9",
+      "operation.json": "001cc18a4e59df511b867f0627bf3ee6498a60260bebf9a764a3135c5a5c26f5",
+      "result.json": "ef8ac261549c850c7314030d725c1a5089ae38166d5e9f63ca2db5bf4097de84"
+    },
+    "implementation_sha256": "c3bdcda371a39be60c51d944f68bd363506ea71abdad327ea07914a4154b9aaa",
+    "operation_id": "issue121_reference_correction_compact_01",
+    "report_sha256": "e9a41d4821b3d7a3a8acb523d204e6138595adc7100e018607a43ff79c136d85",
+    "result_sha256": "d2d50cf845689e8af6fc51a054f739dee34915b5732f9f1686062db0e99da114"
+  },
   "current_budget": {
     "historical_fits_limit": 36,
     "historical_fits_used": 3,
@@ -91,16 +103,11 @@
     "ml/tests/test_xqrs_rr.py": "994333911b0d4379a7953bd6428be21e1cecf83868b1cff6790d5cde187bab58"
   },
   "implementation_files": [
-    "ml/src/rhythm/qrs_rr_cli.py",
-    "ml/src/rhythm/qrs_rr/__init__.py",
-    "ml/src/rhythm/qrs_rr/detector.py",
-    "ml/src/rhythm/qrs_rr/matching.py",
-    "ml/src/rhythm/qrs_rr/evaluation.py",
-    "ml/src/rhythm/qrs_rr/validation.py",
-    "ml/src/rhythm/qrs_rr/references.py",
-    "ml/src/rhythm/qrs_rr/reporting.py",
-    "ml/src/rhythm/qrs_rr/history.py",
-    "ml/src/rhythm/qrs_rr/workflow.py"
+    "ml/src/rhythm/xqrs_rr.py",
+    "ml/src/rhythm/qrs_references.py",
+    "ml/src/rhythm/qrs_metrics.py",
+    "ml/src/rhythm/qrs_reporting.py",
+    "ml/src/rhythm/qrs_rr.py"
   ],
   "infrastructure120_refs": {
     "ml/src/rhythm/attempt_ledger.py": "e46ded12b0bf50814f580122a23fae6d31fe5c11d87fd1a18141844b08c1974d",
@@ -154,7 +161,7 @@
     "repeat_detector_costs": false
   },
   "real_measurement_authorized": false,
-  "schema_version": "qrs_rr_compact/1.0.0",
+  "schema_version": "qrs_rr_delivery/1.0.0",
   "window_input_inventory": {
     "path": "ml/reports/rhythm_v1/sprint09/issue121_reference_reevaluation_software_v1/original_window_input_inventory.json",
     "sha256": "bd2c2f27988e3e0c9d0e7d41f2d2236031f19cb260ad093adb9f62e77ada7d4c"

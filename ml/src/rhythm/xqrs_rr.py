@@ -1,6 +1,6 @@
-"""Propuesta #121: XQRS por ventana y siete estadísticas RR de G1.
+"""#121: XQRS por ventana y siete estadísticas RR de G1.
 
-No lee archivos ni ejecuta detectores al importar. La propuesta no habilita
+No lee archivos ni ejecuta detectores al importar. El módulo no habilita
 G1 ni autoriza una campaña: las guardas de población y aprobación pertenecen
 al llamador. Solo recibe la ventana recortada; no acepta referencias o clases.
 El filtrado nativo de XQRS utiliza la ventana completa y no es causal muestra
@@ -26,7 +26,7 @@ G1_FEATURE_NAMES = (
 
 
 def default_detector_config() -> dict:
-    """Parámetros efectivos propuestos, pendientes de aprobación de Jorge.
+    """Parámetros efectivos del diseño v3 aprobado, conservados sin cambios.
 
     Conf conserva los ocho valores por defecto de WFDB 4.3.1. Se especifica
     toda la ventana local y se desactiva únicamente la impresión de progreso.
@@ -110,7 +110,7 @@ def _unavailable(reason: str, rr_seconds=None) -> dict:
 
 
 def extract_g1(peaks) -> dict:
-    """G1 propuesto, float64; RR_i=(p_(i+1)-p_i)/360, en segundos.
+    """G1 aprobado en v3, float64; RR_i=(p_(i+1)-p_i)/360, en segundos.
 
     Orden: media, mediana, std(ddof=0), std/media, Q.75-Q.25 (linear),
     media(abs(diff(RR))),

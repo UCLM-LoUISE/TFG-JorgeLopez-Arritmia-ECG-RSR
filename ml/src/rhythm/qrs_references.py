@@ -4,7 +4,8 @@ El decoder NUM/SUB conserva las funciones revisadas de la candidata histórica.
 La lectura autorizada, hashes y particiones corresponden al lector inyectado.
 Los errores de identidad/lectura son técnicos, nunca referencias difíciles.
 El cargador de corrección limita sus entradas a 208/210/203. Su uso con datos
-reales requiere una autorización posterior para esta implementación nueva.
+reales requiere autorización expresa para la operación. La recuperación de
+resultados completos nunca necesita volver a abrir las referencias.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ import wfdb
 from wfdb.io import annotation
 
 from evaluation_guards import DEVELOPMENT_RECORDS
-from . import evaluation
+import qrs_metrics as evaluation
 
 _FS_NOTE = re.compile(r"## time resolution: ([0-9]+(?:\.[0-9]+)?)")
 _CUSTOM_LABEL = re.compile(r"[0-9]+\s+\S+\s+.+")
@@ -150,11 +151,11 @@ def _row_identity(row):
     split = row["split"]
     if split not in DEVELOPMENT_RECORDS or rid not in DEVELOPMENT_RECORDS[split]:
         raise PermissionError("Referencia fuera de la partición de desarrollo autorizada.")
-    start = evaluation._integer(row["start_sample"], "start_sample")
-    end = evaluation._integer(row["end_sample"], "end_sample")
+    start = evaluation._evaluation_integer(row["start_sample"], "start_sample")
+    end = evaluation._evaluation_integer(row["end_sample"], "end_sample")
     if end - start != evaluation.WINDOW_SAMPLES:
         raise ValueError("La ventana de referencia debe tener 3.600 muestras.")
-    evaluation._check_fs(row["fs_hz"])
+    evaluation._evaluation_check_fs(row["fs_hz"])
     clock = f"mitbih_original/1.0.0/{rid}/epoch_0"
     if row["clock_id"] != clock:
         raise ValueError("Reloj de ventana incompatible con el registro de referencia.")
@@ -244,12 +245,12 @@ def prepare_reference_window(raw, row):
         raise TypeError("La referencia debe ser un diccionario.")
     if type(raw["record_id"]) is not str or raw["record_id"] != rid:
         raise ValueError("Referencia de otro registro; compartir grupo no comparte reloj.")
-    origin = evaluation._integer(raw["sample_origin"], "sample_origin")
+    origin = evaluation._evaluation_integer(raw["sample_origin"], "sample_origin")
     if "fs_hz" in raw:
-        evaluation._check_fs(raw["fs_hz"])
+        evaluation._evaluation_check_fs(raw["fs_hz"])
     if "clock_id" in raw and raw["clock_id"] != clock:
         raise ValueError("Reloj de referencia incompatible con el registro de la ventana.")
-    times = evaluation._integers(raw["samples"], "annotation_samples")
+    times = evaluation._evaluation_integers(raw["samples"], "annotation_samples")
     symbols = raw["symbols"]
     if isinstance(symbols, (str, bytes)):
         raise ValueError("symbols debe ser una secuencia alineada.")

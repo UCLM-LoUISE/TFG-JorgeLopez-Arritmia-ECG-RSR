@@ -48,11 +48,28 @@ para features, inicialización o selección de ventanas favorables.
 
 ## Contrato científico conservado
 
+Fuentes locales contrastadas:
+[#92](issue_92_protocolo_ritmos_ecg.md),
+[#95, §6](issue_95_candidatos_entorno_ritmos.md),
+[#103](issue_103_dataset_desarrollo_ritmos.md),
+[#104](issue_104_preparacion_perfiles_ecg.md),
+[#105, §7](issue_105_metodos_publicados_comparacion_propia.md) y
+[#120](issue_120_preregistro_evaluacion_reproducible.md), junto a v3 archivada.
+
 Se mantienen MLII por nombre, mV, 360 Hz, ventanas cerradas de 10 s/3.600
 muestras con dominio semiabierto, relojes por registro, split por sujeto/grupo
 y preparación identidad. Los registros 201/202 permanecen agrupados. La
 campaña original utilizó WFDB/XQRS 4.3.1 y un objeto nuevo por ventana, sin
 contexto exterior, estado compartido o inicialización con anotaciones.
+Se conserva stride L/rejilla 0. El filtrado interno puede usar toda la ventana,
+por lo que no se presenta como causal muestra a muestra.
+
+```text
+hr_init=75, hr_max=200, hr_min=25, qrs_width=0.1
+qrs_thr_init=0.13, qrs_thr_min=0, ref_period=0.2, t_inspect_period=0
+sampfrom=0, sampto="end", learn=True, verbose=False
+```
+
 
 G1 conserva el schema `g1_rr_irregularity_v1/1.0.0`, `float64` y siete columnas:
 media RR, mediana RR, desviación estándar RR con `ddof=0`, CV, IQR lineal,
@@ -60,6 +77,19 @@ media de `abs(diff(RR))` y RMSSD. RR se expresa en segundos mediante
 `diff(picos)/360`. Solo CV es adimensional. El mínimo operativo son cuatro
 picos y tres RR positivos finitos. No acredita validez fisiológica. No hay
 imputación, eliminación de outliers o RR que crucen ventanas.
+
+Con `r=diff(p)/360`, `d=diff(r)` y cuantiles lineales:
+
+```text
+rr_mean_s          = mean(r)
+rr_median_s        = median(r)
+rr_std_s           = std(r, ddof=0)
+rr_cv              = std(r, ddof=0) / mean(r)
+rr_iqr_s           = quantile(r, .75) - quantile(r, .25)
+rr_mean_abs_diff_s = mean(abs(d))
+rr_rmssd_s         = sqrt(mean(d*d))
+```
+
 
 El mapping de beats aprobado incluye ectópicos y beats no clasificables.
 Excluye marcadores de ritmo, calidad, ondas no QRS, artefactos aislados y
@@ -74,7 +104,7 @@ desempate determinista. La tolerancia es estrictamente `abs(diff) < 36`
 muestras, sin ampliarla tras los resultados. Se mantiene el límite DP de
 1.000.000 celdas. El descriptor histórico `qrs_event_matching.match_events`
 queda como procedencia del contrato y la ruta activa es
-`qrs_rr.matching.match_events`.
+`qrs_metrics.match_events`.
 
 ## Criterios previos y dictamen
 
@@ -407,42 +437,48 @@ reserva original y transiciones. La corrección consume **0 nuevas reservas,
 
 ## Organización e inventario
 
-El plan aplicado separa funciones del problema y reutiliza #120 para hashes,
-serialización, guardas, índices autorizados, ledger y política de costes.
-No incorpora un framework de autorizaciones, perfiles globales o recuperación.
+La entrega final aplica la reconstrucción autorizada del 15 de octubre.
+Usa **12 archivos**, con cinco módulos de producción, tres suites, fixtures,
+arnés, una configuración y este informe. No requiere ejecutar código archivado.
+Reutiliza #120 para hashes, serialización, guardas, índices, ledger y costes.
 
-| Responsabilidad | Implementación activa |
+| Responsabilidad | Archivo activo |
 | --- | --- |
-| Detección por ventana y siete G1 | [detector.py](../../ml/src/rhythm/qrs_rr/detector.py) |
-| Matching ordenado aprobado | [matching.py](../../ml/src/rhythm/qrs_rr/matching.py) |
-| Decoder NUM/SUB, referencias y bordes | [references.py](../../ml/src/rhythm/qrs_rr/references.py) |
-| Métricas QRS/RR | [evaluation.py](../../ml/src/rhythm/qrs_rr/evaluation.py) |
-| Comprobador escalar independiente | [validation.py](../../ml/src/rhythm/qrs_rr/validation.py) |
-| Salidas, máscaras, soporte y gate | [reporting.py](../../ml/src/rhythm/qrs_rr/reporting.py) |
-| Conversión histórica de lectura e identidades | [history.py](../../ml/src/rhythm/qrs_rr/history.py) |
-| Corrección derivada y persistencia exclusiva | [workflow.py](../../ml/src/rhythm/qrs_rr/workflow.py) |
-| Entrada de usuario | [qrs_rr_cli.py](../../ml/src/rhythm/qrs_rr_cli.py) |
-| Única configuración operativa de #121 | [xqrs_rr_actual_v1.json](../../ml/configs/rhythm_v1/xqrs_rr_actual_v1.json) |
+| XQRS por ventana y siete G1 | [xqrs_rr.py](../../ml/src/rhythm/xqrs_rr.py) |
+| Referencias, NUM/SUB y bordes | [qrs_references.py](../../ml/src/rhythm/qrs_references.py) |
+| Matching, métricas y validación escalar independiente | [qrs_metrics.py](../../ml/src/rhythm/qrs_metrics.py) |
+| Salidas, máscaras, soporte y gate | [qrs_reporting.py](../../ml/src/rhythm/qrs_reporting.py) |
+| Históricos, corrección, recuperación y CLI | [qrs_rr.py](../../ml/src/rhythm/qrs_rr.py) |
+| Fixtures comunes fabricados | [qrs_rr_fixtures.py](../../ml/tests/qrs_rr_fixtures.py) |
+| Detector, matching y métricas | [test_qrs_rr_core.py](../../ml/tests/test_qrs_rr_core.py) |
+| Referencias y decoder | [test_qrs_rr_references.py](../../ml/tests/test_qrs_rr_references.py) |
+| Gate, recorrido y recuperación | [test_qrs_rr_workflow.py](../../ml/tests/test_qrs_rr_workflow.py) |
+| Arnés con barreras de E/S | [run_issue121_tests.py](../../ml/tests/run_issue121_tests.py) |
+| Configuración activa | [xqrs_rr_actual_v1.json](../../ml/configs/rhythm_v1/xqrs_rr_actual_v1.json) |
+| Informe principal | Este documento |
 
-La validación se mantiene separada de la evaluación para conservar su oráculo
-escalar y evitar colisiones entre helpers homónimos. El paquete también tiene
-un `__init__.py` mínimo. Las dependencias de #120 siguen en sus archivos
-integrados, sin copiarlas ni modificarlas.
+El evaluador NumPy y el comprobador escalar mantienen implementaciones
+independientes dentro del módulo de métricas. Los prefijos privados evitan
+colisiones al reunir los archivos. No se eliminan regresiones para reducir
+el inventario ni se añaden paquetes, wrappers o dependencias de ejecución ocultas.
 
-| Conjunto entregable de #121 | Antes, carpeta histórica | Después, worktree compacto |
-| --- | ---: | ---: |
-| Producción | 17 | 10, incluidos paquete y entrada |
-| Pruebas y fixtures | 25 | 7 |
-| Configuración | 6 | 1 |
-| Documentación principal y de intervenciones | 4 | 1 |
-| Total | 52 | 19 |
+| Categoría | Histórico | Compactación anterior | Entrega final |
+| --- | ---: | ---: | ---: |
+| Producción | 17 | 10 | 5 |
+| Pruebas, fixtures y arnés | 25 | 7 | 5 |
+| Configuración activa | 6 | 1 | 1 |
+| Documentación | 4 | 1 | 1 |
+| Total | 52 | 19 | 12 |
 
-Los snapshots previos quedan en el archivo histórico y en la carpeta original.
-No son configuraciones operativas nuevas. Las referencias históricas dentro de
-la configuración actual acreditan procedencia y se leen como bytes/metadata,
-sin importar ni ejecutar código archivado. No se oculta código con `.gitignore`.
-Las salidas privadas y las evidencias de comprobación mantienen las exclusiones
-ya existentes.
+Los 52 archivos históricos descartados por el operador siguen recuperables
+mediante el archivo persistente. No se restauran como cambios pendientes.
+El commit `49f5f983aae92919b85ac89d738db6c9d0a9f008` y su rama compacta se
+conservan como antecedente. La carpeta activa es el repositorio habitual,
+en `feat/issue-121-final-reconstruction`, sin depender de `/tmp` para trabajar.
+
+Las referencias históricas de la configuración acreditan procedencia mediante
+bytes y metadata. No importan módulos de otra versión. Los resultados y logs
+usan exclusiones ya existentes. No se modifica `.gitignore`.
 
 ## Identidades de entradas, implementación y resultados
 
@@ -462,6 +498,8 @@ ya existentes.
 | Resultado corregido, canónico | `d2d50cf845689e8af6fc51a054f739dee34915b5732f9f1686062db0e99da114` |
 | Archivo `result.json` corregido, bytes | `ef8ac261549c850c7314030d725c1a5089ae38166d5e9f63ca2db5bf4097de84` |
 | Reporte corregido interno, canónico | `e9a41d4821b3d7a3a8acb523d204e6138595adc7100e018607a43ff79c136d85` |
+| Configuración de entrega final, canónica | `e0a8840c8a76927ae6044636b07fed4ed0b19cfcefe1fa4389b151eeea661347` |
+| Implementación de entrega final, canónica | `2ad9a21b0c838e407273c573410cd814d93f1e0886dfe1e554a64038aae6f774` |
 
 Hashes de los únicos `.atr` autorizados, verificados antes del decoder:
 
@@ -471,19 +509,19 @@ Hashes de los únicos `.atr` autorizados, verificados antes del decoder:
 | 208/train | `33878519ee34d00cb233fdb15b11c2b8da0b0aea2e643d31b07105cc3392edf4` |
 | 210/train | `5a46bef3d185c903b1ce099a988898fc829cea7e6c5bc1984532efd694fa8db6` |
 
-La identidad compacta se obtiene con el SHA-256 canónico #120 del objeto de
-versión, hash canónico de configuración y mapa de hashes de diez archivos de
-producción más cuatro implementaciones de infraestructura #120. El campo
-`implementation_sha256` se añade después. El informe y las pruebas no forman
-parte de esa receta. Actualizar este informe tras leer resultados no cambia
-la identidad de la implementación ejecutada ni reescribe sus artefactos.
+La identidad de la implementación compacta **realmente ejecutada** se conserva
+con su receta de diez archivos de producción y cuatro de infraestructura #120.
+La nueva entrega tiene una identidad distinta, obtenida con SHA-256 canónico
+#120 de `schema_version=qrs_rr_delivery_identity/1.0.0`, hash canónico de
+configuración y mapa de los **cinco módulos actuales y cuatro módulos #120**.
+El campo `implementation_sha256` se añade después. Informe y tests no forman
+parte de esa identidad ejecutable, pero sí del commit de entrega.
 
-Detector y matcher conservan sus bytes originales. Se comprobó igualdad AST
-de 8 funciones del detector, 3 del matcher, 17 funciones/clases de evaluación,
-15 de validación, 3 del decoder candidato, 3 del motor de corrección y 18 de
-salidas, soporte e informe. Los imports adaptados no cambian esas funciones.
-La validación escalar permanece independiente de la evaluación. Los hashes
-identifican bytes y no constituyen firmas digitales o un sandbox.
+La reorganización no se atribuye retrospectivamente la campaña ni sus costes.
+Se comprobó equivalencia AST de las 70 funciones/clases del núcleo tras
+renombrados privados y cambios de imports. La recuperación añade comprobaciones
+de cierre, procedencia, invariancia y contraste aritmético de resúmenes guardados.
+Los hashes identifican bytes. No son firmas digitales ni un sandbox.
 
 ## Invariancia y preservación
 
@@ -496,89 +534,104 @@ La comprobación independiente de lectura verifica:
 - Procedencia de las 416 correcciones, marcador y hashes canónicos coherentes.
 - Cero picos nuevos, reservas, clasificador, test o modificación de #85.
 
-La carpeta original mantiene la rama `feat/issue-121-xqrs-rr-gate`, HEAD
-`5428a2a26284e488aba1a7694237dbc4d162da83` y sus 52 archivos no versionados.
-No se limpia ni se prepara su índice. La entrega compacta usa la misma base,
-que integra #120 mediante PR #129, en `feat/issue-121-compact-rebuild`.
-Las cuatro fuentes #120 permanecen intactas.
+La base local de `develop` utilizada es
+`5428a2a26284e488aba1a7694237dbc4d162da83`, que integra #120 mediante PR #129.
+Las cuatro fuentes #120 identificadas permanecen intactas. No se modifica
+ningún archivo de la base ajeno a la entrega de #121.
 
-El archivo privado persistente `archivo_issue121_2026-10-15/`, en planificación
-local, conserva un snapshot histórico de **21.864 archivos y 554.479.165 bytes**.
-Se han contrastado de nuevo sus 21.864 originales y 21.864 copias, sin diferencias.
-El SHA-256 de su `snapshot.json` es:
+El archivo persistente en planificación local,
+`archivo_issue121_2026-10-15/`, conserva el snapshot histórico de 21.864 archivos
+y los checkpoints de la corrección. SHA-256 del snapshot original:
+`38af8244cc9a1448738865058ae54b61c00faf0a6555bc4eca1bb1f43c6660fe`.
 
-```text
-38af8244cc9a1448738865058ae54b61c00faf0a6555bc4eca1bb1f43c6660fe
-```
+La verificación de esta reconstrucción contrasta los **41 archivos y
+164.146.067 bytes** del checkpoint
+`compact_execution_2026-10-15/post_execution/`. Su snapshot SHA-256 es
+`779bd7c5965f1c4e989d23976f27a829f8ca55eb01defb7399aaef06c1e61831`.
+Los 19 archivos de su entrega coinciden con los blobs del commit compacto.
+Los tres archivos de corrección se copian sin cambios a su ruta ignorada
+homóloga del repositorio habitual, comprobando sus hashes.
 
-Antes del cálculo se creó un checkpoint nuevo bajo
-`compact_execution_2026-10-15/pre_execution/`, con bytes de los 19 entregables,
-logs e identidad, petición privada del operador y tres fuentes WFDB del
-entorno identificado. Son 29 archivos de árbol y 461.022 bytes, sin duplicar
-el entorno o copiar secretos. SHA-256 de ese snapshot:
-
-```text
-bd28dcc3d718d1a1fd6c0b30f54eef4951b31d1ff70f8f48e28a8745b0b08130
-```
-
-La entrega final, resultados y logs se preservan separadamente en
-`compact_execution_2026-10-15/post_execution/`, verificando cada copia y
-conservando los checkpoints previos. No se borran ni mueven originales.
-La evidencia privada no se versiona. La restauración exige un checkout
-independiente sobre la base identificada, superponer el `tree/` del checkpoint
-elegido y verificar cada SHA con su snapshot. Nunca se restaura encima de los
-originales. Las copias no contienen ECG RAW, anotaciones reales, modelos,
-credenciales o entornos. Permiten recuperar software y evidencia persistida,
-no autorizan repetir mediciones. Se conservan también las fuentes WFDB
-identificadas para documentar el entorno sin reinstalarlo.
+El checkpoint inicial y el previo al cálculo se conservan sin sobrescritura.
+La nueva entrega y sus comprobaciones se identifican por separado bajo
+`final_reconstruction_2026-10-15/` del mismo archivo persistente. Estas copias
+no incorporan ECG RAW, anotaciones reales, modelos, credenciales o entornos.
+La restauración requiere una carpeta independiente y el contraste de cada
+archivo con su snapshot, nunca una superposición destructiva sobre trabajo ajeno.
 
 ## Comandos y verificaciones realizadas
 
-Desde el worktree compacto, con el intérprete existente del repositorio
-original. Los marcadores de ruta siguientes representan esas ubicaciones
-locales y el log privado conserva el comando completo efectivamente ejecutado.
+La entrega anterior ejecutó 231 pruebas en 13,744 s antes de la corrección.
+Ese resultado se conserva como antecedente. La consolidación inicial volvió
+a ejecutar los 231 métodos conservados con cero fallos, errores u omisiones.
+La ejecución final de esta reconstrucción pasa **247 pruebas en 16,743 s**,
+con 0 fallos, 0 errores, 0 omisiones y salida 0. Son los 231 métodos conservados
+más 16 regresiones de recuperación. El oráculo exhaustivo del matcher recorre
+26.569 subcasos dentro de un método, no 26.569 tests adicionales.
+Las tres pruebas de XQRS utilizan arrays fabricados con WFDB real. NUM/SUB
+se prueba con bytes artificiales mediante las primitivas WFDB instaladas.
+Los contadores de accesos y escrituras prohibidos terminan en 0/0.
+
+Las regresiones nuevas comprueban cierres ausentes o contradictorios, integridad,
+procedencia, conservación literal, resúmenes alterados, cambios concurrentes,
+alias e identidad histórica frente a identidad actual. Importación, ayuda,
+identidad y recorrido de recuperación con fixtures se prueban en procesos
+limpios. Estos tiempos son de pruebas, no horas de dedicación o coste científico.
+
+Desde la carpeta habitual y con el intérprete existente:
 
 ```bash
-<interprete-congelado> -B ml/tests/run_issue121_compact_tests.py
+.venv-ritmos/bin/python -B ml/tests/run_issue121_tests.py
+.venv-ritmos/bin/python -B ml/src/rhythm/qrs_rr.py --identity
 ```
 
-**231 pruebas, 0 fallos, 0 errores y 0 omisiones. Salida 0.**
-Ejecución de esta intervención: **13,744 s**, no coste científico ni horas de
-dedicación. Contadores del arnés: accesos prohibidos 0 y escrituras prohibidas 0.
-Tres pruebas llaman a XQRS exclusivamente sobre arrays fabricados, sin ECG real
-ni consumo científico. El oráculo de matching tiene 26.569 subcasos contados
-como un método. Hay pruebas de bordes, G1, errores, NA, máscaras, soporte,
-NUM/SUB, rutas, fallos, interrupciones y publicación exclusiva recuperable.
-Las pruebas de la CLI usan procesos limpios y fixtures con el motor real.
+La comprobación final usa **Ruta A**, exclusivamente lectura. `--historical-root`
+apunta al `tree/` del archivo histórico inicial. Esa raíz aporta metadata,
+contratos y resultados que conservan su identidad anterior a la corrección.
+El archivo del resultado corregido está en la carpeta habitual:
 
 ```bash
-<interprete-congelado> -B ml/src/rhythm/qrs_rr_cli.py   --validate-history --historical-root <carpeta-original>   --expected-implementation c3bdcda371a39be60c51d944f68bd363506ea71abdad327ea07914a4154b9aaa
+.venv-ritmos/bin/python -B ml/src/rhythm/qrs_rr.py --verify-completed \
+  --historical-root <archivo-persistente>/tree \
+  --completed-root ml/reports/rhythm_v1/sprint09/issue121_compact_reference_correction_v1/issue121_xqrs_default_01 \
+  --expected-implementation 2ad9a21b0c838e407273c573410cd814d93f1e0886dfe1e554a64038aae6f774
 ```
 
-**PASS, salida 0**, antes de la corrección. Identificó la población, los
-4.903 reutilizables, los 416 NA originales y QRS 1/2, sin calcular otro gate.
+Se contrastan bytes, hashes canónicos, marcador COMPLETED, identidad ejecutada,
+5.319 IDs, procedencia de las 416 correcciones y 4.903 evaluaciones reutilizadas.
+El gate y sus resúmenes se verifican aritméticamente desde las evaluaciones
+persistidas. No se llama al detector, matcher o decoder ni se abren anotaciones.
+No es una réplica ni una nueva campaña. Un archivo íntegro sin cierre válido,
+una fuente privada ausente o un estado contradictorio producen un error.
+La configuración identifica la corrección completada y la CLI rechaza repetirla.
 
-Comando de la única corrección **ya ejecutada, no debe repetirse**:
+La operación histórica ya ejecutada permanece en el commit compacto y en
+sus logs. **No se vuelve a ejecutar `--correct-references`.** Sus salidas,
+`operation.json`, `result.json` y `COMPLETED.json`, permanecen intactas.
 
-```bash
-<interprete-congelado> -B ml/src/rhythm/qrs_rr_cli.py   --correct-references   --historical-root <carpeta-original>   --references-root <carpeta-original>   --destination <worktree-compacto>/ml/reports/rhythm_v1/sprint09/issue121_compact_reference_correction_v1/issue121_xqrs_default_01   --expected-implementation c3bdcda371a39be60c51d944f68bd363506ea71abdad327ea07914a4154b9aaa   --authorize-reference-correction c3bdcda371a39be60c51d944f68bd363506ea71abdad327ea07914a4154b9aaa
-```
-
-**Salida 0. COMPLETED, FAIL, 5.319 evaluadas y 0 NA.**
-La recuperación posterior fue solo lectura de JSON y hashes, sin volver a
-llamar al detector, matcher, evaluador o gate. El directorio derivado conserva
-`operation.json`, `result.json` y `COMPLETED.json`. La publicación es exclusiva,
-no sobrescribe resultados y no implementa reintentos o reanudación automática.
-
-Los logs, interpretación descriptiva e integridad se reúnen en el directorio
-ignorado `ml/reports/rhythm_v1/sprint09/issue121_compact_execution_01/`.
-El checkpoint previo de reconstrucción se mantiene en
-`ml/reports/rhythm_v1/sprint09/issue121_compact_verification/`.
-La revisión final comprueba JSON, AST, UTF-8, enlaces relativos, privacidad y
-whitespace de todos los entregables nuevos, además de `git diff --check`.
-No se confunden estas verificaciones locales con CI remoto.
+Las comprobaciones nuevas se guardan en
+`ml/reports/rhythm_v1/sprint09/issue121_final_reconstruction/`, ignorado.
+Los logs originales siguen archivados bajo `compact_execution_2026-10-15/`.
+Las verificaciones locales no se presentan como CI remoto.
 
 ## Definition of Done y entrega
+
+```text
+EXECUTION_STATE    = COMPLETED
+EVIDENCE_INTEGRITY = PASS
+SCIENTIFIC_GATE   = FAIL
+RESEARCH_DOD      = PASS
+G1_ENABLED        = false
+DELIVERY_STATE    = LOCAL_VALIDATED_REMOTE_ACCESS_BLOCKED
+```
+
+`--verify-completed` terminó con salida 0 en esta reconstrucción. Conservó
+el resultado canónico `d2d50cf845689e8af6fc51a054f739dee34915b5732f9f1686062db0e99da114`
+y el informe `e9a41d4821b3d7a3a8acb523d204e6138595adc7100e018607a43ff79c136d85`.
+Confirmó 5.319 evaluadas, 4.903 reutilizadas, 416 corregidas y cero NA.
+No produjo nuevas detecciones, reservas, fits o mediciones de costes.
+El campo `new_reserved_attempts=1` dentro del resumen acumulado de #120 se
+refiere a la única reserva histórica de su ledger, no a esta recuperación.
 
 | Requisito de #121 | Estado | Evidencia y alcance |
 | --- | --- | --- |
@@ -586,7 +639,7 @@ No se confunden estas verificaciones locales con CI remoto.
 | Presupuesto máximo de dos configuraciones y sin clasificación | PASS | QRS 1/2, cero fits de clasificador |
 | Tablas por grupo/clase, errores, disponibilidad, fallback y soporte | PASS | Tablas anteriores y JSON con precisión completa |
 | Matching estricto, RR comparables y contabilidad split/merge | PASS | Predicados intactos, denominadores conservados y fixtures |
-| Ventanas semiabiertas, independencia y tratamiento de fallos | PASS | 231 pruebas, incluido oráculo independiente |
+| Ventanas semiabiertas, independencia y tratamiento de fallos | PASS | 247 pruebas PASS, incluido oráculo independiente |
 | Corrección técnica sin ocultar NA o fallos | PASS | 416 corregidas, cero NA, operación COMPLETED |
 | Dictamen explícito contra criterios previos | PASS | Gate científico FAIL por calidad, sin cambiar umbrales |
 | Suspensión de G1 ante FAIL | PASS | `g1_enabled=false`, #122 no iniciada |
@@ -599,9 +652,10 @@ la segunda configuración por iniciativa. Las ramas sin RR siguen siendo
 independientes de esta suspensión.
 
 El commit y la revisión de la PR son una entrega separada del dictamen.
-La rama compacta se prepara contra `develop` con `Refs #121`, sin merge ni
-cierre remoto autorizado. El acceso disponible devolvió repositorio no
-accesible y Git HTTPS sin credenciales utilizables. Se conserva el commit
+La rama final se prepara contra `develop` con `Refs #121`, sin merge ni
+cierre remoto autorizado. El conector devolvió HTTP 404 y `git ls-remote` terminó con salida 128
+por falta de credenciales HTTPS utilizables. No se pudo consultar duplicados
+ni contrastar un `develop` remoto más reciente. Se conserva el commit
 local y se entrega título, cuerpo completo y comando de push manual.
 No se instala ninguna aplicación ni se solicitan permisos institucionales.
 No se afirma PR creada, CI remoto ejecutado o issue cerrada.

@@ -12,9 +12,9 @@ from pathlib import Path
 import struct
 
 from evaluation_guards import digest_json
-from qrs_rr.detector import extract_g1
-from qrs_rr.evaluation import evaluate_qrs, evaluate_rr
-from qrs_rr.reporting import build_campaign_report, gate_implementation_contract
+from xqrs_rr import extract_g1
+from qrs_metrics import evaluate_qrs, evaluate_rr
+from qrs_reporting import build_campaign_report, gate_implementation_contract
 
 
 PEAKS = [0, 360, 720, 1080, 1440]

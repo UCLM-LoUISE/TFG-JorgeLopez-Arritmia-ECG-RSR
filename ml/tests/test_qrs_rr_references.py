@@ -1,23 +1,29 @@
-"""Regresiones de software #121 con datos inventados, nunca ECG real.
+"""Regresiones del decoder y los adaptadores con bytes WFDB fabricados.
 
-Los arrays y bytes se construyen en memoria o directorios temporales de prueba.
-Los métodos XQRS de arrays artificiales no son pilotos ni intentos científicos.
+No se leen anotaciones ni ECG reales. Se conserva el contraste con WFDB.
 """
 from __future__ import annotations
+
 from pathlib import Path
 import sys
-ROOT = Path(__file__).resolve().parents[3]
+
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "ml/src/rhythm"))
 
 from contextlib import ExitStack
-from pathlib import Path
 import struct
-import sys
 import unittest
 from unittest.mock import Mock, patch
 import numpy as np
-from qrs_rr import references as candidate
-from qrs_rr import references as adapter
+import qrs_references as candidate
+import qrs_references as adapter
+from copy import deepcopy
+import hashlib
+import tempfile
+from qrs_rr import QRSDevelopmentReader, ANNOTATIONS
+import qrs_references as historical
+
+
 EOF = b'\x00\x00'
 
 def decoder_word(code, data=0):
@@ -245,17 +251,6 @@ class CandidateAnnotationBytesTests(unittest.TestCase):
                 adapter.prepare_reference_window(raw, decoder_row())
             self.assertEqual(caught.exception.reason, reason)
 
-from contextlib import ExitStack
-from copy import deepcopy
-import hashlib
-from pathlib import Path
-import struct
-import sys
-import tempfile
-import unittest
-from unittest.mock import Mock, patch
-from qrs_rr import references as adapter
-from qrs_rr.history import QRSDevelopmentReader, ANNOTATIONS
 EOF = b'\x00\x00'
 
 def adapter_word(code, delta=0):
@@ -435,15 +430,6 @@ class ReferenceAdapterTests(unittest.TestCase):
         evidence[0]['symbol'] = 'CHANGED'
         self.assertEqual(error.unknown_annotations[0]['symbol'], 'NEW')
 
-from contextlib import ExitStack
-from copy import deepcopy
-from pathlib import Path
-import struct
-import sys
-import unittest
-from unittest.mock import Mock, patch
-from qrs_rr import references as historical
-from qrs_rr import references as adapter
 EOF = b'\x00\x00'
 
 def restricted_word(code, delta=0):
@@ -617,3 +603,7 @@ class CandidateReferenceAdapterTests(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaises(adapter.ReferenceNotEvaluable) as caught:
                 adapter.prepare_reference_window(raw, restricted_row())
             self.assertEqual(caught.exception.reason, reason)
+
+
+if __name__ == "__main__":
+    unittest.main()

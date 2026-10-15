@@ -14,9 +14,8 @@ import math
 import numpy as np
 
 from evaluation_guards import assert_alignment, assert_ids, digest_json
-from .detector import G1_FEATURE_NAMES, extract_g1
-from .evaluation import aggregate_qrs_evaluations
-from .validation import validate_window_evaluation
+from xqrs_rr import G1_FEATURE_NAMES, extract_g1
+from qrs_metrics import aggregate_qrs_evaluations, validate_window_evaluation
 
 
 OUTPUT_FIELDS = frozenset({
