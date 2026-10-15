@@ -1012,6 +1012,48 @@ class CleanProcessTests(unittest.TestCase):
                 self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
                 self.assertNotIn("ForbiddenScientificOperation", process.stderr)
 
+    def test_harness_exit_code_rejects_caught_guard_errors_in_temporary_fixtures(self):
+        # Ejecutar el arnés real en una raíz ficticia con una suite mínima.
+        # Ninguna ruta de sonda corresponde a datos o archivos del proyecto.
+        harness = (ROOT / "ml/tests/run_issue121_tests.py").read_bytes()
+        cases = (
+            ("clean", None, 0, {"forbidden_data_attempts": 0, "forbidden_writes": 0}),
+            ("read", "ml/data/guard_probe.json", 1,
+             {"forbidden_data_attempts": 1, "forbidden_writes": 0}),
+            ("write", "guard_probe.txt", 1,
+             {"forbidden_data_attempts": 0, "forbidden_writes": 1}),
+        )
+        for action, relative, expected_exit, counters in cases:
+            with self.subTest(action=action), tempfile.TemporaryDirectory(
+                    prefix="issue121_harness_guard_fixture_") as directory:
+                fixture_root = Path(directory)
+                tests = fixture_root / "ml/tests"
+                tests.mkdir(parents=True)
+                script = tests / "run_issue121_tests.py"
+                script.write_bytes(harness)
+                probe = fixture_root / relative if relative else None
+                body = "        pass\n" if probe is None else (
+                    "        try:\n"
+                    f"            with Path({str(probe)!r}).open({'r' if action == 'read' else 'x'!r}):\n"
+                    "                pass\n"
+                    "        except PermissionError:\n"
+                    "            pass\n"
+                )
+                (tests / "test_qrs_rr_core.py").write_text(
+                    "from pathlib import Path\nimport unittest\n"
+                    "class GuardProbe(unittest.TestCase):\n"
+                    "    def test_caught_guard(self):\n" + body, encoding="utf-8")
+                for name in ("test_qrs_rr_references.py", "test_qrs_rr_workflow.py"):
+                    (tests / name).write_text("", encoding="utf-8")
+                process = self.run_python((str(script),))
+                self.assertEqual(process.returncode, expected_exit, process.stdout + process.stderr)
+                summary = json.loads(process.stdout.strip().splitlines()[-1])
+                self.assertEqual(summary["tests_run"], 1)
+                self.assertEqual((summary["failures"], summary["errors"], summary["skipped"]), (0, 0, 0))
+                self.assertEqual(summary["guards"], counters)
+                if probe is not None:
+                    self.assertFalse(probe.exists())
+
     def test_complete_fixture_pipeline_in_clean_process_without_global_profiler(self):
         code = """
 from pathlib import Path

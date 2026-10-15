@@ -392,8 +392,9 @@ ventanas tras observar su calidad.
 | validation | 1.019/1.019 | 135/135 | 0 | PASS | PASS |
 
 Se cumple `100*(U0*N1+U1*N0) <= N0*N1` en cada split, con U0=U1=0.
-El límite de pérdida del techo de balanced accuracy es 0, no una estimación de
-rendimiento del clasificador. Cada celda original grupo/clase conserva su
+La pérdida observada del techo de balanced accuracy por indisponibilidad es 0,
+dentro del máximo aprobado de 0,005. No es una estimación del rendimiento del
+clasificador. Cada celda original grupo/clase conserva su
 soporte completo, coincidente con las ventanas de la tabla QRS.
 
 AFIB de train: **111 (201_202) + 169 (210) + 2 (222) = 282** en tres grupos.
@@ -564,13 +565,30 @@ archivo con su snapshot, nunca una superposición destructiva sobre trabajo ajen
 La entrega anterior ejecutó 231 pruebas en 13,744 s antes de la corrección.
 Ese resultado se conserva como antecedente. La consolidación inicial volvió
 a ejecutar los 231 métodos conservados con cero fallos, errores u omisiones.
-La ejecución final de esta reconstrucción pasa **247 pruebas en 16,743 s**,
+La reconstrucción anterior pasó **247 pruebas en 16,743 s**,
 con 0 fallos, 0 errores, 0 omisiones y salida 0. Son los 231 métodos conservados
 más 16 regresiones de recuperación. El oráculo exhaustivo del matcher recorre
 26.569 subcasos dentro de un método, no 26.569 tests adicionales.
 Las tres pruebas de XQRS utilizan arrays fabricados con WFDB real. NUM/SUB
 se prueba con bytes artificiales mediante las primitivas WFDB instaladas.
 Los contadores de accesos y escrituras prohibidos terminan en 0/0.
+
+La revisión posterior M1/M2 corrige la distinción entre pérdida observada y
+máximo aprobado, y exige contadores de guardas a cero para que el arnés termine
+con éxito. La nueva ejecución local pasa **248 pruebas en 16,438 s**, sin fallos,
+errores ni omisiones, con salida 0 y contadores del arnés principal 0/0.
+El método adicional tiene tres subcasos en procesos y raíces ficticias:
+ejecución limpia, lectura denegada capturada y escritura denegada capturada.
+Comprueba salidas 0/1/1 y los contadores esperados de cada proceso hijo.
+Los dos últimos subcasos fallaban antes de corregir el arnés. Sus rutas no son
+datos reales y no se consuma ninguna lectura o escritura denegada.
+
+La revisión externa ejecutó una selección de 192 métodos con un sustituto de
+importación de WFDB. No se suma a estas 248 pruebas ni sustituye su ejecución
+local con WFDB real. Producción, configuración y resultados científicos no
+cambian. No se repite la campaña ni la corrección o su recuperación completa.
+Los logs de esta revisión se conservan en
+`ml/reports/rhythm_v1/sprint09/issue121_review_M1_M2/`, ignorado.
 
 Las regresiones nuevas comprueban cierres ausentes o contradictorios, integridad,
 procedencia, conservación literal, resúmenes alterados, cambios concurrentes,
@@ -639,7 +657,7 @@ refiere a la única reserva histórica de su ledger, no a esta recuperación.
 | Presupuesto máximo de dos configuraciones y sin clasificación | PASS | QRS 1/2, cero fits de clasificador |
 | Tablas por grupo/clase, errores, disponibilidad, fallback y soporte | PASS | Tablas anteriores y JSON con precisión completa |
 | Matching estricto, RR comparables y contabilidad split/merge | PASS | Predicados intactos, denominadores conservados y fixtures |
-| Ventanas semiabiertas, independencia y tratamiento de fallos | PASS | 247 pruebas PASS, incluido oráculo independiente |
+| Ventanas semiabiertas, independencia y tratamiento de fallos | PASS | 248 pruebas PASS, incluido oráculo independiente |
 | Corrección técnica sin ocultar NA o fallos | PASS | 416 corregidas, cero NA, operación COMPLETED |
 | Dictamen explícito contra criterios previos | PASS | Gate científico FAIL por calidad, sin cambiar umbrales |
 | Suspensión de G1 ante FAIL | PASS | `g1_enabled=false`, #122 no iniciada |

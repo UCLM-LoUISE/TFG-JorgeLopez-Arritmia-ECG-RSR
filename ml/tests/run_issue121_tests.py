@@ -59,4 +59,6 @@ if __name__ == "__main__":
         "classification_fits": 0,
         "scope": "fabricated inputs; real WFDB detector only on three fabricated arrays",
     }, sort_keys=True))
-    raise SystemExit(0 if result.wasSuccessful() and not result.skipped else 1)
+    # Capturar PermissionError dentro de una prueba no valida el intento denegado.
+    success = result.wasSuccessful() and not result.skipped and not any(COUNTERS.values())
+    raise SystemExit(0 if success else 1)
