@@ -1,0 +1,148 @@
+{
+  "architecture": {
+    "activation": "gelu",
+    "attention": {
+      "attn_mask": null,
+      "batch_first": true,
+      "dropout": 0.1,
+      "is_causal": false,
+      "key_padding_mask": null,
+      "need_weights": false
+    },
+    "batch_norm": {
+      "affine": true,
+      "axis": "B,D,L",
+      "eps": 1e-05,
+      "momentum": 0.1,
+      "track_running_stats": true
+    },
+    "channels": 1,
+    "d_ff": 128,
+    "d_model": 64,
+    "dtype": "float32",
+    "encoder_initialization": "deepcopy_of_one_initialized_block",
+    "expected_trainable_parameters": 758274,
+    "ffn_dropout": 0.1,
+    "flatten_features": 230400,
+    "head_dim": 16,
+    "heads": 4,
+    "layers": 2,
+    "length": 3600,
+    "normalization": "identity_no_amplitude_transform",
+    "output_logits": 2,
+    "positions": {
+      "dropout": 0.1,
+      "high": 0.02,
+      "initialization": "uniform",
+      "kind": "learnable",
+      "low": -0.02,
+      "shape": [
+        1,
+        3600,
+        64
+      ]
+    },
+    "post_encoder": [
+      "GELU",
+      "Dropout(0.1)",
+      "Flatten(B,L,D)",
+      "Linear"
+    ],
+    "post_encoder_dropout": 0.1,
+    "projection_bias": true,
+    "projection_scale": 8.0,
+    "residual_dropout": 0.1
+  },
+  "attempt_id": "issue126_tst_smoke_01",
+  "batch": 1,
+  "classes": {
+    "AFIB": 1,
+    "N": 0
+  },
+  "config_hash": "f78457ef4e14827df4f744b1eea027a1052c4b531b6b86904b3c60a7cab19dfc",
+  "configuration_id": "tst_zerveas_supervised_v1",
+  "contract_sha256": "87f5f14668a167211754f4be03ec0173afcca6598b47de5dc2d59840840e6e4c",
+  "determinism": {
+    "algorithms": true,
+    "amp": false,
+    "cublas_workspace_config": ":4096:8",
+    "cudnn_benchmark": false,
+    "cudnn_deterministic": true,
+    "matmul_precision": "highest",
+    "mha_fastpath": false,
+    "sdpa": "MATH_ONLY",
+    "tf32": false,
+    "warn_only": false
+  },
+  "family": "TST_Zerveas",
+  "fixture": {
+    "clinical_signal": false,
+    "dtype": "float32",
+    "fixture_id": "ISSUE126-FABRICATED-TECHNICAL-01",
+    "formula": "(arange(3600) % 31 - 15) / 16",
+    "minibatches": 1,
+    "physical_unit": "not_physically_calibrated",
+    "shape": [
+      1,
+      3600,
+      1
+    ],
+    "source": "fabricated",
+    "target": 0
+  },
+  "issue": 126,
+  "maximum_process_rss_bytes": 10737418240,
+  "maximum_wall_seconds": 900,
+  "minimum_cuda_free_bytes": 4294967296,
+  "minimum_ram_available_bytes": 4294967296,
+  "normalization": "identity_no_train_or_validation_statistics",
+  "optimizer": {
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "eps": 1e-08,
+    "foreach": false,
+    "fused": false,
+    "lr": 0.001,
+    "name": "AdamW",
+    "weight_decay": 0,
+    "zero_grad_set_to_none": true
+  },
+  "policy_sources": [
+    "https://docs.pytorch.org/docs/2.10/generated/torch.nn.attention.sdpa_kernel.html",
+    "https://docs.pytorch.org/docs/2.10/generated/torch.nn.functional.scaled_dot_product_attention.html",
+    "https://docs.pytorch.org/docs/2.10/notes/randomness.html"
+  ],
+  "recipe_ref": "mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+  "reload_tolerance": 1e-06,
+  "retries_authorized": 0,
+  "s10_fit": "NOT_AUTHORIZED_YET",
+  "schema_version": "1.0.0",
+  "science_fit": "NOT_PERFORMED",
+  "seed": 42,
+  "signal_identity": {
+    "channel": "MLII",
+    "contract": "ecg_signal_inference/1.0.0",
+    "contract_path": "docs/architecture/issue_94_contrato_senal_procesamiento_inferencia.md",
+    "contract_sha256": "3d1da81234562131df6228e6ca49e45b4699d469cc65872ad2c8e48155f25eb9",
+    "dataset_id": "mitbih_original",
+    "dataset_version": "1.0.0",
+    "fs_hz": 360,
+    "length": 3600,
+    "role": "intended_future_physical_profile_not_a_claim_about_fabricated_input",
+    "unit": "mV"
+  },
+  "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+  "train_minibatch": "NOT_REQUESTED",
+  "upstream": {
+    "adaptation": "independent_implementation_of_supervised_topology_not_bitwise_replication",
+    "code_url": "https://github.com/gzerveas/mvts_transformer/blob/823935f1657d04503cd412e1f30d58a20f37e0f5/src/models/ts_transformer.py",
+    "commit": "823935f1657d04503cd412e1f30d58a20f37e0f5",
+    "license": "MIT",
+    "license_url": "https://github.com/gzerveas/mvts_transformer/blob/823935f1657d04503cd412e1f30d58a20f37e0f5/LICENSE",
+    "paper_doi": "10.1145/3447548.3467401",
+    "review_date": "2026-10-16"
+  },
+  "watchdog_poll_seconds": 0.2
+}
