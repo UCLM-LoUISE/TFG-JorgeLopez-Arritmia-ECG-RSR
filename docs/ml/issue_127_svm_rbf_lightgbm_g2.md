@@ -1,0 +1,447 @@
+# Issue #127 — SVM RBF y LightGBM sobre G2: preparación de Fase A
+
+**Fecha:** 16/10/2026. **Rama:** `feat/issue-127-svm-rbf-lightgbm-g2`. **Base esperada:** `develop`, `9ce2423`, integración de #126 mediante PR #133.
+
+**Estado vigente al 17/10/2026:** `ISSUE127_PHASE_A_ACCEPTED_READY_FOR_B_DECISION`. Aceptación técnica de la ingeniería de Fase A, según la revisión de §14. Configuraciones y manifiesto continúan `DRAFT`, con `sealed=false`; `B_AUTHORIZED=NO`. No se autoriza reservar, entrenar o medir con señales reales y #127 no está terminada.
+
+> Los apartados 1–13 conservan el checkpoint histórico H11 del 16/10, incluidas sus identidades, pruebas y pendientes de aquella fecha. La revisión del 17/10 completa la preparación de la comparación y del método integral en §14. Las latencias científicas integrales siguen sin medirse. Las identidades actuales y sus diferencias respecto a H11 están en §14; no se reescribe el manifiesto H11 conservado.
+
+## 1. Objetivo y autoridades
+
+Preparar una única referencia de margen SVM RBF y una de boosting LightGBM, ambas sobre las seis características G2 congeladas. El objetivo posterior es ampliar mecanismos de clasificación bajo condiciones comparables, sin exigir superar las referencias existentes ni buscar hiperparámetros a partir de validation.
+
+Autoridades locales:
+
+- [#92: protocolo](issue_92_protocolo_ritmos_ecg.md), especialmente soporte, agrupación, pureza, temporalidad y reserva de test.
+- [#95: candidatos y presupuesto](issue_95_candidatos_entorno_ritmos.md), §§3–4 y §§9–10: pipeline SVM, LightGBM CPU, cotas, smoke, promoción y costes.
+- [#103: construcción y duración](issue_103_dataset_desarrollo_ritmos.md), §§Q–R: G2, preparación, poblaciones e identidades.
+- [#104: preparación](issue_104_preparacion_perfiles_ecg.md): identidad MLII/mV/360 Hz y separación del filtro visual.
+- [#105: comparación publicada y propia](issue_105_metodos_publicados_comparacion_propia.md), §§7–9: G1 condicionado y ramas sin RR independientes.
+- [#109: referencias históricas](issue_109_referencias_iniciales_cierre.md): RF reutilizado y único Dummy, preservados.
+- [#120: infraestructura](issue_120_preregistro_evaluacion_reproducible.md): evaluador, guardas, contabilidad y coste.
+- [#123: FCN](issue_123_fcn_inicial_ritmos.md): referencia congelada; no aporta pesos ni normalización a los nuevos clásicos.
+- [#126: TST](issue_126_tst_zerveas_topologia_recursos.md): smoke histórico y verificación independiente del saldo futuro.
+
+El plan aprobado de Sprint 09, bloque S9-08/#127, mantiene P1, M, SHOULD y 3–5 h **estimadas** para las dos configuraciones base. Su alcance exige hasta dos smokes iniciales y dos fits, sin ajustes adicionales. La fase actual es un paso previo de ingeniería y no consume esos cupos.
+
+La consulta remota de #127 no resultó accesible (404). El contenido se contrastó con el bloque S9-08 del plan local aprobado, `sprint09_plan_aprobado_2026-10-13.md`; no se afirma una nueva lectura de la issue o de sus comentarios en GitHub.
+
+El gate de calidad de #121 mantiene G1 suspendido y #122 no ejecutada. Esta dependencia no impide trabajar sobre G2. No se añade QRS/G1/G3 ni se modifica el alcance de esas issues.
+
+## 2. Qué se hereda y qué se propone ahora
+
+| Decisión | Autoridad previa | Concreción nueva de Fase A |
+|---|---|---|
+| SVM RBF y scaler | #95 §3; scaler solo train y `probability=False` | C=1, gamma=scale, tol=0,001, shrinking, caché 200 MB y restantes parámetros explícitos |
+| Iteraciones SVM | #95 §9.2: máximo 20.000 | Se fija esa cota; no aumentarla tras no convergencia |
+| LightGBM CPU | #95 §3 | 15 hojas, learning rate 0,05, balance mediante ratio train y parámetros completos del wrapper |
+| LightGBM y parada | #95 §9.2: máximo 500, posible early stopping 30 con métrica primaria | Se activa para cribado sobre macro-F1 operacional no ponderada; desactiva métrica nativa; primer empate conserva primera iteración |
+| Recursos | #95 §10 y #120: 7.200 s y RSS 10 GiB | CPU con cuatro hilos objetivo y mínimo de 4 GiB RAM disponible antes de reservar; este mínimo es propuesta nueva, no una cifra atribuida a #95 |
+| Smoke | #95 §9.2: fabricados y después lote pequeño de train | 64 filas fabricadas y 32 filas train predefinidas: primeras 16 por clase, unión en orden original |
+| Reintentos | #127: cero ajustes adicionales y presupuesto acotado | Cero retries autorizados, aunque existan dos globales no consumidos |
+
+No se ha identificado una configuración numérica previa contradictoria. Las propuestas se fijan antes de cualquier resultado nuevo de validation y permanecen sujetas a revisión independiente. Cambiar una configuración después de sellar exigirá una decisión explícita, sin sobrescribir el intento previo.
+
+## 3. Preregistros DRAFT
+
+- [SVM RBF G2 v1](../../ml/configs/rhythm_v1/svm_rbf_g2_v1.json).
+- [LightGBM G2 v1](../../ml/configs/rhythm_v1/lightgbm_g2_v1.json).
+
+Cada JSON declara familia, seed, población, representación, balance, scores, límites, entorno, política de smoke, presupuesto y estado sin autorización para Fase B. `config_hash` es SHA-256 del JSON UTF-8 con claves ordenadas, separadores compactos, `ensure_ascii=False` y `allow_nan=False`, excluyendo únicamente el propio campo. Las referencias de archivos usan SHA-256 de sus bytes.
+
+| Configuración | Hash canónico DRAFT |
+|---|---|
+| `svm_rbf_g2_v1` | `f36046aa98400406c7667711b0243ce00dcd5f1c222433d9ff67328b39119f91` |
+| `lightgbm_g2_v1` | `8db7611fcca60993401be2cb39efefef488768df0051c3c6bb2d2723d2b4ebfb` |
+
+El [manifiesto de Fase A](../../ml/configs/rhythm_v1/classical_g2_phase_a_manifest_v1.json) registra código, configs, pruebas, entorno, autoridades y snapshot del ledger. Hash canónico: `be73452e2dc4aaad0be51e9e65219e4f572d04fe9cd525c4440f76d2a4416609`. SHA-256 de sus bytes: `1a4704c2ec9fb75d8245a2a1921eee3b06e07f4bde4256ebc041e3dc57c543e1`.
+
+| Implementación | SHA-256 de archivo |
+|---|---|
+| `classical_g2_data.py` | `7898cd43e0b7012f3e417b6d8e507f77df56714319bc5e95712f709a460537a3` |
+| `classical_g2_models.py` | `d5251b79e8388bead731938c21250a5c14804c295e8b42f2cafe0b98a7cf5a08` |
+| `classical_g2_workflow.py` | `6de4a790263b46254e9ac8be7a49618e9625eb7a250473d63e627e0d1bbff88c` |
+| `classical_g2_experiment.py` | `953a572d1b2747be517697e9d8965283a9faacab747e7b46501acb347d6aeae2` |
+
+Estas identidades se registran aparte para evitar un hash circular entre código y configuración. El documento de informe no participa en el hash del manifiesto. Un manifiesto de ingeniería DRAFT no sustituye al futuro sellado anterior a una reserva real.
+
+Entorno inspeccionado sin instalar o actualizar paquetes: Python 3.12.3, NumPy 2.4.4, SciPy 1.17.1, scikit-learn 1.8.0, LightGBM 4.6.0, joblib 1.5.3, psutil 7.2.2 y threadpoolctl 3.6.0. Se explicitan los parámetros del wrapper sklearn; los defaults nativos de LightGBM se vinculan a su versión 4.6.0 y la evidencia futura deberá conservar también `booster.params`. No se promete reproducibilidad binaria entre plataformas distintas.
+
+## 4. Datos y separación de información
+
+Se conserva MIT-BIH original 1.0.0, canal MLII, mV, 360 Hz, ventanas completas puras de 10 s/3.600 muestras, stride 3.600 y rejilla de origen 0 por registro. Las fuentes y relojes no se concatenan. N=0 y AFIB=1; ritmo N no equivale a paciente sano. RAW se conserva y el filtro visual no modifica la receta científica.
+
+G2 mantiene el orden `std`, `median`, `iqr`, `rms`, `robust_range`, `mean_abs_diff`, `float64` y finitud. Referencia: `g2_simple_ecg_v1/1.0.0/sha256:4b7f23370891be7ddf07db8aa3fbe090b1251b87be25543b9d7c983db63f96ee`. No se recalcula G2 de desarrollo ni se regeneran arrays para entrenar.
+
+| Población fija | Total | N | AFIB | Grupos |
+|---|---:|---:|---:|---:|
+| Train 10 s | 4.165 | 3.883 | 282 | 27 |
+| Validation común | 1.154 | 1.019 | 135 | 8 |
+
+Train AFIB: 201/202=111, 210=169 y 222=2. Validation AFIB: 203=126 y 217=9. Las ventanas no son sujetos independientes; 126/135 AFIB de validation proceden de 203. Se mantienen las limitaciones de soporte y no se reemplazan sujetos.
+
+El [manifest B](../../ml/data/manifests/rhythm_duration_comparison_v1.json) identifica cuatro arrays oficiales `10s_{train,common_validation}_{X,y}.npy` y `window_references.json`. Las configuraciones copian sus hashes declarados. En Fase A los arrays no se abren ni se cargan para validar los modelos. Su lectura futura requerirá primero comprobar contrato, manifest, allowlist, identidad, etiquetas/IDs/grupos y SHA-256, y después `np.load(..., allow_pickle=False)`.
+
+El [lector G2](../../ml/src/rhythm/classical_g2_data.py) conserva las guardas de #120. X es exclusivamente `(N,6)`; etiquetas, grupos, ID, registro, tiempo, edad y anotaciones quedan separados. Se exige el orden original autorizado y no se realinean automáticamente filas o predicciones discrepantes. No hay acceso a test, ECG propio/ADC, RAW, anotaciones WFDB ni artefactos de #85.
+
+## 5. Modelos, selección y scores
+
+Los [adaptadores CPU](../../ml/src/rhythm/classical_g2_models.py) utilizan componentes instalados y la evaluación operacional existente. No cargan datos implícitos ni reservan intentos al importarlos.
+
+**SVM:** `Pipeline([('scaler', StandardScaler()), ('svc', SVC(...))])`. Scaler con `copy=True`, `with_mean=True`, `with_std=True`, ajustado exclusivamente con train y serializado junto al clasificador. Se verifican forma, orden, estadísticas aprendidas y finitud. Balance `n_train/(2*n_train_clase)` a través de `class_weight='balanced'`, sin pesos adicionales ni remuestreo.
+
+SVC fija C=1, RBF, gamma=scale, probability=False, max_iter=20.000, tol=0,001, shrinking=True y caché 200 MB. Los defaults irrelevantes para RBF también se documentan: degree=3, coef0=0, decision_function_shape=ovr, break_ties=False y verbose=False. Seed 42 queda registrada; `random_state` no introduce aleatoriedad relevante de estimación de probabilidades con `probability=False`.
+
+Las etiquetas proceden de `predict`. El score AFIB es `decision_function`, margen no calibrado con clases `[0,1]`; no se usa `predict_proba` ni se ajusta un umbral. `fit_status_`, `n_iter_`, `n_support_`, `ConvergenceWarning` y mensajes se conservan. No converger impide promocionar, conserva consumo y no permite otro fit con más iteraciones.
+
+**LightGBM:** binario CPU, gbdt, 500 estimadores como cota, learning rate 0,05, 15 hojas, min_child_samples=20, max_depth=-1, min_split_gain=0, reg_alpha=reg_lambda=0, subsample=colsample_bytree=1, seed 42 y n_jobs=4. Se conservan min_child_weight=0,001, subsample_for_bin=200.000, subsample_freq=0 e importance_type=split. No se introduce búsqueda de parámetros nativos.
+
+Único balance: `scale_pos_weight=n_train_N/n_train_AFIB`, calculado al ajustar exclusivamente sobre train autorizado. `class_weight=None`, `is_unbalance=False`, ningún sample_weight ni remuestreo adicional. El valor esperado de train completo procede de los conteos históricos 3883/282; no se aprende con validation.
+
+En el futuro fit, `metric='None'` es la cadena literal que desactiva métricas nativas. Un callback verifica que la única observación es `validation/macro_f1`; `early_stopping(30, first_metric_only=True, min_delta=0.0)` conserva la primera iteración en empates. La macro-F1 es operacional y no ponderada. El callback de métrica usa AFIB si `p > 0.5`, con N en empate exacto, igual que `predict`. La aparición de `binary_logloss` invalida esta ruta antes de seleccionar.
+
+Las etiquetas finales proceden de `predict`; `predict_proba[:,1]` es un score de tipo probabilidad **no calibrado**, especialmente por el balance de clases. No representa riesgo clínico. Se conservan best_iteration_, n_estimators_, evals_result_, versiones y avisos, incluidos mensajes sin split. Validation interviene legítimamente en la selección dentro de este fit: su resultado no es una evaluación final independiente.
+
+## 6. Smoke y contabilidad futuros
+
+La única invocación smoke por familia contiene dos subcomprobaciones técnicas consecutivas: primero el fixture fabricado de 64 filas y luego 32 filas de train. Cada subcomprobación crea un estimador fresco, sin conservar sus pesos para el fit científico. Se prueban forma, finitud, ajuste mínimo, predict y recarga. Sus resultados no seleccionan hiperparámetros ni se presentan como rendimiento de generalización.
+
+El fixture usa `X=(arange(384).reshape(64,6)%31-15)/16`, float64, e `y=arange(64)%2`. Es una construcción de software, sin simulación fisiológica. El sublote toma las primeras 16 filas de cada clase del índice autorizado y conserva su orden original conjunto; sus IDs deben sellarse antes de reservar. No usa validation ni selecciona ventanas favorables. LightGBM técnico no utiliza early stopping ni selección por métrica; mantiene la cota de 500 iteraciones y nunca recibe validation en esa fase.
+
+Cada fase futura debe identificar código, configuración, entorno, población y snapshot del ledger antes de reservar, usar un ID único y conservar `RESERVED → STARTED → terminal`. Un fallo posterior a reserva consume presupuesto. Una recuperación administrativa no relanza modelos ni reutiliza ID. Las escrituras deben ser atómicas, los artefactos create-only y la concurrencia controlada. Ninguna reserva se ejecuta en Fase A.
+
+El [control de intentos](../../ml/src/rhythm/classical_g2_workflow.py) concentra esas operaciones reutilizando `AttemptLedger`. La [CLI](../../ml/src/rhythm/classical_g2_experiment.py) debe denegar por defecto `--prepare`, `--smoke` y `--fit`; su apertura posterior exige autorización de Fase B y un sello revisado. Las opciones de usuario no pueden alterar hiperparámetros, umbral, split o rutas de datos.
+
+Secuencia prevista exclusivamente para una Fase B autorizada, que **no se ejecuta en esta revisión**:
+
+```bash
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --prepare svm --kind smoke
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --smoke svm
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --prepare svm --kind fit
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --fit svm
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --prepare lightgbm --kind smoke
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --smoke lightgbm
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --prepare lightgbm --kind fit
+.venv-ritmos/bin/python -B ml/src/rhythm/classical_g2_experiment.py --fit lightgbm
+```
+
+Cada paso depende del permiso correspondiente, de la conservación de identidades y del resultado legítimo del anterior. La lista no constituye una autorización ni una orden de ejecución automática.
+
+| Categoría | Saldo declarado anterior | Consumo autorizado Fase A | Proyección máxima tras ambas familias en Fase B |
+|---|---:|---:|---:|
+| Fits científicos | 4/36 | 0 | 6/36 |
+| Smokes | 2/11 | 0 | 4/11 |
+| Retries globales | 0/2 | 0 | 0/2 |
+| QRS | 1/2 | 0 | 1/2 |
+
+La proyección es condicional, no una ejecución efectuada. Si un smoke falla, no habilita el fit de su familia. Un resultado adverso válido del fit se conserva. Los intentos históricos RF/Dummy/FCN/TST no se repiten y las categorías no son intercambiables.
+
+Los límites futuros son 7.200 s y 10 GiB RSS con supervisor capaz de terminar el proceso. Se observa el RSS del único worker, incluidos sus hilos, cada 50 ms; ese máximo muestreado puede omitir picos entre sondeos. Si no se obtiene ninguna muestra, se registra `sampled_peak_rss_bytes=null`, `rss_samples=0` y `rss_observation_status=NOT_MEASURED`, sin inventar un pico cero. El worker del fit comunica por separado su máximo `getrusage` cuando puede finalizar. No se promete contabilizar descendientes arbitrarios: estos adaptadores usan hilos, sin una granja de procesos. Se bloquea antes de reserva si no hay al menos 4 GiB disponibles. Esta cifra mínima es una nueva guarda propuesta, no una predicción de consumo ni una garantía de viabilidad. No se cambia después de observar un fallo sin revisión explícita.
+
+El futuro registro privado `phase_b_authorization.json`, bajo el directorio ignored de informes de #127, deberá identificar `issue=127`, `phase=B`, `approved=true`, `approved_by`, `implementation_manifest_hash`, los `config_hashes` por familia y la lista exacta de `attempt_ids` autorizados. No existe como resultado de esta fase. Su formato es una guarda de aplicación, no una firma digital ni un sustituto de la autorización expresa del operador. `--prepare` crea un sello separado sin reservar; `--smoke` o `--fit` reservan únicamente después de validarlo y contrastar el snapshot del ledger. La política de IDs solo admite un smoke y un fit por familia.
+
+La recuperación verifica hashes de resultado, supervisor y artefactos antes de recuperar un `COMPLETED`; no carga estimadores ni genera predicciones. Un proceso activo o de estado desconocido bloquea la recuperación. Un worker huérfano sin telemetría final queda interrumpido y no se repite. Se conservan diagnósticos y el estimador parcial disponible si el backend falla; ninguna de esas evidencias promociona el intento.
+
+La revisión H6–H8 añade observaciones de precheck secuenciadas y encadenadas por SHA, recuperación tipada de JSON inválido y contraste del wall observado al terminar. Estas observaciones administrativas no autorizan volver a ejecutar un intento reservado; su detalle y sus regresiones se registran en §11.
+
+Inmediatamente antes de reservar, y bajo el lock de campaña, se vuelven a comprobar los hashes de los arrays autorizados y, para un fit, la evidencia completa del smoke de esa misma configuración/implementación. Una corrupción entre `--prepare` y la ejecución bloquea sin consumo. El worker del fit vuelve a exigir ese smoke antes de cargar matrices. La corrupción o interrupción posterior a reserva conserva el consumo.
+
+## 7. Evaluación y coste preparados
+
+La futura evaluación usa `evaluate_windows` de #120 sobre las 1.154 ventanas, sus etiquetas/grupos separados y su identidad esperada. Conserva macro-F1 primaria, balanced accuracy, recall AFIB, especificidad N, confusión 2×3, indisponibilidad, cobertura y resultados por grupo. Un fallo genuino no se convierte en N, no se elimina por conveniencia ni se rellena con NaN transformado en cero.
+
+La comparación con Dummy, RF-G2 y FCN requiere igualdad de población, soporte temporal y protocolo; no necesita entrenarlos o predecirlos otra vez. La interfaz `compare_persisted_evaluations` recibe informes operacionales normalizados e identidades externas verificadas; comprueba hashes, IDs, orden, etiquetas/grupos, denominadores y confusiones, y copia las métricas persistidas sin recalcularlas, ordenar un ranking o afirmar superioridad. Los resúmenes históricos 2×2 requieren una adaptación explícita auditada antes de usar esa interfaz: no se infiere su identidad ni se inventa detalle por grupo. No se han cargado ni comparado resultados científicos históricos mediante esta interfaz durante Fase A.
+
+El coste sigue #120: 100 IDs prefijados, batch 1, diez calentamientos sobre los primeros diez IDs de la política, mediana y p95. Latencia completa incluye preparación identidad, extracción G2, transformación intrínseca si existe y predictor; model-only y fit se declaran por separado. No se sustituye latencia completa por la inferencia sobre G2 ya precalculado. El runner preparado mide el ajuste y las llamadas sobre G2 precalculado; conserva la latencia completa y el tamaño desplegable completo como `NOT_MEASURED`, con registro `PARTIALLY_MEASURED`. El tamaño del fichero del estimador/pipeline sí se mide, sin equipararlo al inventario desplegable de preparación, G2 y configuración.
+
+Medir el recorrido completo necesita una futura decisión explícita sobre el lector autorizado de ventanas de desarrollo, antes del sellado correspondiente. No se amplía silenciosamente esta fase para abrir señales. **Gate explícito previo a una Fase B:** completar y revisar el método de coste entero y la adaptación/comparación de históricos auditados, o autorizar formalmente una ejecución parcial con esos pendientes destinados a S10. Si se autoriza el runner actual, su resultado de costes será parcial y no acreditará por sí solo el criterio de costes completos de la issue. Ninguna de las dos rutas permite declarar completa la DoD de #127 mientras falten esas evidencias. La comparación normalizada y la política de costes están preparadas; la adaptación de históricos y la medición completa permanecen pendientes.
+
+CPU implica CUDA `NOT_APPLICABLE` con razón, no cero inventado. Modelos y transformaciones se serializan con hash/tamaño y recarga comprobada. Un registro sin campos aplicables completos conserva `PARTIALLY_MEASURED`; las plantillas de Fase A permanecen `TEMPLATE_NOT_EXECUTED`. Los tiempos de fixtures no estiman el coste científico.
+
+## 8. Validación de ingeniería
+
+Comando final ejecutado:
+
+```bash
+.venv-ritmos/bin/python -B ml/tests/run_issue127_safe_tests.py
+```
+
+Resultado final tras H11: **522 tests distintos PASS; 0 fallos, 0 errores y 0 omisiones; salida 0**. Se deduplican por ID, sin sumar pasadas anteriores. Tiempo de esta batería: 67,846 s, únicamente coste de verificación de software; no es coste ni dedicación científica.
+
+| Batería | Tests distintos | Resultado |
+|---|---:|---|
+| Nuevos #127: datos y comparación | 43 | PASS |
+| Nuevos #127: adaptadores de modelos | 27 | PASS |
+| Nuevos #127: ciclo de intento y supervisor | 59 | PASS |
+| Nuevos #127: integración y CLI | 28 | PASS |
+| Regresiones #120, incluidas #103/#109 | 188 | PASS |
+| Regresiones FCN #123 | 79 | PASS |
+| Regresiones TST #126 | 98 | PASS |
+| **Total** | **522** | **PASS** |
+
+El [arnés](../../ml/tests/run_issue127_safe_tests.py) registra `forbidden_operations=[]`, `cuda_attempts=[]` y `cuda_initialized=false`. Protege también los 19 lanzamientos de hijos Python y los procesos fork de fixtures. Solo permite las lecturas científicas de metadata enumeradas: los dos índices de desarrollo, los dos JSON de consumo histórico y el ledger actual, todos en lectura. Niega escrituras en el repositorio, ECG, arrays reales, anotaciones, test, capturas y modelos históricos. El arnés no es un sandbox de sistema operativo.
+
+Una primera batería de 457 casos detectó 11 fallos y un error de integración del propio arnés: importaba Torch antes de pruebas de import frío, instalaba tarde la guarda de procesos, no permitía metadata histórica autorizada y cambiaba el tipo de excepción de un tensor no CPU. Se corrigió exclusivamente el nuevo arnés, sin modificar las suites congeladas. Después se añadieron tres regresiones de prerrequisitos antes de reserva. La pasada de 460 fue el checkpoint anterior a la auditoría H6–H8. La pasada de 489 fue el checkpoint H6–H8; la de 518 corresponde a H9–H10 y la de 522 a H11; no se suman ejecuciones repetidas.
+
+Los avisos de convergencia SVM y de backend están cubiertos por fixtures dirigidos; se conservan junto a stdout/stderr y diagnósticos. No existen avisos ni resultados científicos nuevos de desarrollo. Las simulaciones de ajuste CPU no se presentan como smoke o fit de la campaña.
+
+Antes del hardening se ejecutó `dry_run` bajo un hook de lectura con allowlist, sin ejecutar opciones de producción: `ISSUE127_PHASE_A_DRAFT`, `real_execution=NOT_AUTHORIZED`, ambas familias DRAFT/sin sellar y costes `TEMPLATE_NOT_EXECUTED`. Esta comprobación añade únicamente `window_references.json` a la allowlist de metadata; no abre los cuatro arrays. Los campos de esta salida no se incorporan al ledger. Ese registro corresponde al manifiesto anterior, no certifica la implementación final H11. No se repite ninguna opción de producción para esta revisión.
+
+Snapshot real antes/después: schema `rhythm_attempt_ledger/1.1.0`, 12 eventos y SHA-256 `b3f7d27ed5123ef273aa6e153f85ecb4e99110871e49f6facc7fd0e08f52f4c5`. Saldo observado sin cambios: 4/36 fits, 2/11 smoke, 0/2 retries y QRS 1/2. Reservas reales nuevas en Fase A: cero. El contrato #120 y sus 21 fuentes congeladas se validan mediante su lector original; ningún archivo previamente versionado tiene diff.
+
+Evidencias actuales de validación: `/tmp/issue127_h11_full_final_20261016.log` y los registros dirigidos de §13. El checkpoint H9–H10 queda identificado en §12. El checkpoint H6–H8 queda identificado en §11. Los anteriores `/tmp/issue127_phaseA_tests_v2.log`, `/tmp/issue127_metadata_checkpoint.json` y `/tmp/issue127_phaseA_dry_run.json` conservan su papel de checkpoints previos. Son registros temporales, fuera de la entrega versionable; no sustituyen al revisor independiente ni a CI remoto.
+
+Casos exigidos: aprendizaje del scaler y pesos solo en train; no convergencia; métrica custom igual al evaluador; parada realmente guiada por macro-F1 y primer empate; ausencia de doble balance; scores y recarga; orden/forma/dtype/finitud G2; rutas, symlinks, hashes y manifest; reservas simuladas únicas, carreras e interrupciones; límites simulados, fallos de persistencia y ausencia de falsos PASS; denegación de CUDA/datos reales y ledger real durante tests.
+
+Los tests se cuentan una vez por caso distinto. Una nueva pasada de la misma suite no se suma como pruebas adicionales. Los resultados de la revisión independiente posterior deben distinguirse de la validación local realizada por quien implementa.
+
+## 9. Continuidad, capacidad y límites
+
+#127 sigue siendo SHOULD. Antes de autorizar Fase B debe existir capacidad expresamente compatible con #124, penúltima entre los trabajos ejecutados, y #128, última. La reserva vigente es 4–6 h estimadas para C4/inicio de C5 y ≈1 h para cierre: **5–7 h** a proteger, además del trabajo real pendiente de #127. No hay declaración actual de horas disponibles que permita afirmar que todo cabe.
+
+Recomendación: mantener esta ingeniería para revisión y priorizar esa reserva MUST. Si no existe margen suficiente, trasladar uno o ambos cribados a S10 con estado `NOT_PERFORMED`/parcial, sin ocultar el pendiente ni cambiar prioridades. La preparación no autoriza entrenar de forma automática después de aprobar tests.
+
+No hay mediciones reales nuevas, predicciones de validation, reservas, fit, smoke, QRS, acceso a test, cambios en la memoria académica o cierre de Sprint 09. Se mantienen separados el resultado técnico de Fase A, la autorización posterior del operador y la futura ejecución científica.
+
+## 10. Entrega local y frontera de revisión
+
+La rama es `feat/issue-127-svm-rbf-lightgbm-g2`; HEAD, `develop` y la referencia local `origin/develop` permanecen en `9ce2423eb814bba26a79c900c852cb46ee4dae50`. Esta igualdad no afirma un fetch remoto nuevo. No hay commit, stage, push, PR, merge o cierre remoto en esta fase.
+
+La entrega comprende exactamente 13 archivos nuevos; todos están sin seguimiento y no hay archivos previamente versionados modificados:
+
+```text
+docs/ml/issue_127_svm_rbf_lightgbm_g2.md
+ml/configs/rhythm_v1/classical_g2_phase_a_manifest_v1.json
+ml/configs/rhythm_v1/lightgbm_g2_v1.json
+ml/configs/rhythm_v1/svm_rbf_g2_v1.json
+ml/src/rhythm/classical_g2_data.py
+ml/src/rhythm/classical_g2_experiment.py
+ml/src/rhythm/classical_g2_models.py
+ml/src/rhythm/classical_g2_workflow.py
+ml/tests/run_issue127_safe_tests.py
+ml/tests/test_classical_g2_data.py
+ml/tests/test_classical_g2_experiment.py
+ml/tests/test_classical_g2_models.py
+ml/tests/test_classical_g2_workflow.py
+```
+
+Comprobaciones finales: nueve AST Python, tres JSON estrictos con hashes canónicos válidos, 13 archivos UTF-8 y 18 enlaces relativos existentes. `git diff --check` pasa y los 13 archivos nuevos pasan además `git diff --no-index --check /dev/null <archivo>`, porque el diff normal no muestra contenido untracked. El índice permanece vacío. El inventario y la revisión de texto no detectan datos científicos, modelos o credenciales entre estos entregables.
+
+Los modelos y demás evidencias que pudiera producir Fase B quedan bajo rutas ignored de #127; no se añaden binarios, arrays, capturas, entornos o credenciales. La memoria académica y la planificación local permanecen sin modificaciones. Test, #85 y referencias anteriores se preservan sin abrir sus modelos científicos.
+
+La revisión puede examinar el diff de estos archivos nuevos, el manifiesto, las políticas DRAFT y los casos de aceptación. El siguiente paso permitido es esa revisión; una autorización de Fase B debe identificar expresamente implementación, configuraciones e intentos. La preparación por sí sola no completa #127.
+
+
+## 11. Hardening H6–H8 y evidencia roja/verde
+
+La revisión independiente suministrada por el operador identificó H6–H8 sobre el checkpoint anterior. Su reproducción de 95 casos nuevos y su worker spawn ficticio no son ejecuciones científicas ni validaciones del dataset. La batería local usa los módulos históricos originales del repositorio; no introduce el sustituto G2 de aquella revisión en producción.
+
+Antes de corregir el workflow se añadieron seis tests dirigidos: uno H6, cuatro H7 (raíces lista, null, entero y cadena) y uno H8. Resultado rojo: seis casos, un fallo y cinco errores, cero omisiones, 0,107 s; las guardas registraron cero operaciones prohibidas y cero llamadas CUDA. Después de la corrección, los mismos seis casos pasaron sin fallos, errores u omisiones en 0,159 s. No se confunde una prueba que reproduce un fallo con un test de ciencia ejecutado.
+
+| Hallazgo | Reproducción roja | Corrección | Evidencia verde final |
+|---|---|---|---|
+| H6 | `reserve` falla antes de persistir; el segundo precheck produce `FileExistsError` | Observaciones create-only `resource_precheck.json`, `resource_precheck_000002.json`, etc., con secuencia, intento y SHA del anterior; observación RAM actual antes de reservar | Reanudación sin reserva previa; bytes originales conservados; bloqueo tras reserva persistida, con markers huérfanos, alias o cadena rota; ninguna segunda ejecución por recuperación |
+| H7 | Raíces JSON no objeto provocan `AttributeError` | Validación tipada antes de acceder a claves; observación `recovery_invalid_<hash>.json` con SHA de los archivos inválidos; estados terminales preservados | Raíces y tipos anidados rechazados, evidencia y ledger conservados si hay ambigüedad; `FAILED` con motivo y SHA solo al acreditar worker inactivo; recuperación válida sigue idempotente |
+| H8 | Worker ya muerto devuelve `COMPLETED` a 7.200,1 s | Contrastar una única duración final observada tras confirmar terminación; `>` censura y `==` conserva el límite permitido | Pared fuera/en límite, salida no cero, causa RSS observada, reserva consumida y ausencia de muestra RSS explícita |
+
+H6 se resuelve enteramente bajo `campaign_lock`: solo admite una observación administrativa adicional si no hay evento del intento ni evidencia de inicio/worker/finalización. Una excepción posterior a persistir `RESERVED` conserva el consumo y no permite relanzar. Se admite el precheck antiguo sin campos de cadena únicamente como primera observación, con sus bytes intactos y límites compatibles; el siguiente registro incorpora su SHA. La cadena detecta alteraciones accidentales; sus hashes no son firmas digitales.
+
+En H7, las estructuras incoherentes no se sobrescriben. El registro de diagnóstico es create-only y su SHA se incorpora al motivo del fallo si la inactividad está acreditada mediante PID/tiempo de creación o ausencia del proceso. Si falta identidad, está mal formada, el worker sigue activo o no puede establecerse su situación, se devuelve un rechazo controlado `BLOCKED_INVALID_RECOVERY_EVIDENCE` y el ledger no cambia. No se deduce muerte de la mera presencia de `result.json`. Si el intento ya era terminal, su historia permanece intacta. Los resultados que pretenden `COMPLETED` deben respetar además los límites de pared/RSS de su propia reserva, con tipos numéricos válidos; no se recupera como éxito una salida del antiguo H8 fuera de límite.
+
+La revisión adicional detectó dos casos con enteros JSON extremadamente grandes que escapaban como `OverflowError`. Ambos se reprodujeron en rojo (dos errores, 0,081 s) y se incluyen en el rechazo controlado sin modificar el estado ante identidad ambigua. Las 59 pruebas actuales del workflow incluyen estos casos. Las 57 que precedían a este ajuste ya habían pasado; ese número no se suma a las 59.
+
+Para H8, el wall comunicado es el observado hasta terminar la supervisión, no el instante exacto de salida del hijo. Una censura RSS ya observada conserva su causa aunque la espera de cierre prolongue la pared. El muestreo de 50 ms no acredita picos entre sondeos; cero sondeos produce RSS `null/NOT_MEASURED`, nunca una medida ficticia de cero bytes.
+
+En el checkpoint histórico H6–H8, el arnés original dio 489 casos distintos: 124 nuevos #127 y 365 regresiones históricas, 0 fallos, 0 errores, 0 omisiones, 47,403 s y salida 0. Registra `forbidden_operations=[]`, `cuda_attempts=[]`, `cuda_initialized=false`; el ledger real conserva sus 12 eventos y su SHA inicial. Son pruebas locales sobre fixtures, no CI remoto ni campañas de desarrollo.
+
+Registros temporales de evidencia, identificados por SHA en el manifiesto DRAFT:
+
+- `/tmp/issue127_h6_h8_red_20261016.log`.
+- `/tmp/issue127_h6_h8_green_directed_20261016.log`.
+- `/tmp/issue127_h6_h8_workflow_green_20261016.log`.
+- `/tmp/issue127_h7_overflow_red_20261016.log`.
+- `/tmp/issue127_hardening_full_final_20261016.log`.
+
+El manifiesto conserva la identidad de su predecesor `c51f6eea1ae20f734c3c964ae5ac4be59914cc1965c0598c464d767a9ccd75b7` y actualiza exactamente los hashes del workflow y su suite. SHA final de `test_classical_g2_workflow.py`: `11b103e1a3ce8cfc79a9579cd40ec09380d3e03cd4c4da9e7e0dfe23fa61e8a3`. En aquel checkpoint H6–H8, las dos configuraciones numéricas, los otros tres módulos y las demás suites conservaron sus identidades iniciales. Aquella revisión cambió solo el workflow, su suite, este informe y el manifiesto; los 13 archivos siguen sin stage ni commit.
+
+No se han ejecutado smokes o fits reales, nuevas predicciones de validation, mediciones científicas, lectura de arrays ECG reales/test, reservas reales, sellado ni creación de autorización B. El gate pendiente de §7 sigue siendo obligatorio: comparación histórica auditada y costes completos, o autorización formal de entrega parcial con pendientes a S10, sin cerrar indebidamente #127.
+
+```text
+SVM_REAL_FIT=NOT_PERFORMED
+LIGHTGBM_REAL_FIT=NOT_PERFORMED
+SMOKES_REALES=0
+VALIDATION_RESULTS_NEW=0
+TEST_READ=NO
+B_AUTHORIZED=NO
+```
+
+## 12. Validación de evidencias H9–H10, sin ejecución científica
+
+Se reprodujeron primero los dos ejemplos suministrados, contra el verificador anterior y en directorios temporales: dos tests, dos fallos por `ValueError not raised`, cero errores u omisiones (0,048 s). Los hashes de los bytes eran verdaderos; aun así se aceptaban los binarios de texto, los diagnósticos no JSON y, en el supuesto fit, IDs inventados, etiquetas BAD y métricas imposibles. Los mismos dos casos pasan ahora: el nuevo verificador los rechaza con `ValueError` (dos tests, cero fallos/errores/omisiones, 0,082 s). Ambos registros tienen guardas limpias. Son reproducciones de defectos de software, no intentos científicos.
+
+**H9.** El worker confiable obtiene del estimador en memoria una descripción JSON de familia/tipo, clases [0,1], seis entradas, parámetros, versiones y estado aprendido. Para SVM incluye scaler, soporte e iteraciones; para LightGBM, parámetros del Booster, árboles e historial de selección. Se contrasta con diagnósticos JSON finitos, convergencia, estado técnico, conteos de clases e IDs de entrenamiento autorizados. Un smoke exige las dos subcomprobaciones completas, fabricada y sublote train; un fit exige su etapa correspondiente.
+
+La serialización calcula primero el SHA de los bytes propios en memoria, publica create-only y comprueba tamaño/hash del archivo. La recarga del worker usa esos mismos bytes recién serializados mediante BytesIO, y conserva coincidencia de clases, scores y descripción. `reload.json` enlaza estos resultados, binarios y diagnósticos con sello, implementación/configuración y población. En validación posterior y recuperación, los binarios solo se hashean: no se llama a joblib.load, fit, predict, forward ni al lector de arrays.
+
+La frontera de confianza es explícita: esta evidencia acredita coherencia técnica con el worker confiable, las fuentes congeladas y la metadata autorizada. Los hashes no son firmas y el verificador no autentica por sí solo que cualquier secuencia nueva de bytes sea un estimador. Una falsificación coordinada de binarios, descripciones, autoridades y todos sus hashes queda fuera de ese contrato. No se inventa una cabecera de joblib ni se deserializan pickles potencialmente manipulados para aparentar mayor garantía. Evidencia incompleta, corrupta o incompatible se rechaza.
+
+**H10.** La autoridad procede de load_metadata/#120: exactamente 1.154 IDs de validation, únicos y en su orden original, con etiquetas/grupos e identidad verificados. No se deriva de metrics.json ni predictions.json. Se contrastan clases enteras N=0/AFIB=1 y scores finitos con tipo/orientación de familia; se mantiene el umbral intrínseco, sin optimización. El margen SVC cero corresponde a AFIB; LightGBM p=0,5 corresponde a N. A partir de las predicciones persistidas y esas referencias se reconstruye el informe entero con evaluate_windows de #120 y se compara como JSON canónico: identidad, confusión 2×3, denominadores, cobertura, métricas y desglose por grupos. No se generan predicciones científicas nuevas.
+
+Los positivos usan SVM y LightGBM instalados en CPU con arrays y autoridades íntegramente inventados en /tmp. Se acepta su salida legítima; la posterior recuperación prohíbe explícitamente deserialización, ajuste, predicción y lectura de arrays. Las 22 variantes de corrupción del test de integración renuevan los hashes pertinentes para comprobar contenido, además de integridad: métricas imposibles, grupos/identidad/IDs/clases/scores inválidos, diagnósticos no JSON o no convergentes, familia/parámetros/procedencia incorrectos, recarga incompleta y sustitución del binario. Los estados FAILED/INTERRUPTED permanecen terminales y la recuperación válida no reserva ni ejecuta de nuevo.
+
+Una primera ejecución completa se interrumpió (salida 130) al bloquearse el fixture LightGBM que hacía fork tras inicialización OpenMP en otras pruebas. No se cuenta como PASS. Se aisló únicamente ese fixture en un Python protegido fresco con timeout de 90 s; producción conserva spawn, parámetros y límites. La nueva batería completa final certifica el archivo de tests corregido. La pasada aislada de runner contiene 24 tests; no se suma a los 518 casos distintos del total.
+
+Se conservan en el manifiesto los SHA de los logs temporales RED, GREEN dirigido, runner final, batería completa final, pasada interrumpida y checkpoint de metadata. Son evidencia local de ingeniería, fuera del conjunto versionable; no se presentan como CI remoto. El detalle de pruebas y guardas vigente está en §8 y en evidence_validation_h9_h10 del manifiesto. La anterior sección hardening conserva el checkpoint H6–H8 con sus identidades históricas.
+
+En la revisión H9–H10 cambiaron exactamente ocho archivos dentro de los 13 entregables: este informe, manifiesto, classical_g2_data.py, classical_g2_models.py, classical_g2_experiment.py y sus tres suites. Configuraciones, workflow, suite workflow y arnés permanecen intactos. El manifiesto incorpora las nuevas identidades sin referencias circulares; sigue DRAFT y sealed=false.
+
+La comparación/adaptación auditada de las referencias históricas y los costes completos señal → preparación → G2 → predictor siguen pendientes para la DoD de #127. PARTIALLY_MEASURED sigue siendo parcial; no se equipara model-only al recorrido completo. Su resolución, o una autorización formal posterior de alcance parcial/S10, sigue siendo el gate de §7. Esta corrección no habilita Fase B ni completa la issue.
+
+```text
+ISSUE127_PHASE_A_H9_H10_READY_FOR_REVIEW
+B_AUTHORIZED=NO
+SVM_REAL_FIT=NOT_PERFORMED
+LIGHTGBM_REAL_FIT=NOT_PERFORMED
+SMOKES_REALES=0
+VALIDATION_RESULTS_NEW=0
+TEST_READ=NO
+```
+
+## 13. H11: integridad de costes secundarios, antes de Fase B
+
+Esta revisión continúa cronológicamente el checkpoint H9–H10; no sustituye sus evidencias históricas ni reabre ciencia. El defecto se reprodujo sobre un fit SVM CPU íntegramente inventado: primero se aceptó su salida válida y luego se cambió únicamente costs.json, restaurándolo en cada variante y recalculando su SHA del inventario. Antes de la corrección, los cuatro ejemplos obligatorios (mediana negativa, IDs fantasma, pipeline completo ficticio y tamaño de modelo incorrecto) seguían aceptándose.
+
+El RED contiene tres métodos de test: 28 fallos de subcasos, cero errores u omisiones, en 6,715 s. Son 28 aceptaciones falsas entre 37 alteraciones directas: los cuatro casos obligatorios y 24 preventivos adicionales. Nueve variantes preventivas ya eran rechazadas por las guardas anteriores. La recuperación terminal anterior también rechazaba por otra guarda, por lo que no se atribuye a H11 como fallo rojo adicional. El GREEN conserva esas mutaciones y refuerza la prueba de recuperación: acredita primero recuperación válida, comprueba la llamada al helper de costes y exige su causa específica de rechazo; el ledger temporal terminal queda intacto.
+
+La validación nueva exige las claves exactas del formato ya emitido por _partial_costs, sin modificar productor, configuración ni formato serializado. Contrasta policy, 100 IDs únicos en orden congelado, scope model-only y diez warmups contra la autoridad #120. Exige 100 muestras numéricas finitas no negativas; bool, listas incompletas, cadenas, NaN e infinitos se rechazan. Cero medido es válido: dos lecturas de perf_counter pueden ser iguales, lo que no equivale a NOT_MEASURED.
+
+Se recomputan mediana con NumPy, p95 con percentile(method='linear') y total con float(sum(samples)), usando las mismas operaciones y orden que el productor. La tolerancia absoluta y relativa es explícitamente cero: JSON conserva los valores binary64 y se utiliza la misma versión congelada de NumPy/Python. No se permite una discrepancia material ni se introduce redondeo para aceptar evidencia alterada. La suma debe reproducir record.timings.model_wall_seconds y model_only_size_bytes debe coincidir exactamente con los bytes del model.joblib local ya identificado por hash.
+
+El registro completo se contrasta con la plantilla de costes CPU autorizada; solo se admiten sus cuatro observaciones realmente emitidas (fit wall, model wall, RSS de proceso y bytes del modelo), con estado MEASURED, unidades, tipos y procedencia exactos. El registro agregado sigue exclusivamente PARTIALLY_MEASURED. Preparación, extracción G2, inferencia integral, latencia principal e inventario desplegable completo conservan NOT_MEASURED; las no aplicabilidades CPU/G1/transferencia permanecen justificadas. Se rechazan campos extras, ausentes, falsos MEASURED y afirmaciones de pipeline completo. No se deserializa, ajusta, predice ni abre arrays al validar o recuperar.
+
+El GREEN dirigido contiene cuatro métodos (incluido un positivo con 100 tiempos cero coherentes); la suite de runner contiene 28. Los positivos SVM y LightGBM CPU usan el productor real de costes sobre inputs y autoridades ficticios; LightGBM conserva su aislamiento en Python protegido fresco. Los resultados exactos y el tiempo de la batería completa vigente figuran en §8; no se suman las pasadas ni se cuentan los subcasos como métodos únicos. Los logs RED, GREEN dirigido, runner y suite completa, junto con los checkpoints de metadata antes/después, quedan identificados por SHA en evidence_validation_h11 del manifiesto DRAFT.
+
+La frontera de confianza sigue siendo consistencia de evidencia procedente del worker confiable, no autenticación frente a una falsificación coordinada de muestras, resúmenes, total y todas sus referencias. Ni los hashes ni la validación semántica prueban por sí solos que unos tiempos inventados sean mediciones auténticas. Esta limitación no habilita deserializar binarios no confiables ni repetir ciencia.
+
+Cambian exclusivamente este informe, el manifiesto, classical_g2_experiment.py y test_classical_g2_experiment.py. Los demás nueve archivos de la entrega, ambas configuraciones (hash canónico y bytes), las 21 autoridades históricas y el ledger real conservan sus identidades. El saldo sigue 4/36 fits, 2/11 smokes, 0/2 retries y QRS 1/2, con 12 eventos. Los 13 archivos siguen untracked y sin stage; no hay commit, publicación ni CI remoto.
+
+Los costes científicos completos desde señal → preparación → G2 → predictor y la adaptación/comparación histórica auditada siguen PENDIENTES para la DoD de #127, o requieren una decisión formal posterior de alcance parcial/S10. Esta revisión H11 no cumple por sí sola esa DoD, no completa #127 ni autoriza B. Manifiesto/configuraciones siguen DRAFT, sealed=false; no se ha abierto ninguna autorización B real.
+
+```text
+ISSUE127_PHASE_A_H11_READY_FOR_REVIEW
+SVM_REAL_FIT=NOT_PERFORMED
+LIGHTGBM_REAL_FIT=NOT_PERFORMED
+SMOKES_REALES=0
+VALIDATION_RESULTS_NEW=0
+TEST_READ=NO
+B_AUTHORIZED=NO
+```
+
+
+## 14. Finalización y aceptación técnica de Fase A — 17/10/2026
+
+### 14.1. Dictamen y alcance
+
+**`ISSUE127_PHASE_A_ACCEPTED_READY_FOR_B_DECISION`.** Se acepta la ingeniería preparatoria de Fase A dentro del alcance solicitado. No se declara terminada #127, no se sella una configuración, no se crea autorización B y no se cierra Sprint 09. La decisión del operador sobre B, su capacidad y el recorrido concreto a ejecutar siguen separados.
+
+| Criterio | Estado | Evidencia y límite |
+|---|---|---|
+| A. Implementación y configuraciones | PASS | SVM/LightGBM y sus transformaciones coinciden con los JSON DRAFT y los límites del protocolo; los dos JSON científicos conservan sus bytes y hashes. No se presenta DRAFT como autorización. |
+| B. Guardas, intentos y evaluación | PASS | Regresiones del contrato #120, arnés protegido y cinco ciclos reales con `spawn` sobre workers fabricados; recuperación sin relanzar, fallos y censura conservados. |
+| C. Comparación histórica preparada y auditada | PASS | Tres referencias derivadas únicamente de predicciones persistidas; 1.154 IDs y orden, 1.019 N/135 AFIB y ocho grupos comprobados; interfaz de comparación histórica ejercitada sin inventar SVM/LightGBM actuales. |
+| D. Método integral preparado | PASS | API versionada, identificada y probada con fixtures usando lector, preparación y G2 existentes. El worker CLI conserva sus costes parciales; la API integral no se invoca automáticamente. No hay mediciones científicas nuevas. |
+| E. Defectos materiales de A | PASS | No queda un defecto material reproducible observado que invalide la preparación dentro del alcance revisado. No es garantía de ausencia universal de bugs, sandbox o validación clínica. |
+| F. Integridad y presupuesto | PASS | 21 fuentes congeladas, infraestructura #120 y evidencias históricas preservadas; ledger con 12 eventos y el mismo SHA; cero intentos de #127. |
+
+### 14.2. Comparación real de evidencias históricas
+
+`normalize_historical_evaluation` es un adaptador puro: recibe bytes y autoridades externas ya verificadas, no abre modelos ni datos. Valida los hashes originales, candidatos, IDs y orden, etiquetas/grupos, registro y extremo temporal de los CSV, soporte, métricas globales y por grupo. La ausencia de unavailable se demuestra mediante las 1.154 predicciones binarias; no se deduce solamente de las matrices 2×2. Los alias de métricas de los informes antiguos se contrastan explícitamente con el contrato operacional.
+
+FCN conserva sus scores y evaluación 2×3; su procedencia se identifica mediante preregistro e implementación congelados, sin inventar un campo histórico scientific_identity. La normalización vuelve a calcular métricas desde las predicciones guardadas, nunca llama `fit`, `predict`, `predict_proba` o `decision_function`.
+
+| Referencia | Confusión derivada N/AFIB × N/AFIB/unavailable | Macro-F1 | Balanced accuracy | Recall AFIB |
+|---|---|---:|---:|---:|
+| Dummy | `[[1019,0,0],[135,0,0]]` | 0.4689369535204786 | 0.5 | 0 |
+| RF-G2 10 s | `[[974,45,0],[134,1,0]]` | 0.463446817684753 | 0.48162323265365464 | 1/135 |
+| FCN | `[[937,82,0],[69,66,0]]` | 0.6959315970858962 | 0.7042089194199106 | 66/135 |
+
+Las tres referencias tienen cobertura 1 y cero unavailable sobre la misma población. Se preservan los NA en grupos sin soporte de una clase. La comparación `compare_persisted_evaluations(None, ..., current_method=None)` se ejercitó realmente sobre las tres evaluaciones derivadas: no introduce un clasificador actual ficticio ni un ranking nuevo. Los 14 archivos de procedencia leídos mantienen sus hashes antes/después.
+
+La identidad #120 de la población es `bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f` (SHA canónico de IDs ordenados). Validation sirvió previamente para seleccionar duración y checkpoint FCN: esta adaptación no convierte los resultados en evaluación independiente. Tampoco acredita un speedup controlado entre ejecuciones históricas.
+
+Evidencias locales ignoradas: [auditoría de comparación](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/historical_comparison_audit.json), [comparación derivada](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/historical_comparison_derived.json) y los tres informes normalizados de esa misma carpeta. Contienen detalle por ventana y no forman parte de Git. Sus rutas originales `/tmp` se conservan en los recibos; el manifiesto actual identifica las copias duraderas y sus hashes, sin alterar los bytes originales.
+
+### 14.3. Metodología integral implementada, no medida científicamente
+
+`integral_cost_method(metadata, family)` define `issue127_integral_cost_method/1.0.0`, estado `DRAFT_NOT_EXECUTED`, con SHA de dependencias, los 100 IDs y diez warmups históricos. `measure_integral_costs` implementa una interfaz futura sin CLI nueva, sin persistencia propia ni reservas. No se ha invocado sobre señales reales.
+
+Recorrido comprobado en fixtures: `fcn_data.load_amplitudes` → `DevelopmentReader` con identidad y hashes → amplitudes físicas float64 de ventanas completas → `prepare_fragment` de #104 → `extract_g2` congelado → transformación intrínseca/predictor. No se usa la normalización FCN para estas entradas. El acceso/carga/decodificación de registros y hashes queda separado de la latencia sobre ventanas residentes, conforme a #120. El lector puede cargar los registros completos de validation antes de seleccionar los 100 IDs; su memoria pertenece al proceso y no se presenta como streaming mínimo.
+
+Antes de predecir, se exige igualdad de los 100 vectores con G2 oficial (`rtol=atol=0`), en orden, sin sobrescribir arrays. Esta equivalencia está comprobada con fixtures; su contraste científico real sigue pendiente de una ejecución autorizada. La medición futura conserva batch 1, diez calentamientos, 100 observaciones, mediana/p95 lineal y reloj integral propio, separado de tiempos por fase. SVM incluye scaler y predictor dentro de `predict_scores`; no se inventa una duración aislada del scaler ni se cuenta dos veces en el tamaño. Fallos detienen nuevas llamadas sin retries, conservando las observaciones y los IDs no medidos.
+
+La interfaz exige autorización B válida, aprobación adicional del hash del método, sello coincidente, una reserva STARTED con el mismo preregistro, smoke válido y procedencia del modelo vinculada al binario/descripcion del worker confiable, antes de leer amplitudes. No deserializa modelos para comprobarlos. El inventario identifica 16 archivos locales de modelo/configuración/código y tooling, rechaza alias/hardlinks y declara excluidos los datos de entrada y paquetes del entorno. No pretende ser una imagen instalable de la futura web; esta todavía no está integrada. Hardware y entorno medidos se diferencian de la configuración declarada.
+
+**Límite de integración:** `_partial_costs`, su validación H11 y `scientific_worker` permanecen intactos. El worker CLI actual seguirá emitiendo costes parciales; aprobar B ordinaria no llama por sí solo a la API integral. Antes de sellar una campaña que vaya a usarla debe decidirse expresamente su invocación y la persistencia/validación versionada de su evidencia. El criterio D de este encargo acepta la metodología implementada y la interfaz verificable con fixtures; no se presenta esa preparación como campaña conectada o como medición real.
+
+Las observaciones científicas actuales de coste integral permanecen `NOT_MEASURED`; los registros parciales existentes permanecen `PARTIALLY_MEASURED`. Los valores temporales producidos por fixtures son verificaciones de software y no estimaciones del coste científico.
+
+| Método DRAFT | SHA canónico del método |
+|---|---|
+| lightgbm | `806348130c4ad72678e781b5b7210a0d6c4f0d5b09dc3d334e6f4f2add4b4d71` |
+| svm | `2de3b469f0653539f89bab26cb7ab38143df51afe4ed9483eedb32a6f8341901` |
+
+La [definición completa de ambos métodos](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/integral_method_definitions.json) está preservada fuera del conjunto versionable.
+
+### 14.4. Pruebas, spawn y evidencia adversa
+
+- H11 del 16/10: 522 casos PASS, antecedente conservado sin sumar pasadas anteriores.
+- Revisión del 17/10: **548 casos únicos PASS**, 0 fallos, 0 errores, 0 omisiones, salida 0, 78.367 s. Son 26 casos nuevos: ocho de normalización, trece de método integral y cinco de spawn. Los otros 522 son regresiones reutilizadas.
+- Desglose actual: datos 51, modelos 27, workflow 64, runner/CLI 41, regresiones #120 188, FCN 79 y TST 98. Total 548.
+- Guardas finales: `forbidden_operations=[]`, `cuda_attempts=[]`, `cuda_initialized=false`; 19 hijos Python protegidos y cinco workers spawn protegidos.
+
+Las cinco pruebas nuevas toman la fábrica productiva predeterminada `multiprocessing.get_context('spawn').Process`, sin cambiarla por fork: éxito/recuperación, fallo del worker, timeout con censura, interrupción del supervisor y recuperación tras fallo de persistencia. Comprueban PID distinto, método spawn y guarda activa desde bootstrap. El arnés instala sus guardas antes de `spawn_main` y de reconstruir el worker; no cambia el proceso productivo. El resource_tracker estándar administra recursos y no ejecuta workers de pruebas. Las guardas Python no son aislamiento del SO.
+
+El RED de spawn acreditó la falta de bootstrap protegido y el GREEN cinco casos correctos. El RED del adaptador histórico acredita APIs aún ausentes, no un defecto de los resultados científicos; su primera invocación incluyó además un error en el script de reporte, que se conserva separado del RED corregido y del GREEN. El método integral es funcionalidad nueva comprobada en fixtures; sus negativos prueban denegación, drift G2, corrupción de señal fabricada, sellos/reservas/modelos incompatibles, fallos y datos no medidos. No se presenta una pasada fallida como PASS. Los avisos de LightGBM sobre nombres de features se conservan en los logs, no se convierten en resultados científicos.
+
+La revisión focalizada de fuentes por otro agente confirmó el alcance de la normalización y la API integral, sin identificar un defecto material pendiente. No es un dictamen externo del tutor, CI remoto ni certificación clínica.
+
+Evidencia: [batería completa](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/full_safe_suite.log), [spawn RED](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/spawn_red.log), [spawn GREEN](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/spawn_green.log), [método integral dirigido](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_integral_costs_directed_20261017.log). No se repitió una campaña científica.
+
+### 14.5. Identidades actuales y conjunto versionable
+
+Se ajustan ocho archivos respecto al checkpoint H11: este informe, manifiesto, módulo de datos, runner, sus dos suites, suite workflow y arnés. Se mantienen exactamente los trece archivos untracked; no hay stage, commit, publicación, PR o cierre remoto. Configuraciones, adaptador de modelos, workflow productivo y su suite de modelos conservan sus bytes H11. Las 21 autoridades originales y la infraestructura congelada no cambian.
+
+| Archivo ajustado (respecto a H11) | SHA-256 de bytes |
+|---|---|
+| `ml/configs/rhythm_v1/classical_g2_phase_a_manifest_v1.json` | `608737998b839b8d1e4966d074f657cd4812159442ce25bcb3987f077422dced` |
+| `ml/src/rhythm/classical_g2_data.py` | `a17b54fde8f715485056d7f21358aed7ee46495c4e4a1709e3ddee0203ae63e3` |
+| `ml/src/rhythm/classical_g2_experiment.py` | `d347f77ca854b5e23d16fd0ed12eddeea0d14fbf26084283e24a6184f1696da1` |
+| `ml/tests/run_issue127_safe_tests.py` | `d8e5f1b0bb9830657e27f3475d1ffebfb94039960ced4e60772aa0e14c99dc79` |
+| `ml/tests/test_classical_g2_data.py` | `6f9f1ef2b7b8d72a3072fac14c6c93673222ce775c00948734472a438e357eae` |
+| `ml/tests/test_classical_g2_experiment.py` | `44aadd3f5b4968aa80fd85179cc33caf4d090c9961e9b4c0c61e04b4c1901051` |
+| `ml/tests/test_classical_g2_workflow.py` | `43d16de4f0910607ea6f8f7059bf9b82df4e1ffd87322ea0d6f52f820ee02e64` |
+
+El hash de este propio Markdown se registra en el informe local final de integridad, evitando una autorreferencia circular. Manifiesto canónico actual: `5e914a7d225d6dbdcca9fb13465aeab131d8b0c87b9964ed4b7ba12dd1d8cff4`. El manifiesto H11 original conserva `be73452e2dc4aaad0be51e9e65219e4f572d04fe9cd525c4440f76d2a4416609` y bytes `1a4704c2ec9fb75d8245a2a1921eee3b06e07f4bde4256ebc041e3dc57c543e1`, preservados en una copia independiente.
+
+[Integridad final, hashes y estado Git](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/final_integrity.json) es evidencia local ignored; no se publica detalle de predicciones, ECG, modelos, entornos, credenciales o rutas personales.
+
+### 14.6. Presupuesto y siguiente decisión
+
+Ledger: 12 eventos, SHA `b3f7d27ed5123ef273aa6e153f85ecb4e99110871e49f6facc7fd0e08f52f4c5`, sin cambios. Consumo: 4/36 fits, 2/11 smokes, 0/2 retries y QRS 1/2. Nuevas reservas, smokes, fits e inferencias científicas de #127: cero. No se consultó test, cargó un modelo histórico o modificó #85, split o G2 oficial. Solo se leyeron las predicciones históricas de desarrollo expresamente autorizadas.
+
+La siguiente decisión es aceptar esta preparación técnica y valorar separadamente capacidad, método/invocación integral y autorización B, con implementación/configuraciones/IDs de intento identificados. No se genera permiso ni se adelanta ejecución. Se preservan 4–6 h estimadas para #124, penúltima, y ≈1 h para #128, última, sin atribuir horas reales nuevas.
+
+Mensaje de commit recomendado, sin ejecutarlo:
+
+```text
+feat(ml): completar preparación técnica de Fase A de SVM RBF y LightGBM G2 (#127)
+
+Refs #127
+```
+
+```text
+ISSUE127_PHASE_A_ACCEPTED_READY_FOR_B_DECISION
+B_AUTHORIZED=NO
+ISSUE127_COMPLETED=NO
+SPRINT09_CLOSED=NO
+```
