@@ -23,12 +23,13 @@ ROOT=Path(__file__).resolve().parents[3]
 REPORTS='ml/reports/rhythm_v1/issue127_classical_v1'
 MODELS='ml/models/rhythm_v1/issue127_classical_v1'
 LEDGER='ml/reports/rhythm_v1/sprint09/attempts.json'
-MANIFEST='ml/configs/rhythm_v1/classical_g2_phase_a_manifest_v1.json'
+MANIFEST='ml/configs/rhythm_v1/classical_g2_phase_b_manifest_v1.json'
 AUTHORIZATION=REPORTS+'/phase_b_authorization.json'
 CONFIGS={'svm':'ml/configs/rhythm_v1/svm_rbf_g2_v1.json',
          'lightgbm':'ml/configs/rhythm_v1/lightgbm_g2_v1.json'}
 IMPLEMENTATION=tuple('ml/src/rhythm/'+name+'.py' for name in
-                    ('classical_g2_data','classical_g2_models','classical_g2_workflow','classical_g2_experiment'))
+                    ('classical_g2_data','classical_g2_models','classical_g2_workflow','classical_g2_experiment',
+                     'classical_g2_authorization','classical_g2_integral_validation'))
 VERSIONS=('joblib','lightgbm','numpy','psutil','scikit-learn','scipy','threadpoolctl')
 INITIAL_LEDGER_SHA='b3f7d27ed5123ef273aa6e153f85ecb4e99110871e49f6facc7fd0e08f52f4c5'
 
@@ -100,17 +101,36 @@ def attempt_id(family,kind):
 
 
 def authorization(root,family,kind,config,impl):
+    from classical_g2_authorization import validate_phase_b_authorization
+    from classical_g2_data import load_metadata
     path=checked_path(root,AUTHORIZATION)
     if not path.is_file():
         raise PermissionError('PHASE_B_NOT_AUTHORIZED: falta autorización separada del operador')
+    before=sha256_file(path)
     auth=read_json(path)
-    if (auth.get('issue')!=127 or auth.get('phase')!='B' or auth.get('approved') is not True
-            or not isinstance(auth.get('approved_by'),str) or not auth['approved_by'].strip()
-            or auth.get('implementation_manifest_hash')!=impl['manifest_hash']
-            or auth.get('config_hashes',{}).get(family)!=config['config_hash']
+    # No arrays/signals: the same immutable authorization identifies both
+    # family methods before the first seal. Never rewrite it between attempts.
+    families=auth.get('config_hashes') if isinstance(auth,dict) else None
+    if not isinstance(families,dict) or not families or not set(families)<=set(CONFIGS):
+        raise PermissionError('Familias de autorización no válidas')
+    if (auth.get('implementation_manifest_hash')!=impl['manifest_hash']
+            or families.get(family)!=config['config_hash']
             or attempt_id(family,kind) not in auth.get('attempt_ids',[])):
-        raise PermissionError('Autorización no corresponde a esta implementación/config/intento')
-    return sha256_file(path)
+        raise PermissionError('Autorización ajena a implementación/configuración/intento')
+    metadata=load_metadata(root)
+    expected={name:{'config_hash':(config if name==family else load_config(root,name))['config_hash'],
+                    'method_hash':integral_cost_method(metadata,name)['method_hash']} for name in families}
+    validate_phase_b_authorization(auth,family,kind,config,impl,expected_methods=expected)
+    # The first create-only seal anchors the authorization for the whole
+    # campaign, including other approved families and not-yet-reserved IDs.
+    for name in CONFIGS:
+        for stage in ('smoke','fit'):
+            prior=checked_path(root,REPORTS+'/'+attempt_id(name,stage)+'/preregistration.json')
+            if prior.is_file() and read_json(prior).get('authorization_sha256')!=before:
+                raise PermissionError('Autorización inmutable: SHA distinto del primer preregistro de campaña')
+    if before!=sha256_file(path):
+        raise PermissionError('Autorización alterada durante su validación')
+    return before
 
 
 def draft_entry(config,impl,metadata,kind):
@@ -230,7 +250,7 @@ def _completed_checks(directory,payload,root):
     files=payload.get('artifacts')
     if not isinstance(files,dict) or not files:
         raise ValueError('Falta inventario de artefactos')
-    allowed={'predictions.json','metrics.json','costs.json','diagnostics.json',
+    allowed={'predictions.json','metrics.json','costs.json','integral_costs_v1.json','diagnostics.json',
              'fixture_diagnostics.json','train_diagnostics.json','reload.json',
              'model.joblib','fixture.joblib','train.joblib'}
     for name,expected in files.items():
@@ -238,7 +258,7 @@ def _completed_checks(directory,payload,root):
                 or any(c not in '0123456789abcdef' for c in expected)
                 or sha256_file(checked_path(directory,name))!=expected):
             raise ValueError('Artefacto ausente/alterado o ruta no autorizada')
-    required=({'model.joblib','diagnostics.json','predictions.json','metrics.json','costs.json','reload.json'}
+    required=({'model.joblib','diagnostics.json','predictions.json','metrics.json','costs.json','reload.json','integral_costs_v1.json'}
               if payload['kind']=='fit' else {'fixture.joblib','train.joblib','fixture_diagnostics.json',
                                                'train_diagnostics.json','reload.json'})
     if set(files)!=required:
@@ -304,6 +324,17 @@ def _completed_checks(directory,payload,root):
             raise ValueError('Predicciones persistidas distintas de la recarga verificada')
         cost=_json_object(read_json(checked_path(directory,'costs.json')),'Costes')
         _validate_partial_costs(cost,metadata,family,checked_path(directory,'model.joblib'))
+        _validate_integral_completion(directory,metadata,family,cost,root=root)
+
+
+def _validate_integral_completion(directory,metadata,family,partial,*,root=ROOT):
+    """Metadata/hash-only completion gate; never reloads or predicts a model."""
+    from classical_g2_integral_validation import validate_integral_costs
+    value=read_json(checked_path(directory,'integral_costs_v1.json'))
+    return validate_integral_costs(value,metadata,family,
+        method=integral_cost_method(metadata,family),
+        inventory=_integral_inventory(Path(root),family,checked_path(directory,'model.joblib')),
+        model_only_costs=partial,require_complete=True)
 
 
 def _validate_partial_costs(cost,metadata,family,model_path):
@@ -416,6 +447,11 @@ def prepare(root,family,kind):
     campaign=checked_path(root,REPORTS)
     aid=attempt_id(family,kind)
     with campaign_lock(campaign):
+        if (not _same_json(load_config(root,family),config)
+                or not _same_json(implementation(root),impl)):
+            raise ValueError('Configuración/implementación cambió antes de sellar bajo lock')
+        if authorization(root,family,kind,config,impl)!=auth_sha:
+            raise PermissionError('Autorización alterada antes de sellar')
         if attempt_state(ledger,aid):
             raise RuntimeError('ID ya reservado; no se prepara otra vez')
         if kind=='fit':
@@ -514,13 +550,14 @@ def _partial_costs(metadata,family,model,X,rows,fit_seconds,model_path):
 def integral_cost_method(metadata,family):
     """Método v1 DRAFT, sin E/S de señales, modelos o autorización.
 
-    No sustituye el formato parcial H11 ni se conecta automáticamente al worker.
-    La autorización B futura debe aprobar también el hash de este método.
+    No sustituye el formato parcial H11. El worker del fit lo mide antes de
+    completar el intento, únicamente tras el GO B explícito del operador.
     """
     from classical_g2_data import make_classical_cost_template
     policy,_=make_classical_cost_template(metadata,family)
     dependencies=('fcn_data.py','fcn_costs.py','signal_preparation.py','g2_features.py',
-                  'classical_g2_models.py','classical_g2_experiment.py')
+                  'classical_g2_models.py','classical_g2_experiment.py',
+                  'classical_g2_authorization.py','classical_g2_integral_validation.py')
     method={'schema':'issue127_integral_cost_method/1.0.0','status':'DRAFT_NOT_EXECUTED',
             'family':family,'policy_sha256':policy['policy_sha256'],
             'window_ids':list(policy['selected_window_ids']),
@@ -564,7 +601,8 @@ def _integral_inventory(root,family,model_path):
     from cost_protocol import measurement
     dependencies=('classical_g2_data','classical_g2_models','classical_g2_experiment',
                   'classical_g2_workflow','evaluation_guards','attempt_ledger',
-                  'operational_evaluation','cost_protocol','signal_preparation','g2_features','fcn_data','fcn_costs')
+                  'operational_evaluation','cost_protocol','signal_preparation','g2_features','fcn_data','fcn_costs',
+                  'classical_g2_authorization','classical_g2_integral_validation')
     entries=[(model_path.relative_to(root).as_posix(),'joblib','model'),
              (CONFIGS[family],'JSON','recipe'),
              ('ml/configs/rhythm_v1/g2_features_v1.json','JSON','representation'),
@@ -584,12 +622,63 @@ def _integral_inventory(root,family,model_path):
             for name,path,format_name,role,size in paths]
 
 
+def _read_integral_inputs(root,metadata,method,clock):
+    """Authorized caller only: read development and check, never predict."""
+    import numpy as np
+    from classical_g2_data import read_g2
+    from fcn_data import load_amplitudes
+    from g2_features import load_schema,schema_ref,extract_g2
+    from signal_preparation import load_profiles,prepare_fragment,profile_ref
+    from cost_protocol import elapsed_seconds
+    rows=metadata['indices']['validation'];ids=[row['window_id'] for row in rows]
+    if len(ids)!=len(set(ids)) or any(row.get('split')!='validation' for row in rows):
+        raise ValueError('Coste integral requiere validation autorizada sin duplicados')
+    positions={identifier:i for i,identifier in enumerate(ids)}
+    selected=[positions[identifier] for identifier in method['window_ids']]
+    profile=load_profiles()['profiles']['mitbih_predictor'];schema=load_schema()
+    if (profile_ref(profile)!=method['preparation_ref'] or schema_ref(schema)!=method['g2_ref']):
+        raise ValueError('Receta integral distinta de las identidades congeladas')
+    started=clock()
+    amplitudes=load_amplitudes(root,metadata['contract'],metadata['indices'],'validation')
+    access_seconds=elapsed_seconds(started,clock())
+    if amplitudes.shape!=(len(rows),3600,1) or amplitudes.dtype!=np.float64:
+        raise ValueError('Señal integral requiere amplitudes float64 (N,3600,1)')
+    official,_,official_rows=read_g2(root,split='validation',authorized=True)
+    if [row['window_id'] for row in official_rows]!=ids or official.shape!=(len(rows),6):
+        raise ValueError('G2 oficial no corresponde a los IDs originales')
+    for i in selected:
+        prepared=prepare_fragment(_integral_fragment(rows[i],amplitudes[i,:,0]),profile)
+        expected=extract_g2(prepared.signal['samples']['values'],schema)
+        if not np.array_equal(expected,official[i]):
+            raise ValueError('G2 desde señal difiere del oficial con rtol=atol=0')
+    return amplitudes,rows,positions,profile,schema,access_seconds
+
+
+def preflight_integral_inputs(root,family):
+    """Optional B2 pre-reservation gate after explicit development-access GO.
+
+    No CLI/import/dry-run calls this. No model, fit, prediction, seal or ledger
+    write; real development access remains prohibited until operator GO.
+    """
+    root=Path(root)
+    config,impl,metadata,_=context(root,family)
+    authorization(root,family,'fit',config,impl)
+    resources=resource_preflight(config['resources'])
+    verify_array_hashes(root,config,'fit')
+    method=integral_cost_method(metadata,family)
+    values=_read_integral_inputs(root,metadata,method,time.perf_counter)
+    return {'state':'INPUT_PREFLIGHT_PASS_NO_RESERVATION','family':family,
+            'method_hash':method['method_hash'],'g2_equivalence':'EXACT_MATCH_100_PREFROZEN_IDS',
+            'checked_ids_sha256':digest_json(method['window_ids']),
+            'data_access_seconds':values[-1],'resources':resources}
+
+
 def measure_integral_costs(root,family,model,*,fit_wall_seconds=None,clock=None):
-    """Interfaz futura protegida; no reserva, escribe, entrena ni carga modelos.
+    """Medición protegida; no reserva, escribe, entrena ni carga modelos.
 
     Exige B, permiso específico del método y fit STARTED. No tiene CLI nueva y
-    el worker H11 sigue emitiendo costes parciales. Solo se invoca con fixtures
-    en Fase A. Las observaciones devueltas no se persisten por esta función.
+    el worker conserva aparte los costes parciales H11. Las observaciones
+    se persisten create-only por su caller dentro del mismo intento STARTED.
     """
     import numpy as np,resource
     from classical_g2_data import make_classical_cost_template,read_g2
@@ -606,7 +695,7 @@ def measure_integral_costs(root,family,model,*,fit_wall_seconds=None,clock=None)
     method=integral_cost_method(metadata,family)
     auth=read_json(checked_path(root,AUTHORIZATION))
     if (auth.get('integral_cost_measurement_approved') is not True
-            or auth.get('integral_cost_method_hash')!=method['method_hash']):
+            or auth.get('integral_cost_method_hashes',{}).get(family)!=method['method_hash']):
         raise PermissionError('Coste integral requiere aprobación separada de su método identificado')
     aid=attempt_id(family,'fit');event=attempt_state(ledger,aid)
     if event is None or event['state']!='STARTED':
@@ -632,29 +721,9 @@ def measure_integral_costs(root,family,model,*,fit_wall_seconds=None,clock=None)
             or not _same_json(fit_stage.get('estimator'),describe_estimator(family,model))):
         raise ValueError('Modelo integral difiere del binario/estado del worker confiable')
     policy,record=make_classical_cost_template(metadata,family)
-    rows=metadata['indices']['validation'];ids=[row['window_id'] for row in rows]
-    if len(ids)!=len(set(ids)) or any(row.get('split')!='validation' for row in rows):
-        raise ValueError('Coste integral requiere validation autorizada sin duplicados')
-    positions={identifier:i for i,identifier in enumerate(ids)}
-    selected=[positions[identifier] for identifier in policy['selected_window_ids']]
-    profile=load_profiles()['profiles']['mitbih_predictor'];schema=load_schema()
-    if (profile_ref(profile)!=method['preparation_ref'] or schema_ref(schema)!=method['g2_ref']):
-        raise ValueError('Receta integral distinta de las identidades congeladas')
     inventory=_integral_inventory(root,family,model_path)
-    started=clock()
-    amplitudes=load_amplitudes(root,metadata['contract'],metadata['indices'],'validation')
-    access_seconds=elapsed_seconds(started,clock())
-    if amplitudes.shape!=(len(rows),3600,1) or amplitudes.dtype!=np.float64:
-        raise ValueError('Señal integral requiere amplitudes float64 (N,3600,1)')
-    official,_,official_rows=read_g2(root,split='validation',authorized=True)
-    if [row['window_id'] for row in official_rows]!=ids or official.shape!=(len(rows),6):
-        raise ValueError('G2 oficial no corresponde a los IDs originales')
-    # Checks only; no persisted array is regenerated, replaced or reordered.
-    for i in selected:
-        prepared=prepare_fragment(_integral_fragment(rows[i],amplitudes[i,:,0]),profile)
-        expected=extract_g2(prepared.signal['samples']['values'],schema)
-        if not np.array_equal(expected,official[i]):
-            raise ValueError('G2 desde señal difiere del oficial con rtol=atol=0')
+    resource_preflight(config['resources'])
+    amplitudes,rows,positions,profile,schema,access_seconds=_read_integral_inputs(root,metadata,method,clock)
     record['environment']=collect_environment(libraries=runtime_environment()['libraries'],threads=4,
         training_batch_size=record['environment']['training_batch_size'],seed=42,
         determinism={'policy':'same frozen CPU environment; four threads; no cross-platform binary guarantee'},
@@ -797,7 +866,27 @@ def scientific_worker(directory,root,family,kind,seal_sha):
             create_json(directory/'predictions.json',{'window_ids':ids,'labels':labels.tolist(),
                         'scores':scores.tolist(),'score_metadata':score_metadata})
             create_json(directory/'costs.json',_partial_costs(metadata,family,model,V,rows,elapsed,directory/'model.joblib'))
-            names=['diagnostics.json','model.joblib','reload.json','metrics.json','predictions.json','costs.json']
+            # Still STARTED, same worker/estimator/fit: a failure preserves the
+            # valid fit evidence and consumes its reservation without refitting.
+            try:
+                integral=measure_integral_costs(root,family,model,fit_wall_seconds=elapsed)
+                create_json(directory/'integral_costs_v1.json',integral)
+                _validate_integral_completion(directory,metadata,family,
+                    read_json(directory/'costs.json'),root=root)
+            except Exception as error:
+                existing=('model.joblib','diagnostics.json','reload.json','metrics.json',
+                          'predictions.json','costs.json','integral_costs_v1.json')
+                create_json(directory/'integral_cost_failure_v1.json',{
+                    'schema':'issue127_integral_cost_failure/1.0.0',
+                    'attempt_id':seal['attempt_id'],'family':family,
+                    'state':'FAILED','stage':'INTEGRAL_COSTS_AFTER_FIT',
+                    'cause':type(error).__name__,
+                    'scope':'preserved fitted model; no retry, reload or new prediction on recovery',
+                    'preserved_artifacts':{name:sha256_file(directory/name) for name in existing
+                                           if (directory/name).is_file()}})
+                raise
+            names=['diagnostics.json','model.joblib','reload.json','metrics.json','predictions.json','costs.json',
+                   'integral_costs_v1.json']
     except ModelFitFailure as error:
         create_json(directory/'fit_failure_diagnostics.json',error.diagnostics)
         if error.estimator is not None:
@@ -822,6 +911,11 @@ def execute(root,family,kind):
     seal=read_json(directory/'preregistration.json')
     validate_seal(seal,config,impl,metadata,family,kind,auth_sha)
     def prerequisite():
+        if (not _same_json(load_config(root,family),config)
+                or not _same_json(implementation(root),impl)):
+            raise ValueError('Configuración/implementación cambió antes de reservar bajo lock')
+        current_auth=authorization(root,family,kind,config,impl)
+        validate_seal(seal,config,impl,metadata,family,kind,current_auth)
         if kind=='fit':
             require_smoke(root,ledger,family,config,impl)
         verify_array_hashes(root,config,kind)

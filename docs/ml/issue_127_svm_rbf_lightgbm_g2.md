@@ -445,3 +445,111 @@ B_AUTHORIZED=NO
 ISSUE127_COMPLETED=NO
 SPRINT09_CLOSED=NO
 ```
+
+
+## 15. Informe 1 — B0 completada y gate B1 — 17/10/2026
+
+### A. Veredicto y antecedente
+
+**`B_NO_GO`. Ingeniería B0: PASS. Capacidad del operador: pendiente de declaración.**
+El preflight final registra 1.981 GiB disponibles frente al mínimo de 4 GiB; estado de recursos: `FAIL`. No se aprueba ni se inicia la campaña científica.
+
+Base comprobada: rama `feat/issue-127-svm-rbf-lightgbm-g2`, HEAD `1e838295c31ddda4d375189d1b11745ca48e7ec0`. El árbol estaba limpio al inicio. El commit `1e83829` contiene la aceptación A; los apartados 1–14 de este informe permanecen idénticos a ese commit. Este apartado es una actualización posterior, no una reescritura de la aceptación.
+
+El manifiesto de A conserva hash canónico `5e914a7d225d6dbdcca9fb13465aeab131d8b0c87b9964ed4b7ba12dd1d8cff4` y SHA de archivo `608737998b839b8d1e4966d074f657cd4812159442ce25bcb3987f077422dced`. Sus 21 evidencias locales, incluidas las dos verificaciones finales, se conservan byte a byte; 19 están además identificadas en la aceptación original. Las 21 autoridades científicas y los 14 archivos de procedencia de Dummy/RF/FCN mantienen sus hashes.
+
+### B. Capacidad y prioridades
+
+No hay declaración actual de horas restantes ni de franjas de trabajo. No se deducen horas de Git, ejecuciones o estimaciones. Se mantienen protegidas #124, penúltima, con 4–6 h estimadas para C4 e inicio de C5, y #128, última, con ≈1 h estimada. Ninguna se ejecuta en este encargo.
+
+Las 3–5 h históricas de #127 cubrían ambas configuraciones base. No acreditan tiempo disponible y la ingeniería adicional no se considera gratuita. La viabilidad de dos familias, una o ninguna queda pendiente de capacidad declarada, RAM y GO. No se elimina una familia del protocolo ni se decide un traslado a S10 por inferencia.
+
+### C. Integración implementada y comprobada
+
+El fit conserva una sola reserva `STARTED` y un único worker: ajuste → serialización y recarga propia → predicciones/evaluación #120 → costes parciales H11 → costes integrales → validación → terminal. El smoke no mide el recorrido integral.
+
+`costs.json`, `_partial_costs` y su validador conservan el formato H11, siempre con ámbito model-only y agregado `PARTIALLY_MEASURED`. El nuevo `integral_costs_v1.json` es independiente, create-only y usa `issue127_integral_cost_observations/1.0.0`. Se incluye por SHA en los siete artefactos requeridos del payload del fit; los smokes mantienen sus cinco artefactos. Un fit sin evidencia integral completa no acredita `COMPLETED`.
+
+El nuevo validador puro reconstruye política/plantilla #120 y contrasta método, inventario externo, 100 IDs en orden, diez warmups, observaciones, estados, clases/scores, fases, segundos/bytes, sumas, mediana/p95 lineal, entorno, modelo y coste del mismo fit. Las fases no tienen que sumar exactamente el reloj integral: este incluye overhead. Se rechazan JSON truncados o manipulación semántica incluso después de recalcular hashes. La validación y recuperación no deserializan modelos ni llaman a `fit`, `predict` o al lector de amplitudes.
+
+Si la medición falla después del ajuste, los pesos, diagnósticos, recarga, predicciones, métricas y costes parciales ya escritos permanecen. Un fallo administrado añade `integral_cost_failure_v1.json`; una muerte abrupta del proceso puede impedir ese recibo y queda identificada por el supervisor. Ambos consumen el intento; la recuperación no repite ciencia. Un fallo parcial conserva las observaciones y los 100 denominadores, con `PARTIALLY_MEASURED`/`NOT_MEASURED`, y no promociona el fit.
+
+La autorización estricta utiliza nueve campos y `integral_cost_method_hashes` por familia, junto con las configuraciones y una allowlist exacta de intentos. Se rechazan el escalar antiguo, permisos cruzados y ampliaciones de alcance. El primer preregistro ancla el SHA del archivo para toda la campaña: ningún cambio de operador, contenido o serialización puede pasar a la siguiente familia sin invalidar el permiso. Configuración, implementación, permiso y sello se vuelven a comprobar bajo lock antes de reservar. **No se ha creado la autorización operativa.**
+
+El método mantiene `issue127_integral_cost_method/1.0.0`: lector autorizado de desarrollo → MLII/mV/360 Hz residente → identidad #104 → G2 congelado → transformación intrínseca/predictor. El scaler SVM se cuenta una sola vez. La equivalencia de 100 vectores exige `rtol=atol=0` antes de las llamadas de latencia. Acceso a registros/hash/decodificación se mide aparte y se excluye de la latencia residente. El inventario local explícito contiene 18 archivos únicos, con código/configuración/modelo; no incluye datos ni paquetes del entorno y no representa una imagen Docker o web desplegada.
+
+`preflight_integral_inputs(root, family)` permite comprobar lector/G2/RAM antes de la primera reserva, únicamente tras GO que autorice acceso a desarrollo. No crea sellos, reservas o predicciones. No tiene ejecución implícita desde import, ayuda, dry-run o recuperación. Su recorrido positivo y el rechazo por RAM insuficiente están comprobados con fixtures; el preflight de señal real sigue `NOT_PERFORMED`.
+
+**Pruebas locales:** 586 IDs únicos PASS, 0 errores, 0 fallos, 0 omisiones, salida 0, 177.531 s. Son 548 regresiones y 38 casos nuevos: 12 de autorización, 12 del validador integral, 12 de integración spawn y dos de identidades bajo lock. No se suman pasadas dirigidas. El chequeo positivo adicional del preflight es una comprobación ad hoc y no incrementa ese contador.
+
+Guardas: `forbidden_operations=[]`, `cuda_attempts=[]`, `cuda_initialized=false`; 24 hijos spawn y 19 hijos Python protegidos. Las guardas no son un sandbox del SO. Los fixtures usan modelos/señales inventados en directorios temporales; sus tiempos no son mediciones científicas.
+
+La revisión independiente reprodujo y corrigió dos defectos: autorización mutable entre familias y drift de código/configuración al entrar en el lock. Sus RED/GREEN están preservados. Los fallos iniciales por ajustes de fixtures, comparador de entornos de distinto esquema y modificaciones concurrentes de código durante pruebas también se conservan como fallos de ingeniería; no se presentan como PASS ni como resultados científicos.
+
+### D. Identidades finales
+
+Nuevo [manifiesto B0](../../ml/configs/rhythm_v1/classical_g2_phase_b_manifest_v1.json): canónico `066c0955755a0a42f5a22134d3c0a7ede99212c36129dc28e7084e97bed95a71`; SHA de bytes `19fc2a0e03a26f67b2257531ec4bb47ee6c85cf9c902c5550bb13f09913d7717`. Sigue `DRAFT`, `sealed=false` y no concede permisos. Identifica el commit/manifiesto A precedente, código, pruebas, entorno, autoridades y evidencia de la batería.
+
+| Configuración | Hash canónico, sin cambios | SHA de bytes, sin cambios |
+|---|---|---|
+| SVM | `f36046aa98400406c7667711b0243ce00dcd5f1c222433d9ff67328b39119f91` | `d8fe36c05d9c27ea4d0f1a3e9b93162c60d416a30217ddc9b4c03b71979c1eea` |
+| LightGBM | `8db7611fcca60993401be2cb39efefef488768df0051c3c6bb2d2723d2b4ebfb` | `b626476123a005dfee84a81d27144e815b1c18dd7caa7e0ff4e064a96001f094` |
+
+| Método integral B0 | Hash canónico |
+|---|---|
+| SVM | `047af2156e848af78b4d40adc80721a730ac7f295bfe67e62c513f7b777c539f` |
+| LightGBM | `2aa9afe65745b95d9fec58ca5b0ed38511584d36691dce00affabdb26c1989e2` |
+
+Los dos hashes de método de §14 son históricos de A. Cambian por las dependencias de integración B0; no se reutilizan para la campaña futura. Las fórmulas, preparación, población, parámetros y comparador científico permanecen congelados.
+
+| Fuente | SHA de bytes |
+|---|---|
+| `ml/src/rhythm/classical_g2_authorization.py` | `a3dc4757e662e9f4097b51e56b54fe1a0490f30ec4e7c01dba6b8237125fb031` |
+| `ml/src/rhythm/classical_g2_data.py` | `a17b54fde8f715485056d7f21358aed7ee46495c4e4a1709e3ddee0203ae63e3` |
+| `ml/src/rhythm/classical_g2_experiment.py` | `ececf50566ca83124483636927fb2fc2503ffc6d8be4e66e905d46e0b69bfc3f` |
+| `ml/src/rhythm/classical_g2_integral_validation.py` | `3f53aa1b3f493ea741d8dc202195356fa01d0853dd0f0041bceb8a688b2c0b86` |
+| `ml/src/rhythm/classical_g2_models.py` | `d5251b79e8388bead731938c21250a5c14804c295e8b42f2cafe0b98a7cf5a08` |
+| `ml/src/rhythm/classical_g2_workflow.py` | `6de4a790263b46254e9ac8be7a49618e9625eb7a250473d63e627e0d1bbff88c` |
+
+Entorno comprobado: Python, plataforma y las siete bibliotecas coinciden con los JSON aceptados. Las políticas declaradas de hilos se distinguen del inventario de versiones. El recibo preliminar comparaba diccionarios de entorno de distinto esquema; el recibo final contrasta sus tres claves científicas comunes y confirma que no hay drift de versiones.
+
+Evidencia duradera, ignorada por Git: [batería completa](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_b0_20261017/full_safe_suite.log), [resumen de pruebas](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_b0_20261017/suite_summary.json), [preflight final](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_b0_20261017/preflight_metadata_final.json), [integridad inicial](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_b0_20261017/initial_integrity.json) y [verificación final](../../ml/reports/rhythm_v1/issue127_classical_v1/phase_b0_20261017/final_integrity.json). Las copias duraderas de los logs dirigidos complementan sus originales temporales. No se publica detalle por ventana, señales, arrays, pesos o entornos.
+
+### E. Presupuesto y propuesta no operativa
+
+Ledger: 12 eventos, SHA `b3f7d27ed5123ef273aa6e153f85ecb4e99110871e49f6facc7fd0e08f52f4c5`, sin cambios. Saldo real: 4/36 fits, 2/9 cribados, 2/11 smokes, 0/2 retries globales y QRS 1/2. Las cuatro reservas históricas nuevas de S9 son un QRS, dos smokes y un fit; no cuatro fits. #127 conserva cero reservas, fits y smokes científicos.
+
+Orden candidato, fijado antes de observar nuevas métricas:
+
+1. `issue127_svm_smoke_01`
+2. `issue127_svm_fit_01`
+3. `issue127_lightgbm_smoke_01`
+4. `issue127_lightgbm_fit_01`
+
+Ambas familias proyectarían como máximo 6/36 fits y 4/11 smokes, con 4/9 cribados y sin retries de #127 en S9. Son cifras futuras condicionales, no consumo realizado. No existen directorios de esos intentos ni procesos productivos del runner en el preflight.
+
+STOP: falta de capacidad/GO, RAM menor de 4 GiB, identidad distinta, smoke fallido, agotamiento de cupo, 7.200 s, 10 GiB RSS de proceso, no convergencia o evidencia integral insuficiente. El RSS se muestrea cada 50 ms y puede omitir picos intermedios. No hay reintentos, cambio de parámetros, umbral, split, IDs o tolerancia para rescatar resultados.
+
+### F. Decisión pendiente y parada
+
+**B0 terminada; B1 `NO_GO`, pendiente de capacidad declarada y de recursos suficientes.** Se solicitó al operador su disponibilidad real y franjas, sin respuesta registrada en este checkpoint. No es defendible decidir ahora cuántas familias caben.
+
+Después de resolver esas condiciones, el operador deberá autorizar o rechazar explícitamente dos familias, una o ninguna y los IDs exactos, vinculados a este manifiesto/configuraciones/métodos. Solo ese GO permitirá crear una única autorización local inmutable y realizar el preflight de señal real antes de reservar. No se solicita ni supone permiso automático por haber aceptado A.
+
+No hay stage, commit, push, PR, merge, actualización remota, modificación de memoria académica o ejecución de #124/#128. Los resultados históricos, test reservado, split, #85 y entornos permanecen fuera de la ejecución científica de este encargo.
+
+```text
+ISSUE127_PHASE_A_ACCEPTED_READY_FOR_B_DECISION=historical predecessor 1e83829
+B0_ENGINEERING=PASS
+B1=B_NO_GO
+B_OPERATOR_GO=NO
+SVM_SMOKE=NOT_PERFORMED
+SVM_FIT=NOT_PERFORMED
+LIGHTGBM_SMOKE=NOT_PERFORMED
+LIGHTGBM_FIT=NOT_PERFORMED
+FULL_INTEGRAL_COSTS_SVM=NOT_MEASURED
+FULL_INTEGRAL_COSTS_LIGHTGBM=NOT_MEASURED
+TEST_READ=NO
+ISSUE127_COMPLETED=NO
+SPRINT09_CLOSED=NO
+```

@@ -26,6 +26,8 @@ HARNESS = Path(__file__).resolve()
 SUITES = (
     'test_classical_g2_data', 'test_classical_g2_models',
     'test_classical_g2_workflow', 'test_classical_g2_experiment',
+    'test_classical_g2_authorization', 'test_classical_g2_integral_validation',
+    'test_classical_g2_phase_b',
     'test_operational_evaluation', 'test_evaluation_guards', 'test_attempt_ledger',
     'test_cost_protocol', 'test_rhythm_evaluation_contract',
     'test_initial_baselines', 'test_compare_duration',

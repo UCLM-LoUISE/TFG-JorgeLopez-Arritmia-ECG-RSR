@@ -1,5 +1,5 @@
 """Integración #127 con contextos, matrices y modelos ficticios temporales."""
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 import io
 import json
@@ -90,6 +90,10 @@ class RunnerTests(unittest.TestCase):
         self.z = np.array([0] * 1019 + [1] * 135, dtype=np.int64)
 
     def worker_context(self, stack, state='STARTED'):
+        # H9-H11 regression fixtures exercise the pre-existing model-only
+        # layer. The genuine integrated path has separate spawn B0 tests.
+        stack.enter_context(patch.object(runner,'measure_integral_costs',return_value={'isolated_H11_fixture':True}))
+        stack.enter_context(patch.object(runner,'_validate_integral_completion',return_value=None))
         stack.enter_context(patch.object(runner, 'context', return_value=self.context))
         stack.enter_context(patch.object(runner, 'draft_entry', return_value=self.entry))
         stack.enter_context(patch.object(runner, 'attempt_state', return_value={'state': state}))
@@ -374,12 +378,16 @@ class IntegratedRunnerTests(unittest.TestCase):
         authorization = {'issue':127, 'phase':'B', 'approved':True, 'approved_by':'FICTIONAL_TEST_OPERATOR',
                          'implementation_manifest_hash':manifest['manifest_hash'], 'config_hashes':config_hashes,
                          'attempt_ids':[f'issue127_{family}_{kind}_01'
-                                        for family in runner.CONFIGS for kind in ('smoke', 'fit')]}
+                                        for family in runner.CONFIGS for kind in ('smoke', 'fit')],
+                         'integral_cost_measurement_approved':True,
+                         'integral_cost_method_hashes':{family:runner.integral_cost_method(self.metadata,family)['method_hash']
+                                                        for family in runner.CONFIGS}}
         (self.root / runner.AUTHORIZATION).parent.mkdir(parents=True, exist_ok=True)
         runner.create_json(self.root / runner.AUTHORIZATION, authorization)
 
     def completed_fixture(self, stack, family='svm'):
         """Backend real CPU, autoridad e inputs enteramente inventados en /tmp."""
+        self.isolate_integral_layer(stack)
         if family == 'lightgbm':
             stack.enter_context(warnings.catch_warnings())
             warnings.filterwarnings('ignore',
@@ -396,6 +404,11 @@ class IntegratedRunnerTests(unittest.TestCase):
         directory = self.root / runner.REPORTS / runner.attempt_id(family, 'fit')
         payload = runner.read_json(directory / 'worker_result.json')['payload']
         return directory, payload, results
+
+    def isolate_integral_layer(self, stack):
+        """H9-H11 fixtures have G2 only; B0 owns genuine signal fixtures."""
+        stack.enter_context(patch.object(runner,'measure_integral_costs',return_value={'isolated_H11_fixture':True}))
+        stack.enter_context(patch.object(runner,'_validate_integral_completion',return_value=None))
 
     def forbid_recovery_execution(self, stack):
         import joblib
@@ -731,10 +744,11 @@ finally:
                 self.assertIsNone(X_validation)
                 self.assertIsNone(y_validation)
             return source_fit(family, X, y, X_validation, y_validation, technical=technical)
-        with patch.object(data, 'load_metadata', return_value=self.metadata), \
+        with ExitStack() as integral_stack, patch.object(data, 'load_metadata', return_value=self.metadata), \
              patch.object(data, 'read_g2', side_effect=fixture_read), \
              patch.object(models, 'fit_model', side_effect=fixture_fit), \
              patch.object(workflow.multiprocessing, 'get_context', return_value=fork_context):
+            self.isolate_integral_layer(integral_stack)
             prepared = runner.prepare(self.root, 'svm', 'smoke')
             self.assertEqual(prepared['status'], 'SEALED_NOT_RESERVED')
             self.assertEqual(self.ledger.budget()['new_reserved_attempts'], 0)
@@ -786,6 +800,40 @@ finally:
                 runner.execute(self.root, 'svm', 'fit')
         self.assertEqual(self.ledger.path.read_bytes(), before)
         self.assertEqual(self.ledger.budget()['new_reserved_attempts'], 1)
+
+
+    def test_config_drift_while_entering_prepare_lock_precedes_seal_or_resources(self):
+        @contextmanager
+        def changing_lock(_):
+            path=self.root/runner.CONFIGS['svm']
+            value=runner.read_json(path)
+            value['model_parameters']['C']=2.0
+            path.write_text(json.dumps(value),encoding='utf-8')
+            yield
+        before=self.ledger.path.read_bytes()
+        with patch.object(data,'load_metadata',return_value=self.metadata), \
+             patch.object(runner,'campaign_lock',changing_lock), \
+             patch.object(runner,'resource_preflight',side_effect=AssertionError('resources reached')):
+            with self.assertRaises(ValueError):
+                runner.prepare(self.root,'svm','smoke')
+        self.assertEqual(before,self.ledger.path.read_bytes())
+        self.assertFalse((self.root/runner.REPORTS/runner.attempt_id('svm','smoke')).exists())
+
+    def test_source_drift_while_entering_attempt_lock_precedes_arrays_or_reservation(self):
+        @contextmanager
+        def changing_lock(_):
+            path=self.root/'ml/src/rhythm/classical_g2_workflow.py'
+            path.write_bytes(path.read_bytes()+b'\n# fabricated concurrent drift\n')
+            yield
+        with patch.object(data,'load_metadata',return_value=self.metadata):
+            runner.prepare(self.root,'svm','smoke')
+            before=self.ledger.path.read_bytes()
+            with patch.object(workflow,'campaign_lock',changing_lock), \
+                 patch.object(runner,'verify_array_hashes',side_effect=AssertionError('arrays reached')):
+                with self.assertRaises(ValueError):
+                    runner.execute(self.root,'svm','smoke')
+        self.assertEqual(before,self.ledger.path.read_bytes())
+        self.assertEqual(self.ledger.budget()['new_reserved_attempts'],0)
 
 
 class IntegralCostMethodTests(unittest.TestCase):
@@ -843,7 +891,8 @@ class IntegralCostMethodTests(unittest.TestCase):
             target.write_bytes((runner.ROOT/relative).read_bytes())
         for name in ('classical_g2_data','classical_g2_models','classical_g2_experiment',
                      'classical_g2_workflow','evaluation_guards','attempt_ledger','operational_evaluation',
-                     'cost_protocol','signal_preparation','g2_features','fcn_data','fcn_costs'):
+                     'cost_protocol','signal_preparation','g2_features','fcn_data','fcn_costs',
+                     'classical_g2_authorization','classical_g2_integral_validation'):
             target=self.root/f'ml/src/rhythm/{name}.py';target.parent.mkdir(parents=True,exist_ok=True)
             target.write_bytes((runner.ROOT/f'ml/src/rhythm/{name}.py').read_bytes())
         model_path=self.root/runner.REPORTS/'issue127_svm_fit_01/model.joblib'
@@ -857,7 +906,7 @@ class IntegralCostMethodTests(unittest.TestCase):
         auth={'issue':127,'phase':'B','approved':True,'approved_by':'SOFTWARE_FIXTURE_ONLY',
               'implementation_manifest_hash':self.impl['manifest_hash'],
               'config_hashes':{family:self.config['config_hash']},'attempt_ids':[runner.attempt_id(family,'fit')],
-              'integral_cost_measurement_approved':True,'integral_cost_method_hash':method['method_hash']}
+              'integral_cost_measurement_approved':True,'integral_cost_method_hashes':{family:method['method_hash']}}
         auth.update(changes)
         path=self.root/runner.AUTHORIZATION;path.parent.mkdir(parents=True,exist_ok=True)
         runner.create_json(path,auth)
@@ -885,6 +934,9 @@ class IntegralCostMethodTests(unittest.TestCase):
         # The frozen signal reader/hash/decoder/shape/windows remain genuine.
         stack.enter_context(patch.object(fcn_data,'load_metadata',return_value=(self.contract,self.indices)))
         stack.enter_context(patch.object(data,'read_g2',return_value=(self.official,np.zeros(100,dtype=np.int64),self.rows)))
+        stack.enter_context(patch.object(data,'load_metadata',return_value=self.metadata))
+        # These tiny synthetic signals do not claim production RAM capacity.
+        stack.enter_context(patch.object(runner,'resource_preflight',return_value={'fixture_only':True}))
 
     def test_method_is_draft_not_a_measurement_or_permission(self):
         method=runner.integral_cost_method(self.metadata,'svm')
@@ -904,7 +956,7 @@ class IntegralCostMethodTests(unittest.TestCase):
 
     def test_integral_needs_specific_method_permission_and_started_fit(self):
         import fcn_data
-        self._authorize_fixture(integral_cost_method_hash='0'*64)
+        self._authorize_fixture(integral_cost_method_hashes={'svm':'0'*64})
         with ExitStack() as stack:
             self._patch_context(stack)
             stack.enter_context(patch.object(fcn_data,'load_amplitudes',side_effect=AssertionError('signal reached')))
