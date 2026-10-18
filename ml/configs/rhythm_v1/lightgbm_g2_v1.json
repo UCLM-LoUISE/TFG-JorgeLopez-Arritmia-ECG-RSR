@@ -1,0 +1,344 @@
+{
+  "authorization": {
+    "phase_a": "ENGINEERING_WITH_TEMPORARY_FABRICATED_DATA_ONLY",
+    "phase_b_authorized": false,
+    "requires_independent_review": true,
+    "scientific_attempt_reserved": false
+  },
+  "balance": {
+    "class_weight": null,
+    "expected_full_train_counts": {
+      "AFIB": 282,
+      "N": 3883
+    },
+    "expected_full_train_ratio": 13.76950354609929,
+    "formula": "n_train_N / n_train_AFIB",
+    "is_unbalance": false,
+    "method": "scale_pos_weight",
+    "resampling": false,
+    "sample_weight": null,
+    "source": "authorized_train_only"
+  },
+  "budget": {
+    "baseline_expected": {
+      "qrs": 1,
+      "retries": 0,
+      "scientific_fits": 4,
+      "smokes": 2
+    },
+    "maximum_initial_smokes": 1,
+    "maximum_retries": 0,
+    "maximum_screening_fits": 1,
+    "phase_a_consumption": {
+      "qrs": 0,
+      "retries": 0,
+      "scientific_fits": 0,
+      "smokes": 0
+    },
+    "scientific_category": "screening",
+    "shared_caps": {
+      "qrs": 2,
+      "retries": 2,
+      "scientific_fits": 36,
+      "smokes": 11
+    },
+    "smoke_category": "technical_smoke"
+  },
+  "canonical_hash_recipe": "SHA256(JSON UTF-8 sort_keys=True ensure_ascii=False separators=(comma,colon) allow_nan=False; omit only config_hash)",
+  "cli_family": "lightgbm",
+  "config_hash": "8db7611fcca60993401be2cb39efefef488768df0051c3c6bb2d2723d2b4ebfb",
+  "config_id": "lightgbm_g2_v1",
+  "data": {
+    "allowed_splits": [
+      "train",
+      "validation"
+    ],
+    "annotations_in_X": false,
+    "array_hashes_status_phase_a": "DECLARED_BY_FROZEN_MANIFEST_NOT_OPENED",
+    "array_refs": {
+      "ml/data/processed/rhythm_v1/phase_b_duration_v1/10s_common_validation_X.npy": "13b02046807a5fd51f23f6b52a31a4b039fab479b032eba9bacd70c795d83727",
+      "ml/data/processed/rhythm_v1/phase_b_duration_v1/10s_common_validation_y.npy": "15427ad0e277e75b624211160f3d159db8d53c31266a36fb7786ccd1229c8327",
+      "ml/data/processed/rhythm_v1/phase_b_duration_v1/10s_train_X.npy": "31cc3eb6b2d61cc126cdaca38f5a5c8993601ba4f857d79b45e36843d3ac0008",
+      "ml/data/processed/rhythm_v1/phase_b_duration_v1/10s_train_y.npy": "e3ce4936e753c2eb2177584a40f233dc38071d790df195c1dd49c80dad2d4cba"
+    },
+    "channel": "MLII",
+    "contract_config_hash": "87f5f14668a167211754f4be03ec0173afcca6598b47de5dc2d59840840e6e4c",
+    "contract_file_sha256": "6dc2b26ee3b493f11329ce1aac896ef1be480cd79310fdcb657f3d4466982146",
+    "contract_ref": "ml/configs/rhythm_v1/evaluacion_preregistro_v1.json",
+    "dtype": "float64",
+    "duration_s": 10,
+    "evaluation_identity": {
+      "channel": "MLII",
+      "duration_s": 10,
+      "fs_hz": 360,
+      "grid_origin_sample": 0,
+      "label_mapping": {
+        "AFIB": 1,
+        "N": 0
+      },
+      "population_ids_sha256": "bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f",
+      "positive_class": 1,
+      "preparation_ref": "mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+      "purity": 1.0,
+      "reference_rows_sha256": "ea6f2bf3c45fa108bdd89156aea65580cf20a6b3b6a0ff7cfc61ee3ac4dcbc01",
+      "reference_sha256": "8f59e82d40d94d75bcbfc4f867901debb194ba80002412b926d7501202c3b88c",
+      "samples": 3600,
+      "split": "validation",
+      "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+      "stride_samples": 3600,
+      "task_id": "rhythm_N_AFIB_v1",
+      "units": "mV"
+    },
+    "feature_order": [
+      "std",
+      "median",
+      "iqr",
+      "rms",
+      "robust_range",
+      "mean_abs_diff"
+    ],
+    "fs_hz": 360,
+    "g2_ref": "g2_simple_ecg_v1/1.0.0/sha256:4b7f23370891be7ddf07db8aa3fbe090b1251b87be25543b9d7c983db63f96ee",
+    "grid_origin_sample": 0,
+    "indices_refs": {
+      "common_validation.jsonl": {
+        "path": "ml/data/processed/rhythm_v1/development_build_v1/common_validation.jsonl",
+        "sha256": "8f59e82d40d94d75bcbfc4f867901debb194ba80002412b926d7501202c3b88c"
+      },
+      "main_index.jsonl": {
+        "path": "ml/data/processed/rhythm_v1/development_build_v1/main_index.jsonl",
+        "sha256": "9b3163298bca54c3d5c2479ea002604cdc99ebb64e045d1e2203083815a1c3d5"
+      }
+    },
+    "label_mapping": {
+      "AFIB": 1,
+      "N": 0
+    },
+    "phase_b_file_sha256": "9d424b44d20d46eef84ec25ee4938dce5e728cefe26cba1613e4a2cac33b78e5",
+    "phase_b_ref": "ml/data/manifests/rhythm_duration_comparison_v1.json",
+    "phase_b_scientific_identity": "1097d9b28678e3cd49086886adacb38873fce1b26427ae661ec10d3df17ebf65",
+    "population": {
+      "train": {
+        "by_class": {
+          "0": 3883,
+          "1": 282
+        },
+        "groups": 27,
+        "window_ids_sha256": "8cf245d89a6f483c1f00aaf04cf859cc4f11dea6370d661f2c2a9fe04d08a13f",
+        "windows": 4165
+      },
+      "validation": {
+        "by_class": {
+          "0": 1019,
+          "1": 135
+        },
+        "groups": 8,
+        "window_ids_sha256": "bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f",
+        "windows": 1154
+      }
+    },
+    "source": "MIT-BIH Arrhythmia Database 1.0.0",
+    "stride_samples": 3600,
+    "task_id": "rhythm_N_AFIB_v1",
+    "test_access": "FORBIDDEN",
+    "train_afib_by_group": {
+      "mitdb_subject_201_202": 111,
+      "mitdb_subject_210": 169,
+      "mitdb_subject_222": 2
+    },
+    "units": "mV",
+    "validation_afib_by_group": {
+      "mitdb_subject_203": 126,
+      "mitdb_subject_217": 9
+    },
+    "window_references": {
+      "path": "ml/data/processed/rhythm_v1/phase_b_duration_v1/window_references.json",
+      "sha256": "6312f3d0b6d7e89aa962b2b1fb320954541cec634604a36ebddb8d20bab93b89"
+    },
+    "window_samples": 3600
+  },
+  "early_stopping": {
+    "callback": "lightgbm.early_stopping",
+    "capture": [
+      "best_iteration_",
+      "n_estimators_",
+      "evals_result_",
+      "warnings",
+      "no_split_messages",
+      "booster_params"
+    ],
+    "enabled_for_screening": true,
+    "enabled_for_smoke": false,
+    "eval_metric": "macro_f1",
+    "eval_set": "authorized_validation_only",
+    "first_metric_only": true,
+    "maximum_estimators": 500,
+    "metric_native": "None",
+    "metric_weighting": "UNWEIGHTED_OPERATIONAL",
+    "min_delta": 0.0,
+    "prohibit_native_binary_logloss": true,
+    "stopping_rounds": 30,
+    "ties": "first_best_iteration"
+  },
+  "environment": {
+    "libraries": {
+      "joblib": "1.5.3",
+      "lightgbm": "4.6.0",
+      "numpy": "2.4.4",
+      "psutil": "7.2.2",
+      "scikit-learn": "1.8.0",
+      "scipy": "1.17.1",
+      "threadpoolctl": "3.6.0"
+    },
+    "native_defaults_policy": "All sklearn-wrapper parameters explicit. Native LightGBM defaults inherited from pinned 4.6.0, not tuned; future evidence records booster params and library version.",
+    "platform": "Linux-7.0.0-34-generic-x86_64-with-glibc2.39",
+    "python_version": "3.12.3",
+    "thread_policy": "threadpoolctl limit=4; LightGBM n_jobs=4; SVC no n_jobs parameter"
+  },
+  "evaluation": {
+    "CPU_CUDA_state": "NOT_APPLICABLE_WITH_REASON",
+    "columns": [
+      0,
+      1,
+      "unavailable"
+    ],
+    "cost_batch": 1,
+    "cost_policy_ref": {
+      "contract_path": "ml/configs/rhythm_v1/evaluacion_preregistro_v1.json",
+      "policy_sha256": "6396dec79cb040a98f298c1ea7243dc264b1a34cc8df59b24e1de22c431cf7da"
+    },
+    "cost_sample_count": 100,
+    "cost_state_phase_a": "TEMPLATE_NOT_EXECUTED",
+    "cost_warmups": 10,
+    "evaluator": "operational_evaluation.evaluate_windows",
+    "fixed_classes": [
+      0,
+      1
+    ],
+    "full_cost_requires": [
+      "preparation_identity",
+      "G2_extraction",
+      "intrinsic_transformation_if_any",
+      "predictor"
+    ],
+    "future_comparison_requires_matching_population_time_protocol": true,
+    "historical_models_retrained_or_repredicted": false,
+    "missing_applicable_costs": "PARTIALLY_MEASURED",
+    "per_group_required": true,
+    "primary": "macro_f1_operational",
+    "scores_calibrated": false,
+    "validation_all_rows": 1154
+  },
+  "family": "LightGBM",
+  "issue": 127,
+  "model_parameters": {
+    "boosting_type": "gbdt",
+    "class_weight": null,
+    "colsample_bytree": 1.0,
+    "device_type": "cpu",
+    "importance_type": "split",
+    "is_unbalance": false,
+    "learning_rate": 0.05,
+    "max_depth": -1,
+    "metric": "None",
+    "min_child_samples": 20,
+    "min_child_weight": 0.001,
+    "min_split_gain": 0.0,
+    "n_estimators": 500,
+    "n_jobs": 4,
+    "num_leaves": 15,
+    "objective": "binary",
+    "random_state": 42,
+    "reg_alpha": 0.0,
+    "reg_lambda": 0.0,
+    "subsample": 1.0,
+    "subsample_for_bin": 200000,
+    "subsample_freq": 0
+  },
+  "provenance": {
+    "fixed_by_authorities": [
+      "#92 grouped split and test reserve",
+      "#103 G2 identity and fixed populations",
+      "#104 identity preparation",
+      "#95 family selection, caps, SVM max_iter, LightGBM max rounds and early stopping patience",
+      "#120 operational evaluation, ledger, cost protocol"
+    ],
+    "must_priority": "#124 penultimate and #128 last; reserve 4–6 h and approximately 1 h respectively before SHOULD execution; capacity not confirmed",
+    "new_proposal": "Prompt issue127 Phase A numerical configurations, technical fixture/subset, 4 GiB available RAM guard; DRAFT pending independent review and separate Phase B authorization",
+    "no_validation_results_used_to_select_parameters": true
+  },
+  "resources": {
+    "compute_backend": "CPU",
+    "cpu_threads": 4,
+    "gpu": "FORBIDDEN",
+    "maximum_process_rss_bytes": 10737418240,
+    "maximum_wall_seconds": 7200,
+    "minimum_available_ram_bytes": 4294967296,
+    "minimum_available_ram_origin": "NEW_PROPOSAL_ISSUE127_NOT_AN_AUTHORITY95_VALUE",
+    "resource_supervisor": "parent monitors the single worker process RSS (including its threads); terminate on limit",
+    "retries_authorized": 0
+  },
+  "schema_version": "issue127_classical_draft/1.0.0",
+  "score_policy": {
+    "calibrated": false,
+    "classes_expected": [
+      0,
+      1
+    ],
+    "label_source": "predict",
+    "positive_class": 1,
+    "score_source": "predict_proba[:,1]",
+    "score_threshold_rule": "AFIB iff score > 0.5; exact tie -> N, matching argmax in predict",
+    "score_type": "uncalibrated_probability",
+    "threshold": 0.5,
+    "threshold_optimization": false
+  },
+  "sealed": false,
+  "seed": 42,
+  "smoke": {
+    "fabricated": {
+      "X_formula": "(arange(384).reshape(64,6) % 31 - 15) / 16",
+      "dtype": "float64",
+      "fixture_id": "ISSUE127-FABRICATED-G2-64-v1",
+      "physiological_simulator": false,
+      "seed": 42,
+      "shape": [
+        64,
+        6
+      ],
+      "y_formula": "arange(64) % 2"
+    },
+    "invocations_per_family": 1,
+    "model_instances": "fresh per fabricated/train subcheck and screening; no retained smoke weights",
+    "required_checks": [
+      "shape",
+      "finite",
+      "classes_0_1",
+      "fit",
+      "predict",
+      "serialization",
+      "reload_equivalence"
+    ],
+    "retries_authorized": 0,
+    "sequence": [
+      "fabricated",
+      "predeclared_train_subset"
+    ],
+    "state": "NOT_PERFORMED",
+    "technical_early_stopping": false,
+    "technical_maximum_estimators_lightgbm": 500,
+    "technical_metric_selection": false,
+    "technical_validation_access": false,
+    "train_subset": {
+      "indices_to_seal_before_reservation": true,
+      "rows_per_class": 16,
+      "rows_total": 32,
+      "rule": "Take first 16 eligible train rows per class from frozen authorized order; union retains original ascending row order.",
+      "selection_origin": "NEW_PROPOSAL_ISSUE127_BEFORE_EXECUTION",
+      "selection_uses_predictions": false,
+      "selection_uses_validation": false
+    },
+    "train_subset_evaluation": "technical predict on that same small train subset, never generalization performance"
+  },
+  "status": "DRAFT"
+}

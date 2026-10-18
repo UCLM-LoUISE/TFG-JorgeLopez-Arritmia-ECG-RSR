@@ -1,0 +1,695 @@
+{
+  "acceptance_review": {
+    "criterion_status": {
+      "A": "PASS",
+      "B": "PASS",
+      "C": "PASS",
+      "D": "PASS",
+      "E": "PASS",
+      "F": "PASS"
+    },
+    "date": "2026-10-17",
+    "evidence_refs": {
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/dummy_normalized_development.json": "59709e815a39d497959209122da6aafbc562217ac3437ba34fea715805666af9",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/fcn_normalized_development.json": "981f70c560ce8487333892a26736fcb9e7d7ad8c4fe705a887f278f705b9d8ac",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/full_safe_suite.log": "1eb931a64d5bacab3fbc7840084d2272378e2ea45be115c92db88b7ae477ba10",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/h11_manifest_original.json": "1a4704c2ec9fb75d8245a2a1921eee3b06e07f4bde4256ebc041e3dc57c543e1",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/historical_comparison_audit.json": "fb9b440a04012658465d73af9d2d7cf7752f50cd4ff0f5a87f728562d24a7c46",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/historical_comparison_derived.json": "6bc7c3e82c977ce3cc208b969b2f4183851f39f3ea17d3d9a6ab46cf98243b40",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/initial_integrity.json": "1938bda77e6787ade76c48a1bc8d6bf055c2d2bbe6d50d88a505c190bf534fa9",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/integral_method_definitions.json": "7293ddca681633cb5979b514a7df3314d064f9e31076a385c6ef29d56e49b25f",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_history_adapter_green.log": "45bc92a11adc0696cddb125cdf5038386828534956a3e35bd6c7f44b4b0b5c73",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_history_adapter_green_final.log": "270d375e96a6a346905d6c7df53689e1bbaeae6274c7d04f94ab628906b1d0fc",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_history_adapter_red.log": "ecb26bb5b773d2a5fb3cecf1d8f72e2b55e72c698ec8217a2bf9e37f98c061c6",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_history_adapter_red_corrected_harness.log": "a3692d9e77ff9f54343536d9aaebbc776517b9877a8cd3cf7f53bac39ded4fdb",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_history_audit.log": "872d835ec9f42b05684e7f139153f37d9e404a66767530aa65957dbc98ec6714",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_history_sources_before.json": "6888b98205188545927fabbd1be02438ea3b132ddf81c8572610aa795e5b7fc4",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/issue127_integral_costs_directed_20261017.log": "5f13d270b6acd60143ebf2feac84504d14bf58679991ff162083a078d2261cfa",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/rf_g2_normalized_development.json": "307e1352314c7e845ce0f8ada312fda4cd0380da1d849657a726ee67472f1741",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/spawn_green.log": "859775d953ffa035019476c92fbbb7ace5ab6aaa36c19c8e9fe63663e9b4fa79",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/spawn_red.log": "c5df56613d330fb2086f309610025b401481f46a5df974c48afa1ffd12c13e24",
+      "ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/static_review_pre_document.json": "d137f0c14ba6b6d7b3569c0be082266adf391ac46b8ea3e083ffaf1b0f03c222"
+    },
+    "full_cpu_suite": {
+      "authorized_metadata_opened": [
+        "ml/data/processed/rhythm_v1/development_build_v1/common_validation.jsonl",
+        "ml/data/processed/rhythm_v1/development_build_v1/main_index.jsonl",
+        "ml/reports/rhythm_v1/issue103_duration_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/issue109_initial_baselines_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/sprint09/attempts.json"
+      ],
+      "by_suite": {
+        "test_attempt_ledger": 45,
+        "test_classical_g2_data": 51,
+        "test_classical_g2_experiment": 41,
+        "test_classical_g2_models": 27,
+        "test_classical_g2_workflow": 64,
+        "test_compare_duration": 23,
+        "test_cost_protocol": 31,
+        "test_evaluation_guards": 19,
+        "test_fcn_costs": 13,
+        "test_fcn_data": 21,
+        "test_fcn_delivery": 7,
+        "test_fcn_experiment": 20,
+        "test_fcn_model": 18,
+        "test_initial_baselines": 26,
+        "test_operational_evaluation": 29,
+        "test_rhythm_evaluation_contract": 15,
+        "test_tst_zerveas_history_verify": 18,
+        "test_tst_zerveas_model": 21,
+        "test_tst_zerveas_smoke": 59
+      },
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "distinct_ids": 548,
+      "errors": 0,
+      "exit_code": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "guarded_child_launches": 19,
+      "guarded_spawn_launches": 5,
+      "seconds": 78.367,
+      "skips": 0,
+      "tests": 548
+    },
+    "full_scientific_costs": "NOT_MEASURED",
+    "historical_checkpoint": "ISSUE127_PHASE_A_H11_READY_FOR_REVIEW",
+    "historical_comparison": {
+      "audit_sha256": "fb9b440a04012658465d73af9d2d7cf7752f50cd4ff0f5a87f728562d24a7c46",
+      "scope": "Three persisted references; no current SVM/LightGBM prediction",
+      "sources": {
+        "ml/configs/rhythm_v1/fcn_inicial_v1.json": "e52b2db1ac22d59203ba50a2ea3da7287870d2f0a80c668a4c2550dc0325d241",
+        "ml/data/manifests/rhythm_duration_comparison_v1.json": "9d424b44d20d46eef84ec25ee4938dce5e728cefe26cba1613e4a2cac33b78e5",
+        "ml/data/manifests/rhythm_initial_baselines_v1.json": "5d410b7e7438405abef3268d0b560be8f9a92dffa518f2621591b21c27513aeb",
+        "ml/models/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/selected_predictions.json": "2206789907fd0bec78fc653059b1110002503acf2dbb0fa9e50ed75cdc7d5847",
+        "ml/reports/rhythm_v1/issue103_duration_v1/common_predictions.csv": "780f5d3989c266d60a13bc715cf54ee0514e7a539530d963cce991a76c10842b",
+        "ml/reports/rhythm_v1/issue103_duration_v1/rf_g2_10s_result.json": "00d62640f90d78d85c624a7daeac19dd1d62b93b884cf47c2de907fee371244a",
+        "ml/reports/rhythm_v1/issue109_initial_baselines_v1/metrics.json": "4d52732bb92482f83c379d39f89d433187de9ebf3071a96f4bd7c58b0f8e038b",
+        "ml/reports/rhythm_v1/issue109_initial_baselines_v1/validation_predictions.csv": "c9737a12cb33fee8197225a925d3eedaee3b4a92677b40552109784d346f461d",
+        "ml/reports/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/result.json": "30a7eee8092804243df5b4fab1c67fb4c6facb3d4fef3cd4fb5f0fec32fb3dd2",
+        "ml/reports/rhythm_v1/issue123_fcn_v1/preregistration.json": "91010687555c94ed17e9933f417d3f10473a6a8ea6b85c85ea6fce92edb737af",
+        "ml/src/rhythm/fcn_costs.py": "a1128f54a1444a6dec145d1ee68109cfcb3a62941ea7aab14c063fee894bb347",
+        "ml/src/rhythm/fcn_data.py": "8ff377e978e0a32149504a9e0ba6b4173336cb472b41aa07ccd9f9d5fee1f1f4",
+        "ml/src/rhythm/fcn_experiment.py": "cf7e0f59a693426fc1d0e5982a7643d9e7135cbb1e2382878e08fbd93d32f47e",
+        "ml/src/rhythm/fcn_model.py": "42c0079b50f8df9c5b168aebee223f7131dd7049435c4c05ac69cf95a41cdb8a"
+      },
+      "status": "PASS"
+    },
+    "independent_review": "Focal source review of historical adapter, integral API and true spawn path; no material unresolved defect found",
+    "integral_execution": "NOT_PERFORMED; separate guarded API, not automatically invoked by CLI worker",
+    "integral_methods": {
+      "lightgbm": {
+        "dependencies": {
+          "ml/src/rhythm/classical_g2_experiment.py": "d347f77ca854b5e23d16fd0ed12eddeea0d14fbf26084283e24a6184f1696da1",
+          "ml/src/rhythm/classical_g2_models.py": "d5251b79e8388bead731938c21250a5c14804c295e8b42f2cafe0b98a7cf5a08",
+          "ml/src/rhythm/fcn_costs.py": "a1128f54a1444a6dec145d1ee68109cfcb3a62941ea7aab14c063fee894bb347",
+          "ml/src/rhythm/fcn_data.py": "8ff377e978e0a32149504a9e0ba6b4173336cb472b41aa07ccd9f9d5fee1f1f4",
+          "ml/src/rhythm/g2_features.py": "3fdb2228217ca89d95b6335f3ee6780b2666e93f09099a38712619cad2511aae",
+          "ml/src/rhythm/signal_preparation.py": "a858df6cfde7d7d535acba7f6d503d58ea6dba23665b7144273f23ca1a94c0ba"
+        },
+        "method_hash": "806348130c4ad72678e781b5b7210a0d6c4f0d5b09dc3d334e6f4f2add4b4d71",
+        "schema": "issue127_integral_cost_method/1.0.0",
+        "status": "DRAFT_NOT_EXECUTED"
+      },
+      "svm": {
+        "dependencies": {
+          "ml/src/rhythm/classical_g2_experiment.py": "d347f77ca854b5e23d16fd0ed12eddeea0d14fbf26084283e24a6184f1696da1",
+          "ml/src/rhythm/classical_g2_models.py": "d5251b79e8388bead731938c21250a5c14804c295e8b42f2cafe0b98a7cf5a08",
+          "ml/src/rhythm/fcn_costs.py": "a1128f54a1444a6dec145d1ee68109cfcb3a62941ea7aab14c063fee894bb347",
+          "ml/src/rhythm/fcn_data.py": "8ff377e978e0a32149504a9e0ba6b4173336cb472b41aa07ccd9f9d5fee1f1f4",
+          "ml/src/rhythm/g2_features.py": "3fdb2228217ca89d95b6335f3ee6780b2666e93f09099a38712619cad2511aae",
+          "ml/src/rhythm/signal_preparation.py": "a858df6cfde7d7d535acba7f6d503d58ea6dba23665b7144273f23ca1a94c0ba"
+        },
+        "method_hash": "2de3b469f0653539f89bab26cb7ab38143df51afe4ed9483eedb32a6f8341901",
+        "schema": "issue127_integral_cost_method/1.0.0",
+        "status": "DRAFT_NOT_EXECUTED"
+      }
+    },
+    "next_decision": "Operator decision on phase B, capacity and invocation/versioned evidence for the separate integral API; no implicit authorization",
+    "pending_full_suite": false,
+    "phase_b_authorized": false,
+    "predecessor_manifest_file_sha256": "1a4704c2ec9fb75d8245a2a1921eee3b06e07f4bde4256ebc041e3dc57c543e1",
+    "predecessor_manifest_hash": "be73452e2dc4aaad0be51e9e65219e4f572d04fe9cd525c4440f76d2a4416609",
+    "scientific_measurements": "NOT_PERFORMED; only fabricated inputs in engineering tests",
+    "state": "ISSUE127_PHASE_A_ACCEPTED_READY_FOR_B_DECISION"
+  },
+  "authorities": {
+    "evaluation_contract_config_hash": "87f5f14668a167211754f4be03ec0173afcca6598b47de5dc2d59840840e6e4c",
+    "frozen_source_refs": {
+      "docs/ml/issue_103_dataset_desarrollo_ritmos.md": "a1463eba4a099471f36814c484bfca990227191af7648842a102d5e23f4e6193",
+      "docs/ml/issue_104_preparacion_perfiles_ecg.md": "b52b9945506476e9954001d5bc39e7c0717cb97d0b9bf27233a1e77649732f49",
+      "docs/ml/issue_105_metodos_publicados_comparacion_propia.md": "05d2b05e8677e4bbbc9df776b6c62f7613584f3ca6d195063000caa10762ebe0",
+      "docs/ml/issue_109_referencias_iniciales_cierre.md": "4934fcdd811fa47d58f5d463fd2e63307301c642a0ad54a23523e8c5e0afa3d3",
+      "docs/ml/issue_92_protocolo_ritmos_ecg.md": "9b0f71139a803c142e8826af538870274ec8393e011be799d1068a1efc093d63",
+      "docs/ml/issue_95_candidatos_entorno_ritmos.md": "c03f248a2bb226fd53df7e27e72c752ae6fc7828cc571a89935a03fd8bfa2ebf",
+      "docs/sprint/cierreSprint08.md": "4becfeb59aa9f61c53163a5940c7695b771b0fa0a80d3d76d6802091871ff1df",
+      "ml/configs/rhythm_v1/comparacion_duracion_v1.json": "8ed06a5257f3b065c0e66e436425be321326e6fd4edd7962dfc50d2d4cb21e90",
+      "ml/configs/rhythm_v1/comparacion_publicada_v1.json": "a52a838f4b67967fcc4e71da84edd89e4aabd6c0741bc01eaaa5a9a673a3d166",
+      "ml/configs/rhythm_v1/criterios_predeclarados_v1.json": "95ed5cd93ee01a64018535f92c9c9922aa22b3858ae1d1563dead49bdf9f675a",
+      "ml/configs/rhythm_v1/g2_features_v1.json": "936dfebe2fe9d6948f2b69d11e28de73ef02d945644ab4612807f94c8d237b52",
+      "ml/configs/rhythm_v1/preparacion_perfiles_v1.json": "232c386e3f9a89d58c975d44553449789ee1e60183bf2ccc9edbbcf6e9da62e3",
+      "ml/configs/rhythm_v1/referencias_iniciales_v1.json": "3a0cbc647e8d0cc040ca87a5190ce473d69384590a5897ea1cc674ae6f5a20ed",
+      "ml/data/manifests/rhythm_development_build_v1.json": "22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607",
+      "ml/data/manifests/rhythm_duration_comparison_v1.json": "9d424b44d20d46eef84ec25ee4938dce5e728cefe26cba1613e4a2cac33b78e5",
+      "ml/data/manifests/rhythm_initial_baselines_v1.json": "5d410b7e7438405abef3268d0b560be8f9a92dffa518f2621591b21c27513aeb",
+      "ml/data/splits/mitbih_original/rhythm_protocol_v1.json": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+      "ml/src/rhythm/compare_duration.py": "6d59f2af7be58016ea416560377a31623c384a7dcbaab9216fc2519fa567d04b",
+      "ml/src/rhythm/g2_features.py": "3fdb2228217ca89d95b6335f3ee6780b2666e93f09099a38712619cad2511aae",
+      "ml/src/rhythm/initial_baselines.py": "e254f3003a6a3b8468bac68cfe07fe2b89485604069d688392499b744649493f",
+      "ml/src/rhythm/signal_preparation.py": "a858df6cfde7d7d535acba7f6d503d58ea6dba23665b7144273f23ca1a94c0ba"
+    },
+    "local_issue_authority": "sprint09_plan_aprobado_2026-10-13.md, S9-08",
+    "remote_issue_read": "NOT_AVAILABLE_404"
+  },
+  "base_commit": "9ce2423eb814bba26a79c900c852cb46ee4dae50",
+  "branch": "feat/issue-127-svm-rbf-lightgbm-g2",
+  "config_hashes": {
+    "lightgbm": "8db7611fcca60993401be2cb39efefef488768df0051c3c6bb2d2723d2b4ebfb",
+    "svm": "f36046aa98400406c7667711b0243ce00dcd5f1c222433d9ff67328b39119f91"
+  },
+  "configs": {
+    "ml/configs/rhythm_v1/lightgbm_g2_v1.json": "b626476123a005dfee84a81d27144e815b1c18dd7caa7e0ff4e064a96001f094",
+    "ml/configs/rhythm_v1/svm_rbf_g2_v1.json": "d8fe36c05d9c27ea4d0f1a3e9b93162c60d416a30217ddc9b4c03b71979c1eea"
+  },
+  "environment": {
+    "dependencies_sha256": "3c5d000c7395133f56b1f3c29d926908473cc8d8ad85786a88fac629aa4ef45c",
+    "libraries": {
+      "joblib": "1.5.3",
+      "lightgbm": "4.6.0",
+      "numpy": "2.4.4",
+      "psutil": "7.2.2",
+      "scikit-learn": "1.8.0",
+      "scipy": "1.17.1",
+      "threadpoolctl": "3.6.0"
+    },
+    "platform": "Linux-7.0.0-34-generic-x86_64-with-glibc2.39",
+    "python_version": "3.12.3"
+  },
+  "evidence_validation_h11": {
+    "directed_green": {
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "errors": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "seconds": 8.641,
+      "skips": 0,
+      "tests": 4
+    },
+    "execution_status": {
+      "B_AUTHORIZED": "NO",
+      "LIGHTGBM_REAL_FIT": "NOT_PERFORMED",
+      "SMOKES_REALES": 0,
+      "SVM_REAL_FIT": "NOT_PERFORMED",
+      "TEST_READ": "NO",
+      "VALIDATION_RESULTS_NEW": 0
+    },
+    "final_cpu_suite": {
+      "authorized_metadata_opened": [
+        "ml/data/processed/rhythm_v1/development_build_v1/common_validation.jsonl",
+        "ml/data/processed/rhythm_v1/development_build_v1/main_index.jsonl",
+        "ml/reports/rhythm_v1/issue103_duration_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/issue109_initial_baselines_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/sprint09/attempts.json"
+      ],
+      "by_suite": {
+        "test_attempt_ledger": 45,
+        "test_classical_g2_data": 43,
+        "test_classical_g2_experiment": 28,
+        "test_classical_g2_models": 27,
+        "test_classical_g2_workflow": 59,
+        "test_compare_duration": 23,
+        "test_cost_protocol": 31,
+        "test_evaluation_guards": 19,
+        "test_fcn_costs": 13,
+        "test_fcn_data": 21,
+        "test_fcn_delivery": 7,
+        "test_fcn_experiment": 20,
+        "test_fcn_model": 18,
+        "test_initial_baselines": 26,
+        "test_operational_evaluation": 29,
+        "test_rhythm_evaluation_contract": 15,
+        "test_tst_zerveas_history_verify": 18,
+        "test_tst_zerveas_model": 21,
+        "test_tst_zerveas_smoke": 59
+      },
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "distinct_ids": 522,
+      "errors": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "guarded_child_launches": 19,
+      "seconds": 67.846,
+      "skips": 0,
+      "tests": 522
+    },
+    "negative_cases": {
+      "additional_false_completions_reproduced": 24,
+      "direct_cost_mutations": 37,
+      "green_recovery_valid_baseline_and_H11_cause_verified": true,
+      "preventive_mutations_already_rejected": 9,
+      "prior_recovery_rejected_by_other_guard": true,
+      "recovery_case": 1,
+      "required_false_completions_reproduced": 4,
+      "required_operator_cases": [
+        1,
+        3,
+        5,
+        6
+      ]
+    },
+    "phase_b_gate": "Complete audited historical comparison and full pipeline cost method, or formally authorize partial execution with pending evidence deferred to S10 without completing issue #127",
+    "positive_fixtures": [
+      "SVM CPU full synthetic fit",
+      "LightGBM CPU full synthetic fit in fresh guarded Python",
+      "100 coherent measured zero timings"
+    ],
+    "predecessor_manifest_file_sha256": "c0f8205ab25bbb6be7de57793d8d34a3974683cec1bdcbb99ec7edc131519060",
+    "predecessor_manifest_hash": "27eb9791563d65e0fdda45eca671a7743cd368df0d9b7c3f32ab685d25016a43",
+    "red_reproduction": {
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "errors": 0,
+      "failures": 28,
+      "forbidden_operations": [],
+      "seconds": 6.715,
+      "skips": 0,
+      "tests": 3
+    },
+    "review": "H11",
+    "runner_green": {
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "errors": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "seconds": 24.945,
+      "skips": 0,
+      "tests": 28
+    },
+    "state": "ISSUE127_PHASE_A_H11_READY_FOR_REVIEW",
+    "temporary_evidence_sha256": {
+      "issue127_h11_full_final_20261016.log": "fa03a30df40cd3b4d1bd92eb8ff44c8330be51183705e2e0353585d7c918dd0c",
+      "issue127_h11_green_20261016.log": "785c470d1ccf29b71fd5be9e01a9351da2184dde8e038c8192876188d8aec232",
+      "issue127_h11_metadata_after_20261016.json": "ce39f444183bd3f483e3f9dd7c9fa8c1125ff7c6fb1e731993c0894bcd4e4b44",
+      "issue127_h11_metadata_before_20261016.json": "ce39f444183bd3f483e3f9dd7c9fa8c1125ff7c6fb1e731993c0894bcd4e4b44",
+      "issue127_h11_red_20261016.log": "c31edb421283f62302f5367d98e81d6f7f91feb413f51b062a090970f5e133f3",
+      "issue127_h11_runner_green_20261016.log": "44cfe3ebfc89cb540b3009da3e1df9d070e9391357119324176d4accab5d9e78"
+    },
+    "unchanged_configurations": true,
+    "validation_contract": {
+      "absolute_tolerance_seconds": 0.0,
+      "model_size": "Exact bytes of the already hash-validated local model.joblib",
+      "policy": "Exact #120 100 ordered IDs, 10 warmups and model-only scope",
+      "record": "PARTIALLY_MEASURED only; exact trusted template except four producer observations",
+      "recovery": "No untrusted deserialization, fit, predict, arrays or scientific writes",
+      "relative_tolerance": 0.0,
+      "schema": "Exact existing _partial_costs format; no producer/schema changes",
+      "statistics": "float(np.median(samples)), float(np.percentile(samples,95,method=linear)), float(sum(samples))",
+      "tolerance_reason": "Same ordered operations and pinned NumPy/Python; JSON float roundtrip is lossless",
+      "trust_boundary": "Consistency, not authenticity against coordinated replacement of samples, summaries, totals and all anchors",
+      "zero_measured_seconds": "VALID"
+    }
+  },
+  "evidence_validation_h9_h10": {
+    "directed_green": {
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "errors": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "seconds": 0.082,
+      "skips": 0,
+      "tests": 2
+    },
+    "execution_status": {
+      "B_AUTHORIZED": "NO",
+      "LIGHTGBM_REAL_FIT": "NOT_PERFORMED",
+      "SMOKES_REALES": 0,
+      "SVM_REAL_FIT": "NOT_PERFORMED",
+      "TEST_READ": "NO",
+      "VALIDATION_RESULTS_NEW": 0
+    },
+    "final_cpu_suite": {
+      "authorized_metadata_opened": [
+        "ml/data/processed/rhythm_v1/development_build_v1/common_validation.jsonl",
+        "ml/data/processed/rhythm_v1/development_build_v1/main_index.jsonl",
+        "ml/reports/rhythm_v1/issue103_duration_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/issue109_initial_baselines_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/sprint09/attempts.json"
+      ],
+      "by_suite": {
+        "test_attempt_ledger": 45,
+        "test_classical_g2_data": 43,
+        "test_classical_g2_experiment": 24,
+        "test_classical_g2_models": 27,
+        "test_classical_g2_workflow": 59,
+        "test_compare_duration": 23,
+        "test_cost_protocol": 31,
+        "test_evaluation_guards": 19,
+        "test_fcn_costs": 13,
+        "test_fcn_data": 21,
+        "test_fcn_delivery": 7,
+        "test_fcn_experiment": 20,
+        "test_fcn_model": 18,
+        "test_initial_baselines": 26,
+        "test_operational_evaluation": 29,
+        "test_rhythm_evaluation_contract": 15,
+        "test_tst_zerveas_history_verify": 18,
+        "test_tst_zerveas_model": 21,
+        "test_tst_zerveas_smoke": 59
+      },
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "distinct_ids": 518,
+      "errors": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "guarded_child_launches": 19,
+      "seconds": 61.493,
+      "skips": 0,
+      "tests": 518
+    },
+    "findings": {
+      "H10": "Exact authorized validation IDs/labels/groups and family scores; full operational_evaluation.evaluate_windows report recomputed from persisted predictions and trusted metadata, then compared canonically",
+      "H9": "Trusted in-memory estimator description, parameters, learned state, versions, diagnostics and reload outputs bound to exact binary SHA/size and stage identities; recovery never deserializes or predicts"
+    },
+    "interrupted_prior_full_suite": {
+      "exit_code": 130,
+      "guard_summary": "NOT_COMPLETED",
+      "log": "issue127_h9_h10_full_20261016.log",
+      "reason": "CPU fixture fork inherited initialized LightGBM/OpenMP state; isolated fixture in fresh protected Python, timeout 90s; production spawn and parameters unchanged",
+      "status": "INTERRUPTED_NOT_A_PASS"
+    },
+    "phase_b_gate": "Complete audited historical comparison and full pipeline cost method, or formally authorize partial execution with pending evidence deferred to S10 without completing issue #127",
+    "predecessor_manifest_file_sha256": "2b51628dc3664e7004efcdc96af4342783e9c3fccf753c18401fdc1c86c2f13b",
+    "predecessor_manifest_hash": "df0abfea5b95a24636984c2939861ae83d1f2051c185844d3f5ba51906f23d6e",
+    "red_reproduction": {
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "errors": 0,
+      "failures": 2,
+      "forbidden_operations": [],
+      "seconds": 0.048,
+      "skips": 0,
+      "tests": 2
+    },
+    "review": "H9_H10",
+    "runner_green": {
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "errors": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "seconds": 16.928,
+      "skips": 0,
+      "tests": 24
+    },
+    "state": "ISSUE127_PHASE_A_H9_H10_READY_FOR_REVIEW",
+    "temporary_evidence_sha256": {
+      "issue127_h9_h10_directed_green_20261016.log": "a4737c717c9c21f8752b4c9cba481f4c4146a71c8cd5ae779db6134451145fab",
+      "issue127_h9_h10_full_20261016.log": "e19bb2304878bb5ca82bae1ea5961deaf6bc1ea54fd831e4a063655b87df2ce8",
+      "issue127_h9_h10_full_final_20261016.log": "5f08d826433d7cc3706d46fe1c26d99e2637ff056ce1969edbfa0242ae42c357",
+      "issue127_h9_h10_metadata_checkpoint_20261016.json": "ce39f444183bd3f483e3f9dd7c9fa8c1125ff7c6fb1e731993c0894bcd4e4b44",
+      "issue127_h9_h10_red_20261016.log": "c40228cbe42addda8083b9a5d3a4a97c30b59d3cb1d82accbf314a43522af634",
+      "issue127_h9_h10_runner_green_20261016.log": "b8c9faf2d0263b5251677079f96f4a8a3f351eeadd8825343e8edf74ede67a84"
+    },
+    "trust_boundary": "Technical evidence from trusted worker plus frozen code/configuration/metadata; hashes are not signatures. Recovery hashes opaque binaries and checks linked descriptions, without authenticating arbitrary bytes against a coordinated forgery of all evidence and anchors.",
+    "unchanged_configurations": true
+  },
+  "hardening": {
+    "additional_overflow_red": {
+      "distinct_cases": 2,
+      "errors": 2,
+      "failures": 0,
+      "seconds": 0.081,
+      "skips": 0
+    },
+    "directed_green": {
+      "distinct_cases": 6,
+      "errors": 0,
+      "failures": 0,
+      "seconds": 0.159,
+      "skips": 0
+    },
+    "execution_status": {
+      "B_AUTHORIZED": "NO",
+      "LIGHTGBM_REAL_FIT": "NOT_PERFORMED",
+      "SMOKES_REALES": 0,
+      "SVM_REAL_FIT": "NOT_PERFORMED",
+      "TEST_READ": "NO",
+      "VALIDATION_RESULTS_NEW": 0
+    },
+    "final_cpu_suite": {
+      "authorized_metadata_opened": [
+        "ml/data/processed/rhythm_v1/development_build_v1/common_validation.jsonl",
+        "ml/data/processed/rhythm_v1/development_build_v1/main_index.jsonl",
+        "ml/reports/rhythm_v1/issue103_duration_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/issue109_initial_baselines_v1/fit_ledger.json",
+        "ml/reports/rhythm_v1/sprint09/attempts.json"
+      ],
+      "by_suite": {
+        "test_attempt_ledger": 45,
+        "test_classical_g2_data": 27,
+        "test_classical_g2_experiment": 17,
+        "test_classical_g2_models": 21,
+        "test_classical_g2_workflow": 59,
+        "test_compare_duration": 23,
+        "test_cost_protocol": 31,
+        "test_evaluation_guards": 19,
+        "test_fcn_costs": 13,
+        "test_fcn_data": 21,
+        "test_fcn_delivery": 7,
+        "test_fcn_experiment": 20,
+        "test_fcn_model": 18,
+        "test_initial_baselines": 26,
+        "test_operational_evaluation": 29,
+        "test_rhythm_evaluation_contract": 15,
+        "test_tst_zerveas_history_verify": 18,
+        "test_tst_zerveas_model": 21,
+        "test_tst_zerveas_smoke": 59
+      },
+      "cuda_attempts": [],
+      "cuda_initialized": false,
+      "distinct_ids": 489,
+      "errors": 0,
+      "failures": 0,
+      "forbidden_operations": [],
+      "guarded_child_launches": 18,
+      "seconds": 47.403,
+      "skips": 0,
+      "tests": 489
+    },
+    "findings": {
+      "H6": "sequenced create-only prechecks linked by SHA; administrative resume only without reservation or execution evidence",
+      "H7": "typed recovery; immutable invalid evidence SHA; block ambiguous worker; fail only on proven inactivity; reserved limits enforced",
+      "H8": "final observed wall checked after worker termination; equality accepted; sampled RSS and unavailable sampling explicit"
+    },
+    "phase_b_gate": "Complete audited historical comparison and full pipeline cost method, or formally authorize partial execution with pending evidence deferred to S10 without completing issue #127",
+    "predecessor_manifest_file_sha256": "85c884c01241ef26e9ce41eeef4f7a2309dde3c9db5c1606fe4b162392ee1a87",
+    "predecessor_manifest_hash": "c51f6eea1ae20f734c3c964ae5ac4be59914cc1965c0598c464d767a9ccd75b7",
+    "red_reproduction": {
+      "distinct_cases": 6,
+      "errors": 5,
+      "failures": 1,
+      "seconds": 0.107,
+      "skips": 0
+    },
+    "review": "H6_H7_H8",
+    "state": "ISSUE127_PHASE_A_HARDENING_READY_FOR_REVIEW",
+    "temporary_evidence_sha256": {
+      "issue127_h6_h8_green_directed_20261016.log": "08fcd44643d2cf1420fe5125450b7773350231bcd44bc4df16484f8c38e7d80a",
+      "issue127_h6_h8_red_20261016.log": "22c3cb15577c431c2a557e97da572de1ef2b276cb8e8820beadd6b2717c28c12",
+      "issue127_h6_h8_workflow_green_20261016.log": "3815e51b7db292db637f927b66e0cd67b08217fbf36ac83f3686a43a8ebb2348",
+      "issue127_h7_overflow_red_20261016.log": "42dc368b65cd9b6647ecc2bdcf781cc6098acf063d707906f0c13a8e7299a17f",
+      "issue127_hardening_full_final_20261016.log": "4e92857b6d5e1bcc6ac259be4a12245e43c8610eb4c0256d22f0d9fb3d66a872"
+    },
+    "unchanged_configurations": true
+  },
+  "implementation": {
+    "ml/src/rhythm/classical_g2_data.py": "a17b54fde8f715485056d7f21358aed7ee46495c4e4a1709e3ddee0203ae63e3",
+    "ml/src/rhythm/classical_g2_experiment.py": "d347f77ca854b5e23d16fd0ed12eddeea0d14fbf26084283e24a6184f1696da1",
+    "ml/src/rhythm/classical_g2_models.py": "d5251b79e8388bead731938c21250a5c14804c295e8b42f2cafe0b98a7cf5a08",
+    "ml/src/rhythm/classical_g2_workflow.py": "6de4a790263b46254e9ac8be7a49618e9625eb7a250473d63e627e0d1bbff88c"
+  },
+  "issue": 127,
+  "ledger_before": {
+    "budget": {
+      "categories": {
+        "duration_preparation_stride": {
+          "maximum": 6,
+          "remaining": 4,
+          "used": 2
+        },
+        "finalist_seed_repetitions": {
+          "maximum": 4,
+          "remaining": 4,
+          "used": 0
+        },
+        "ideal_rr_control": {
+          "maximum": 1,
+          "remaining": 1,
+          "used": 0
+        },
+        "postfreeze_refit": {
+          "maximum": 2,
+          "remaining": 2,
+          "used": 0
+        },
+        "qrs_configuration": {
+          "maximum": 2,
+          "remaining": 1,
+          "used": 1
+        },
+        "refinement": {
+          "maximum": 6,
+          "remaining": 6,
+          "used": 0
+        },
+        "screening": {
+          "maximum": 9,
+          "remaining": 7,
+          "used": 2
+        },
+        "subject_controls": {
+          "maximum": 10,
+          "remaining": 10,
+          "used": 0
+        },
+        "technical_smoke": {
+          "maximum": 11,
+          "remaining": 9,
+          "used": 2
+        }
+      },
+      "drafts_not_consumed": 0,
+      "new_reserved_attempts": 4,
+      "non_fungible": true,
+      "prefreeze_scientific": {
+        "maximum": 36,
+        "remaining": 32,
+        "used": 4
+      }
+    },
+    "events": 12,
+    "path": "ml/reports/rhythm_v1/sprint09/attempts.json",
+    "schema": "rhythm_attempt_ledger/1.1.0",
+    "sha256": "b3f7d27ed5123ef273aa6e153f85ecb4e99110871e49f6facc7fd0e08f52f4c5"
+  },
+  "limitations": [
+    "DRAFT requires a separate explicit operator decision before any phase B authorization",
+    "Full scientific latency and deployment sizes remain NOT_MEASURED; only the integral method is fixture-tested",
+    "Integral measurement is a separate guarded API; the current CLI worker retains the historical partial-cost format",
+    "Preserve 5-7 estimated hours for MUST issues #124/#128 before a SHOULD execution",
+    "Historical validation selected duration and FCN checkpoint; reference normalization is not independent final evaluation"
+  ],
+  "manifest_hash": "5e914a7d225d6dbdcca9fb13465aeab131d8b0c87b9964ed4b7ba12dd1d8cff4",
+  "metadata": {
+    "cost_policy_sha256": "6396dec79cb040a98f298c1ea7243dc264b1a34cc8df59b24e1de22c431cf7da",
+    "cost_templates_status": {
+      "lightgbm": "TEMPLATE_NOT_EXECUTED",
+      "svm": "TEMPLATE_NOT_EXECUTED"
+    },
+    "evaluation_identity": {
+      "channel": "MLII",
+      "duration_s": 10,
+      "fs_hz": 360,
+      "grid_origin_sample": 0,
+      "label_mapping": {
+        "AFIB": 1,
+        "N": 0
+      },
+      "population_ids_sha256": "bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f",
+      "positive_class": 1,
+      "preparation_ref": "mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+      "purity": 1.0,
+      "reference_rows_sha256": "ea6f2bf3c45fa108bdd89156aea65580cf20a6b3b6a0ff7cfc61ee3ac4dcbc01",
+      "reference_sha256": "8f59e82d40d94d75bcbfc4f867901debb194ba80002412b926d7501202c3b88c",
+      "samples": 3600,
+      "split": "validation",
+      "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+      "stride_samples": 3600,
+      "task_id": "rhythm_N_AFIB_v1",
+      "units": "mV"
+    },
+    "population": {
+      "train": {
+        "by_class": {
+          "0": 3883,
+          "1": 282
+        },
+        "groups": 27,
+        "window_ids_sha256": "8cf245d89a6f483c1f00aaf04cf859cc4f11dea6370d661f2c2a9fe04d08a13f",
+        "windows": 4165
+      },
+      "validation": {
+        "by_class": {
+          "0": 1019,
+          "1": 135
+        },
+        "groups": 8,
+        "window_ids_sha256": "bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f",
+        "windows": 1154
+      }
+    },
+    "smoke_train_ids": [
+      "0da78659cfa334653f6474ffd3fe3d4e089ab1a65704838e8ee134b353965ca4",
+      "a8dd10abf063c9194fe7b6026e373dcc5ae0f46d648e3f822ef3c18baa0d2899",
+      "c1b0e775909f0c3ef91d8933c0aae238c20b259d95fffa46a20cebf8338137ca",
+      "2937181f78c4c015ff4580fe26880a41ae43a3ef74391bbc3b1e27eca2e7d333",
+      "0b9fa133d8ceba1c2de3a4a01331ed70d82bbf30e90a28a1d12b0a40b0147009",
+      "8e11f57475b8126ecdb384d823a0d02e24c7177be02a221698d4698a71d3a6fc",
+      "3871d1f8e13e5c4587e9a63725bd87861fde0dcaf39c155ffbfe26b5f872f658",
+      "6b149712b5001e2c37435cacae76c4f9fd87be3becc48301d30b2556233403e9",
+      "4d2eb7f939e89fed3af64f5b7011e20ea54098421e1871a6174041fe771900ce",
+      "5d06f14779a011416b4a3dea3f71b07f8966427436745bc68996be903b69e911",
+      "856e9293819a7792f1bd1994d3956baab968d20216438dafe38a0b8581646f87",
+      "1d8ef6884a8a73a3a9d72d090053bce2c1bc3cf3027ab522fa8d0e01d8988407",
+      "f08a66685b181fdee63c538689310ec0e3526e016736a6d32c54e60c916914a5",
+      "0aa2c01647e549d3f922e126223a168b2b0f2cb81eb6c6840adb6263013867a1",
+      "44356e6f71fe523db77d534e62ce3c476a05975ecf5a5eedc5b4ef714d38266b",
+      "ad0383e092ebc5ba306797f55bb1bc2fbe36e177d41e78bb617d3bf7cbf2c593",
+      "f76c8a4c90e3a80de7c9b36b026ca92b3281ba05741ea01c47965944176aa8f5",
+      "260cdefd161ee27f7fb4708c9ddce0072d6ffc2bfeae0c5b6aaf55e9d833720f",
+      "4d3a4c141cf15f5e5cfb81bb1f5e994cb25ba3bb0a09cc25e593fbb22761f6f9",
+      "e94ad7e19c6399ebc3bc31d90d61f8592a776bdd60c11151e67ef9b34ccb5cbb",
+      "f266320cd29f75ee601aca368731066909125fdb013e08cd28cf3f7611a8756f",
+      "d7fae3337da7e4f8cd6d2eadeab8bd2dbe97064a499d48de157d8d7c958b8d86",
+      "672b6d426ad670e9baa03adbfb2ff15342c6d95cb78631feead048fccfbed84b",
+      "e3548e1381b20f9a7b7ce8a59c00f15ae0e93a77d503ca01fff6b5230f392c18",
+      "50ff49881249d87a2c405af5a1fffa40e02d9cb90c9924eaac4dfce95a841b7a",
+      "0cd04ceee1626d8f727f164672db96f73c3c57e8806f971112f06de7f2da2665",
+      "0647ecc843ef6791f00ef4b51e7fe627b91b1e48f6bac8e255cc731ab53868a1",
+      "523f78124212f1efc0c59c5c5564e6c81fcf6d6f4b6d3c3a509f67044c9e0d50",
+      "b7e8b1343b34f414a1684d063169b7183cf140972ed17cbc15469353fcf94227",
+      "c4af0e86b74abcfdad5548599e0b2b8927b60a61feaa41a66bca8dfaf66557d2",
+      "f595fb68e441df023f63b59027b3cc08874cd54ace79e2f91bcd9e0a41bd2b88",
+      "7d6b8e1aeb594e4c9bd62974292279d6abc50bb5c8dde76026d43997e90220c5"
+    ],
+    "smoke_train_ids_sha256": "efd657cee4ce4bb29025d1b6fc94b3302d27ecb4d9500c4800adddafcc87084c"
+  },
+  "phase": "A",
+  "phase_a": {
+    "historical_models_opened": 0,
+    "historical_prediction_reports_read_only": true,
+    "new_derived_historical_evaluations": 3,
+    "phase_b_authorized": false,
+    "real_arrays_opened": 0,
+    "real_reservations": 0,
+    "real_smokes": 0,
+    "scientific_fits": 0,
+    "scientific_predictions": 0
+  },
+  "schema": "issue127_phase_a_implementation/1.0.0",
+  "sealed": false,
+  "status": "DRAFT",
+  "test_sources": {
+    "ml/tests/run_issue127_safe_tests.py": "d8e5f1b0bb9830657e27f3475d1ffebfb94039960ced4e60772aa0e14c99dc79",
+    "ml/tests/test_classical_g2_data.py": "6f9f1ef2b7b8d72a3072fac14c6c93673222ce775c00948734472a438e357eae",
+    "ml/tests/test_classical_g2_experiment.py": "44aadd3f5b4968aa80fd85179cc33caf4d090c9961e9b4c0c61e04b4c1901051",
+    "ml/tests/test_classical_g2_models.py": "6f1cfa5dc68e922d056711d5e0d45b6035890b6d851c29b66d9d9f493a7f50af",
+    "ml/tests/test_classical_g2_workflow.py": "43d16de4f0910607ea6f8f7059bf9b82df4e1ffd87322ea0d6f52f820ee02e64"
+  },
+  "validation_command": ".venv-ritmos/bin/python -B ml/tests/run_issue127_safe_tests.py"
+}
