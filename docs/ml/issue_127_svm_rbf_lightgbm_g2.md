@@ -553,3 +553,211 @@ TEST_READ=NO
 ISSUE127_COMPLETED=NO
 SPRINT09_CLOSED=NO
 ```
+
+
+## 16. Informe 2 — B1 ejecutada y revisión científica de cierre — 18/10/2026
+
+### A. Decisión del operador y alcance de esta actualización
+
+**B1 completada: dos smokes iniciales y dos fits de cribado, sin reintentos. La DoD de #127 queda satisfecha y la entrega está lista para revisión de cierre.** Los resultados son desfavorables: SVM detecta 5/135 AFIB y LightGBM 0/135. Completar el estudio no acredita un detector adecuado ni promociona automáticamente estos modelos a finalistas.
+
+Los apartados 1–15 se conservan íntegros como checkpoints históricos. Sus estados `B_NO_GO`, ausencia de autorización y ausencia de mediciones describen aquellos checkpoints; el estado posterior es el de este apartado. Base de ejecución: rama `feat/issue-127-svm-rbf-lightgbm-g2`, HEAD `13c4b20d3340ac6272085e327f9d22824730a5cd`, con ingeniería B0 ya comprometida localmente y árbol limpio al comenzar B1.
+
+El operador autorizó expresamente los cuatro intentos y la medición integral sobre desarrollo. Antes de crear el permiso, se detuvo la ejecución por un hash LightGBM incompleto en el primer GO. El operador lo corrigió expresamente al canónico de 64 caracteres de §15.D; no se cambió la configuración para ajustarla al texto erróneo. Tras esa corrección se creó una sola autorización operativa, anclada por SHA en todos los preregistros.
+
+Se registra **`S9_REPRIORITIZED_BY_OPERATOR`**: #127 se ejecuta antes de #124 por decisión expresa del responsable. **`MUST_ASSURED=NOT_VERIFIED`**; #124 y #128 siguen MUST/P0 y pendientes. La excepción afecta al orden y no suprime guardas científicas, de RAM o de presupuesto. Se mantiene la reserva estimada de 5–7 h para esas dos issues sin acreditar disponibilidad futura ni cumplimiento. Las 22 h declaradas son esfuerzo estimado anterior. No se modifica retroactivamente el plan aprobado, la memoria académica ni documentación general de S10.
+
+Evidencias locales: [declaración y checkpoint GO](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/operator_go_checkpoint.json), SHA `61bf369c3596cf7fc124eab163a0d349740d142c0928592db1a29b49aa2410a7`; [identidad del permiso](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/authorization_identity.json). El SHA del permiso inmutable es `78839edb8ddbac49854b9ee075bfdfa6d5bf463685a8e87f39751057f32ceee9`. Estos archivos y los artefactos científicos permanecen ignorados por Git.
+
+### B. Identidades, preflight y ejecución real
+
+Se mantienen las identidades exactas de §15.D: manifiesto B0 canónico `066c0955755a0a42f5a22134d3c0a7ede99212c36129dc28e7084e97bed95a71`, ambos hashes de configuración, ambos métodos integrales y los bytes del runner. Los manifiestos/configuraciones `DRAFT`, `sealed=false` son snapshots de preparación que no se reescriben; los sellos operativos por intento y el permiso posterior acreditan la campaña real.
+
+Los [preflight SVM](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/input_preflight_svm_PASS.json) y [LightGBM](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/input_preflight_lightgbm_PASS.json) fueron PASS antes de reservar: identidades, ventanas y G2 exacto en los 100 IDs de coste prefijados, `rtol=atol=0`. No se regeneró el dataset ni se sustituyó el G2 oficial. La señal para latencia es MLII/mV/360 Hz de validation autorizada, residente en memoria tras lectura/hash/decodificación medidos aparte.
+
+Train conserva 4.165 ventanas (3.883 N + 282 AFIB), 27 grupos; validation común conserva 1.154 (1.019 N + 135 AFIB), ocho grupos. Se mantiene la partición por sujeto, con 201/202 agrupados, ventanas puras de 10 s, 3.600 muestras, rejilla original y preparación identidad. Las AFIB de train siguen distribuidas como 111 + 169 + 2; las de validation, 126 + 9. No se accedió a señales o anotaciones del test reservado.
+
+Cada invocación productiva utilizó un worker independiente mediante `spawn`, CPU, seed 42 y cuatro hilos, sin GPU. Se volvió a comprobar la autorización, las identidades, el presupuesto y RAM antes de cada reserva. Los cuatro intentos siguen exactamente el orden autorizado y la secuencia `RESERVED → STARTED → COMPLETED`.
+
+| Orden e intento | Estado | RAM disponible antes de reservar (bytes) | Pared supervisada (s) | Pico RSS muestreado (bytes) |
+|---|---|---:|---:|---:|
+| 1. `issue127_svm_smoke_01` | COMPLETED | 6.239.457.280 | 3,065097 | 326.123.520 |
+| 2. `issue127_svm_fit_01` | COMPLETED | 6.297.018.368 | 8,643287 | 438.829.056 |
+| 3. `issue127_lightgbm_smoke_01` | COMPLETED | 6.317.940.736 | 2,914441 | 329.920.512 |
+| 4. `issue127_lightgbm_fit_01` | COMPLETED | 6.228.865.024 | 8,493308 | 441.344.000 |
+
+Guardas preservadas: mínimo 4 GiB disponibles; máximo 7.200 s y 10 GiB RSS por worker; cero retries. El supervisor muestrea RSS cada 50 ms, por lo que puede omitir picos intermedios. No se confunde su pared con el tiempo del ajuste ni con horas de dedicación humana.
+
+Los smokes contienen los dos subchequeos ya preregistrados: fixture fabricado de 64 filas y subconjunto train de 32 filas (16 por clase), con instancias nuevas. Son dos smokes técnicos, no cuatro fits científicos. En el smoke LightGBM el fixture produce 500 árboles y el subconjunto train uno; no se usa validation ni early stopping en esos subchequeos. Todos los payloads y recargas son válidos; las cuatro recargas registran clases idénticas y diferencia máxima de scores 0. Las recargas se hicieron dentro de los intentos, sin volver a cargar o predecir durante esta auditoría final.
+
+| Intento | SHA-256 del preregistro anterior a la reserva |
+|---|---|
+| SVM smoke | `d8f38a27ea57d6cd0ea59e5fe087d3731a135d0c91c957bc62f8eb2a3ca1f9d4` |
+| SVM fit | `db5497bbb24974f52b9c4b37176f723d153c677446615c97d11061f05f02ba0c` |
+| LightGBM smoke | `320dc56bbad8c404fb3372e1a00140dd8bcb85e8ecb2ca2109e28b549c23a323` |
+| LightGBM fit | `b3653066b81c3fa6301f4d04f918ec2022954fd1cf3450923c5f21800b59a755` |
+
+### C. Ajuste, scores y selección realmente observados
+
+**SVM RBF:** un único `Pipeline(StandardScaler, SVC)` entrenado en las 4.165 filas train, `C=1`, `gamma="scale"`, `class_weight="balanced"`, `probability=False`, `max_iter=20000`. Resultado: `fit_status=0`, 1.066 iteraciones, soportes `[677,52]`, sin avisos de convergencia. El scaler registra 4.165 filas; los pesos aprendidos solo de train son `[0.5363121297965491, 7.384751773049645]`. El margen `decision_function` no es probabilidad calibrada. Se conserva `predict` y no se ajusta el umbral con validation.
+
+**LightGBM CPU:** un único fit, tasa 0,05, 15 hojas, máximo 500 rondas y `scale_pos_weight=3883/282=13.76950354609929`, procedente solo de train. Única métrica de selección: macro-F1 operacional no ponderado de validation; métrica nativa `"None"`, paciencia 30, `min_delta=0`, primer máximo en los empates. Se observaron **31 rondas**, con el máximo empatado en las primeras 11; `best_iteration_=1`, `n_estimators_=1` y modelo final con un árbol. Las 31 rondas son parte del mismo fit, no 31 intentos ni un refit. No se cambia la selección porque el resultado sea todo N.
+
+Los diagnósticos del fit no registran avisos Python de ajuste. Los logs preservan los mensajes nativos y los avisos posteriores de LightGBM sobre nombres de features en predicción/recarga/costes; el orden de las seis columnas permanece fijado y comprobado. También se conserva un aviso de caché temporal de Matplotlib por falta de escritura en la ubicación predeterminada. No se ocultan los avisos ni se repiten experimentos por ellos. La marca técnica `promotable` del payload acredita validez del ajuste, no utilidad clínica ni selección como finalista.
+
+### D. Resultados operacionales y comparación histórica
+
+Evaluación #120 con filas N/AFIB y columnas N/AFIB/unavailable, sin eliminar filas. Los cinco métodos tienen los mismos 1.154 IDs, ocho grupos, cobertura 100 % y cero unavailable. Dummy, RF-G2 y FCN se contrastan desde predicciones históricas conservadas, sin entrenarlos ni ejecutar nuevas inferencias con ellos. Se verificaron los 14 archivos históricos de procedencia y los tres informes normalizados de A.
+
+| Método | Macro-F1 | Balanced accuracy | Recall AFIB | Especificidad frente a AFIB (recall N) |
+|---|---:|---:|---:|---:|
+| Dummy histórico | 0,4689369535 | 0,5000000000 | 0/135 | 1,0000000000 |
+| RF-G2 histórico | 0,4634468177 | 0,4816232327 | 1/135 | 0,9558390579 |
+| FCN histórica | 0,6959315971 | 0,7042089194 | 66/135 | 0,9195289500 |
+| SVM RBF G2 | 0,4434343185 | 0,4385381456 | 5/135 | 0,8400392542 |
+| LightGBM G2 | 0,4689369535 | 0,5000000000 | 0/135 | 1,0000000000 |
+
+Las cifras redondeadas de esta tabla no sustituyen la precisión completa de los JSON. Es una comparación descriptiva de desarrollo, sin prueba de superioridad estadística ni ranking de finalistas.
+
+Matrices nuevas, con el orden operacional indicado:
+
+```text
+SVM:      [[856,163,0],[130,5,0]]
+LightGBM: [[1019,0,0],[135,0,0]]
+```
+
+| Método / clase | Precisión | Recall | F1 |
+|---|---:|---:|---:|
+| SVM / N | 0,8681541582 | 0,8400392542 | 0,8538653367 |
+| SVM / AFIB | 0,0297619048 | 0,0370370370 | 0,0330033003 |
+| LightGBM / N | 0,8830155979 | 1,0000000000 | 0,9378739070 |
+| LightGBM / AFIB | No definida | 0 | 0 |
+
+LightGBM no predice ninguna AFIB: la precisión AFIB no tiene denominador positivo. El evaluador conserva `precision_defined=false` y valor operacional 0 por la convención #120; no se interpreta como una PPV empírica medida. Los recalls/F1 de clases sin soporte por grupo permanecen NA, nunca se rellenan con cero.
+
+**Desglose completo por grupo.** Cada matriz abreviada es `[[TN,FP],[FN,TP]]` respecto a AFIB; en todos los grupos y familias hay cobertura 100 % y cero unavailable.
+
+| Grupo | N / AFIB | SVM: matriz | Recall AFIB SVM | LightGBM: matriz | Recall AFIB LightGBM |
+|---|---:|---|---:|---|---:|
+| 108 | 179 / 0 | `[[62,117],[0,0]]` | NA | `[[179,0],[0,0]]` | NA |
+| 116 | 179 / 0 | `[[179,0],[0,0]]` | NA | `[[179,0],[0,0]]` | NA |
+| 118 | 179 / 0 | `[[179,0],[0,0]]` | NA | `[[179,0],[0,0]]` | NA |
+| 203 | 0 / 126 | `[[0,0],[121,5]]` | 5/126 | `[[0,0],[126,0]]` | 0/126 |
+| 209 | 161 / 0 | `[[152,9],[0,0]]` | NA | `[[161,0],[0,0]]` | NA |
+| 212 | 179 / 0 | `[[142,37],[0,0]]` | NA | `[[179,0],[0,0]]` | NA |
+| 217 | 0 / 9 | `[[0,0],[9,0]]` | 0/9 | `[[0,0],[9,0]]` | 0/9 |
+| 233 | 142 / 0 | `[[142,0],[0,0]]` | NA | `[[142,0],[0,0]]` | NA |
+
+Los cinco aciertos SVM AFIB pertenecen a 203; 217 queda en 0/9. Sus 163 falsos positivos se concentran en 108 (117), 212 (37) y 209 (9). LightGBM reproduce las decisiones todo N y las métricas de Dummy. SVM no mejora macro-F1 ni balanced accuracy de RF/Dummy; detectar cuatro AFIB más que RF no compensa globalmente sus errores. Ninguna de las dos configuraciones resuelve la detección de AFIB. El mecanismo causal del fallo no queda demostrado por esta comparación y no se modifica C/gamma, hojas, pesos, features o umbrales a posteriori.
+
+Comparaciones persistidas: [SVM frente a históricos](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/comparison_svm_vs_frozen.json), SHA `b07521c0be2998cfe2db2818ce2157aac2716bacfb948e8c09c3fd0cdffd6352`; [LightGBM frente a históricos](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/comparison_lightgbm_vs_frozen.json), SHA `efc9170bdc1cd0da36dfc89f63d0acc6961b9fb9a4e765f8e42af1cc1c7e069f`; [recomprobación de procedencia y tabla conjunta](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/historical_reference_recheck.json), SHA `7efd808113b2a755754f4497165df919edeba0fec472b45f769c37c5e9cbd4bf`.
+
+### E. Costes reales completos y sus límites
+
+Ambos `integral_costs_v1.json` son **MEASURED**: diez calentamientos y 100 mediciones, batch 1, sobre los IDs históricos prefijados; 100 predicciones disponibles, cero fallos y cero no medidos. El SHA del listado de 100 IDs es `d74e71e847a920c00fda7e9d1b6985829d465414474dcf871721865aa422da3a`. El método incluye preparación identidad, extracción de G2 y predictor con su transformación intrínseca. En SVM el scaler se cuenta una sola vez, dentro del pipeline.
+
+| Coste observado | SVM | LightGBM |
+|---|---:|---:|
+| Fit científico, pared (s) | 0,934382 | 0,978917 |
+| Latencia integral mediana (ms/ventana) | 1,886637 | 2,352101 |
+| Latencia integral p95 (ms/ventana) | 2,024134 | 2,546896 |
+| Reloj integral, suma de 100 llamadas (s) | 0,190273 | 0,238498 |
+| Preparación, suma de 100 llamadas (s) | 0,016134 | 0,016372 |
+| G2, suma de 100 llamadas (s) | 0,031898 | 0,032012 |
+| Predictor y transformación intrínseca, suma (s) | 0,141770 | 0,189674 |
+| Acceso/hash/decodificación de señal, fuera de latencia (s) | 0,674830 | 0,676607 |
+| Pico RSS de proceso, `getrusage` (bytes) | 438.407.168 | 440.926.208 |
+| Modelo persistido (bytes) | 51.805 | 7.124 |
+| Inventario local explícito, 18 archivos únicos (bytes) | 373.506 | 329.232 |
+| Latencia secundaria model-only mediana (ms) | 1,346170 | 1,825652 |
+| Latencia secundaria model-only p95 (ms) | 1,467157 | 1,985120 |
+
+La suma de fases no tiene que coincidir exactamente con el reloj integral independiente, que incluye overhead. El acceso a disco/decodificación, carga del modelo, entrenamiento y adquisición no se incluyen en la latencia residente. La pared total del worker en §16.B incluye tareas adicionales de evaluación, persistencia, recarga y validación. El pico `getrusage` y el RSS muestreado del supervisor son observaciones distintas y se conservan como tales.
+
+`costs.json` sigue **PARTIALLY_MEASURED** con ámbito model-only: no se cambia su formato ni se presenta como coste integral. El inventario integral identifica código/configuración/modelo, excluye datasets y paquetes del entorno, y no equivale a una aplicación web desplegada. GPU, transferencia CPU/GPU, G1 y minibatches de entrenamiento son no aplicables con motivo explícito; no son costes cero medidos.
+
+Entorno: AMD Ryzen 7 5800H, 16 CPU lógicas, 16.066.945.024 bytes de RAM; cuatro hilos CPU; Python 3.12.3, NumPy 2.4.4, SciPy 1.17.1, scikit-learn 1.8.0, LightGBM 4.6.0, joblib 1.5.3, psutil 7.2.2 y threadpoolctl 3.6.0. Hardware identificado por `hardware_sha256:6fc8ea2b356c16f2502eaf9fcb0e345ad71e43d900bf2231498b59b7c4b3115e`. Son mediciones locales de una campaña, sin garantía de igualdad binaria entre plataformas ni speedup controlado frente a las latencias históricas de Dummy/RF/FCN, obtenidas en otros recorridos/ejecuciones.
+
+### F. Presupuesto, artefactos e integridad
+
+| Categoría no fungible | Antes B1 | Después B1 |
+|---|---:|---:|
+| Fits científicos acumulados | 4/36 | 6/36 |
+| Cribados | 2/9 | 4/9 |
+| Smokes técnicos | 2/11 | 4/11 |
+| Retries | 0/2 | 0/2 |
+| Configuraciones QRS | 1/2 | 1/2 |
+
+Ledger: de 12 a **24 eventos**, SHA anterior `b3f7d27ed5123ef273aa6e153f85ecb4e99110871e49f6facc7fd0e08f52f4c5`, final `75ea7ccee26ce99b4752e3b419750892096844f41a7bc5537993834e26f41df3`. Se añaden exactamente las tres transiciones de cada uno de los cuatro intentos autorizados. Sus ocho reservas nuevas acumuladas de S9 son categorías mixtas, no ocho fits. No se repite Dummy, RF, FCN, QRS ni un intento #127.
+
+Los cuatro directorios de intento quedan bajo `ml/reports/rhythm_v1/issue127_classical_v1/`; cada uno conserva sello, precheck, supervisor, worker, resultado y payload. Los fits tienen modelo, diagnósticos, recarga, métricas, predicciones, costes secundarios e integrales. Los smokes tienen cinco artefactos de payload, incluidos los modelos técnicos fabricado/train. Todo permanece ignored; las rutas de modelos reales son las de cada intento, no un directorio de modelos supuesto.
+
+| Artefacto del fit | SHA-256 SVM | SHA-256 LightGBM |
+|---|---|---|
+| `model.joblib` | `12d8f3d9cec3c29112d5d8e80a907ef49b1aad1ffdeb3d8c24aaecf9de54a384` | `9e6c9f4797d459e78bd9567ba0d7403c6ae977c5646876c471e3fd3f6fcec47c` |
+| `metrics.json` | `073b8557561ef4bf75812888325ada2dde1e1522b6692b542a88d97c83fa4c12` | `c898f18e287f38d2904ec0d93f5fcd106b48a3e9ed6019f021122e4014b2d689` |
+| `predictions.json` | `2eba0fca57314aa7c379f5e6a06e554c9a51dd880456503ae20fe5739988f2d8` | `972c0d6288c6494d9a774a6efb1711aff12654a9d722e28491e682b2f1fc8b0e` |
+| `integral_costs_v1.json` | `8cf3c3d3b429d7c5b4bf007121998379ea218c1cff137575e9da749100201af9` | `527f32ce87d5da9976d8a32deb50024a408132c1cb103e186a252ad737742aa0` |
+
+El [inventario SHA-256 de campaña](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/artifact_inventory.json) identifica tamaños/rutas de todas las evidencias nuevas, sin versionar sus contenidos. El [resumen estructurado](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/campaign_results.json) y la [verificación final](../../ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/final_integrity.json) registran resultados, hashes y comprobaciones de este cierre. El recibo final contiene el hash de este Markdown, evitando autorreferencia circular.
+
+Las 21 autoridades congeladas, split, G2, configuración #104, fuentes/test de B0, evidencias A/B0 y referencias históricas mantienen sus bytes. #85 permanece preservado. El único cambio versionable de B1 es este apéndice documental; no se incorporan señales, datos propios, modelos, arrays, predicciones individuales, entornos, credenciales o rutas personales. No se modifica memoria LaTeX, bibliografía, firmware, backend o frontend.
+
+### G. Validación, límites científicos y matriz de aceptación
+
+La batería de ingeniería conserva **586 pruebas únicas PASS en dos ejecuciones independientes anteriores**. No se vuelve a ejecutar porque las fuentes no cambian, no se suman ambas pasadas y esos tests de fixtures no se convierten en evidencia de rendimiento clínico. En B1 sí se ejecutaron los cuatro intentos reales autorizados y, después, validadores de lectura de payloads, sellos, autorización, ledger, recargas, métricas, costes y comparación. Dos revisiones focalizadas independientes corroboraron los artefactos sin nuevos `fit`, `predict` ni deserializaciones. La validación estática del apéndice comprueba UTF-8, enlaces relativos, privacidad y `git diff --check`. Son comprobaciones locales; CI remoto no consultado.
+
+La DoD se contrasta con S9-08 del plan aprobado y los requisitos conservados en este informe. El acceso remoto de lectura a #127 no quedó acreditado; por ello no se afirma que el estado GitHub actual haya sido verificado ni actualizado.
+
+| Tarea / criterio | Evidencia concreta | Estado y pendiente |
+|---|---|---|
+| T1. Preregistrar SVM RBF y LightGBM CPU | Configuraciones de §15.D y cuatro sellos de §16.B, anteriores a reservas; seed, scores, parámetros y balance fijados | PASS; sin cambios post hoc |
+| T2. Seis G2, misma población y aprendizaje solo train | Manifiestos #103/#104, metadata de 4.165/1.154 filas, scaler/pesos de §16.C y preflight de igualdad exacta | PASS |
+| T3. Un smoke inicial y máximo un fit base por familia | Cuatro intentos COMPLETED y sus 12 eventos nuevos; SVM 1.066/20.000; LightGBM 31 rondas observadas/500 y primer máximo 1 con paciencia 30 | PASS; no más ejecuciones autorizadas |
+| T4. Configuraciones, modelos, predicciones, grupos, avisos y costes completos | Payloads verificables, matrices de §16.D, ambos costes integrales MEASURED y costes secundarios separados | PASS |
+| T5. Comparar con históricos sin tuning ni sustitución adversa | Dos comparaciones puras, tres informes históricos normalizados y 14 fuentes revalidadas | PASS; no se exige mejora |
+| DoD1. Un fit por familia o estado explícito, con manifest y artefactos | Ambos fits COMPLETED, sellos/modelos/recargas/predicciones/costes identificados por SHA | PASS; ninguna familia queda sin ejecutar |
+| DoD2. SVM convergida y margen sin interpretación probabilística | `fit_status=0`, sin avisos de convergencia, `probability=False` y `score_type=decision_margin` | PASS |
+| DoD3. Scaler/balance train-only, población y denominadores intactos | Scaler 4.165 filas, pesos SVM y ratio LightGBM calculados solo con 3.883/282; validation 1.154/8 grupos | PASS |
+| DoD4. Ambas configuraciones comparadas con costes y límites | §16.D–E y JSON de comparación; resultados negativos íntegros, sin reemplazar históricos | PASS |
+| DoD5. Si solo cabe una, parcialidad y destino S10 explícitos | La condición de ejecución parcial no se da: ambas familias están COMPLETED | PASS; no queda una familia de #127 trasladada a S10 |
+
+La separación entre sujetos se conserva, pero no demuestra generalización clínica: 126/135 AFIB de validation pertenecen a 203, solo hay nueve en 217, y train mantiene apenas dos ventanas AFIB de 222. Cada grupo de validation aporta una sola clase en esta población pura; macro-F1/BA binarios por grupo quedan NA donde falta soporte. El JSON conserva todas las métricas por clase/grupo con esa semántica. No se consideran ventanas como sujetos independientes.
+
+Validation ya intervino en la elección de duración de #103 y en la selección de época FCN; ahora también determina el early stopping LightGBM. Por tanto, no es una evaluación final independiente. No se añade test, calibración, RR/G1, HRV ni una conclusión de transferencia a señales A0/ADC propias, que no equivalen a MLII/mV y carecen de ground truth clínico independiente. G1 sigue suspendido según #121 y esta entrega no ejecuta #122.
+
+### H. Dictamen y siguiente acción administrativa
+
+**#127 satisface sus tareas y criterios científicos/técnicos con resultados negativos documentados. Puede proponerse su cierre tras revisar e integrar esta entrega.** No queda entrenamiento SVM/LightGBM pendiente de esta issue para S10. Cualquier refinamiento futuro necesitaría otro preregistro, cupo y autorización; no queda autorizado por este cierre.
+
+No se ha hecho stage, commit, push, PR, merge o cierre remoto en B1. El HEAD permanece `13c4b20d3340ac6272085e327f9d22824730a5cd`; el único diff versionable es este informe. No se declara #127 CLOSED ni Sprint 09 terminado: la revisión/integración administrativa sigue pendiente, y #124/#128 conservan sus obligaciones.
+
+Commit propuesto para autorización posterior, únicamente con `docs/ml/issue_127_svm_rbf_lightgbm_g2.md`:
+
+```text
+docs(ml): documentar resultados científicos de SVM y LightGBM G2 (#127)
+
+Refs #127
+```
+
+```text
+B0_ENGINEERING=PASS
+B1_SCIENTIFIC_CAMPAIGN=COMPLETED
+SVM_SMOKE=COMPLETED
+SVM_FIT=COMPLETED
+LIGHTGBM_SMOKE=COMPLETED
+LIGHTGBM_FIT=COMPLETED
+FULL_INTEGRAL_COSTS_SVM=MEASURED
+FULL_INTEGRAL_COSTS_LIGHTGBM=MEASURED
+ISSUE127_DOD=PASS
+ISSUE127_READY_TO_CLOSE=YES
+ISSUE127_REMOTE_STATE=NOT_VERIFIED
+GIT_STAGE_COMMIT_PUSH_PR_MERGE=NOT_PERFORMED
+S9_REPRIORITIZED_BY_OPERATOR=YES
+MUST_ASSURED=NOT_VERIFIED
+ISSUE124=PENDING
+ISSUE128=PENDING
+SPRINT09_CLOSED=NO
+TEST_READ=NO
+NEW_RETRIES=0
+```
