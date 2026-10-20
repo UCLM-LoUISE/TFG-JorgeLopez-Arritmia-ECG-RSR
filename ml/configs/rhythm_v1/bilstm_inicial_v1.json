@@ -1,0 +1,49 @@
+{
+  "architecture": {
+    "dropout": 0.0,
+    "hidden_size": 32,
+    "num_layers": 1
+  },
+  "attempt_ids": {
+    "screening": "issue136_bilstm_screening_01",
+    "smoke": "issue136_bilstm_smoke_01"
+  },
+  "config_hash": "edfd9cde2e44d7a7ceaccafb2a604cc769ed26a4726d3bfb37fd656945525e9a",
+  "configuration_id": "bilstm_identity_v1",
+  "family": "BiLSTM",
+  "input": {
+    "channels": 1,
+    "dtype": "float32",
+    "preparation": "identity",
+    "sampling_rate_hz": 360,
+    "source_unit": "mV",
+    "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "window_samples": 3600
+  },
+  "issue": 136,
+  "paths": {
+    "models": "ml/models/rhythm_v1/issue136_bilstm_v1",
+    "reports": "ml/reports/rhythm_v1/issue136_bilstm_v1"
+  },
+  "resources": {
+    "cpu_threads": 4,
+    "device": "cuda:0",
+    "maximum_process_rss_bytes": 10737418240,
+    "maximum_wall_seconds": 7200,
+    "minimum_available_ram_bytes": 4294967296,
+    "minimum_free_cuda_bytes": 4294967296
+  },
+  "schema": "rhythm_sequence_candidate/1.0.0",
+  "status": "PROPOSED_PENDING_OPERATOR",
+  "training": {
+    "batch_size": 16,
+    "checkpoint_metric": "validation_macro_f1",
+    "class_balance": "train_balanced_weights",
+    "learning_rate": 0.001,
+    "max_epochs": 60,
+    "optimizer": "Adam",
+    "patience": 8,
+    "seed": 42,
+    "tie_policy": "first_maximum"
+  }
+}
