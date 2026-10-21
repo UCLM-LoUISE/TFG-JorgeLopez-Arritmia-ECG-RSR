@@ -1,6 +1,6 @@
 # Issue #136 — BiLSTM y TCN para N/AFIB
 
-> **Estado vigente — 21/10/2026:** véase la sección 17. Smoke BiLSTM **COMPLETED**; screening BiLSTM **FAILED**, con métricas de validation persistidas; costes faltantes **NOT_MEASURED**; TCN **NOT_PERFORMED**; DoD de #136 **PARTIAL**. Las secciones 1–16 conservan los antecedentes según sus fechas.
+> **Estado vigente — 21/10/2026:** véase la sección 18. Ambos smokes **COMPLETED**; screening BiLSTM **FAILED**, con entrenamiento, métricas y recarga conservados y costes faltantes **NOT_MEASURED**; screening TCN **COMPLETED**, costes **MEASURED**; DoD #136 **PARTIAL**, pendiente del tratamiento explícito de los costes BiLSTM y de aceptación final. Las secciones 1–17 se conservan literalmente como antecedentes cronológicos y no representan por sí solas el estado actual.
 >
 > `--describe` devuelve una descripción estática de la configuración y la implementación. Sus campos sobre intentos y autorizaciones no constituyen un recuento actualizado del ledger ni de las autorizaciones existentes.
 
@@ -364,3 +364,299 @@ La comparación con el respaldo previo al hotfix confirmó que los **27/27 archi
 La identidad conjunta incluye quince archivos. Alterar cualquiera de ellos modifica el hash runtime y el contrato estricto de recarga, que comprueba configuración, identidad conjunta y mapa completo de hashes: el checkpoint original no debe presentarse como generado con el código nuevo ni cargarse falseando su identidad. Antes de cualquier uso posterior habrá que revisar su compatibilidad explícita, los nuevos hashes y el permiso correspondiente. El hotfix no autoriza otro fit, smoke, inferencia, medición o recuperación. Los futuros intentos TCN requieren aprobación explícita de la nueva identidad y un GO propio; la autorización histórica no los habilita.
 
 No se ha creado una herramienta de costes sin reentrenamiento ni una autorización para ejecutarla. Una posible medición complementaria requeriría propuesta, identidad propia, fuentes/entradas y frontera temporal claras, revisión del tratamiento presupuestario y GO específico; no se inventa una categoría gratuita. No puede recuperar el tiempo exclusivo del fit perdido, cambiar el FAILED original ni prometer un registro integral MEASURED sin los datos exigidos. Hasta resolver esos puntos, los costes faltantes y la DoD científica permanecen pendientes.
+
+## 18. Consolidación científica BiLSTM/TCN y revisión de aceptación — 21/10/2026
+
+Esta sección actualiza el estado posterior al screening TCN y prevalece sobre las observaciones cronológicas de §§1–17. La consolidación es exclusivamente documental: se contrastan JSON, hashes y aritmética de resultados persistidos, sin cargar modelos, ejecutar inferencias, entrenar redes, medir latencias nuevas o invocar recuperación administrativa. El test sigue reservado. No se seleccionan finalistas ni se actúa sobre GitHub.
+
+### 18.1. Intentos, identidades y población
+
+Los cuatro intentos tienen un estado terminal y consumos separados. Sus autorizaciones individuales se conservan fuera de Git; los JSON de receta mantienen sus bytes y el rótulo histórico PROPOSED_PENDING_OPERATOR.
+
+| Intento | Estado real | Evidencia |
+| --- | --- | --- |
+| issue136_bilstm_smoke_01 | COMPLETED | Runtime original; dos casos técnicos y recarga |
+| issue136_bilstm_screening_01 | FAILED | Runtime original; nueve épocas, checkpoint 1, métricas y recarga conservadas; fallo posterior de costes |
+| issue136_tcn_smoke_01 | COMPLETED | Runtime corregido; dos casos, dos actualizaciones y recarga |
+| issue136_tcn_screening_01 | COMPLETED | Runtime corregido; 22 épocas, checkpoint 14 y costes MEASURED |
+
+| Identidad | Referencia |
+| --- | --- |
+| Rama | feat/issue-136-bilstm-tcn-ritmos |
+| HEAD productor TCN y base documental | 86bee0f512db6b0589ae56829fe53261b3912e8c |
+| Commit productor BiLSTM | e01ebef9882a1671e8c7228e059acb8bf4ac1de7 |
+| Configuración BiLSTM, canónica | edfd9cde2e44d7a7ceaccafb2a604cc769ed26a4726d3bfb37fd656945525e9a |
+| Configuración TCN, canónica | 043b223cc6add6127a00aa8477faa40de1e708d0eef749c9eaa2d69bf62b0d45 |
+| Runtime productor BiLSTM | 8571840f055aa9d894fd2e8731788dcd67f1c81eeef444e8973aff4806012be2 |
+| Runtime productor TCN | 6018e46e28047485c83d7e77041a484e58fd6c972a5b5f3781aed28c4ad9d577 |
+| Contrato #120, canónico | 87f5f14668a167211754f4be03ec0173afcca6598b47de5dc2d59840840e6e4c |
+| Split por sujeto | 28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c |
+| Población ligada a los sellos #136 | 345255228605b2f099d5a2da335252a1194e4b6d1c657b485c5563955f6aa54c |
+| Identidad operacional de validation | e035de76bf2339fb0dca61e9359009063bb69c7a9e8e0ff452980ed682ecf756 |
+| 1.154 IDs ordenados de validation | bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f |
+
+Se verificaron las quince fuentes runtime actuales, ambas configuraciones y las 21 fuentes congeladas. Los archivos del productor BiLSTM se contrastaron con su commit original: no se le atribuye retrospectivamente el hotfix. El mapa histórico de §11 y el cambio único de runner de §17 explican ambas identidades; el checkpoint BiLSTM no debe cargarse falseando su mapa de código original.
+
+TCN utilizó MIT-BIH original, MLII/mV/360 Hz, preparación identidad float32 y ventanas de 3.600 muestras. Train: **4.165 = 3.883 N + 282 AFIB**; validation: **1.154 = 1.019 N + 135 AFIB, ocho grupos**. El split y la agrupación 201/202 no cambian; los registros y relojes siguen separados. X contiene solo amplitudes. Los pesos de clase se calcularon solo con train: `[0.5363121032714844,7.384751796722412]`. No se aprendió un normalizador común ni se aplicó oversampling.
+
+La TCN de §4 se inicializó desde cero, sin pesos de smoke o BiLSTM: seed 42, Adam lr 0,001 y batch 16. Ejecutó **22 épocas** de un máximo de 60; el primer máximo estricto de macro-F1 se alcanzó en la **época 14**, seguido de ocho épocas sin mejora: parada patience_8. Los **59.234 parámetros entrenables** constan medidos en el inventario. Validation intervino en selección y parada; no es una evaluación independiente.
+
+### 18.2. Evaluación TCN completa y heterogeneidad por grupo
+
+| Métrica operacional | Valor persistido |
+| --- | --- |
+| total | 1154 |
+| available | 1154 |
+| unavailable | 0 |
+| coverage | 1.0 |
+| macro_f1 | 0.6124952533979394 |
+| balanced_accuracy | 0.762166975611529 |
+| precision_N | 0.9665775401069518 |
+| recall_N | 0.7095191364082434 |
+| f1_N | 0.8183361629881154 |
+| precision_AFIB | 0.270935960591133 |
+| recall_AFIB | 0.8148148148148148 |
+| f1_AFIB | 0.4066543438077634 |
+
+Matriz 2×3, filas N/AFIB y columnas N/AFIB/unavailable: `[[723,296,0],[25,110,0]]`. Recall N es la especificidad operacional respecto a AFIB. Se conservan denominadores completos y las distinciones entre cero y NA.
+
+| Clase | Soporte | Predicciones de clase | TP | FP | FN | TN | Precision | Recall | F1 | Precision definida |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| N | 1019 | 748 | 723 | 25 | 296 | 110 | 0.9665775401069518 | 0.7095191364082434 | 0.8183361629881154 | sí |
+| AFIB | 135 | 406 | 110 | 296 | 25 | 723 | 0.270935960591133 | 0.8148148148148148 | 0.4066543438077634 | sí |
+
+El número abrevia mitdb_subject_<número>. Las ocho matrices siguientes suman exactamente la matriz global; no se seleccionan grupos favorables.
+
+| Grupo | N / AFIB reales | Matriz 2×3 | Cobertura | Unavailable | Macro-F1 | Balanced accuracy |
+| --- | --- | --- | --- | --- | --- | --- |
+| 108 | 179 / 0 | `[[24,155,0],[0,0,0]]` | 1.0 | 0 | **NA** | **NA** |
+| 116 | 179 / 0 | `[[179,0,0],[0,0,0]]` | 1.0 | 0 | **NA** | **NA** |
+| 118 | 179 / 0 | `[[179,0,0],[0,0,0]]` | 1.0 | 0 | **NA** | **NA** |
+| 203 | 0 / 126 | `[[0,0,0],[16,110,0]]` | 1.0 | 0 | **NA** | **NA** |
+| 209 | 161 / 0 | `[[161,0,0],[0,0,0]]` | 1.0 | 0 | **NA** | **NA** |
+| 212 | 179 / 0 | `[[179,0,0],[0,0,0]]` | 1.0 | 0 | **NA** | **NA** |
+| 217 | 0 / 9 | `[[0,0,0],[9,0,0]]` | 1.0 | 0 | **NA** | **NA** |
+| 233 | 142 / 0 | `[[1,141,0],[0,0,0]]` | 1.0 | 0 | **NA** | **NA** |
+
+| Grupo | Clase | Soporte | Predicciones de clase | Precision | Recall | F1 | Precision definida |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 108 | N | 179 | 24 | 1.0 | 0.1340782122905028 | 0.23645320197044334 | sí |
+| 108 | AFIB | 0 | 155 | 0.0 | **NA** | **NA** | sí |
+| 116 | N | 179 | 179 | 1.0 | 1.0 | 1.0 | sí |
+| 116 | AFIB | 0 | 0 | **NA** | **NA** | **NA** | no |
+| 118 | N | 179 | 179 | 1.0 | 1.0 | 1.0 | sí |
+| 118 | AFIB | 0 | 0 | **NA** | **NA** | **NA** | no |
+| 203 | N | 0 | 16 | 0.0 | **NA** | **NA** | sí |
+| 203 | AFIB | 126 | 110 | 1.0 | 0.873015873015873 | 0.9322033898305084 | sí |
+| 209 | N | 161 | 161 | 1.0 | 1.0 | 1.0 | sí |
+| 209 | AFIB | 0 | 0 | **NA** | **NA** | **NA** | no |
+| 212 | N | 179 | 179 | 1.0 | 1.0 | 1.0 | sí |
+| 212 | AFIB | 0 | 0 | **NA** | **NA** | **NA** | no |
+| 217 | N | 0 | 9 | 0.0 | **NA** | **NA** | sí |
+| 217 | AFIB | 9 | 0 | 0.0 | 0.0 | 0.0 | no |
+| 233 | N | 142 | 1 | 1.0 | 0.007042253521126761 | 0.013986013986013986 | sí |
+| 233 | AFIB | 0 | 141 | 0.0 | **NA** | **NA** | sí |
+
+Cada grupo de validation es monoclase: macro-F1 y balanced accuracy binarios por grupo son **NA**, y también el recall/F1 de una clase ausente. Un cero de precision con precision_defined=false es la convención del evaluador cuando existe soporte pero no hay predicciones de esa clase; no es una PPV empírica definida. Se conservan los valores completos del summary.json original.
+
+Los grupos **108 y 233 concentran los 296 falsos positivos N→AFIB: 155 y 141**. El resto de grupos N no produjo falsos positivos. El grupo 203 aporta las **110 detecciones de sus 126 ventanas AFIB**; en 217 se detectan **0 de 9**. Los 25 falsos negativos son 16 de 203 y nueve de 217. Es heterogeneidad observada entre sujetos, sin una causa clínica, de ruido o hardware demostrada.
+
+El recall agregado 110/135 no es sensibilidad clínica generalizable. Solo dos grupos aportan AFIB en validation y 126 de sus 135 ventanas proceden de 203. Las ventanas correlacionadas no equivalen a sujetos independientes. El soporte escaso —incluidas las dos ventanas AFIB del grupo 222 de train— y la selección por validation limitan la generalización defendible. No se calcularon intervalos suponiendo ventanas independientes ni se evaluó transferencia a A0/ADC.
+
+### 18.3. Costes TCN y fronteras de medida
+
+Costes #120: **MEASURED**, con política `6396dec79cb040a98f298c1ea7243dc264b1a34cc8df59b24e1de22c431cf7da`. Los costes se obtienen exclusivamente de costs.json y cost_observations.json persistidos: **diez calentamientos y cien observaciones batch 1**, mismos IDs y orden prefijados, todos disponibles, sin fallos ni repeticiones. Los cuantiles de fases son aritmética de esas mismas cien observaciones, con interpolación lineal; no un segundo benchmark model-only independiente.
+
+| Frontera | Mediana (ms) | P95 (ms) |
+| --- | --- | --- |
+| Total residente | 2.50386699918 | 2.72544814798 |
+| Modelo dentro de la llamada residente | 2.3189650019 | 2.53185365254 |
+| Preparación identidad | 0.0284540001303 | 0.0433177468949 |
+| Transferencias H2D y D2H | 0.116964998597 | 0.139508605207 |
+
+| Campo #120 | Valor | Fuente y alcance |
+| --- | --- | --- |
+| Bucle completo de fit (s) | 349.6903334000017 | train_epochs: ajuste, validación, selección/checkpoints; no solo optimizador |
+| Suma de cien latencias residentes (s) | 0.25359052202111343 | Excluye calentamientos; no latencia de una ventana |
+| Preparación acumulada, cien llamadas (s) | 0.0030560360100935213 | Fase cronometrada dentro de observaciones |
+| Transferencias acumuladas, cien llamadas (s) | 0.012125389046559576 | Ida de entrada y vuelta de resultados |
+| Modelo acumulado, cien llamadas (s) | 0.23495535804249812 | Predictor con sincronización CUDA |
+| RSS máximo OS (bytes) | 1768587264 | Captura anterior al recolector de latencias |
+| CUDA allocated / reserved (bytes) | 494709248 / 631242752 | Desde reset previo a train hasta captura anterior a costes |
+| Parámetros totales / entrenables | 59.234 / 59.234 | Modelo seleccionado |
+| Checkpoint / inventario de despliegue (bytes) | 252.383 / 526.748 | Fuentes/recetas inventariadas; no imagen completa del entorno |
+| Extracción G1 / G2 | NOT_APPLICABLE | Entrada de amplitudes; no tiempos cero ficticios |
+
+Las fases adicionales de entrenamiento proceden de summary.json y la supervisión de supervisor.json; se separan del registro de costes #120:
+
+| Observación operacional | Valor | Frontera |
+| --- | --- | --- |
+| Carga de datos (s) | 1.4429999579951982 | Anterior al bucle fit |
+| Entrenamiento (s) | 336.71863228097936 | Minibatches, transferencias, pérdida, backward, optimizador y controles |
+| Validación por épocas (s) | 12.432004908005183 | Inferencia y métricas para selección |
+| Selección/checkpoint (s) | 0.0716945999811287 | Selector y persistencia de mejoras |
+| Pared supervisada worker (s) | 355.5772069819941 | Arranque, lectura, ajuste, recarga, costes y persistencia |
+| Pico RSS muestreado (bytes) | 1769512960 | 7.074 muestras, intervalo nominal 0,05 s; no máximo continuo garantizado |
+
+RSS OS y RSS muestreado tienen capturas y fronteras diferentes. Los picos PyTorch tampoco representan el máximo total de VRAM NVML ni el pico aislado del tramo batch 1.
+
+La latencia residente parte de una ventana ya en memoria e incluye identidad, transferencias, predictor, controles y sincronizaciones. Excluye adquisición de los 10 s, disco/decodificación inicial, carga del modelo, entrenamiento, colas, red y frontend: **no mide el extremo a extremo web**. Fases internas y medición envolvente no se presuponen aditivas.
+
+El precheck inmediatamente anterior a reserva registró 6.743.732.224 bytes de RAM disponible; el inventario NVIDIA previo, 5.792 MiB libres. El worker confirmó RTX 3060 Laptop en CUDA:0 y UUID; el supervisor retuvo el mutex común, sin adquisición manual exterior. Límites: cuatro hilos CPU, 10 GiB RSS y 7.200 s supervisados, respetados en esta ejecución. No garantizan recursos futuros ni exclusión de programas no cooperantes. Entorno registrado: PyTorch 2.10.0+cu128, CUDA runtime 12.8, driver 595.99.02. Los tres contadores anidados de determinismo se expresan como políticas textuales; seed e hilos superiores siguen enteros. No se cambiaron sus valores científicos.
+
+### 18.4. Recarga e inventario TCN
+
+Los JSON de predicciones seleccionadas y recargadas conservan exactamente los mismos 1.154 IDs ordenados y clases. La diferencia máxima absoluta de scores es **0,0**, con atol=1e-6 y rtol=1e-5. La recarga ocurrió en la campaña; esta revisión no la repite.
+
+Raíces privadas ignoradas por Git: `R = ml/reports/rhythm_v1/issue136_tcn_v1/issue136_tcn_screening_01/`; `M = ml/models/rhythm_v1/issue136_tcn_v1/issue136_tcn_screening_01/`. El payload identifica exactamente ocho artefactos científicos:
+
+| Artefacto | Bytes | SHA-256 de bytes |
+| --- | --- | --- |
+| M/checkpoint.pt | 252383 | ee27f0984c109ec29cea0bc847a0e24aeb94f018b0417f04a3d99cb38005f89a |
+| M/executed_config.json | 1368 | f3c06b84c7329a1f0c91602052b18e2d4c0a437f3008bf4d3dd23013380ef196 |
+| R/curve.json | 6821 | 7e74efce9cd8b920db463818abba76d6a59d0787b855fd7f2b4cec8abd46bd9d |
+| R/selected_predictions.json | 350729 | 6aace4a026035f228fd3e891f593e6a86281a557b02348837d85c2f9f21cb8b5 |
+| R/reload_predictions.json | 121216 | 463c90caec38ebfb74a6aa4dc229b2c0b07d4584641e031b96d0ba3c649dca2a |
+| R/summary.json | 230778 | 55efcf223464300b437bc128f05834f635c596393941593a77818e01b1c27db9 |
+| R/costs.json | 40175 | a2d28072d42204fcecef8bd1eaf64efb7d6ff940097cbc5359cbc8beb2fd091a |
+| R/cost_observations.json | 55560 | 0687c1bb43d89fb6063ddfd97ce61acd0f1c468e032290c1cf7149cc332ba17c |
+
+| Evidencia operativa | SHA-256 |
+| --- | --- |
+| Autorización privada issue136_tcn_screening_01.json | 1c02f6c8330e7a0cc183f22aab5b3789c3ea50e7ca9e356e9b98bdfd4b414e49 |
+| R/attempt_seal.json | 5999857454a1a10b07d61929dbe21c352609c0635d8bfa816f352e2c9884094a |
+| R/worker_result.json | 040ba77e8a7932905a9648b4ae87985feef3eda51976d7a507b77c63d78c4ab6 |
+| R/supervisor.json | c92a77e2fb2cb9d51cfa96569fd92b4b356a232c7fcd37041a323804377e3a27 |
+| R/result.json | a33216f34b841f60ba15230252fb5cf9aa464c909612a1a758f23c05ae4a465a |
+
+La autorización está en `ml/reports/rhythm_v1/issue136_campaign_v1/authorizations/`. Los logs de esa campaña se llaman `issue136_tcn_screening_01_operator_stdout.log` y `issue136_tcn_screening_01_operator_stderr.log`. CLI: **0**; stderr: **cero bytes**. El éxito exige además worker, supervisor, resultado, manifiesto y ledger COMPLETED y coherentes por hash. Son 17 archivos privados en total, incluidos precheck, identidad de proceso, autorización y logs. No se publican checkpoints o predicciones individuales.
+
+### 18.5. Comparación BiLSTM frente a TCN
+
+| Aspecto | BiLSTM | TCN |
+| --- | --- | --- |
+| Estado terminal | FAILED: entrenamiento, métricas y recarga conservados | COMPLETED |
+| Épocas / checkpoint | 9 / 1 | 22 / 14 |
+| Macro-F1 | 0.6212495755131311 | 0.6124952533979394 |
+| Balanced accuracy | 0.6163013847999128 | 0.762166975611529 |
+| Precision AFIB | 0.3442622950819672 | 0.270935960591133 |
+| Recall AFIB | 0.3111111111111111 | 0.8148148148148148 |
+| F1 AFIB | 0.32684824902723736 | 0.4066543438077634 |
+| Recall N / especificidad AFIB | 0.9214916584887144 | 0.7095191364082434 |
+| Cobertura | 1.0 | 1.0 |
+| FP AFIB / FN AFIB | 80 / 93 | 296 / 25 |
+| Parámetros entrenables | 9.090: cálculo de arquitectura e ingeniería; no campo de costes medido | 59.234: observados en costs.json |
+| Tiempo de fit | NOT_MEASURED: no persistido | 349.6903334000017 s: bucle completo |
+| Costes integrales / latencia | NOT_MEASURED: cero calentamientos y llamadas del estudio | MEASURED: 10 + 100; fronteras de §18.3 |
+| Pared supervisada (s) | 37.84715599100309 | 355.5772069819941 |
+| TP AFIB por grupo | 203: 39/126; 217: 3/9 | 203: 110/126; 217: 0/9 |
+| FP por grupo | 233:52; 209:17; 212:5; 108:4; 116:2 | 108:155; 233:141 |
+| Configuración canónica | edfd9cde2e44d7a7ceaccafb2a604cc769ed26a4726d3bfb37fd656945525e9a | 043b223cc6add6127a00aa8477faa40de1e708d0eef749c9eaa2d69bf62b0d45 |
+| Runtime productor | 8571840f055aa9d894fd2e8731788dcd67f1c81eeef444e8973aff4806012be2 | 6018e46e28047485c83d7e77041a484e58fd6c972a5b5f3781aed28c4ad9d577 |
+
+TCN reduce los falsos negativos agregados de 93 a 25 a costa de elevar los falsos positivos de 80 a 296 y reducir la precision AFIB. BiLSTM conserva un macro-F1 ligeramente mayor; TCN presenta mayor balanced accuracy y recall AFIB en este desarrollo. Son intercambios observados bajo recetas congeladas, sin cambios de umbral o semilla: no implican superioridad clínica ni autorizan elegir finalistas.
+
+BiLSTM terminó de entrenar, seleccionar y recargar antes del fallo de integración de metadatos de costes; no es un modelo nunca entrenado. Su estado sigue **FAILED** y sus costes faltantes **NOT_MEASURED**. Los 37,84715599100309 s del supervisor no reconstruyen su fit exclusivo perdido ni permiten comparar velocidad entre arquitecturas. El hotfix posterior no convierte ese intento en COMPLETED ni demuestra costes BiLSTM reales con código corregido.
+
+### 18.6. Referencias históricas compatibles y límites de comparación
+
+Se contrastaron persistidos de [Dummy/RF-G2 #109](issue_109_referencias_iniciales_cierre.md), [duración y RF-G2 #103](issue_103_dataset_desarrollo_ritmos.md), [FCN #123](issue_123_fcn_inicial_ritmos.md) y [SVM/LightGBM #127](issue_127_svm_rbf_lightgbm_g2.md), sin ejecutar modelos históricos. Los cinco informes conservan exactamente la identidad operacional y los 1.154 IDs ordenados de §18.1: MLII/mV/360 Hz, 10 s, stride 3.600, origen 0, pureza 1, split por sujeto y preparación común identidad. Soportes, denominadores y definición de unavailable coinciden; cobertura 1 y cero unavailable en todos.
+
+Las matrices históricas 2×2 Dummy/RF fueron normalizadas previamente a 2×3 después de acreditar cero unavailable; no se deduce disponibilidad de una matriz incompleta. Sus informes normalizados no contienen scores (score_metadata=null); no se inventan probabilidades históricas o comparaciones de calibración.
+
+| Método | Matriz 2×3 | Macro-F1 | Balanced accuracy | Precision AFIB | Recall AFIB | F1 AFIB |
+| --- | --- | --- | --- | --- | --- | --- |
+| Dummy | `[[1019,0,0],[135,0,0]]` | 0.4689369535204786 | 0.5 | 0.0 (convención; indefinida) | 0.0 | 0.0 |
+| RF-G2 | `[[974,45,0],[134,1,0]]` | 0.463446817684753 | 0.48162323265365464 | 0.021739130434782608 | 0.007407407407407408 | 0.011049723756906077 |
+| SVM-RBF | `[[856,163,0],[130,5,0]]` | 0.4434343184941935 | 0.43853814560389637 | 0.02976190476190476 | 0.037037037037037035 | 0.033003300330033 |
+| LightGBM | `[[1019,0,0],[135,0,0]]` | 0.4689369535204786 | 0.5 | 0.0 (convención; indefinida) | 0.0 | 0.0 |
+| FCN | `[[937,82,0],[69,66,0]]` | 0.6959315970858962 | 0.7042089194199106 | 0.44594594594594594 | 0.4888888888888889 | 0.4664310954063604 |
+| BiLSTM | `[[939,80,0],[93,42,0]]` | 0.6212495755131311 | 0.6163013847999128 | 0.3442622950819672 | 0.3111111111111111 | 0.32684824902723736 |
+| TCN | `[[723,296,0],[25,110,0]]` | 0.6124952533979394 | 0.762166975611529 | 0.270935960591133 | 0.8148148148148148 | 0.4066543438077634 |
+
+Las filas no constituyen selección de ganadores. Dummy y LightGBM no predicen AFIB: el cero de precision sigue la convención operacional, con precision_defined=false, sin PPV observada. Estas métricas no reparan FAILED de BiLSTM. Son comparaciones descriptivas de desarrollo; validation ya intervino en elegir duración en #103 y épocas/rondas de FCN, LightGBM y redes temporales. No son una prueba estadística de superioridad.
+
+Representaciones: Dummy/RF/SVM/LightGBM reciben las seis G2 congeladas: std, median, iqr, rms, robust_range y mean_abs_diff, referencia `4b7f23370891be7ddf07db8aa3fbe090b1251b87be25543b9d7c983db63f96ee`. Dummy aprende la clase mayoritaria. RF-G2 reutiliza el bosque histórico, sin fit nuevo ni escalado adicional. SVM aplica StandardScaler aprendido solo con train y SVC RBF C=1/gamma=scale/balanced; sus márgenes no son probabilidades calibradas. LightGBM no aplica scaler, usa scale_pos_weight=3883/282 sin segundo balance y seleccionó la primera iteración entre 31 observadas; umbral p>0.5, N en empate, sin tuning. FCN aprende normalización global de amplitudes solo de train, ddof 0. BiLSTM/TCN conservan amplitudes identidad. No puede atribuirse causalmente la diferencia solo a la arquitectura. G1 sigue suspendido por #121; esta comparación no resuelve G2 frente a G1+G2 de #122.
+
+Los costes históricos siguientes describen sus propias fronteras y fechas. SVM/LightGBM utilizan integral_costs_v1.json **MEASURED**, sin sustituirlo por el costs.json secundario model-only **PARTIALLY_MEASURED**.
+
+| Método | Dispositivo | Pared fit registrada (s) | Latencia integral mediana (ms) | P95 (ms) | RSS y frontera (bytes) |
+| --- | --- | --- | --- | --- | --- |
+| Dummy | CPU | 0.0015356839867308736 | 0.8499429968651384 | 0.9235512872692198 | 264904704; incluye carga/verificación histórica RF |
+| RF-G2 | CPU | 0.2615089869941585 | 23.75648799352348 | 24.264494332601316 | NOT_MEASURED en fuente consultada |
+| SVM-RBF | CPU, 4 hilos | 0.9343815930187702 | 1.8866370082832873 | 2.0241344114765525 | 438407168 |
+| LightGBM | CPU, 4 hilos | 0.9789165460970253 | 2.352101495489478 | 2.5468962208833545 | 440926208 |
+| FCN | CUDA RTX 3060 Laptop | 235.03662642801646 | 1.066891010850668 | 1.1251645802985877 | 1606557696 |
+| BiLSTM | CUDA RTX 3060 Laptop | NOT_MEASURED | NOT_MEASURED | NOT_MEASURED | Solo RSS supervisor: 1564540928 |
+| TCN | CUDA RTX 3060 Laptop | 349.6903334000017 | 2.503866999177262 | 2.7254481479758397 | 1768587264 |
+
+Los cien IDs de costes SVM/LightGBM/FCN/TCN coinciden exactamente en orden; Dummy/RF registran el hash histórico común `d74e71e847a920c00fda7e9d1b6985829d465414474dcf871721865aa422da3a`. Compartir IDs no equipara implementaciones, fechas o hardware. La ruta clásica integral incluye identidad→G2→scaler cuando aplica→predictor; la neuronal incluye amplitudes, preparación específica, transferencias y sincronización CUDA. CPU y GPU tienen fronteras operativas distintas.
+
+El fit FCN conservado incluye carga, normalizador y selección/validation; el TCN empieza después de la carga. Los tiempos antiguos Dummy/RF tampoco corresponden a ajustes nuevos con este entorno. No se deduce speedup controlado ni razón de tiempos de entrenamiento puro. GPU no usada por CPU es **NOT_APPLICABLE**, no cero medido. BiLSTM carece de los costes comparables: no se rellenan desde su pared supervisada.
+
+Fuentes privadas verificadas, sin publicar scores o predicciones individuales. Las normalizaciones y referencias históricas se contrastaron con las fuentes originales; métricas y matrices se comprobaron aritméticamente. SVM/LightGBM conservan los enlaces SHA de sus payloads y sus resultados COMPLETED:
+
+| Fuente privada | SHA-256 de bytes |
+| --- | --- |
+| ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/dummy_normalized_development.json | 59709e815a39d497959209122da6aafbc562217ac3437ba34fea715805666af9 |
+| ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/rf_g2_normalized_development.json | 307e1352314c7e845ce0f8ada312fda4cd0380da1d849657a726ee67472f1741 |
+| ml/reports/rhythm_v1/issue127_classical_v1/phase_a_acceptance_20261017/fcn_normalized_development.json | 981f70c560ce8487333892a26736fcb9e7d7ad8c4fe705a887f278f705b9d8ac |
+| ml/reports/rhythm_v1/issue127_classical_v1/issue127_svm_fit_01/metrics.json | 073b8557561ef4bf75812888325ada2dde1e1522b6692b542a88d97c83fa4c12 |
+| ml/reports/rhythm_v1/issue127_classical_v1/issue127_lightgbm_fit_01/metrics.json | c898f18e287f38d2904ec0d93f5fcd106b48a3e9ed6019f021122e4014b2d689 |
+| ml/reports/rhythm_v1/issue127_classical_v1/issue127_svm_fit_01/integral_costs_v1.json | 8cf3c3d3b429d7c5b4bf007121998379ea218c1cff137575e9da749100201af9 |
+| ml/reports/rhythm_v1/issue127_classical_v1/issue127_svm_fit_01/result.json | f2ea2cbedce285a2fe1326dccdcc527a6369bbe88b23457b09d8193119e1caf8 |
+| ml/reports/rhythm_v1/issue127_classical_v1/issue127_lightgbm_fit_01/integral_costs_v1.json | 527f32ce87d5da9976d8a32deb50024a408132c1cb103e186a252ad737742aa0 |
+| ml/reports/rhythm_v1/issue127_classical_v1/issue127_lightgbm_fit_01/result.json | b6a63a846c3ea361d02699a34ff9dd7e9d115259b866a80f1e926f972fa1356d |
+| ml/reports/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/result.json | 30a7eee8092804243df5b4fab1c67fb4c6facb3d4fef3cd4fb5f0fec32fb3dd2 |
+| ml/reports/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/costs.json | 316c9849aad2f0f75d9b8a82197a587374124041e117eb8d8967e65637348240 |
+| ml/reports/rhythm_v1/issue127_classical_v1/b1_campaign_20261018/historical_reference_recheck.json | 7efd808113b2a755754f4497165df919edeba0fec472b45f769c37c5e9cbd4bf |
+| ml/reports/rhythm_v1/issue109_initial_baselines_v1/initial_baselines_result.json | 5d410b7e7438405abef3268d0b560be8f9a92dffa518f2621591b21c27513aeb |
+| ml/reports/rhythm_v1/issue103_duration_v1/rf_g2_10s_result.json | 00d62640f90d78d85c624a7daeac19dd1d62b93b884cf47c2de907fee371244a |
+
+### 18.7. Ledger, integridad y evidencia de pruebas
+
+Ledger: `ml/reports/rhythm_v1/sprint09/attempts.json`. Antes de TCN screening: **33 eventos**, SHA `5ec37ca08e2decb1bea1d1d0fac725f47f13128918c354d6b7f279fd5ee19c2b`; después: **36 eventos**, SHA `2a2d44ed5a7dd2cc7dae302c173c9760729a497f826dddaaf6c2cda25ccc2c26`. El intento añade una única secuencia 34 RESERVED → 35 STARTED → 36 COMPLETED, entre 2026-10-21T12:30:31.909493+00:00 y 2026-10-21T12:36:28.051709+00:00. Los 33 eventos previos conservan sus identidades. Hay once intentos COMPLETED y uno FAILED, cero activos/drafts. No se invocó recuperación ni se editó el ledger en esta consolidación.
+
+Presupuesto vigente: **8/36 fits pre-freeze, 6/9 screenings, 6/11 smokes, 0/2 retries y QRS 1/2**. #136 consumió dos screenings y dos smokes; FAILED conserva el consumo. Esta intervención consume cero intentos.
+
+Se reutiliza la evidencia de **203 pruebas únicas PASS** de §17: sus fuentes no han cambiado y no se repitió la batería para editar Markdown. Antes del screening TCN se ejecutaron seis comprobaciones focalizadas protegidas: cinco regresiones existentes y un caso temporal con política real de costes, metadata de desarrollo precargada y entradas fabricadas. Comprobaron determinismo, recolector de 10+100 callbacks simulados, procedencia TCN y CLI ante FAILED; sin ECG, modelos o CUDA reales. No son 209 pruebas únicas ni mediciones científicas. En esta consolidación solo se contrastan documentos, hashes y aritmética de persistidos.
+
+El baseline de consolidación identifica **55 archivos privados #136**, con ambas familias, smokes, screenings, autorizaciones y logs, además del ledger. Se comprueban sus hashes, las 21 fuentes congeladas y los quince archivos runtime antes y después de editar. No se publica ningún array, modelo, score individual, autorización o dato privado. Los hashes identifican e integran evidencias; no son firmas digitales ni certificaciones clínicas.
+
+### 18.8. Definition of Done requisito por requisito
+
+Fuentes de alcance: §13 y la especificación local S10-02 del 20/10/2026, archivo 02_S10-02.md. Esa copia mantiene NO_PUBLICADA/PENDIENTE_ID_REAL: sirve de contraste local, no es captura certificada del cuerpo remoto vigente. El conector devolvió 404 al consultar #136; no se acredita con ello su descripción o estado remoto actual. La matriz no sustituye la revisión del autor antes de Done.
+
+La especificación permite **«resultado científico COMPLETED o fallo documentado»** por familia. No exige dos COMPLETED ni obliga por sí misma a repetir BiLSTM. Ese criterio terminal y el requisito separado de costes deben evaluarse por separado.
+
+| Requisito | BiLSTM | TCN | Evidencia / pendiente |
+| --- | --- | --- | --- |
+| Arquitecturas y recetas identificadas antes de ejecutar | PASS | PASS | Configuraciones, sellos y productores de §§17/18.1; aprobación por intento |
+| MLII/mV/360 Hz, 10 s, entrada y balance train-only | PASS | PASS | Amplitudes identidad; pesos sin validation; no normalizador común impuesto |
+| Población, grupos y split conservados | PASS | PASS | 4.165 train / 1.154 validation; 201/202 agrupados con relojes independientes |
+| Fixtures #120: shapes, finitud, estado, causalidad, errores y recuperación | PASS técnico | PASS técnico | 192 pruebas originales y 203 tras hotfix; identidades propias; no repetidas aquí |
+| Un smoke propio con GO específico | PASS | PASS | Ambos COMPLETED, dos casos técnicos y recarga |
+| Un screening propio con GO específico | EJECUTADO — FAILED | EJECUTADO — COMPLETED | No confundir ejecución con finalización satisfactoria del worker |
+| Resultado COMPLETED o fallo documentado | PASS: FAILED documentado | PASS: COMPLETED | El criterio admite fallo; no habilita un nuevo fit |
+| Seed 42, máximo 60, patience 8 y primer máximo | PASS | PASS | BiLSTM 9/best1; TCN 22/best14 |
+| Validation completa, 2×3 y denominadores | PASS | PASS | 1.154 IDs; cobertura 1 y unavailable 0 |
+| Métricas por clase/grupo y NA honestos | PASS | PASS | Ocho grupos monoclase; medias binarias por grupo NA |
+| Checkpoint y recarga si se produjo modelo | PASS documentado con productor original | PASS documentado | Clases/scores exactos en recarga ya ejecutada; no carga nueva |
+| Curvas, fallos, privados e inventario transparente | PASS de conservación; entrega final parcial | PASS | BiLSTM conserva cinco artefactos científicos; faltan summary/costs/cost_observations, sin fabricarlos |
+| Costes integrales #120 y fronteras explícitas | NOT_MEASURED / PARTIAL | PASS / MEASURED | Faltan latencia y fit exclusivo persistido BiLSTM; supervisor no los sustituye |
+| Comparación histórica sin repetir modelos | PASS documental | PASS documental | §18.6: cinco referencias, identidad/IDs iguales, límites de representación y coste |
+| Ledger y máximo dos screenings/dos smokes propios | PASS | PASS | Consumos de §18.7; cero variantes, retries, QRS o controles nuevos |
+| Recursos y exclusión de campañas | PASS según observaciones conservadas | PASS según observaciones conservadas | Sin garantizar disponibilidad futura o exclusión de software no cooperante |
+| Test reservado, #85, fuentes y configuraciones preservados | PASS en el alcance comprobado | PASS en el alcance comprobado | Sin acceso a test ni cambios experimentales; verificaciones de integridad |
+| Aceptar DoD antes de marcar Done | PENDIENTE del autor | PENDIENTE del autor | Tratamiento explícito de costes ausentes; no cierre automático |
+| Freeze, finalistas, estabilidad y evaluación final | FUERA DEL ALCANCE #136 | FUERA DEL ALCANCE #136 | Controles de #139 y evaluación final específica; no se ejecutan ni declaran cumplidos |
+
+**Dictamen integral: #136 PARTIAL.** TCN está completo y la comparación de desarrollo queda documentada. BiLSTM conserva ajuste, checkpoint, métricas y recarga; su estudio de costes sigue sin medir. La carencia no desaparece por admitir un fallo documentado y FAILED no se convierte en COMPLETED.
+
+Aceptar una investigación con fallo documentado requiere una decisión expresa sobre el requisito de costes, manteniendo NOT_MEASURED y el alcance real. Un complemento eventual exigiría propuesta, identidad, frontera, tratamiento presupuestario y autorización separados: aquí no se crea adenda cost-only, no se promete recuperar el fit perdido ni se autoriza refit. Los controles de #139 no se añaden como trabajo de #136 ni se dan por realizados.
+
+### 18.9. Entrega documental y continuidad
+
+Solo se modifica este Markdown: nota inicial y sección 18 nueva. Las secciones 1–17 permanecen literalmente como antecedentes. Antes de editar, HEAD era 86bee0f512db6b0589ae56829fe53261b3912e8c y el árbol estaba limpio; son observaciones del checkpoint documental de 21/10/2026, no de un commit posterior.
+
+La siguiente acción es revisar esta consolidación y aceptar explícitamente su alcance y carencias. Solo con autorización posterior correspondería preparar un commit del único informe y actualizar la descripción de PR #147, preservando FAILED/NOT_MEASURED/PARTIAL. Esta intervención no hace stage, commit, push, merge, cambios remotos o cierre; no modifica el estado de la PR, solicita otro experimento o selecciona finalistas.
