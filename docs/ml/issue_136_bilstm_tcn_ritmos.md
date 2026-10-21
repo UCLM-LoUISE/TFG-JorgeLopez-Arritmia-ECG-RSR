@@ -1,5 +1,9 @@
 # Issue #136 — BiLSTM y TCN para N/AFIB
 
+> **Estado vigente — 21/10/2026:** véase la sección 17. Smoke BiLSTM **COMPLETED**; screening BiLSTM **FAILED**, con métricas de validation persistidas; costes faltantes **NOT_MEASURED**; TCN **NOT_PERFORMED**; DoD de #136 **PARTIAL**. Las secciones 1–16 conservan los antecedentes según sus fechas.
+>
+> `--describe` devuelve una descripción estática de la configuración y la implementación. Sus campos sobre intentos y autorizaciones no constituyen un recuento actualizado del ledger ni de las autorizaciones existentes.
+
 ## 1. Objetivo y alcance
 
 Etapa autorizada: ingeniería y propuestas de preregistro de dos familias independientes. Base: `develop`, `9a8dc4646655e9eefe7c215631d40c9571a14bb6`; rama `feat/issue-136-bilstm-tcn-ritmos`, creada sin incorporar el commit de #135. Fecha: 20/10/2026.
@@ -272,3 +276,91 @@ Por instrucción expresa se repitió exclusivamente el arnés protegido de §8: 
 Evidencia de consolidación: `/tmp/issue136_consolidation_20261020/safe_tests_stdout.log`, `safe_tests_stderr.log` y `code_hashes_before.sha256`. Son evidencias locales temporales, no CI remoto. Los resultados y hashes de la revisión focalizada conservados en §8 siguen siendo antecedentes válidos sobre las mismas fuentes runtime.
 
 El alcance de integración es exclusivamente los once archivos de #136, sin incorporar #135 o su PR #146. BiLSTM y TCN continúan `ENGINEERING_READY`; ambos smokes y screenings, `NOT_PERFORMED`; DoD general, `PARTIAL`. La consolidación no crea permisos operativos, reservas o artefactos científicos. La siguiente decisión se limita al primer smoke BiLSTM; TCN y screenings requieren decisiones posteriores independientes.
+
+## 17. Estado actual, ejecución BiLSTM y hotfix posterior — 21/10/2026
+
+**Esta sección recoge el estado posterior a los checkpoints históricos de §§1–16.** Sus estados de ejecución se conservan según la fecha en que se documentaron; para los dos intentos BiLSTM posteriores prevalece esta sección. Los JSON de receta mantienen sus bytes y el rótulo `PROPOSED_PENDING_OPERATOR`; las aprobaciones operativas se registraron por separado para cada intento.
+
+### Identidad de las ejecuciones conservadas
+
+El smoke y el screening se ejecutaron con el commit `e01ebef9882a1671e8c7228e059acb8bf4ac1de7` y la identidad runtime original `8571840f055aa9d894fd2e8731788dcd67f1c81eeef444e8973aff4806012be2`. La configuración canónica BiLSTM fue `edfd9cde2e44d7a7ceaccafb2a604cc769ed26a4726d3bfb37fd656945525e9a`; SHA-256 del archivo JSON: `fdcd028f5cebda45425a67e224501a3d46138f0aa7480eaff4301f1110f0f7e5`. Esas identidades describen los intentos originales, no el hotfix posterior.
+
+| Intento autorizado | Estado real | Evidencia y alcance |
+|---|---|---|
+| `issue136_bilstm_smoke_01` | **COMPLETED; PASS técnico** | Dos casos prefijados, artificial y minibatch fijo de train; dos actualizaciones y recarga con clases idénticas. No es una estimación de rendimiento |
+| `issue136_bilstm_screening_01` | **FAILED** | Conserva entrenamiento, selección y recarga; el worker falló antes de comenzar los calentamientos y las mediciones de costes |
+| Smoke y screening TCN | **NOT_PERFORMED** | Ningún intento TCN se ejecutó; no hay permiso implícito por completar o fallar BiLSTM |
+| DoD científica de #136 | **PARTIAL** | No se completa por conservar métricas parciales ni por corregir después el software |
+
+Los resultados y hashes se contrastaron en lectura, sin deserializar checkpoints, generar predicciones nuevas ni llamar a recuperación. Las autorizaciones originales y los sellos permanecen intactos. Los artefactos privados corresponden a `ml/reports/rhythm_v1/issue136_bilstm_v1/` y `ml/models/rhythm_v1/issue136_bilstm_v1/`, separados por ID de intento y fuera de Git.
+
+### Resultado de desarrollo conservado del screening fallido
+
+La curva contiene **9 épocas**: el primer máximo de macro-F1 se alcanzó en la **época 1**, seguido de ocho épocas sin mejora, coherentes con patience 8. Las predicciones seleccionadas y recargadas conservan los mismos 1.154 IDs y clases; la diferencia máxima absoluta de scores persistida es **0,0**, con `atol=1e-6` y `rtol=1e-5`. Esa comprobación es evidencia de la recarga ya realizada, no una nueva inferencia de la auditoría.
+
+| Métrica persistida | Valor |
+|---|---:|
+| Validation | 1.154 ventanas: 1.019 N y 135 AFIB, ocho grupos |
+| Confusión operacional, filas N/AFIB y columnas N/AFIB/unavailable | `[[939,80,0],[93,42,0]]` |
+| Macro-F1 | 0,6212495755131311 |
+| Balanced accuracy | 0,6163013847999128 |
+| Precision AFIB | 0,3442622950819672 |
+| Recall AFIB | 42/135 = 0,3111111111111111 |
+| F1 AFIB | 0,32684824902723736 |
+| Reconocimiento N / especificidad operacional | 0,9214916584887144 |
+| Cobertura | 100 %, cero unavailable |
+
+La aritmética de las matrices y su concordancia con las predicciones persistidas se comprobaron sin ejecutar el modelo. Se conserva la distribución de errores, sin seleccionar subconjuntos favorables:
+
+| Grupo | N / AFIB | TP AFIB | FP AFIB | FN AFIB |
+|---|---:|---:|---:|---:|
+| 108 | 179 / 0 | 0 | 4 | 0 |
+| 116 | 179 / 0 | 0 | 2 | 0 |
+| 118 | 179 / 0 | 0 | 0 | 0 |
+| 203 | 0 / 126 | 39 | 0 | 87 |
+| 209 | 161 / 0 | 0 | 17 | 0 |
+| 212 | 179 / 0 | 0 | 5 | 0 |
+| 217 | 0 / 9 | 3 | 0 | 6 |
+| 233 | 142 / 0 | 0 | 52 | 0 |
+| **Total** | **1.019 / 135** | **42** | **80** | **93** |
+
+Los grupos son monoclase: macro-F1 y balanced accuracy binarios por grupo permanecen **NA**, no cero. El grupo 203 aporta 39/126 detecciones AFIB y 217 aporta 3/9; 233 concentra 52 de los 80 falsos positivos. La concentración del soporte, la correlación entre ventanas y el uso de validation para escoger época limitan las conclusiones. No son una evaluación final independiente, evidencia clínica o transferencia a A0/ADC. El fallo de costes impide presentar el screening como una entrega íntegra o atribuirle una comparación completa de rendimiento/coste.
+
+### Fallo de costes, evidencias disponibles y presupuesto
+
+El worker registró `ValueError: Determinismo requiere flags/política explícitos o NOT_MEASURED.` El diccionario de determinismo enviado al contrato de costes contenía metadatos enteros de semilla e hilos; ese campo admite flags booleanos y políticas textuales. El validador lo rechazó **antes** del bucle de costes. Se realizaron **cero calentamientos y cero llamadas de latencia** de ese estudio; las predicciones de selección y recarga anteriores son operaciones distintas y sí quedaron persistidas.
+
+El supervisor y `result.json` conservan **FAILED / WORKER_EXIT_1**. La CLI original terminó con código de salida 0 porque imprimía el resultado del supervisor sin traducir un estado fallido al código de proceso. Por tanto, aquel exit 0 no acredita COMPLETED. Son fallos de integración de metadatos y comunicación del estado; no justifican repetir el entrenamiento.
+
+| Observación conservada | Valor y límite de interpretación |
+|---|---|
+| Pared del worker supervisado | 37,84715599100309 s; incluye arranque, carga, ajuste/selección, recarga y fallo. **No es el tiempo exclusivo del fit** |
+| RSS máximo muestreado | 1.564.540.928 bytes, aproximadamente 1,457 GiB; 753 muestras con intervalo nominal 0,05 s. No es un máximo continuo garantizado |
+| Guardas reservadas | 7.200 s y 10 GiB RSS; no se superaron en la observación conservada |
+| Tiempo exclusivo de fit | **No persistido**: la variable se iba a guardar en el resumen que no llegó a escribirse |
+| Latencia, calentamientos y memoria GPU máxima del estudio de costes | **NOT_MEASURED** en los artefactos conservados; no se rellenan con ceros ni se miden retrospectivamente sin autorización |
+| Entrega final de ocho artefactos | Incompleta: faltan `summary.json`, `costs.json` y `cost_observations.json`; no hay payload final de éxito con ese inventario |
+
+Inventario parcial observado e identificado, sin reemplazar los archivos originales:
+
+| Artefacto del screening | SHA-256 |
+|---|---|
+| `checkpoint.pt` | `072a40cb8a5fa51d5cb33c1b02a88ab7978bf8933964b11c92282f6f083c9575` |
+| `curve.json` | `b482025713b30bcf9f86703250415067767cd163740e502b9802ff1c3ca8926c` |
+| `selected_predictions.json` | `98585c838b5f3a88fd2e2c56ef0eb17cc16a6aa298b106d968f26e6c6aa2501f` |
+| `reload_predictions.json` | `bb4d83ddce8cc7fd1346950e0cfb6ef8741fd86c01ad382aa24afacf442582cf` |
+| `result.json` | `bac31d3d6280e69001908f5133670f1764e760641492fe221fe8f64d8626e034` |
+
+El ledger final conserva **30 eventos** y el SHA-256 `a10d6a250b18d64f5ad1bca68a340cc88806d23bfb3fa213c5c51c2eda7802eb`. Su lectura y presupuesto se validaron sin mutación: **7/36 fits pre-freeze, 5/9 screenings, 5/11 smokes, 0/2 retries y QRS 1/2**. El smoke consumió su invocación y el screening fallido conserva su ajuste; un fallo no libera cupo. Se conserva la transición terminal original, sin completar ni reclasificar retrospectivamente el intento.
+
+### Ingeniería del hotfix y condiciones de continuidad
+
+El hotfix posterior autorizado se limita a adaptar la representación del determinismo al contrato de costes y a devolver un código CLI no nulo cuando el intento no termina COMPLETED. La nueva identidad runtime verificada es `6018e46e28047485c83d7e77041a484e58fd6c972a5b5f3781aed28c4ad9d577`. De sus quince archivos, solo cambia `ml/src/rhythm/sequence_experiment.py`: SHA-256 anterior `d68bd27bcf7f33cb68097d1ea1578409921328e9e8461bb04c8f863262833899`, posterior `20a7e5289895f7f5a2e584187fb104ed370527b94a6a7bd75002c2d4129a1e10`. Esta identidad corresponde a ingeniería posterior; no es la identidad aprobada ni utilizada en los dos intentos conservados.
+
+La verificación del hotfix conserva **11 regresiones dirigidas PASS** y **203 pruebas únicas PASS** en el arnés principal, con cero fallos, errores u omisiones: modelos 26, preregistro 12, experimento 60, evaluación operacional 29, ledger 45 y costes 31. Las once regresiones forman parte de esas 203 pruebas y no se suman como pruebas distintas. Las pruebas RED contra el archivo original reproducen ambos defectos; los fallos de subcasos no se contabilizan como nuevas pruebas científicas. Los logs de la batería GREEN se conservaron en el directorio temporal de revisión del hotfix y se contrastaron en lectura: cero aperturas de metadatos reales, operaciones prohibidas, intentos CUDA o forwards de producción; CUDA no inicializada y tres procesos `spawn` protegidos con fixtures artificiales. No se ejecutó otro experimento ni se consumió presupuesto científico.
+
+La comparación con el respaldo previo al hotfix confirmó que los **27/27 archivos históricos de evidencia, autorizaciones y ledger**, así como las **21 fuentes congeladas**, mantienen sus hashes. Las configuraciones y las evidencias científicas anteriores permanecen intactas; el estado FAILED del screening no cambia por superar las pruebas del hotfix.
+
+La identidad conjunta incluye quince archivos. Alterar cualquiera de ellos modifica el hash runtime y el contrato estricto de recarga, que comprueba configuración, identidad conjunta y mapa completo de hashes: el checkpoint original no debe presentarse como generado con el código nuevo ni cargarse falseando su identidad. Antes de cualquier uso posterior habrá que revisar su compatibilidad explícita, los nuevos hashes y el permiso correspondiente. El hotfix no autoriza otro fit, smoke, inferencia, medición o recuperación. Los futuros intentos TCN requieren aprobación explícita de la nueva identidad y un GO propio; la autorización histórica no los habilita.
+
+No se ha creado una herramienta de costes sin reentrenamiento ni una autorización para ejecutarla. Una posible medición complementaria requeriría propuesta, identidad propia, fuentes/entradas y frontera temporal claras, revisión del tratamiento presupuestario y GO específico; no se inventa una categoría gratuita. No puede recuperar el tiempo exclusivo del fit perdido, cambiar el FAILED original ni prometer un registro integral MEASURED sin los datos exigidos. Hasta resolver esos puntos, los costes faltantes y la DoD científica permanecen pendientes.

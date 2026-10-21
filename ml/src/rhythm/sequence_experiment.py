@@ -355,6 +355,32 @@ def execute(root, family, kind, authorization, ledger_sha256, *, recover=False):
         prerequisite=before_reserve)
 
 
+def cost_determinism_metadata(observed):
+    """Representa los metadatos observados para #120 sin alterar sus valores.
+
+    Los tres contadores de la receta se expresan como políticas textuales;
+    los campos numéricos superiores del entorno conservan su tipo original.
+    No consulta CUDA, configura determinismo ni modifica el diccionario fuente.
+    """
+    counts = {"seed": 42, "threads": 4, "interop_threads": 1}
+    if not isinstance(observed, dict) or not counts.keys() <= observed.keys():
+        raise ValueError("Faltan los contadores de determinismo observados.")
+    result = {}
+    for key, value in observed.items():
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("Clave de determinismo observada inválida.")
+        if key in counts:
+            if type(value) is not int or value != counts[key]:
+                raise ValueError("Conteo de determinismo incompatible: " + key)
+            result[key] = str(value)
+        elif type(value) is bool or (isinstance(value, str) and value.strip()
+                                    and value not in ("NOT_MEASURED", "NOT_APPLICABLE")):
+            result[key] = value
+        else:
+            raise ValueError("Flag/política de determinismo incompatible: " + key)
+    return result
+
+
 def _worker_environment(config):
     # No se reutiliza el fuser histórico de #123: también incluye procesos
     # gráficos. La guarda compute-only es específica de esta nueva ingeniería.
@@ -379,7 +405,8 @@ def _worker_environment(config):
     # Identidad comparable de hardware, sin alias local de FCN.
     environment = collect_environment(
         libraries=env["libraries"], threads=4, training_batch_size=16, seed=42,
-        determinism=determinism, device_type="cuda", gpu_model=env["gpu_model"],
+        determinism=cost_determinism_metadata(determinism),
+        device_type="cuda", gpu_model=env["gpu_model"],
         gpu_count=visible_count, cuda_runtime_version=env["cuda_runtime_version"])
     return environment, diagnostics
 
@@ -631,6 +658,8 @@ def main(argv=None):
             parser.error("La descripción no acepta argumentos de campaña.")
         result = describe(root, args.family)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False, sort_keys=True))
+    if args.execute or args.recover:
+        return 0 if isinstance(result, dict) and result.get("state") == "COMPLETED" else 1
     return 0
 
 

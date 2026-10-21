@@ -477,7 +477,8 @@ class RunnerGatesTests(unittest.TestCase):
             stack.enter_context(patch.object(experiment, "runtime_environment", create=True,
                                              side_effect=AssertionError("LEGACY_FUSER_FORBIDDEN")))
             stack.enter_context(patch.object(experiment, "parent_environment", return_value=(env, diag)))
-            stack.enter_context(patch.object(experiment, "configure_determinism", return_value={"fixture": True}))
+            stack.enter_context(patch.object(experiment, "configure_determinism", return_value={
+                "seed": 42, "threads": 4, "interop_threads": 1, "fixture": True}))
             stack.enter_context(patch.object(experiment.torch.cuda, "get_device_name", return_value="FIXTURE_GPU"))
             stack.enter_context(patch.object(experiment.torch.cuda, "get_device_properties", return_value=SimpleNamespace(uuid=GPU_UUID)))
             stack.enter_context(patch.object(experiment.torch.cuda, "device_count", return_value=1))
@@ -797,6 +798,240 @@ class GlobalCampaignReviewTests(unittest.TestCase):
                 experiment.ensure_no_active_attempts(ledger, "fixture_bilstm")
                 self.assertEqual(events, source)
         self.assertFalse((self.root / experiment.LEDGER).exists())
+
+
+class DeterminismContractHotfixTests(unittest.TestCase):
+    """Contrato #120 con política observada fabricada; ninguna consulta CUDA."""
+
+    @staticmethod
+    def observed():
+        return {"seed": 42, "threads": 4, "interop_threads": 1,
+                "deterministic_algorithms": True, "cudnn_benchmark": False,
+                "cudnn_deterministic": True, "tf32": False,
+                "precision": "float32", "amp": False, "cuda": True,
+                "cublas_workspace_config": ":4096:8"}
+
+    @staticmethod
+    def environment(determinism):
+        return {"hardware_id": "hotfix_fixture_not_real_hardware",
+                "cpu_model": "hotfix_fixture_cpu", "logical_cpus": 4,
+                "ram_bytes": 16 * 1024**3, "gpu_model": "HOTFIX_FIXTURE_GPU",
+                "gpu_count": 1, "cuda_available": True,
+                "cuda_runtime_version": "fixture_runtime", "cuda_driver_version": "fixture_driver",
+                "python_version": "fixture_python", "libraries": {"fixture_library": "1"},
+                "threads": 4, "training_batch_size": 16, "seed": 42,
+                "determinism": deepcopy(determinism)}
+
+    @staticmethod
+    def context():
+        return {"method_id": "BiLSTM", "backend": "pytorch", "device_type": "cuda",
+                "uses_g1": False, "uses_g2": False, "uses_host_device_transfer": True,
+                "parameter_count_policy": "COUNTED"}
+
+    @staticmethod
+    def rows_and_policy():
+        import cost_protocol as costs
+        rows = [{"window_id": "hotfix_fabricated_" + str(i), "split": "validation",
+                 "group_id": "hotfix_fixture_group_" + str(i % 3)} for i in range(100)]
+        return rows, costs.make_cost_policy(rows, "a" * 64)
+
+    def test_exact_count_conversion_preserves_source_flags_and_other_policy_values(self):
+        observed = self.observed()
+        original = deepcopy(observed)
+        converted = experiment.cost_determinism_metadata(observed)
+        self.assertEqual(observed, original)
+        self.assertIsNot(converted, observed)
+        self.assertEqual(set(converted), set(original))
+        for key, expected in (("seed", "42"), ("threads", "4"), ("interop_threads", "1")):
+            self.assertEqual(converted[key], expected)
+            self.assertIs(type(converted[key]), str)
+            self.assertIs(type(observed[key]), int)
+        for key in set(original) - {"seed", "threads", "interop_threads"}:
+            self.assertEqual(converted[key], original[key])
+            self.assertIs(type(converted[key]), type(original[key]))
+
+    def test_missing_or_changed_counts_and_non_exact_integer_types_are_rejected(self):
+        for key, expected in (("seed", 42), ("threads", 4), ("interop_threads", 1)):
+            for wrong in (None, True, False, float(expected), str(expected), expected + 1, np.int64(expected)):
+                observed = self.observed()
+                observed[key] = wrong
+                original = deepcopy(observed)
+                with self.subTest(key=key, wrong=repr(wrong)), self.assertRaises(ValueError):
+                    experiment.cost_determinism_metadata(observed)
+                self.assertEqual(observed, original)
+            observed = self.observed()
+            del observed[key]
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                experiment.cost_determinism_metadata(observed)
+
+    def test_invalid_policy_names_values_or_non_dictionary_input_are_rejected(self):
+        for key, value in (("", True), ("   ", True), (42, True),
+                           ("extra", None), ("extra", ""), ("extra", "   "),
+                           ("extra", "NOT_MEASURED"), ("extra", "NOT_APPLICABLE"),
+                           ("extra", 0), ("extra", 1), ("extra", 1.5),
+                           ("extra", []), ("extra", {})):
+            observed = self.observed()
+            observed[key] = value
+            original = deepcopy(observed)
+            with self.subTest(key=key, value=repr(value)), self.assertRaises(ValueError):
+                experiment.cost_determinism_metadata(observed)
+            self.assertEqual(observed, original)
+        for value in (None, [], "fixture", True):
+            with self.subTest(input=repr(value)), self.assertRaises(ValueError):
+                experiment.cost_determinism_metadata(value)
+
+    def test_frozen_cost_validator_rejects_raw_counts_and_accepts_adapted_metadata(self):
+        import cost_protocol as costs
+        _rows, policy = self.rows_and_policy()
+        observed = self.observed()
+        with self.assertRaisesRegex(ValueError, "Determinismo"):
+            costs.make_cost_record(policy, environment=self.environment(observed),
+                                   execution_context=self.context())
+        environment = self.environment(experiment.cost_determinism_metadata(observed))
+        record = costs.make_cost_record(policy, environment=environment,
+                                       execution_context=self.context())
+        self.assertTrue(costs.validate_cost_record(record, policy))
+        self.assertIs(type(record["environment"]["seed"]), int)
+        self.assertIs(type(record["environment"]["threads"]), int)
+        self.assertEqual(record["environment"]["seed"], 42)
+        self.assertEqual(record["environment"]["threads"], 4)
+        self.assertIs(record["environment"]["determinism"]["cuda"], True)
+
+    def test_worker_adapts_real_policy_shape_before_cost_collection_with_all_hardware_mocked(self):
+        import cost_protocol as costs
+        observed = self.observed()
+        original = deepcopy(observed)
+        parent = self.environment({"fixture_parent_inventory": True})
+        diagnostics = {"gpu_uuid": GPU_UUID, "gpu_free_total_bytes": [5 * 1024**3, 6 * 1024**3],
+                       "ram_available_bytes": 6 * 1024**3}
+
+        def collect(**kwargs):
+            environment = self.environment(kwargs["determinism"])
+            environment.update({key: kwargs[key] for key in ("seed", "threads", "training_batch_size")})
+            return environment
+
+        with ExitStack() as stack:
+            parent_call = stack.enter_context(patch.object(experiment, "parent_environment", return_value=(parent, diagnostics)))
+            determinism_call = stack.enter_context(patch.object(experiment, "configure_determinism", return_value=observed))
+            stack.enter_context(patch.object(experiment.torch.cuda, "get_device_properties", return_value=SimpleNamespace(uuid=GPU_UUID)))
+            stack.enter_context(patch.object(experiment.torch.cuda, "get_device_name", return_value="HOTFIX_FIXTURE_GPU"))
+            stack.enter_context(patch.object(experiment.torch.cuda, "device_count", return_value=1))
+            stack.enter_context(patch.object(experiment.torch.cuda, "mem_get_info", return_value=(5 * 1024**3, 6 * 1024**3)))
+            stack.enter_context(patch.object(experiment.psutil, "virtual_memory", return_value=SimpleNamespace(available=6 * 1024**3)))
+            stack.enter_context(patch.object(experiment, "_compute_users", return_value=[]))
+            collector = stack.enter_context(patch.object(experiment, "collect_environment", side_effect=collect))
+            environment, evidence = experiment._worker_environment(proposed_config("BiLSTM"))
+        _rows, policy = self.rows_and_policy()
+        # Antes del hotfix, este contrato falla igual que la campaña al recibir
+        # los tres int anidados, aunque la frontera CUDA haya pasado.
+        record = costs.make_cost_record(policy, environment=environment,
+                                       execution_context=self.context())
+        self.assertTrue(costs.validate_cost_record(record, policy))
+        self.assertEqual(collector.call_args.kwargs["determinism"]["seed"], "42")
+        self.assertIs(type(collector.call_args.kwargs["seed"]), int)
+        self.assertIs(type(collector.call_args.kwargs["threads"]), int)
+        self.assertEqual(observed, original)
+        determinism_call.assert_called_once_with(seed=42, threads=4, cuda=True)
+        parent_call.assert_called_once()
+        self.assertFalse(evidence["torch_cuda_operation_verified"])
+
+    def test_real_cost_collector_completes_ten_plus_hundred_fabricated_calls_without_models(self):
+        import fcn_costs
+        import cost_protocol as costs
+        from test_fcn_costs import FakeClock
+        rows, policy = self.rows_and_policy()
+        observed = self.observed()
+        environment = self.environment(experiment.cost_determinism_metadata(observed))
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "fixture_placeholder.bin").write_bytes(b"fabricated bytes; not a trained model")
+            predictor = Mock(return_value=(1, .8, {"preparation_wall_seconds": .2,
+                                                   "transfer_wall_seconds": 0.,
+                                                   "model_wall_seconds": .1}))
+            synchronize = Mock()
+            record, observations = fcn_costs.measure_inference_costs(
+                policy=policy, validation_rows=rows, windows=[[float(i), float(i + 1)] for i in range(100)],
+                predict_one=predictor, environment=environment, root=root,
+                artifact_paths=[{"path": "fixture_placeholder.bin", "format": "fabricated", "role": "model"}],
+                fit_wall_seconds=12., peak_rss_bytes=1234,
+                peak_cuda_allocated_bytes=2345, peak_cuda_reserved_bytes=3456,
+                parameter_counts={"total": 20, "trainable": 18}, clock=FakeClock(),
+                synchronize=synchronize, execution_context=self.context())
+        self.assertEqual(predictor.call_count, 110)
+        self.assertEqual(len(observations["warmups"]), 10)
+        self.assertEqual(len(observations["measurements"]), 100)
+        self.assertEqual([row["window_id"] for row in observations["measurements"]], policy["selected_window_ids"])
+        self.assertEqual(record["status"], "MEASURED")
+        self.assertTrue(costs.validate_cost_record(record, policy))
+        self.assertEqual(record["environment"]["determinism"]["interop_threads"], "1")
+        self.assertIs(type(record["environment"]["seed"]), int)
+        self.assertIs(type(record["environment"]["threads"]), int)
+        self.assertGreater(synchronize.call_count, 0)
+
+
+class CLIExitStatusHotfixTests(unittest.TestCase):
+    """La ruta CLI recibe resultados simulados; nunca llama al runner real."""
+
+    @staticmethod
+    def arguments(action):
+        return ["--family", "bilstm", "--kind", "screening", "--authorization",
+                "fixture_unused_authorization.json", "--ledger-sha256", "a" * 64, action]
+
+    def test_completed_and_failed_terminal_states_map_to_exit_status_without_changing_json(self):
+        for action in ("--execute", "--recover"):
+            for state in ("COMPLETED", "FAILED", "INTERRUPTED", "CENSORED", "BLOCKED"):
+                payload = {"state": state, "reason": "fixture_preserved_reason", "attempt_id": "fixture_only"}
+                original = deepcopy(payload)
+                with self.subTest(action=action, state=state):
+                    with patch.object(experiment, "execute", return_value=payload) as mocked:
+                        with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                            status = experiment.main(self.arguments(action))
+                    self.assertEqual(status, 0 if state == "COMPLETED" else 1)
+                    self.assertEqual(json.loads(stdout.getvalue()), original)
+                    self.assertEqual(payload, original)
+                    mocked.assert_called_once()
+                    self.assertEqual(mocked.call_args.kwargs["recover"], action == "--recover")
+
+    def test_absent_unknown_or_nonterminal_state_is_not_success(self):
+        for payload in ({}, {"state": "UNKNOWN"}, {"state": "STARTED"}):
+            with self.subTest(payload=payload):
+                with patch.object(experiment, "execute", return_value=payload):
+                    with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                        status = experiment.main(self.arguments("--execute"))
+                self.assertEqual(status, 1)
+                self.assertEqual(json.loads(stdout.getvalue()), payload)
+
+    def test_default_and_explicit_describe_remain_zero_without_execution(self):
+        payload = {"state": "ENGINEERING_ONLY_PENDING_ATTEMPT_SPECIFIC_GO", "authorization_created": False}
+        for extra in ([], ["--describe"]):
+            with self.subTest(arguments=extra):
+                with patch.object(experiment, "describe", return_value=payload) as description:
+                    with patch.object(experiment, "execute", side_effect=AssertionError("execution forbidden")) as execution:
+                        with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                            status = experiment.main(["--family", "bilstm"] + extra)
+                self.assertEqual(status, 0)
+                self.assertEqual(json.loads(stdout.getvalue()), payload)
+                description.assert_called_once()
+                execution.assert_not_called()
+
+    def test_incomplete_campaign_arguments_preserve_argparse_exit_two(self):
+        for action in ("--execute", "--recover"):
+            with self.subTest(action=action):
+                with patch.object(experiment, "execute", side_effect=AssertionError("execution forbidden")) as execution:
+                    with patch.object(experiment, "describe", side_effect=AssertionError("description forbidden")) as description:
+                        with patch("sys.stderr", new_callable=io.StringIO):
+                            with self.assertRaises(SystemExit) as error:
+                                experiment.main(["--family", "bilstm", action])
+                self.assertEqual(error.exception.code, 2)
+                execution.assert_not_called()
+                description.assert_not_called()
+
+    def test_execution_exception_is_not_converted_to_success(self):
+        with patch.object(experiment, "execute", side_effect=ValueError("fixture_runtime_error")):
+            with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                with self.assertRaisesRegex(ValueError, "fixture_runtime_error"):
+                    experiment.main(self.arguments("--execute"))
+        self.assertEqual(stdout.getvalue(), "")
 
 
 if __name__ == "__main__":
