@@ -1,6 +1,6 @@
 # Issue #138 · Adaptación ResNet de Andreotti para ritmos N/AFIB
 
-**Estado vigente — 22/10/2026. Fase C documental.** Ingeniería **PASS**, con 196 pruebas históricas PASS, no repetidas en esta intervención. Smoke B1 **COMPLETED**; screening B2 **INTERRUPTED** por `KeyboardInterrupt`, con métricas parciales verificadas del checkpoint persistido de época 11. Recarga final B2 **NOT_VERIFIED** y costes completos **NOT_MEASURED**. Comparación documental realizada en §18; dictamen **PHASE_C_DOCUMENTED_DOD_PARTIAL**. La DoD integral sigue **PARTIAL**, sin excepción de alcance aceptada ni cierre de #138. Las secciones 1–16 conservan literalmente los antecedentes cronológicos; §§17–18 registran el estado posterior. Este documento no autoriza nuevos intentos, recuperación o test. Se conservan el corte de Sprint 10 del 25/10 y C5/C6 paralelos; las 7 h de #138 son planificación, no horas reales registradas.
+**Estado vigente — 22/10/2026. DoD original aceptada mediante fallo documentado; véase §19.** La aceptación es expresa del autor, aportada en su instrucción y atribuida a la conversación de PR #148; su presencia remota no se ha verificado independientemente. Ingeniería **PASS**, con 196 pruebas históricas PASS, no repetidas aquí. B1 **COMPLETED** y B2 **INTERRUPTED** por `KeyboardInterrupt`, con métricas parciales verificadas del checkpoint de época 11. Recarga final B2 **NOT_VERIFIED** y costes completos **NOT_MEASURED**; la campaña científica no está completada. Fase C documental realizada. La tarea queda aceptada por la alternativa original, con publicación de esta actualización, revisión, integración y cierre administrativo pendientes. Las secciones 1–18, incluidos sus estados **PARTIAL**, se conservan literalmente como antecedentes anteriores a esta aceptación. No se autorizan nuevos intentos, recuperación o test. Se mantienen el corte de Sprint 10 del 25/10 y C5/C6 paralelos; **7 h planificadas**, horas reales **NO_REPORTADAS**.
 
 ## 1. Alcance y base verificadas
 
@@ -572,3 +572,67 @@ Validation se reutilizó en decisiones históricas, incluida duración y selecci
 La verificación documental conserva las secciones 1–16 byte a byte respecto a HEAD; solo cambia la cabecera y se añaden §§17–18. Se comprueban Markdown, enlaces locales, tablas, cifras, hashes de las fuentes citadas y `git diff --check`. Las 196 pruebas de ingeniería son evidencia histórica, no una batería nueva de Fase C. Configuración, runtime, fuentes congeladas, ledger y artefactos privados permanecen intactos. No se publican esos artefactos ni se hace stage, commit, push, merge o cambio remoto.
 
 **Dictamen: PHASE_C_DOCUMENTED_DOD_PARTIAL.** Registrar #138 en la continuidad de Sprint 10 como B1 COMPLETED/B2 INTERRUPTED, métricas parciales verificadas, recarga NOT_VERIFIED y costes completos NOT_MEASURED. La comparación documental no convierte el screening en COMPLETED ni satisface la DoD integral. No se cierra #138 o Sprint 10 ni se declaran celebrados nuevos checkpoints de #135/#145. No se activa otra ejecución, sustituye el ID o traslada trabajo automáticamente a Sprint 11. Cualquier revisión posterior de alcance exige una decisión explícita independiente; aquí no se concede una excepción.
+
+## 19. Aceptación formal de la Definition of Done mediante fallo documentado — 22/10/2026
+
+### 19.1. Decisión expresa, procedencia y alcance
+
+El responsable del TFG acepta expresamente la DoD original de #138 por la alternativa de fallo documentado. La fuente de esta decisión es su instrucción del 22/10/2026, que reproduce el comentario «Aceptación de la Definition of Done — #138» y declara haberlo publicado en la **conversación de [PR #148](https://github.com/UCLM-LoUISE/TFG-JorgeLopez-Arritmia-ECG-RSR/pull/148)**, no en los comentarios de la issue. No es una inferencia del asistente ni exige duplicar la aceptación en la issue.
+
+El texto aportado por el autor establece:
+
+> Tras revisar las evidencias científicas y de ingeniería, acepto la DoD original de #138 mediante su alternativa de fallo documentado.
+>
+> Se acepta la finalización de la tarea por la vía de fallo documentado prevista originalmente, sin declarar completada la campaña científica ni autorizar nuevos experimentos.
+>
+> Se autoriza preparar la actualización documental y la PR #148 para su integración. El merge y el cierre administrativo de #138 se realizarán posteriormente y por separado.
+
+La consulta autenticada disponible de PR #148 y de su conversación devolvió 404. Se registra por tanto una **decisión expresa aportada por el autor**, sin afirmar que se haya comprobado independientemente su presencia, autoría o contenido remotos. La fecha registrada corresponde a la aceptación comunicada en esta instrucción; no se inventa una hora o identificador de comentario.
+
+### 19.2. Fundamentación en la DoD original y conservación de la historia
+
+La DoD original contempla «una campaña ejecutada o fallo documentado, resultados negativos conservados y limitaciones precisas». Se implementó la adaptación trazada a #105, se completó B1 y se inició B2 con autorización propia. Su interrupción terminal quedó conservada con motivo, consumo, checkpoint, curva, predicciones y límites; §18 contrasta las referencias históricas sin nuevos entrenamientos. El autor ha revisado y aceptado ese desenlace conforme a la alternativa ya prevista.
+
+Esta aceptación **no modifica la DoD ni constituye una excepción nueva de alcance**. Cambia la valoración de aceptación de la tarea, no las evidencias o el estado del experimento. En particular, los costes estaban autorizados, pero no llegaron a medirse: siguen NOT_MEASURED, no NOT_APPLICABLE. El validador de una campaña COMPLETED no puede aceptar B2 sin su finalización, recarga y costes; esta decisión no lo elude ni reescribe el ledger.
+
+Los estados PARTIAL y las conclusiones de §§1–18 describen los momentos anteriores a esta decisión y permanecen intactos. La matriz de §17.8 no se reescribe retrospectivamente: su pendiente de aceptación se resuelve mediante la decisión posterior de §19, mientras las ausencias científicas continúan visibles. Aceptar la tarea por fallo documentado no acredita una evaluación integral satisfactoria de la red.
+
+### 19.3. Evidencia aceptada y resultados que siguen sin acreditarse
+
+| Dimensión | Evidencia y estado conservados | Alcance de la aceptación |
+|---|---|---|
+| Adaptación e ingeniería | §§2–9 y §16; 196 pruebas PASS históricas | Ingeniería aceptada; no se ejecutó otra batería |
+| Preparación y soporte | §17.3: 4.165 train y 1.154 validation, cero exclusiones, soporte PASS | Trazabilidad aceptada; sin nueva lectura de amplitudes |
+| Smoke B1 | Eventos 37–39, dos minibatches y recarga técnica; COMPLETED | Requisito de smoke satisfecho |
+| Screening B2 | Eventos 40–42; INTERRUPTED, razón `KeyboardInterrupt: ` | Desenlace interrumpido aceptado como fallo documentado, sin causa más específica demostrada |
+| Curva y checkpoint | 14 épocas persistidas; primer máximo observado y checkpoint de época 11; paciencia final 3/8 | Conservación aceptada; no acredita parada normal |
+| Métricas de validation | §17.5, matriz 2×3, cobertura 100 %, métricas parciales y resultados por grupo | Observaciones parciales verificadas, no resultados finales o de test |
+| Comparación Fase C | §18, Dummy/G2, RF-G2, SVM-G2, FCN, BiLSTM y TCN | Comparación documental realizada, sin ganador seleccionado |
+| Finalización científica de B2 | No acreditada según el protocolo de parada | No se declara campaña COMPLETED |
+| Recarga final B2 | NOT_VERIFIED | Ausencia reconocida; no se certifica equivalencia de scores tras recarga |
+| Telemetría integral y costes B2 | NOT_MEASURED | Ausencias reconocidas; sin reconstrucción retrospectiva ni comparación basada en esos costes |
+| DoD original de la tarea | Aceptación expresa del autor por fallo documentado | **ACEPTADA**, sin alterar los estados científicos anteriores |
+| Integración y cierre administrativo | Pendientes; PR Draft e issue abierta según la última información del autor | No ejecutados ni certificados remotamente en esta intervención |
+
+Permanecen las métricas parciales: macro-F1 `0.8133592107`, balanced accuracy `0.7726492931`, recall AFIB `76/135 = 0.5629629630` y cobertura 100 %. Las detecciones AFIB siguen siendo `76/126` en 203 y `0/9` en 217; los FP son uno en 118 y 17 en 233. No se recalculan mediante inferencia ni se alteran sus artefactos. Validation participó en selección y no es test independiente; no se acredita generalización clínica o transferencia a A0/ADC propio. #122 sigue NOT_PERFORMED/BLOCKED y G1 suspendido.
+
+### 19.4. Identidades y presupuesto preservados
+
+La base documental de esta intervención es HEAD `575185599f129a0750d22c14b883a86ca3f612f4`; esta actualización todavía requiere versionado y publicación autorizados por separado. El informe anterior conserva SHA `e96e88e789e76faf7831049efc326bad152d036dc03ee38e5194e21db4da8520` como antecedente.
+
+| Autoridad inalterada | SHA-256 |
+|---|---|
+| Configuración canónica | `87fe88218a528f694e5d15dbd4bf04bbd08a7132dfa88938c761b6215b394e3c` |
+| Bytes del JSON de configuración | `7662206c35c3b2e4bb4f997aa58802b316ad4d46a862112938d629f4c53d5a4d` |
+| Runtime, 21 archivos | `129586c39296b8db06824f7ca2fdf7959056fab4e6a1710617c8a1087a6aca6e` |
+| Ledger, 42 eventos y cero activos | `c7600f312639566030800427150c977e19a32dcebd8718735759e8b06bfa4cfd` |
+
+El presupuesto permanece **9/36 fits, 7/9 screenings, 7/11 smokes, 0/2 retries y QRS 1/2**. La aceptación no devuelve cupos ni crea reservas, autorizaciones, categorías o intentos. Se conservan las fuentes congeladas y los artefactos privados. Las **7 horas de S10-04** siguen siendo esfuerzo planificado; no se inventan horas reales, tiempos de entrenamiento o ahorro atribuible a la asistencia.
+
+### 19.5. Integración y cierre pendientes
+
+La tarea está aceptada por su alternativa original de fallo documentado. La última información facilitada por el autor sitúa PR #148 abierta y Draft, con base develop y sin conflictos; esa situación remota no se ha confirmado independientemente. Cero checks mostrados según el autor no acredita CI satisfactoria. Las comprobaciones remotas de ramas, revisiones, conflictos y protecciones deberán resolverse antes de integrar; no se afirma que hayan pasado.
+
+Quedan la revisión de este diff, el versionado y push de la actualización documental que requieren autorización posterior, la incorporación del título y descripción preparados, la revisión de PR #148 y, posteriormente, la decisión de merge. El cierre administrativo de #138 se realizará después y por separado; no se incluye una cláusula de cierre automático en los textos preparados. Esta intervención no hace stage, commit, push, merge, cambios de Draft, edición remota o cierre.
+
+No se autorizan entrenamientos, smokes, inferencias, benchmarks, mediciones complementarias, reanudación, sustitución de IDs, reintentos, cambios de receta o acceso a test. Tampoco se eligen finalistas ni se resuelve #122; no se cierra Sprint 10 ni se traslada trabajo automáticamente a Sprint 11. No se declaran realizados nuevos checkpoints de #135/#145. La aceptación se limita al desenlace documentado de #138 y deja intacta la incompletitud científica de B2.
