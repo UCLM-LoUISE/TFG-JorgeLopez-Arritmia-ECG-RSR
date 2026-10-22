@@ -1,6 +1,6 @@
 # Issue #138 · Adaptación ResNet de Andreotti para ritmos N/AFIB
 
-**Fecha: 22/10/2026. Fase A de ingeniería.** Dictamen vigente: **READY_FOR_ENGINEERING_APPROVAL** tras la revisión focalizada de §16; **196 pruebas únicas PASS** con fixtures artificiales en CPU. La entrega inicial de ingeniería se conserva como antecedente. Smoke y screening **NOT_PERFORMED**; no existe GO científico concedido por este documento. DoD integral **PARTIAL**. Se conserva el corte de Sprint 10 del 25/10 y la reserva de C5/C6 paralela; 7 h de #138 son planificación, no horas reales registradas.
+**Estado vigente — 22/10/2026. Fase C documental.** Ingeniería **PASS**, con 196 pruebas históricas PASS, no repetidas en esta intervención. Smoke B1 **COMPLETED**; screening B2 **INTERRUPTED** por `KeyboardInterrupt`, con métricas parciales verificadas del checkpoint persistido de época 11. Recarga final B2 **NOT_VERIFIED** y costes completos **NOT_MEASURED**. Comparación documental realizada en §18; dictamen **PHASE_C_DOCUMENTED_DOD_PARTIAL**. La DoD integral sigue **PARTIAL**, sin excepción de alcance aceptada ni cierre de #138. Las secciones 1–16 conservan literalmente los antecedentes cronológicos; §§17–18 registran el estado posterior. Este documento no autoriza nuevos intentos, recuperación o test. Se conservan el corte de Sprint 10 del 25/10 y C5/C6 paralelos; las 7 h de #138 son planificación, no horas reales registradas.
 
 ## 1. Alcance y base verificadas
 
@@ -280,3 +280,295 @@ Se preservan un único smoke initial y screening Andreotti, receta/runtime coinc
 - SHA de bytes del JSON, intacto: `7662206c35c3b2e4bb4f997aa58802b316ad4d46a862112938d629f4c53d5a4d`.
 
 El ledger sigue con 36 eventos, cero activos/Andreotti y SHA `2a2d44ed5a7dd2cc7dae302c173c9760729a497f826dddaaf6c2cda25ccc2c26`; presupuesto 8/36 fits, 6/9 screenings, 6/11 smokes, 0/2 retries y QRS1/2. Las 21 fuentes congeladas y los productores históricos permanecen intactos. Smoke y screening Andreotti siguen NOT_PERFORMED; DoD integral PARTIAL. Quedan revisión/aprobación de ingeniería, versionado autorizado y GO individuales posteriores. No existe un bloqueo material pendiente de ingeniería en estos dos riesgos; la viabilidad CUDA y el soporte real siguen sin verificarse.
+
+## 17. Screening interrumpido y auditoría posterior — 22/10/2026
+
+### 17.1. Autoridades, estados y presupuesto
+
+Auditoría de evidencias ya persistidas, sin entrenamientos, inferencias, benchmarks, CUDA, QRS, lectura de amplitudes o test ni reconciliación administrativa. Fase C modifica exclusivamente este informe; no altera autoridades o resultados. La rama es `feat/issue-138-andreotti-resnet-ritmos`, HEAD `1b22982b21e212a0392b8ba52cf6d092e15d7271`. El árbol estaba limpio antes de esta actualización. PR #148 Draft es el estado comunicado por el autor; no se modifica ni se acredita mediante consulta remota en esta intervención.
+
+| Autoridad | Identidad SHA-256 verificada |
+|---|---|
+| Configuración canónica | `87fe88218a528f694e5d15dbd4bf04bbd08a7132dfa88938c761b6215b394e3c` |
+| Bytes de `andreotti_resnet_v1.json` | `7662206c35c3b2e4bb4f997aa58802b316ad4d46a862112938d629f4c53d5a4d` |
+| Runtime, 21 archivos | `129586c39296b8db06824f7ca2fdf7959056fab4e6a1710617c8a1087a6aca6e` |
+| Población de desarrollo del preregistro | `a6995d9d938558f3aaea04eb589f42acbcf98a67cd3d946bd51966133d1d2dab` |
+| Ledger, 42 eventos | `c7600f312639566030800427150c977e19a32dcebd8718735759e8b06bfa4cfd` |
+
+El ledger es `ml/reports/rhythm_v1/sprint09/attempts.json`. Su cadena es válida: 14 intentos terminales, 12 COMPLETED, uno FAILED y uno INTERRUPTED; cero activos. Sus 39 eventos anteriores conservan el SHA `287b5090a5b24bae74079fabdb78abbcdf09e34ff7d33e4a0e5f4b92a2c2e183`. B1, `issue138_andreotti_smoke_01`, mantiene 37 RESERVED → 38 STARTED → 39 COMPLETED, los dos minibatches técnicos y sus checkpoints intactos. El screening no reutilizó sus pesos.
+
+| Evento B2 | Estado de `issue138_andreotti_screening_01` | Fecha del 22/10/2026, UTC |
+|---|---|---|
+| 40 | RESERVED | 18:33:49.139718 |
+| 41 | STARTED | 18:33:49.150538 |
+| 42 | INTERRUPTED | 18:40:34.821153 |
+
+El motivo exacto es `KeyboardInterrupt: ` y el evento terminal conserva `result: null`. El supervisor histórico registra INTERRUPTED cuando captura esa excepción. No hay evidencia suficiente para atribuir una causa más específica: OOM, timeout, falta de soporte o un actor concreto no quedan demostrados. El PID histórico del worker ya no existía durante la auditoría. El intervalo entre eventos no reconstruye la duración del fit según #120.
+
+| Cupo no fungible | Consumo vigente |
+|---|---:|
+| Fits prefreeze | 9/36 |
+| Screenings | 7/9 |
+| Smokes | 7/11 |
+| Retries técnicos | 0/2 |
+| QRS | 1/2 |
+
+La reserva consumió su cupo aunque el intento terminara interrumpido. No se devuelve presupuesto, recicla el ID ni autoriza reanudación o repetición. Los cupos restantes no conceden permisos ni alteran la planificación de #137/#139.
+
+### 17.2. Inventario e integridad de las evidencias
+
+Los nombres de los seis informes B2 siguientes son relativos a `ml/reports/rhythm_v1/issue138_andreotti_v1/issue138_andreotti_screening_01/`. Checkpoint y autorización se identifican con sus rutas completas relativas al repositorio. El informe contiene referencias y hashes, no contenidos privados, predicciones individuales, señales, pesos o autorizaciones.
+
+| Evidencia B2 | SHA-256 de bytes |
+|---|---|
+| `attempt_seal.json` | `7c1c13fe719752449789bf740b3518c3a10377c36ef7aa6a3ee9e19c42a70319` |
+| `resource_precheck.json` | `7c0a536405136f0668ce20199bc3c2f9494dcd7636856c03724f181130e8eb7c` |
+| `worker_started.json` | `506cee3d17edaa0f34d67f1e96d5b8c689c951b9e6ba29e2eecb12c921fb0204` |
+| `preparation.json` | `80be0d2605e31b51a27d2e8f957fe798c98e23e096a22f2d7bb863026be9b595` |
+| `curve.json` | `c69a968f67c810941feae46b60421ed904e4cffcb6ee874d36190710dccc3b9c` |
+| `selected_predictions.json` | `01b3109cfe68bad8138f91926b5b06b3d68495ff06349d8c8495b486e31753e0` |
+| `ml/models/rhythm_v1/issue138_andreotti_v1/issue138_andreotti_screening_01/checkpoint.pt` | `a46001cc9c645496e630c790c3f676a517228d73a56b95bb199ff8383c50065b` |
+| `ml/reports/rhythm_v1/issue138_campaign_v1/authorizations/issue138_andreotti_screening_01.json` | `4a4eae627e695b0123d134e8f534fbdc44b4ba549f64f1a7244a19ad02e777da` |
+
+Sello, autorización y preregistro coinciden con la reserva, configuración, runtime, UUID y población. La autorización B2 referencia el ledger previo de 39 eventos. Los hashes anteriores identifican la fotografía auditada de artefactos parciales; no sustituyen un manifiesto final COMPLETED, que no existe para B2.
+
+B1 conserva la cadena ledger → resultado → worker/supervisor → artefactos. Su `result.json`, en el directorio de informes homólogo `issue138_andreotti_smoke_01/`, mantiene `0e40112b23313402dd950fcafe9516b6fc39f6260c9659b6c17e691c4b47b3d7`; `smoke.json`, `261d325f2c6b69a05b7f50bafc5da466501c78a7164140e887e00a61fe5257e3`. Los checkpoints técnicos `smoke_artificial.pt` y `smoke_train.pt` conservan respectivamente `409be663fded49dbb9fb3eb7e741dc62c633a8f9c7ba41da9ec3e1ef72525943` y `18095ce7198e891d9416317251719ee637cb020462a0ed3b45103fcba6116930`.
+
+### 17.3. Preparación y soporte efectivos
+
+El manifiesto B2 coincide con los índices autorizados en IDs, orden, clases, grupos, máscaras, motivos y hashes; no hay exclusiones ni solapamiento de sujetos entre train y validation.
+
+| Partición | Originales | Efectivas | N | AFIB | Excluidas |
+|---|---:|---:|---:|---:|---:|
+| Train | 4.165 | 4.165 | 3.883 | 282 | 0 |
+| Validation | 1.154 | 1.154 | 1.019 | 135 | 0 |
+
+El soporte AFIB efectivo conserva train `201_202=111`, `210=169`, `222=2`, y validation `203=126`, `217=9`: gate PASS. Los pesos guardados, derivados exclusivamente de train efectivo, son N `0.5363121032714844` y AFIB `7.384751796722412`. Se conserva MLII/mV/360 Hz/3.600 muestras, identidad común y z-score específico por ventana de #105. Los registros 201 y 202 comparten sujeto/partición, con señales y relojes separados.
+
+Esta auditoría comprueba coherencia y trazabilidad de la preparación persistida; no recalcula z-score desde amplitudes. Cero exclusiones no equivale a validación clínica o ausencia de ruido. Las dos ventanas AFIB de 222 siguen siendo un soporte frágil.
+
+### 17.4. Curva persistida y checkpoint
+
+`curve.json` conserva 14 épocas completas, con pérdida de train, matriz de validation, macro-F1, mejora y paciencia coherentes. La siguiente tabla resume la selección sin presentar una curva truncada como ajuste completado.
+
+| Época | Macro-F1 validation | Nuevo máximo estricto | Paciencia |
+|---|---:|---|---:|
+| 1 | 0.1117620286 | Sí | 0 |
+| 2 | 0.4618368413 | Sí | 0 |
+| 3 | 0.4689369535 | Sí | 0 |
+| 4 | 0.7427057047 | Sí | 0 |
+| 5 | 0.5267749827 | No | 1 |
+| 6 | 0.5199146258 | No | 2 |
+| 7 | 0.6891802814 | No | 3 |
+| 8 | 0.4750202097 | No | 4 |
+| 9 | 0.8027860660 | Sí | 0 |
+| 10 | 0.7353881802 | No | 1 |
+| **11** | **0.8133592107** | **Sí** | **0** |
+| 12 | 0.6911148457 | No | 1 |
+| 13 | 0.7183542620 | No | 2 |
+| 14 | 0.4765057957 | No | 3 |
+
+El primer máximo entre las épocas observadas es la **11**, macro-F1 exacto `0.8133592107391234`. La última época persistida tiene paciencia **3/8**: no acredita parada normal por paciencia ni llegada al máximo de 60. Puede haberse iniciado trabajo posterior a la última entrada; no se infiere el minibatch o punto exacto de interrupción.
+
+El checkpoint tiene **3.411.939 bytes**. Se verificaron su hash y metadatos literales del contenedor ZIP mediante análisis estático de opcodes, detenido antes de `state_dict`: época 11, `fixture=false`, arquitectura, receta, runtime, pesos de clase y hashes de train original/efectivo/preparación coincidentes. No se deserializaron pesos, leyeron storages, construyó un modelo o ejecutó inferencia. Esa identificación no acredita recarga funcional, finitud de todos los tensores ni equivalencia de scores tras recarga final B2.
+
+### 17.5. Métricas parciales y errores por grupo
+
+La reconstrucción aritmética desde `selected_predictions.json` y referencias autorizadas coincide exactamente con las métricas persistidas. Incluye los 1.154 IDs, con orden y denominadores completos. Matriz operacional: filas N/AFIB; columnas N/AFIB/unavailable.
+
+```text
+[[1001, 18, 0],
+ [  59, 76, 0]]
+```
+
+| Métrica parcial de validation | Valor |
+|---|---:|
+| Macro-F1 | 0.8133592107 |
+| Balanced accuracy | 0.7726492931 |
+| Sensibilidad AFIB | 76/135 = 0.5629629630 |
+| Especificidad para AFIB, N correctamente clasificadas | 1001/1019 = 0.9823356232 |
+| Precision AFIB | 76/94 = 0.8085106383 |
+| Cobertura | 100 % |
+| Unavailable | 0 |
+
+| Grupo | N correctas / N reales | AFIB detectadas / AFIB reales | FP | FN |
+|---|---:|---:|---:|---:|
+| 108 | 179/179 | — | 0 | 0 |
+| 116 | 179/179 | — | 0 | 0 |
+| 118 | 178/179 | — | 1 | 0 |
+| 203 | — | 76/126 | 0 | 50 |
+| 209 | 161/161 | — | 0 | 0 |
+| 212 | 179/179 | — | 0 | 0 |
+| 217 | — | 0/9 | 0 | 9 |
+| 233 | 125/142 | — | 17 | 0 |
+| Total | 1001/1019 | 76/135 | 18 | 59 |
+
+Cada grupo es monoclase: macro-F1 y balanced accuracy binarios por grupo son **NA**, al igual que recall/F1 de una clase ausente; no se rellenan con ceros. Las 76 detecciones AFIB proceden de 203; no se detecta ninguna de las nueve de 217. El grupo 233 concentra 17/18 FP. Son observaciones, sin una causa clínica, instrumental o de ruido demostrada.
+
+### 17.6. Finalización, recarga y costes ausentes
+
+No existen B2 `fit_telemetry.json`, `reload_predictions.json`, `prebenchmark_summary.json`, `costs.json`, `cost_observations.json`, `summary.json`, `executed_config.json`, `worker_result.json`, `supervisor.json` o `result.json`. El código persiste la telemetría integral al salir normalmente del bucle, antes de recarga y benchmark; las épocas completas intermedias no sustituyen ese cierre.
+
+| Requisito | Evidencia actual |
+|---|---|
+| Épocas completas y predicciones seleccionadas | 14 entradas y métricas parciales verificadas |
+| Finalización según paciencia/máximo de épocas | No acreditada |
+| Recarga final y equivalencia de scores | NOT_VERIFIED |
+| Tiempo integral de fit y fases | NOT_MEASURED |
+| Picos RSS y CUDA de B2 | NOT_MEASURED |
+| Diez calentamientos y cien observaciones de costes #120 | Sin evidencia persistida; NOT_MEASURED |
+| Resultado final y manifiesto de cierre | Ausentes; ledger INTERRUPTED |
+
+El precheck conserva RAM disponible de 6.615.601.152 bytes y los límites de cuatro hilos, RSS 10 GiB y 7.200 s; no mide picos o tiempos del ajuste. No se reconstruyen desde timestamps, preflight o duración del smoke. No se convierten ausencia de registro, indisponibilidad y NOT_APPLICABLE en ceros medidos.
+
+### 17.7. Alcance científico y límites
+
+Se ejecutó entrenamiento real, pero **no se completó el screening**. Las métricas corresponden al primer máximo observado hasta la interrupción, no al desenlace del procedimiento de parada previsto. Su persistencia y coherencia no equivalen a validación de la recarga o finalización de la campaña.
+
+Validation participó en selección de época y en decisiones históricas de desarrollo. Solo dos sujetos aportan AFIB, con 126/135 ventanas de 203; las ventanas correlacionadas no son sujetos independientes. No se demuestra generalización clínica, transferencia a A0/ADC propio ni superioridad estadística. No se seleccionan ganadores o finalistas ni se utiliza el test. Tampoco se modifican umbrales ni se eligen otras semillas. G1 sigue suspendido y #122 NOT_PERFORMED/BLOCKED; Andreotti no sustituye su pregunta sobre la aportación de RR.
+
+### 17.8. Matriz vigente de Definition of Done
+
+Se contrasta el cuerpo de #138 facilitado por el autor y su ficha S10-04, además de §§1–16 y los protocolos enlazados. La lectura remota de #138 devolvió 404; no se atribuye esa respuesta a inexistencia de la issue ni se certifica su contenido remoto actual. La DoD original admite «una campaña ejecutada o fallo documentado»: conservar el desenlace satisface ese criterio documental, pero no elimina los requisitos separados de costes, recarga y aceptación. No se impone retrospectivamente la obligación de obtener un resultado favorable o dos estados COMPLETED.
+
+| Requisito original | Evidencia real | Estado vigente / límite |
+|---|---|---|
+| Adaptación trazable y diferencias con #105/fuente primaria | §§2–4, snapshot, configuración y runtime | PASS documental |
+| Atribución/licencia antes de incorporar código | §2, implementación desde especificación, sin pesos ajenos | PASS documental; límites de licencia explícitos |
+| MLII/mV/360 Hz/3.600, split y 201/202 | #103/#104, contrato y preparación | PASS trazabilidad |
+| Z-score stateless float64/ddof0→float32 e inválidos | Ingeniería y manifiesto efectivo | PASS; no recalculado desde amplitudes aquí |
+| Balance y parámetros aprendidos solo de train efectivo | 4.165 train, pesos y soporte de §17.3 | PASS |
+| Fixtures/checkpoint y reutilización de #120 | 196 pruebas históricas y fuentes intactas | PASS ingeniería; batería no repetida |
+| Preregistro, GO propios, mutex, spawn y límites | Autorizaciones/sellos B1/B2, precheck y ledger | PASS trazabilidad; sin telemetría final B2 |
+| Un smoke formal seed42 | Eventos 37–39, dos casos técnicos y recarga | COMPLETED |
+| Un fit screening base con GO | Eventos 40–42, curva y checkpoint | Ejecutado; INTERRUPTED |
+| Seed42/batch16/Adam/60/patience8/primer máximo | Receta intacta, 14 épocas, checkpoint11 | Identidad PASS; parada prevista no completada |
+| Evaluación operacional 2×3, clase/grupo, cobertura y NA | §17.5, reconstrucción desde persistidos | Métricas parciales verificadas |
+| Modelo/curva/fallos conservados | Inventario, metadatos y ledger | PASS inventario; 14 épocas persistidas |
+| Recarga final del screening | Artefactos finales ausentes | NOT_VERIFIED |
+| Fit integral y costes #120, 10+100/batch1 | Telemetría y costes ausentes | NOT_MEASURED |
+| Comparación con G2/FCN y otras referencias sin nuevos fits | §18, mismas ventanas y fuentes verificadas | PASS documental; comparación parcial, no ranking final |
+| Desenlace adverso, resultados negativos y límites | INTERRUPTED/KeyboardInterrupt, ausencias y §§17–18 | PASS documental; sin causa adicional inventada |
+| Cupo 1 smoke+1 screening; sin refinamiento/retry/test | Ledger y límites de esta intervención | PASS; consumo conservado |
+| Relación con aportación propia sin fingir G1 habilitado | §18; #121/#122 sin cambios | PASS documental; comparación G2/G1+G2 no demostrada |
+| Privacidad, evidencias y versiones | Artefactos privados intactos; solo agregados/rutas/hashes | PASS ámbito documental |
+| Revisión/aceptación integral antes de Done | Faltan costes y recarga B2; no hay excepción aceptada | **PARTIAL; #138 no cerrada por esta entrega** |
+
+## 18. Comparación con referencias históricas — 22/10/2026
+
+### 18.1. Fuentes, población y criterio de comparabilidad
+
+Se consultaron los informes [#109](issue_109_referencias_iniciales_cierre.md), [#127 §16](issue_127_svm_rbf_lightgbm_g2.md), [#123](issue_123_fcn_inicial_ritmos.md), [#136 §§17–19](issue_136_bilstm_tcn_ritmos.md), [#92](issue_92_protocolo_ritmos_ecg.md), [#95](issue_95_candidatos_entorno_ritmos.md), [#105](issue_105_metodos_publicados_comparacion_propia.md) y [#120](issue_120_preregistro_evaluacion_reproducible.md). Las cifras se contrastaron con los artefactos originales siguientes, no solo con tablas copiadas de informes. Todas las rutas son relativas al repositorio; las fuentes privadas se mantienen ignoradas y no se incorporan a Git.
+
+| Fuente privada consultada | SHA-256 de bytes |
+|---|---|
+| `ml/reports/rhythm_v1/issue109_initial_baselines_v1/fit_ledger.json` | `97faf44163000f2535ea43ef65328d97cd8f7a851bc22ebbc8bfb869ea7648a5` |
+| `ml/reports/rhythm_v1/issue109_initial_baselines_v1/initial_baselines_result.json` | `5d410b7e7438405abef3268d0b560be8f9a92dffa518f2621591b21c27513aeb` |
+| `ml/reports/rhythm_v1/issue109_initial_baselines_v1/validation_predictions.csv` | `c9737a12cb33fee8197225a925d3eedaee3b4a92677b40552109784d346f461d` |
+| `ml/reports/rhythm_v1/issue109_initial_baselines_v1/full_selected_latencies.csv` | `9358393d3d7cea68426bda1ce5e99fb163af7008db2ea46871f387fd6d8384be` |
+| `ml/reports/rhythm_v1/issue103_duration_v1/fit_ledger.json` | `6d9d3f6bdbb68d63980d74663c390a38dbd026e0272da78d93143ee61ce9ba11` |
+| `ml/reports/rhythm_v1/issue103_duration_v1/rf_g2_10s_result.json` | `00d62640f90d78d85c624a7daeac19dd1d62b93b884cf47c2de907fee371244a` |
+| `ml/reports/rhythm_v1/issue103_duration_v1/common_predictions.csv` | `780f5d3989c266d60a13bc715cf54ee0514e7a539530d963cce991a76c10842b` |
+| `ml/reports/rhythm_v1/issue103_duration_v1/full_selected_latencies.csv` | `58d04c5bdd22dc03657292bb753ab90c85cdd454ae8bc41365d2b58efd61b0b4` |
+| `ml/reports/rhythm_v1/issue127_classical_v1/issue127_svm_fit_01/result.json` | `f2ea2cbedce285a2fe1326dccdcc527a6369bbe88b23457b09d8193119e1caf8` |
+| `ml/reports/rhythm_v1/issue127_classical_v1/issue127_svm_fit_01/metrics.json` | `073b8557561ef4bf75812888325ada2dde1e1522b6692b542a88d97c83fa4c12` |
+| `ml/reports/rhythm_v1/issue127_classical_v1/issue127_svm_fit_01/predictions.json` | `2eba0fca57314aa7c379f5e6a06e554c9a51dd880456503ae20fe5739988f2d8` |
+| `ml/reports/rhythm_v1/issue127_classical_v1/issue127_svm_fit_01/integral_costs_v1.json` | `8cf3c3d3b429d7c5b4bf007121998379ea218c1cff137575e9da749100201af9` |
+| `ml/reports/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/result.json` | `30a7eee8092804243df5b4fab1c67fb4c6facb3d4fef3cd4fb5f0fec32fb3dd2` |
+| `ml/models/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/selected_predictions.json` | `2206789907fd0bec78fc653059b1110002503acf2dbb0fa9e50ed75cdc7d5847` |
+| `ml/reports/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/costs.json` | `316c9849aad2f0f75d9b8a82197a587374124041e117eb8d8967e65637348240` |
+| `ml/reports/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/cost_observations.json` | `2e1ae697dc75fcc2dd9b09dc6398ee3c4cc734abe4a33d7e8b9506f7e5e6846e` |
+| `ml/reports/rhythm_v1/issue136_bilstm_v1/issue136_bilstm_screening_01/result.json` | `bac31d3d6280e69001908f5133670f1764e760641492fe221fe8f64d8626e034` |
+| `ml/reports/rhythm_v1/issue136_bilstm_v1/issue136_bilstm_screening_01/selected_predictions.json` | `98585c838b5f3a88fd2e2c56ef0eb17cc16a6aa298b106d968f26e6c6aa2501f` |
+| `ml/reports/rhythm_v1/issue136_tcn_v1/issue136_tcn_screening_01/result.json` | `a33216f34b841f60ba15230252fb5cf9aa464c909612a1a758f23c05ae4a465a` |
+| `ml/reports/rhythm_v1/issue136_tcn_v1/issue136_tcn_screening_01/selected_predictions.json` | `6aace4a026035f228fd3e891f593e6a86281a557b02348837d85c2f9f21cb8b5` |
+| `ml/reports/rhythm_v1/issue136_tcn_v1/issue136_tcn_screening_01/costs.json` | `a2d28072d42204fcecef8bd1eaf64efb7d6ff940097cbc5359cbc8beb2fd091a` |
+| `ml/reports/rhythm_v1/issue136_tcn_v1/issue136_tcn_screening_01/cost_observations.json` | `0687c1bb43d89fb6063ddfd97ce61acd0f1c468e032290c1cf7149cc332ba17c` |
+
+Se verificaron las conexiones resultado/worker/artefactos cuando existen y los estados del ledger. Dummy figura COMPLETED en el snapshot histórico como `initial_baselines:dummy_most_frequent_10s`. RF-G2 corresponde a `phase_b_duration:rf_g2_10s`, COMPLETED en #103 y reutilizado sin nuevo fit en #109. Los ledgers históricos físicos confirman su finalización. En el ledger canónico, SVM conserva 16/17/18 → COMPLETED, FCN 7/8/9 → COMPLETED, BiLSTM 28/29/30 → FAILED y TCN 34/35/36 → COMPLETED. El fallo BiLSTM fue posterior al entrenamiento y recarga, durante la integración de metadatos de costes; su excepción documental aceptada en #136 no modifica su FAILED ni se extiende a #138.
+
+Las identidades de implementación históricas también se distinguen: FCN `2a79c58d66af0b3f0f8cd1f71b112a24ad7434e67cd4ce57b19ce0d99c69a051`; BiLSTM `8571840f055aa9d894fd2e8731788dcd67f1c81eeef444e8973aff4806012be2`; TCN `6018e46e28047485c83d7e77041a484e58fd6c972a5b5f3781aed28c4ad9d577`. BiLSTM utilizó el runtime anterior al hotfix de costes, no el corregido empleado por TCN. El JSON FCN conserva SHA de bytes `e52b2db1ac22d59203ba50a2ea3da7287870d2f0a80c668a4c2550dc0325d241` y coincide con su diseño preregistrado; no se inventa un campo canónico que su esquema histórico no contiene.
+
+Las siete filas comparten exactamente **los 1.154 IDs de validation, en el mismo orden**, sus referencias N/AFIB y ocho grupos. SHA-256 de la lista ordenada de IDs: `bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f`; filas de referencia de evaluación: `ea6f2bf3c45fa108bdd89156aea65580cf20a6b3b6a0ff7cfc61ee3ac4dcbc01`. No se confunden con el hash de la población conjunta de desarrollo del preregistro. Split común: `28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c`.
+
+Se reconstruyeron métricas desde predicciones ya guardadas, sin ejecutar ningún modelo. Dummy/RF conservan matrices históricas 2×2; su extensión operacional a 2×3 se sustenta en las 1.154 predicciones disponibles, no en suponer una tercera columna ausente. No tienen scores históricos normalizados: no se inventan probabilidades ni comparaciones de calibración.
+
+La población de entrenamiento de referencia es 4.165 = 3.883 N + 282 AFIB. Dummy/RF/SVM usan las seis G2 congeladas; SVM añade StandardScaler ajustado solo con train y márgenes no calibrados. FCN utiliza normalización global de amplitudes aprendida solo de train; BiLSTM/TCN conservan amplitudes identidad; Andreotti aplica z-score independiente por ventana. Estadísticas BN o balance aprendidos proceden de train. Las representaciones diferentes son parte de cada receta: no permiten atribuir causalmente las diferencias únicamente a la arquitectura.
+
+### 18.2. Comparación de métricas de desarrollo
+
+Todos los resultados siguientes son sobre validation, no test. Las filas FAILED/INTERRUPTED conservan explícitamente su alcance parcial. Los estados de costes describen el contrato de cada evidencia, sin equiparar registros históricos con #120 completo.
+
+| Método | Estado científico | Macro-F1 | Balanced accuracy | Recall AFIB | Cobertura | Costes | Limitaciones principales |
+|---|---|---:|---:|---:|---:|---|---|
+| Dummy/G2 | COMPLETED histórico | 0.4689369535 | 0.5000000000 | 0.0000000000 | 100 % | Medidas históricas; sin registro completo #120 | No predice AFIB; referencia mayoritaria |
+| RF-G2 | COMPLETED histórico | 0.4634468177 | 0.4816232327 | 0.0074074074 | 100 % | Medidas históricas; sin registro completo #120 | Solo 1/135 AFIB; duración seleccionada en desarrollo |
+| SVM-G2 | COMPLETED | 0.4434343185 | 0.4385381456 | 0.0370370370 | 100 % | MEASURED, integral #120 | Solo 5/135 AFIB; 163 FP |
+| FCN | COMPLETED | 0.6959315971 | 0.7042089194 | 0.4888888889 | 100 % | MEASURED #120 | 22 épocas, checkpoint14; 0/9 en 217 |
+| BiLSTM | FAILED; métricas conservadas | 0.6212495755 | 0.6163013848 | 0.3111111111 | 100 % | NOT_MEASURED, integrales | 9 épocas, checkpoint1; fallo posterior de costes |
+| TCN | COMPLETED | 0.6124952534 | 0.7621669756 | 0.8148148148 | 100 % | MEASURED #120 | 22 épocas, checkpoint14; 296 FP y 0/9 en 217 |
+| Andreotti | **INTERRUPTED; métricas parciales** | **0.8133592107** | **0.7726492931** | **0.5629629630** | **100 %** | **NOT_MEASURED, completos** | 14 épocas persistidas, checkpoint11; parada/recarga no verificadas |
+
+Matrices operacionales comprobadas, filas N/AFIB y columnas N/AFIB/unavailable:
+
+| Método | Matriz 2×3 |
+|---|---|
+| Dummy/G2 | `[[1019,0,0],[135,0,0]]` |
+| RF-G2 | `[[974,45,0],[134,1,0]]` |
+| SVM-G2 | `[[856,163,0],[130,5,0]]` |
+| FCN | `[[937,82,0],[69,66,0]]` |
+| BiLSTM | `[[939,80,0],[93,42,0]]` |
+| TCN | `[[723,296,0],[25,110,0]]` |
+| Andreotti, parcial | `[[1001,18,0],[59,76,0]]` |
+
+El macro-F1 parcial observado de Andreotti supera numéricamente las referencias de esta tabla; eso no demuestra superioridad del procedimiento completo o generalización. Frente a TCN conserva menos FP (18 frente a 296), pero también menos AFIB detectadas (76 frente a 110). La diferencia de balanced accuracy es menor que la de macro-F1: las métricas reflejan intercambios distintos, no una victoria universal. La interrupción impide conocer el desenlace de su parada prevista. No se completa retrospectivamente la campaña eligiendo su mejor punto disponible.
+
+### 18.3. Comparación por grupo y concentración de errores
+
+| Método | AFIB detectadas en 203, de 126 | AFIB detectadas en 217, de 9 | FP totales | Distribución de FP entre grupos N |
+|---|---:|---:|---:|---|
+| Dummy/G2 | 0 | 0 | 0 | Ninguno |
+| RF-G2 | 1 | 0 | 45 | 108:38; 209:1; 212:6 |
+| SVM-G2 | 5 | 0 | 163 | 108:117; 209:9; 212:37 |
+| FCN | 66 | 0 | 82 | 108:81; 233:1 |
+| BiLSTM | 39 | 3 | 80 | 108:4; 116:2; 209:17; 212:5; 233:52 |
+| TCN | 110 | 0 | 296 | 108:155; 233:141 |
+| Andreotti, parcial | 76 | 0 | 18 | 118:1; 233:17 |
+
+Los restantes grupos N tienen cero FP en cada fila. El soporte AFIB está concentrado en 203 (126/135 = 93,33 %); sus detecciones dominan el recall agregado. BiLSTM es la única fila con detecciones en 217 (3/9), pero su soporte es pequeño, su recall global menor y la campaña sigue FAILED. Ese dato no acredita generalización clínica o selecciona un finalista. La heterogeneidad de errores N entre 108, 233 y otros grupos tampoco demuestra por sí misma una causa de ruido, anatomía o adquisición.
+
+No se calculan macro-F1 o balanced accuracy binarios por grupo monoclase como si ambas clases estuvieran presentes. No se añaden intervalos que traten las ventanas correlacionadas como pacientes independientes.
+
+### 18.4. Costes medidos, fronteras y ausencias
+
+Las siguientes cifras se verificaron desde registros y observaciones ya persistidos, incluidos los cuantiles lineales; son descripción de sus propias campañas. La latencia es residente por ventana, batch1, sin adquisición, carga inicial del modelo o E/S, y no latencia E2E de la aplicación.
+
+| Método | Dispositivo | Pared fit registrada (s) | Latencia residente integral, mediana (ms) | p95 (ms) | Estado de evidencia |
+|---|---|---:|---:|---:|---|
+| Dummy/G2 | CPU, 4 hilos | 0.001536 | 0.849943 | 0.923551 | Medidas históricas, no registro íntegro #120 |
+| RF-G2 | CPU, 4 hilos | 0.261509 | 23.756488 | 24.264494 | Medidas históricas #103; ningún nuevo fit #109 |
+| SVM-G2 | CPU, 4 hilos | 0.934382 | 1.886637 | 2.024134 | `integral_costs_v1.json`: MEASURED |
+| FCN | CUDA RTX 3060 Laptop | 235.036626 | 1.066891 | 1.125165 | MEASURED #120 |
+| BiLSTM | CUDA RTX 3060 Laptop | NOT_MEASURED | NOT_MEASURED | NOT_MEASURED | Costes integrales ausentes; FAILED |
+| TCN | CUDA RTX 3060 Laptop | 349.690333 | 2.503867 | 2.725448 | MEASURED #120 |
+| Andreotti | CUDA declarada en preregistro | NOT_MEASURED | NOT_MEASURED | NOT_MEASURED | Telemetría y costes ausentes; INTERRUPTED |
+
+Los cien IDs prefijados de costes coinciden en orden en las referencias con mediciones. Su hash histórico común es `d74e71e847a920c00fda7e9d1b6985829d465414474dcf871721865aa422da3a`; SVM/FCN/TCN conservan la política #120, diez calentamientos y cien observaciones batch1. Andreotti no tiene observaciones con las que acreditar ese estudio.
+
+Dummy/RF conservan preparación→G2→predictor, 10+100 y sus latencias originales, pero no todos los campos exigidos posteriormente para un registro MEASURED de #120; el RSS RF no está registrado. SVM integral incluye identidad→G2→scaler/predictor, con acceso/decodificación por separado. Su `costs.json` secundario model-only es PARTIALLY_MEASURED y no sustituye al `integral_costs_v1.json` MEASURED utilizado aquí. CUDA en CPU es NOT_APPLICABLE, no cero observado.
+
+FCN/TCN incluyen preparación específica, transferencia y predictor con sincronización CUDA; las subfases no se suman para inventar otra latencia integral. Usaron PyTorch 2.10.0+cu128/CUDA12.8 y RTX 3060 Laptop, pero FCN registra driver 595.91.07 y TCN 595.99.02, en campañas distintas. Compartir IDs y frontera funcional nominal permite contraste descriptivo, no un speedup controlado ni inferir rendimiento E2E web.
+
+Las fronteras de fit **no son iguales**: FCN incluye carga/hash de desarrollo, estimación del normalizador y ajuste/validation/selección; TCN registra el bucle de épocas después de cargar los datos y construir el modelo. Los tiempos CPU históricos y SVM tienen sus propias fases. Tampoco coinciden las fronteras de máximos de memoria: FCN toma el máximo entre fit y finalización; TCN captura desde el reset previo al fit hasta antes del benchmark. No se calculan ratios causales de entrenamiento o memoria entre esas medidas.
+
+Ni la pared supervisada BiLSTM ni los timestamps del ledger Andreotti reconstruyen los costes faltantes. Ambas filas quedan excluidas de comparaciones que necesiten esos costes. No se rellenan valores por extrapolación, no se ejecutan benchmarks complementarios y no se traslada la excepción de #136 a #138.
+
+### 18.5. Interpretación, verificación y continuidad
+
+La comparación documental está realizada sobre población idéntica y evidencias conservadas, con sus estados originales visibles. Los resultados de los baselines clásicos no demuestran detección generalizable de AFIB; los neuronales muestran intercambios entre sensibilidad y FP, con errores muy dependientes de los sujetos. La observación parcial de Andreotti merece conservarse, sin ocultar su interrupción, la recarga no verificada o los costes no medidos. No hay prueba estadística de superioridad ni un ganador seleccionado.
+
+Validation se reutilizó en decisiones históricas, incluida duración y selección de épocas, y no es un test independiente. No se ejecutan controles nuevos ni se accede al test; tampoco se modifica la configuración ni se elige otra semilla. G1 permanece suspendido y #122 NOT_PERFORMED/BLOCKED: comparar G2 con estas redes no resuelve la pregunta G2 frente a G1+G2. No se atribuye rendimiento a capturas propias A0/ADC, integración de inferencia web o validez clínica.
+
+La verificación documental conserva las secciones 1–16 byte a byte respecto a HEAD; solo cambia la cabecera y se añaden §§17–18. Se comprueban Markdown, enlaces locales, tablas, cifras, hashes de las fuentes citadas y `git diff --check`. Las 196 pruebas de ingeniería son evidencia histórica, no una batería nueva de Fase C. Configuración, runtime, fuentes congeladas, ledger y artefactos privados permanecen intactos. No se publican esos artefactos ni se hace stage, commit, push, merge o cambio remoto.
+
+**Dictamen: PHASE_C_DOCUMENTED_DOD_PARTIAL.** Registrar #138 en la continuidad de Sprint 10 como B1 COMPLETED/B2 INTERRUPTED, métricas parciales verificadas, recarga NOT_VERIFIED y costes completos NOT_MEASURED. La comparación documental no convierte el screening en COMPLETED ni satisface la DoD integral. No se cierra #138 o Sprint 10 ni se declaran celebrados nuevos checkpoints de #135/#145. No se activa otra ejecución, sustituye el ID o traslada trabajo automáticamente a Sprint 11. Cualquier revisión posterior de alcance exige una decisión explícita independiente; aquí no se concede una excepción.
