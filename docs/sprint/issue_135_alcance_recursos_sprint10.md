@@ -198,3 +198,113 @@ Las observaciones de Git y la ausencia de operaciones remotas registradas en est
 Tras revisar esta entrega, la siguiente issue científica orientativa es **#138, empezando por ingeniería/atribución/preregistro**, sin permiso de campaña implícito. #141 puede avanzar independientemente con fixtures cuando se autorice su ejecución. #137 conserva el gate técnico-documental de §4. Ninguna de ellas se inicia como parte de esta acta.
 
 Comprobaciones efectuadas en ese checkpoint: instrucciones/Git, consulta focalizada de fuentes, recursos ligeros, lector y contabilidad del ledger sin mutación; revisión de UTF-8/Markdown, enlaces y whitespace incluyendo el archivo entonces no seguido. No se ejecutaron suites del producto o ML, verificadores que cargasen modelos, CUDA, capturas, QRS o ciencia. No se revalidaron artefactos privados ni se presentaron pruebas históricas como nuevas. Antes de la integración, el único cambio versionable era este Markdown, develop conservaba el SHA de §1, el índice estaba vacío y el ledger conservaba el hash de §2.
+
+## 11. Checkpoint del 22/10/2026 — alcance, recursos y continuidad
+
+**Decisión de planificación: ADAPT, con continuidad por las condiciones siguientes. Dictamen documental del checkpoint: PASS, pendiente de aceptación final del autor.** Se mantienen las prioridades y el reparto aprobados; la viabilidad de completar todas las DoD al 25/10 sigue NO_DETERMINADA. Este registro concreta la decisión pendiente tras `S10_REPLAN_REQUIRED`, sin certificar freeze, capacidad global ni GO científico. Los §§1–10 conservan literalmente las observaciones del 20/10; las referencias al 22 como futuro y sus estados pendientes son antecedentes, actualizados por esta sección.
+
+### 11.1. Avance y procedencia comprobados
+
+Rama observada: `docs/issue-135-alcance-recursos-s10`; HEAD `18ea17f505797df0c8ec939245fc1acfbd23b312`, índice y árbol limpios antes de esta edición. `develop` y su referencia remota local apuntan a `2ba25163372f59b2fcf61636bc30d193c2c97adb`, merge de PR #147, cuyo segundo padre es `34b2c17530d1f3bfecd7a5c122630deb58499ada`. La integración de #136 se acredita por esos objetos Git locales y la comunicación del autor; no se hizo fetch ni se certifica la frescura del remoto. La rama de #135 tiene un commit propio y cinco de `develop` no incorporados; no se sincronizan ramas. El diff de PR calculado localmente afecta exclusivamente a esta acta.
+
+Se consultó el [informe integrado de #136, §§18–19](https://github.com/UCLM-LoUISE/TFG-JorgeLopez-Arritmia-ECG-RSR/blob/2ba25163372f59b2fcf61636bc30d193c2c97adb/docs/ml/issue_136_bilstm_tcn_ritmos.md) mediante `git show develop:docs/ml/issue_136_bilstm_tcn_ritmos.md`; ese archivo no está en el árbol de la rama documental actual. Su SHA-256 es `69827b6d0b75e2dc1051c00f52bc17718a29281905fae26ca783378a89aad536`.
+
+Avance constatado: ambos smokes COMPLETED; BiLSTM screening FAILED, con entrenamiento, métricas y recarga conservados, y costes faltantes NOT_MEASURED; TCN screening COMPLETED, con costes MEASURED. Se acepta la excepción limitada de costes BiLSTM, sin declarar satisfecha íntegramente la DoD original. La ampliación para repetir BiLSTM fue retirada antes de reservar; su ingeniería quedó respaldada y no hay intentos recovery. BiLSTM queda excluida de comparaciones que necesiten esos costes. Se conservan las 203 pruebas PASS históricas del código tras el hotfix; no se repiten ni se atribuyen las 262 pruebas de la ampliación archivada al código activo. La integración no elige finalistas ni habilita test o campañas adicionales.
+
+Se intentó leer PR #146 y las issues #135/#122 mediante el conector; las tres consultas devolvieron 404. No se infiere inexistencia o cierre. Draft/base `develop` de #146 y Open/In progress de #135 son estados comunicados por el autor, no verificados en vivo. La DoD se contrasta con el encargo actual y la especificación local S10-01; no se presenta como captura del cuerpo remoto vigente.
+
+### 11.2. Presupuesto actualizado y condiciones de ejecución
+
+Ledger canónico: `ml/reports/rhythm_v1/sprint09/attempts.json`, SHA-256 `2a2d44ed5a7dd2cc7dae302c173c9760729a497f826dddaaf6c2cda25ccc2c26`. Verificados en lectura JSON, política, snapshot histórico, cadena, transiciones y cupos: **36 eventos, doce intentos con once COMPLETED y uno FAILED; cero activos, drafts o recovery**. La contabilidad incluye además los tres intentos del snapshot histórico; no se identifica el número de eventos con el de fits.
+
+| Cupo no fungible | Consumido / máximo | Saldo contable, sin autorización |
+|---|---:|---:|
+| Fits pre-freeze, agregado | 8/36 | 28; incluye las categorías siguientes |
+| Duración / preparación / stride | 2/6 | 4; decisiones congeladas, no se reabren |
+| Screenings | 6/9 | 3 |
+| Refinamientos | 0/6 | 6; condiciones propias de #95 |
+| Seeds adicionales de finalistas | 0/4 | 4; sin finalistas seleccionados |
+| Controles por sujetos | 0/10 | 10; condiciones propias de #139 |
+| RR ideal descriptivo | 0/1 | 1; no habilitado para ranking |
+| Smokes | 6/11 | 5 |
+| Retries técnicos, dentro de smokes | 0/2 | 2; requieren antecedente y condiciones válidos |
+| Configuraciones QRS | 1/2 | 1; G1 sigue suspendido, sin permiso nuevo |
+| Refits post-freeze, fuera de los 36 | 0/2 | 2; freeze y autorización posteriores |
+
+#136 consumió dos screenings y dos smokes; su FAILED no libera consumo. Hipótesis condicionada, sin reserva: los screenings TST y Andreotti llevarían a **10/36 fits y 8/9 screenings**, y el único initial Andreotti a **7/11 smokes**, si no hay otros consumos y no se requiere una prueba TST adicional. Quedaría un screening, sin asignarlo a una repetición BiLSTM retirada. Saldo de fits, screenings y smokes no son intercambiables ni autorizaciones; el checkpoint consume cero.
+
+### 11.3. Recursos observados el 22/10 y límites
+
+Sondeo de lectura válido entre **08:53:41 y 08:53:42 UTC**, inicio **10:53:41 Europe/Madrid**. No se importó PyTorch ni se inicializó CUDA.
+
+| Observación | Resultado y alcance |
+|---|---|
+| RAM, `/proc/meminfo` | Total 15.690.336 KiB; disponible **7.446.620 KiB = 7,102 GiB**; swap 0. Mínimo puntual de 4 GiB: PASS |
+| NVIDIA, consulta exterior al sandbox | RTX 3060 Laptop; driver **595.99.02**; memoria total/usada/libre/reservada **6.144/15/5.792/338 MiB**. Mínimo puntual de 4 GiB libres: PASS |
+| Procesos compute NVIDIA | Consulta válida, salida vacía: ninguno reportado en ese sondeo; no garantiza exclusión futura |
+| CUDA/PyTorch y modelos futuros | Funcionamiento aritmético del 20/10 comunicado por el autor y campañas #136 documentadas; no se repite una operación CUDA. Batch, recursos y duración de TST/Andreotti completos: NO_VERIFICADOS |
+
+Las consultas NVIDIA dentro del sandbox fallaron por falta de comunicación con el driver; las exteriores terminaron con salida 0. Se distinguen esos resultados sin diagnosticar una recaída del controlador. El inventario de hoy no sustituye al histórico de §3 ni prueba la causa de su diferencia de 337 MiB.
+
+Antes de cada reserva futura se repiten los gates de receta, integridad, cupo, permiso y recursos: RAM disponible ≥4 GiB y VRAM libre ≥4 GiB, cuatro hilos CPU, RSS por worker ≤10 GiB, ajuste ≤7.200 s y una campaña como máximo. La adopción del mutex común por los futuros runners #137/#138/#139 debe verificarse en su ingeniería; ledger sin activos y procesos compute ausentes no sustituyen ese bloqueo cooperativo. No se verifica aquí disponibilidad futura, ni un preflight completo por modelo.
+
+### 11.4. Decisiones por rama: evidencia, condición y próxima acción
+
+**GO/ADAPT/STOP se refieren exclusivamente a planificación.** Ninguna fila autoriza código, lecturas científicas, reservas o ejecuciones como parte de esta intervención; los encargos técnicos y GO individuales permanecen separados.
+
+| Rama | Decisión de planificación | Evidencia y bloqueo | Condición de continuidad / siguiente acción |
+|---|---|---|---|
+| #137 TST | **ADAPT**; ejecución STOP por ahora | #126 conserva modelo y único smoke artificial COMPLETED; faltan receta y recorrido científico completos, cobertura justificada y recursos bajo esa receta | Completar ingeniería/preregistro y matriz de invariantes cubiertos por #126. Si bastan, solicitar GO de un screening seed 42; no repetir initial. Si se necesita otra ejecución técnica real, aplicar la parada contable inferior |
+| #138 Andreotti | **ADAPT**; ejecución STOP por ahora | #105 ya especifica adaptación y receta; no se localizó implementación ejecutable propia en las rutas inspeccionadas ni en `develop`, ni reserva Andreotti | Implementar desde esa especificación, contrastar arquitectura/atribución, pruebas y runner, identificar batch efectivo y manifiesto. Después solicitar separadamente su único initial y screening; no decidir la receta desde cero ni habilitar refinamientos |
+| #122 RF-G1G2 | **STOP científico** | #121 calidad FAIL, G1 suspendido, RF-G1G2 NOT_PERFORMED; pregunta G2 frente a G1+G2 sin responder | Mantener Open/blocked/Product Backlog comunicados y su DoD; traslado S09→S10 solo propuesto como arrastre condicionado. Autor resuelve alcance científico antes del freeze, con revisión académica cuando proceda; no bloquea ramas sin RR |
+| #139 selección/estabilidad | **ADAPT** | Faltan candidatos pendientes, controles y resolución explícita del alcance de #122; BiLSTM carece de costes comparables | Preparar criterios y reutilización de persistidos, conservando NA/NOT_PERFORMED y la excepción; no elegir finalistas ni declarar freeze. Registrar alcance real y deudas en #145 |
+| #141 consumidor | **GO para priorizar ingeniería independiente** | Contratos/diseño disponibles; no se acredita aquí consumidor operativo terminado | Probar reloj, orden, gaps, resets y ventanas antes del descarte visual, independientes de canvas/zoom/velocidad. No necesita un fit previo |
+| #142 inferencia y dos Replay | **GO para ingeniería A/B; ADAPT para equivalencia real C** | Contrato/API/mock no acreditan recorrido completo; integración con #141 y artefacto elegido por desarrollo siguen siendo dependencias | Preparar servicio y recorrido de ambas fuentes con fixtures; C exige artefacto de #139, entradas autorizadas y equivalencia offline/web con tolerancias previas. No depende de abrir test; A0/ADC mantiene `expected=null` y su perfil propio |
+| #143 filtro/perfil/FC/episodios | **GO para priorizar A1/A2; ADAPT para B** | Filtro visual y estudio de perfil propio pueden prepararse sin #142; episodios requieren integración y criterios temporales | OFF=RAW/ON=derivado no altera receta IA. A2 debe emitir dictamen suficiente para habilitar o bloquear inferencia propia; B depende de #142. No se declara validado por un mock o `incompatible_input` aislado |
+| C5/C6 y tutoría | **GO para reserva académica paralela; alcance científico pendiente** | Se mantienen 3 h sin issues propias; contribución de #122 no demostrada y sin aprobación de tutor acreditada | Redacción incremental desde evidencias, sin sustituir G1 por otra aportación. Autor prepara consulta a Roberto si afecta a objetivos; tutoría 26/27 solo posible, no confirmada |
+
+**Decisión contable TST:** `issue126_tst_smoke_01` conserva eventos 10 RESERVED → 11 STARTED → 12 COMPLETED y su initial consumido. La [evidencia #126](../ml/issue_126_tst_zerveas_topologia_recursos.md) acredita un minibatch fabricado `(1,3600,1)`, 758.274 parámetros, forward/pérdida/backward, una actualización AdamW técnica, finitud y recarga; no train real, ciclo de épocas, selección o costes científicos. No acredita batch de entrenamiento ni fit completo y no aporta pesos iniciales al screening.
+
+Se contrastaron los hashes actuales con las identidades históricas: configuración técnica `1f0d9383ab989ce258c2ff0f62bfe336dcabfc91bd7cfe26cd6b510cc71a8ecb`; modelo `7fa8a24c0e13120ab87361d5d75d65348a67548b1d3b8efe5747f184f3fc7c86`; runner `0a30d99bfffa564ea4ac25d078fe34e8496a3f0b2f66264ebdffee8f8a6d0245`; resultado persistido `9bbe4273d4bd78478f4b3044f3c196082d668f99056ee9a9eb9b10b246250f68`. Se identifican bytes de archivos, sin cargar su checkpoint.
+
+La política vigente de [ledger #120](../../ml/src/rhythm/attempt_ledger.py) impide otro initial por familia y exige para retry un antecedente consumido, fallido y compatible en familia, representación, protocolo, split, receta y población. El smoke TST terminó COMPLETED; su preflight RAM previo a reserva tampoco es ese antecedente. Por tanto, **otra ejecución smoke TST queda STOP bajo la política actual**, pese al saldo 0/2 retries. Un cambio de optimizador, batch o recurso no crea ese derecho. #137 debe justificar cobertura histórica y completar ingeniería; si otra ejecución real resulta imprescindible, elevar antes una decisión explícita de política/alcance y autorización. No reclasificar el histórico, encubrir una prueba como screening/refinement ni provocar un fallo. No se modifica aquí esa política.
+
+### 11.5. Calendario, horas, deudas y corte del 25/10
+
+Se preserva §7: **57 h de sprint + 3 h académicas = 60 h previstas del 20 al 25/10**, máximo 10 h/día; #135 incluye acta y checkpoint en sus **2 h previstas**. C5/C6 mantienen 2+1 h paralelas y las obligaciones heredadas de #124; no equivalen a capítulos terminados ni son issues propias. **Horas reales por issue: NO_REPORTADAS; esfuerzo y capacidad horaria restantes: NO_DETERMINADOS.** Las 8 h estimadas de #136 y los commits no acreditan dedicación real; no se restan como horas consumidas, ni se convierte tiempo máquina en horas humanas o ahorro de Codex.
+
+El orden orientativo aprobado del 20/10 se conserva como antecedente, sin reconstruir la cronología: #136 ya se ejecutó. Entre las familias pendientes se recomienda **ingeniería #138 → completar gates de #137 → #139**, pudiendo preparar la justificación TST y #141 en paralelo; cada campaña requiere su GO. #140/test y #144 siguen sin reserva humana inicial. Se conservan las 7 h condicionadas de #139 y las 4 h de contingencia, sin reasignarlas en este checkpoint. No se amplían fechas ni se traslada deuda automáticamente a Sprint 11.
+
+Responsable de evidencias y decisiones: **Jorge López Gómez; Codex asiste y no aprueba ciencia**. Se concreta el mapa de §§5–8:
+
+| Deuda / responsable | Condición y destino explícito |
+|---|---|
+| #137/#138 — autor con asistencia técnica | Ingeniería, cobertura/batch, recursos, identidades y GO; ejecución dentro de S10 solo si sus gates pasan. Si no, #145 registra PARTIAL/BLOCKED y propone destino para decisión del autor |
+| Costes BiLSTM — autor | Excepción aceptada, FAILED/NOT_MEASURED conservados y sin repetición; reflejar en #145 y excluir comparaciones que requieran esos costes |
+| #122/contribución — autor, revisión con Roberto cuando afecte al alcance | Antes del freeze, aceptar explícitamente qué pregunta queda sin responder y su resolución académica; consulta posible no equivale a acuerdo. Sin nueva campaña QRS o RF-G1G2 |
+| Plataforma #141/#142/#143 — autor con asistencia técnica | Conservar fases y evidencias separadas: consumidor, servicio, dos Replay, equivalencia, filtro, perfil/FC y episodios. #145 registra lo validado y los faltantes, con condición, reserva propuesta y efecto sobre demo/S11 |
+| C5/C6 — autor | Evidencias y avances editoriales en paralelo; pendientes heredados conservados. C7/C8 e integración/demo de S11 no se modifican ni se prometen como destino automático |
+
+**Evidencia exigida para #145 el 25/10:** estados por requisito y rama; identidades, resultados y fallos realmente persistidos; ledger/cupos vigentes; horas reales si el autor las aporta y estimación restante explícita; pruebas efectivamente ejecutadas; equivalencia real separada de fixtures/API; alcance de #139/freeze y resolución de #122; avance C5/C6 y mapa de deudas con responsable, condición, destino propuesto e impacto sobre S11. Una parada válida se documenta; no se usa el test, un retry o la fecha para fabricar cumplimiento. Este checkpoint sí registra la decisión del 22; el corte del 25 no se declara realizado.
+
+### 11.6. Matriz DoD final de diagnóstico y validación
+
+| Requisito de #135 | Evidencia de este checkpoint | Estado del diagnóstico |
+|---|---|---|
+| Acta verificable de alcance y recursos | §§11.1 y 11.3; procedencia Git, sondeo fechado y límites | PASS |
+| Prioridades aprobadas aplicadas | §§11.4–11.5; cuatro cribados como objetivo, plataforma y C5/C6 paralelos; sin prometer todas las DoD | PASS |
+| Presupuestos y límites no fungibles | §11.2; cadena/snapshot/cupos y límites de §11.3; FAILED consumido | PASS |
+| GO/ADAPT/STOP por rama | §11.4; evidencia, bloqueo, condición y próxima acción, sin GO operativo | PASS |
+| Continuidad de #122 | §11.4 y §5; STOP científico, identidad y bloqueo conservados; traslado solo propuesto | PASS documental; estado remoto no verificado |
+| Contribución pendiente y tutoría sin aprobaciones ficticias | §§11.4–11.5; decisión académica identificada antes de freeze | PASS de identificación; acuerdo externo pendiente |
+| Decisión contable sobre pruebas adicionales TST | §11.4; initial no repetible y sin antecedente retry válido; STOP si precisa otra ejecución | PASS |
+| Deudas y reserva editorial C5/C6 | §11.5 y §§6–8; responsables/condiciones/destinos, 57+3 intacto | PASS |
+| Orden de trabajo y corte del 25/10 | §11.5; orden restante y evidencias para #145, sin ampliar S10/S11 | PASS |
+| Fuentes, versiones, pruebas y limitaciones identificadas | §§11.1–11.4; merge/JSON/hashes, informes y planes locales; sin certificar CI o remoto | PASS en alcance documental |
+| Cero ciencia ejecutada por esta intervención | Solo documentos, metadata, hashing y recursos ligeros; sin modelos, smokes, fits, benchmarks, inferencias, recuperación o acceso a test | PASS |
+
+**Dictamen: PASS documental del diagnóstico y checkpoint de #135.** Los bloqueos externos quedan identificados con condiciones y no se presentan como resueltos. La aceptación final de esta DoD por el autor y el cierre administrativo siguen PENDIENTES; no se marca Done. No se altera la DoD original de #136 ni la de #122.
+
+Verificación de integridad: 55 archivos privados #136, las 21 fuentes congeladas y el ledger mantienen los 77 hashes del baseline previo; sin artefactos recovery. Los §§1–10 permanecen byte a byte. La validación final de UTF-8, enlaces, Markdown y `git diff --check` se comprueba sobre el diff de esta edición; no se repiten suites ni se presentan como nuevas las pruebas históricas. El único cambio versionable es esta acta; sin stage, commit, push, merge, checkout, cambios remotos o alteración de ciencia.
+
+**PR #146: contenido preparado para revisión tras aceptación del autor y futura publicación autorizada del checkpoint.** La PR remota sigue con estado Draft comunicado, no comprobado; esta edición local no actualiza su descripción o estado. Su paso a Ready for Review, integración y eventual cierre de #135 son actuaciones posteriores separadas. Próxima issue recomendada: **#138, exclusivamente su ingeniería y preregistro**, sin iniciarla aquí.
