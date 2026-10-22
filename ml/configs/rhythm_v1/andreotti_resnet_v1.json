@@ -1,0 +1,124 @@
+{
+  "architecture": {
+    "batch_norm_epsilon": 0.001,
+    "batch_norm_update_weight": 0.01,
+    "batch_norm_variance": "population_forward_and_running",
+    "conv_bias": true,
+    "conv_stride": 1,
+    "dropout": 0.5,
+    "flatten_features": 896,
+    "flatten_order": "time_then_channel",
+    "initial_channels": 16,
+    "initialization": "glorot_uniform_zero_bias",
+    "input_channels": 1,
+    "kernel_size": 16,
+    "name": "andreotti_resnet_mitbih_10s_v1",
+    "output_logits": 2,
+    "pool_padding": "valid",
+    "pool_size": 2,
+    "pool_stride": 2,
+    "pooling_blocks_one_based": [
+      1,
+      3,
+      5,
+      7,
+      9,
+      11,
+      13,
+      15
+    ],
+    "projection_blocks_one_based": [
+      6,
+      10,
+      14
+    ],
+    "residual_channels": [
+      16,
+      16,
+      16,
+      16,
+      16,
+      32,
+      32,
+      32,
+      32,
+      48,
+      48,
+      48,
+      48,
+      64,
+      64,
+      64
+    ],
+    "same_padding_left_right": [
+      7,
+      8
+    ],
+    "trainable_parameters": 834210,
+    "window_samples": 3600
+  },
+  "attempt_ids": {
+    "screening": "issue138_andreotti_screening_01",
+    "smoke": "issue138_andreotti_smoke_01"
+  },
+  "config_hash": "87fe88218a528f694e5d15dbd4bf04bbd08a7132dfa88938c761b6215b394e3c",
+  "configuration_id": "andreotti_resnet_mitbih_10s_v1",
+  "family": "Andreotti_ResNet",
+  "input": {
+    "channels": 1,
+    "dtype": "float32",
+    "preparation": "identity_then_per_window_zscore_float64_ddof0",
+    "sampling_rate_hz": 360,
+    "source_unit": "mV",
+    "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "window_samples": 3600
+  },
+  "invalid_windows": {
+    "reader_integrity_failure": "STOP_NOT_A_SILENT_EXCLUSION",
+    "support_gate": {
+      "afib_groups_train": 3,
+      "afib_groups_validation": 2,
+      "minimum_afib_windows_per_group": 2
+    },
+    "train": "record_exclusions_then_fit_effective_train_only",
+    "validation": "unavailable_with_reason_keep_all_denominators"
+  },
+  "issue": 138,
+  "paths": {
+    "models": "ml/models/rhythm_v1/issue138_andreotti_v1",
+    "reports": "ml/reports/rhythm_v1/issue138_andreotti_v1"
+  },
+  "resources": {
+    "cpu_threads": 4,
+    "device": "cuda:0",
+    "maximum_process_rss_bytes": 10737418240,
+    "maximum_wall_seconds": 7200,
+    "minimum_available_ram_bytes": 4294967296,
+    "minimum_free_cuda_bytes": 4294967296
+  },
+  "schema": "rhythm_andreotti_candidate/1.0.0",
+  "source": {
+    "path": "ml/configs/rhythm_v1/comparacion_publicada_v1.json",
+    "sha256": "a52a838f4b67967fcc4e71da84edd89e4aabd6c0741bc01eaaa5a9a673a3d166",
+    "snapshot": "db7a0c08a5a7196febf698cd98839768416704fb"
+  },
+  "status": "PROPOSED_PENDING_OPERATOR",
+  "training": {
+    "batch_size": 16,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "checkpoint_metric": "validation_macro_f1",
+    "class_balance": "effective_train_balanced_weights",
+    "epsilon": 1e-08,
+    "learning_rate": 0.001,
+    "max_epochs": 60,
+    "optimizer": "Adam",
+    "patience": 8,
+    "scheduler": null,
+    "seed": 42,
+    "tie_policy": "first_maximum",
+    "weight_decay": 0.0
+  }
+}
