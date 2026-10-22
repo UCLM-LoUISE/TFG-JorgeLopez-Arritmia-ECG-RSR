@@ -1,6 +1,6 @@
 # Issue #136 — BiLSTM y TCN para N/AFIB
 
-> **Estado vigente — 21/10/2026:** véase la sección 18. Ambos smokes **COMPLETED**; screening BiLSTM **FAILED**, con entrenamiento, métricas y recarga conservados y costes faltantes **NOT_MEASURED**; screening TCN **COMPLETED**, costes **MEASURED**; DoD #136 **PARTIAL**, pendiente del tratamiento explícito de los costes BiLSTM y de aceptación final. Las secciones 1–17 se conservan literalmente como antecedentes cronológicos y no representan por sí solas el estado actual.
+> **Estado vigente — 22/10/2026:** véase la decisión de alcance revisado de la sección 19. Ambos smokes **COMPLETED**; screening BiLSTM **FAILED**, con entrenamiento, métricas y recarga conservados y costes faltantes **NOT_MEASURED**; screening TCN **COMPLETED**, costes **MEASURED**. La DoD original permanece parcialmente incumplida; el autor ha aceptado el alcance revisado con la excepción explícita de costes BiLSTM. Al preparar esta publicación documental, publicación, revisión, integración y cierre administrativo siguen pendientes; el estado de publicación posterior debe confirmarse en el remoto. Las secciones 1–18 se conservan literalmente como antecedentes cronológicos y no representan por sí solas el estado actual.
 >
 > `--describe` devuelve una descripción estática de la configuración y la implementación. Sus campos sobre intentos y autorizaciones no constituyen un recuento actualizado del ledger ni de las autorizaciones existentes.
 
@@ -660,3 +660,31 @@ Aceptar una investigación con fallo documentado requiere una decisión expresa 
 Solo se modifica este Markdown: nota inicial y sección 18 nueva. Las secciones 1–17 permanecen literalmente como antecedentes. Antes de editar, HEAD era 86bee0f512db6b0589ae56829fe53261b3912e8c y el árbol estaba limpio; son observaciones del checkpoint documental de 21/10/2026, no de un commit posterior.
 
 La siguiente acción es revisar esta consolidación y aceptar explícitamente su alcance y carencias. Solo con autorización posterior correspondería preparar un commit del único informe y actualizar la descripción de PR #147, preservando FAILED/NOT_MEASURED/PARTIAL. Esta intervención no hace stage, commit, push, merge, cambios remotos o cierre; no modifica el estado de la PR, solicita otro experimento o selecciona finalistas.
+
+## 19. Decisión final de alcance revisado · 21/10/2026
+
+El autor retira prospectivamente la ampliación preparada para
+`issue136_bilstm_recovery_smoke_01` y `issue136_bilstm_recovery_screening_01`,
+antes de cualquier reserva. Su ingeniería y pruebas artificiales quedan
+archivadas en un respaldo privado verificado de los doce archivos, con el inventario
+`INVENTARIO_FINAL.json`, SHA-256 `632f71e3adf3c66f07165fd1bf20b2c2b7000123e1e8aabcbb3c504008d47253`.
+No constituyen experimentos ejecutados. No se activa el cupo excepcional ni se
+consume un retry; código, pruebas, configuraciones y política activos conservan
+la versión anterior a esa ampliación. Las 262 pruebas de la ampliación archivada
+no se atribuyen al código activo; sus 203 PASS anteriores son evidencia histórica
+y no se han repetido en esta retirada documental.
+
+El autor acepta exclusivamente una excepción al requisito de costes integrales
+BiLSTM: el tiempo de fit no quedó persistido y los diez calentamientos y cien
+observaciones de latencia no se realizaron. El screening original permanece
+**FAILED**, los campos ausentes **NOT_MEASURED**, y sus resultados predictivos,
+checkpoint y recarga se conservan. BiLSTM queda excluida de comparaciones que
+necesiten esos costes; la pared supervisada no los sustituye. TCN permanece
+**COMPLETED**, con costes **MEASURED**.
+
+Se acepta el alcance revisado para preparar el cierre, sin afirmar cumplimiento
+íntegro de la DoD original. Publicación, revisión, integración y cierre siguen
+pendientes. Esta decisión no selecciona finalistas, autoriza test o nuevas
+mediciones, ni traslada trabajo automáticamente a Sprint 11. Debe reflejarse
+en el seguimiento de #135 y el cierre #145; los checkpoints del 22/10 y 25/10
+no se declaran realizados. Las secciones 1–18 se conservan como antecedentes.
