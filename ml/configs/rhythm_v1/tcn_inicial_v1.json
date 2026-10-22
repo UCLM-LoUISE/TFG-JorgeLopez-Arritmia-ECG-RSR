@@ -1,0 +1,50 @@
+{
+  "architecture": {
+    "blocks": 10,
+    "channels": 32,
+    "dropout": 0.1,
+    "kernel_size": 3
+  },
+  "attempt_ids": {
+    "screening": "issue136_tcn_screening_01",
+    "smoke": "issue136_tcn_smoke_01"
+  },
+  "config_hash": "043b223cc6add6127a00aa8477faa40de1e708d0eef749c9eaa2d69bf62b0d45",
+  "configuration_id": "tcn_identity_v1",
+  "family": "TCN",
+  "input": {
+    "channels": 1,
+    "dtype": "float32",
+    "preparation": "identity",
+    "sampling_rate_hz": 360,
+    "source_unit": "mV",
+    "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "window_samples": 3600
+  },
+  "issue": 136,
+  "paths": {
+    "models": "ml/models/rhythm_v1/issue136_tcn_v1",
+    "reports": "ml/reports/rhythm_v1/issue136_tcn_v1"
+  },
+  "resources": {
+    "cpu_threads": 4,
+    "device": "cuda:0",
+    "maximum_process_rss_bytes": 10737418240,
+    "maximum_wall_seconds": 7200,
+    "minimum_available_ram_bytes": 4294967296,
+    "minimum_free_cuda_bytes": 4294967296
+  },
+  "schema": "rhythm_sequence_candidate/1.0.0",
+  "status": "PROPOSED_PENDING_OPERATOR",
+  "training": {
+    "batch_size": 16,
+    "checkpoint_metric": "validation_macro_f1",
+    "class_balance": "train_balanced_weights",
+    "learning_rate": 0.001,
+    "max_epochs": 60,
+    "optimizer": "Adam",
+    "patience": 8,
+    "seed": 42,
+    "tie_policy": "first_maximum"
+  }
+}
