@@ -1,13 +1,17 @@
 # Issue #139 — Preparación técnica del escenario A de estabilidad FCN
 
-**Estado vigente — aceptación técnica expresa del autor, 24/10/2026 (§13).**
-El autor acepta la ingeniería del escenario A tras H1–H4 y las 215 pruebas
-artificiales protegidas PASS documentadas en §12, sin repetirlas. La auditoría
-de Fase A se conserva como base de planificación. FCN-Wang es
-la **única candidatura provisional**, no un finalista aprobado. Esta entrega
-no concede un GO ni reserva presupuesto. La regla de épocas de los controles
-es una **propuesta pendiente de aprobación expresa**. Permanece
+**Estado vigente — aprobación científica limitada del autor, 24/10/2026 (§14).**
+Tras la aceptación técnica de §13, FCN-Wang queda promovida como único
+finalista del escenario A exclusivamente para preparar estudios de estabilidad.
+Se aprueban el alcance máximo de dos repeticiones y cinco controles y la
+fórmula `median_best_epoch_42_43_44`; su valor numérico continúa pendiente de
+aceptación separada. Esta aprobación no concede GO ni permite reservas;
+el artefacto web sigue pendiente. Permanece
 `FREEZE_BLOCKED_PENDING_122_SCOPE_DECISION`; la DoD integral continúa PARTIAL.
+
+Las referencias a FCN provisional y a la fórmula pendiente en §§1–13 se
+conservan como antecedentes cronológicos. Las tablas de §§2 y 10 reflejan la
+aceptación técnica anterior a esta decisión; el estado vigente figura en §14.
 
 ## 1. Alcance y procedencia
 
@@ -468,3 +472,112 @@ finalista del escenario A y de su alcance de estabilidad, separada de la
 elección del artefacto web y del GO individual. La regla de épocas requiere
 también una decisión expresa; su valor dependerá de las tres evidencias de
 seeds verificadas. Nada de ello queda aprobado por este commit técnico.
+
+## 14. Aprobación científica limitada del escenario A y fórmula de épocas — 24/10/2026
+
+Tras revisar Fase A y la ingeniería aceptada en §13, el autor aprueba
+científicamente la promoción limitada de FCN-Wang como **único finalista del
+escenario A para sus estudios de estabilidad**. La aceptación técnica anterior
+y sus 215 pruebas artificiales PASS se mantienen; no se repiten pruebas ni se
+ejecuta ciencia para registrar esta decisión.
+
+La decisión aplica la elegibilidad técnica antes de la banda de #95: FCN es
+la única campaña completa y admisible que permanece a no más de 0,005 del
+máximo de macro-F1 entre candidatos admisibles, con macro-F1 de validation
+`0.6959315970858962` y balanced accuracy `0.7042089194199106`. Se conservan
+BiLSTM FAILED y Andreotti INTERRUPTED, sin convertir sus resultados parciales
+en campañas completas. TCN y TST conservan sus resultados y limitaciones,
+aunque quedan fuera de esa primera banda. Esta promoción no demuestra eficacia
+clínica, robustez entre sujetos ni superioridad universal y no selecciona el
+checkpoint definitivo de la aplicación web.
+
+Compatibilidad comprobada mediante lectura focalizada de los protocolos:
+
+| Fuente | Condición que conserva la decisión |
+|---|---|
+| [#92](issue_92_protocolo_ritmos_ecg.md), §§6.1.1 y 6.3 | Seeds agregadas, cinco controles solo sobre desarrollo, entrenamiento sin adaptación al grupo reservado y sensibilidad posterior a selección |
+| [#95](issue_95_candidatos_entorno_ritmos.md), §§9.2 y 10 | Un finalista dentro del máximo de dos, dos seeds adicionales, cinco controles, categorías no fungibles y mediana de presupuestos de desarrollo expresamente contemplada |
+| [#120](issue_120_preregistro_evaluacion_reproducible.md), §6 | Snapshot finalista invariante; preregistro y reserva individual; el consumo empieza en RESERVED y no se devuelve tras fallo |
+| [#123](issue_123_fcn_inicial_ritmos.md), «Secuencia autorizada y presupuesto» | La prohibición histórica de nuevas seeds limita aquella autorización; no impide el nuevo alcance explícito de #139 ni modifica su receta o evidencias |
+| #139, preregistro y runner de §9 | Aprobación externa de alcance, GO individual y aceptación numérica para controles separados; sin cambio de JSON o runtime |
+
+Se aprueban como máximo **dos repeticiones, seeds 43/44, y cinco controles** en
+el orden 201_202, 203, 210, 217 y 222, con sus seis grupos N de §4/#92. Son
+siete fits adicionales como máximo: dos de `finalist_seed_repetitions` y cinco
+de `subject_controls`. No se autorizan refinamientos, nuevos smokes, retries,
+QRS, RR ideal ni refits. La aprobación de alcance no activa esos cupos ni
+permite una campaña en lote; cada fit requiere su propio GO posterior.
+Las siete horas humanas siguen CONDICIONALES: capacidad operativa y calendario
+deben justificarse antes de reservar, sin ampliaciones automáticas.
+
+La fórmula **`median_best_epoch_42_43_44` queda aprobada metodológicamente**.
+Utiliza la mediana entera de las épocas del primer máximo estricto de macro-F1
+de las tres ejecuciones equivalentes. La seed 42 histórica solo se reutiliza
+con equivalencia acreditada; 43 y 44 deben estar COMPLETED y conservar evidencias
+íntegras. No se calcula una mediana con fallos, resultados parciales o ausentes.
+La época 14 de seed 42 no es por sí sola un presupuesto aprobado. El número
+derivado se presentará al autor junto con las tres evidencias y sus hashes
+para aceptación numérica separada antes de cualquier control.
+
+La fórmula no puede cambiarse después de observar los controles. Se reconoce
+la dependencia indirecta de 203/217, presentes en validation original. Una vez
+fijado el presupuesto, cada control entrena exactamente esas épocas sin usar
+su grupo reservado para adaptar entrenamiento, normalizador/balance/BN,
+selección de checkpoint o umbral. Se conserva el checkpoint final; son análisis
+posteriores a selección, no test independiente ni validación cruzada anidada.
+
+El JSON conserva literalmente `PROPOSAL_PENDING_AUTHOR_APPROVAL` y sus otros
+estados de propuesta para no alterar la identidad científica congelada. Son
+campos de la propuesta original, no un registro actualizado de decisiones del
+autor. Esta sección documenta externamente la aprobación vigente. Se mantienen
+configuración, runtime y plan de §§9/12, verificados sobre el HEAD de ingeniería
+`b99cda973b17f23f2c8ac7c64ac1ae3ffa2b903f`; esta intervención solo cambia el informe.
+
+Para materializar posteriormente la aprobación de alcance, el validador exige
+un `scope_approval` externo con esquema `rhythm_finalist_scope_acceptance/1.0.0`,
+issue 139, escenario A, familia FCN_1D, decisión
+`APPROVE_SCENARIO_A_AND_FCN_FINALIST`, `approved=true`, autor, hashes de
+configuración/runtime y commit. No se crea ese archivo ni un GO operativo en
+esta intervención. Su futura representación y el GO individual deben vincularse
+al mismo HEAD limpio que vaya a ejecutar, revalidando la identidad tras el
+commit documental; no se copia automáticamente el HEAD anterior.
+
+El GO de `issue139_fcn_seed43_01` y el de seed 44 son decisiones separadas de
+esa aprobación de alcance. Para las seeds, `epoch_approval` será nulo y se
+mantendrá el early stopping original. Después de las tres evidencias completas,
+la aceptación numérica `APPROVE_FIXED_CONTROL_EPOCHS` deberá identificar
+presupuesto derivado, fórmula, evidencias y hashes. Tampoco sustituirá los
+cinco GO individuales de los controles.
+
+El primer preflight deberá contrastar commit limpio, fuentes/configuración/
+runtime/plan, metadata original train 4.165 y validation 1.154, ledger vigente y
+capacidad de categoría, ausencia de intentos activos o de cualquier evento del
+ID seed 43, destinos privados nuevos sin aliases, aprobación de alcance y futura
+autorización individual. Verificará además entorno/contrato de costes, GPU y
+UUID, RAM/VRAM libres de al menos 4 GiB, ausencia de compute concurrente y mutex
+común, cuatro hilos, RSS máximo 10 GiB y límite 7.200 s. Se repetirán los gates
+inmediatamente antes de una eventual reserva; aquí no se observan ni certifican
+recursos actuales o futuros. Capacidad y calendario continúan pendientes.
+
+El ledger permanece íntegro con 45 eventos, cero activos y cero eventos #139,
+SHA-256 `e45a0a5bd27c784ec1674d28da4e4a3befef04c77f3f72400126bd1f9f63cd09`.
+Sin consumo nuevo: fits 10/36, screenings 8/9, smokes 7/11, retries 0/2 y QRS 1/2;
+repeticiones 0/4 y controles 0/10. Una futura reserva de seed 43 consumiría un
+fit y una repetición (11/36 y 1/4), incluso si falla; no está autorizada ahora.
+
+| Decisión o evidencia | Estado vigente tras esta aprobación |
+|---|---|
+| Ingeniería H1–H4 y 215 pruebas históricas | Aceptación técnica conservada |
+| FCN y escenario A | Aprobados únicamente para preparar estabilidad, máximo dos seeds y cinco controles |
+| Fórmula de épocas | APPROVED_METHOD_ONLY |
+| Número fijo de épocas | PENDING_NUMERIC_AUTHOR_ACCEPTANCE; sin mediana calculada |
+| Representación operativa externa de alcance | No materializada; aprobación científica registrada en esta sección |
+| GO individuales | No autorizados ni creados |
+| Seeds 43/44 y cinco controles | NOT_PERFORMED |
+| Costes científicos nuevos | NOT_MEASURED |
+| Artefacto web definitivo | PENDING |
+| Resolución de #122 y freeze | FREEZE_BLOCKED_PENDING_122_SCOPE_DECISION |
+| DoD integral de #139 | PARTIAL; sin cierre ni cambio a Done |
+
+Se conservan los resultados históricos y el test excluido. No se modifica
+ninguna otra issue, no se declara freeze y no se realiza publicación remota.
