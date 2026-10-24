@@ -1,0 +1,334 @@
+{
+  "schema": "rhythm_finalist_scenario_a/1.0.0",
+  "issue": 139,
+  "scenario": "A",
+  "status": "PROPOSAL_PENDING_AUTHOR_APPROVAL",
+  "family": "FCN_1D",
+  "configuration_id": "fcn_wang_nafib_v1",
+  "scenario_id": "issue139_fcn_stability_scenario_a_v1",
+  "finalist_status": "FCN_PROVISIONAL_NOT_SELECTED",
+  "freeze_status": "FREEZE_BLOCKED_PENDING_122_SCOPE_DECISION",
+  "historical_config": {
+    "path": "ml/configs/rhythm_v1/fcn_inicial_v1.json",
+    "sha256": "e52b2db1ac22d59203ba50a2ea3da7287870d2f0a80c668a4c2550dc0325d241",
+    "scope": "#123_prohibitions_apply_to_its_original_attempt_not_new_permission",
+    "seed42_attempt": "issue123_fcn_screening_01",
+    "seed42_best_epoch": 14,
+    "seed42_implementation_sha256": "2a79c58d66af0b3f0f8cd1f71b112a24ad7434e67cd4ce57b19ce0d99c69a051"
+  },
+  "frozen_source_refs": {
+    "ml/configs/rhythm_v1/fcn_inicial_v1.json": "e52b2db1ac22d59203ba50a2ea3da7287870d2f0a80c668a4c2550dc0325d241",
+    "ml/configs/rhythm_v1/evaluacion_preregistro_v1.json": "6dc2b26ee3b493f11329ce1aac896ef1be480cd79310fdcb657f3d4466982146",
+    "ml/requirements-ritmos.lock.txt": "f19c222afa03b19f4665934e50af3524fdf00af0af100921c29c7691164630dd",
+    "ml/src/rhythm/fcn_model.py": "42c0079b50f8df9c5b168aebee223f7131dd7049435c4c05ac69cf95a41cdb8a",
+    "ml/src/rhythm/fcn_data.py": "8ff377e978e0a32149504a9e0ba6b4173336cb472b41aa07ccd9f9d5fee1f1f4",
+    "ml/src/rhythm/fcn_experiment.py": "cf7e0f59a693426fc1d0e5982a7643d9e7135cbb1e2382878e08fbd93d32f47e",
+    "ml/src/rhythm/fcn_costs.py": "a1128f54a1444a6dec145d1ee68109cfcb3a62941ea7aab14c063fee894bb347",
+    "ml/src/rhythm/evaluation_guards.py": "b60fd7142dccfb8a99cdf90865c4b5eba26970f7b77f80ffd04c26252f99c4c6",
+    "ml/src/rhythm/operational_evaluation.py": "f7a4463c7ed14dbb41fddfc356d6b653f137f81a603ecdee77dc96e3cc0d08a5",
+    "ml/src/rhythm/attempt_ledger.py": "e46ded12b0bf50814f580122a23fae6d31fe5c11d87fd1a18141844b08c1974d",
+    "ml/src/rhythm/cost_protocol.py": "1c15ad96865545c328ea42880826ec2c43d06073217c9159c8af44ad7a49aeee",
+    "ml/src/rhythm/classical_g2_workflow.py": "6de4a790263b46254e9ac8be7a49618e9625eb7a250473d63e627e0d1bbff88c"
+  },
+  "estimator": {
+    "architecture_source": "FCN_Wang_#123_byte_pinned",
+    "batch_size": 16,
+    "normalization": "train_global_zscore_float64_ddof0_epsilon1e-8_to_float32",
+    "normalizer_scope": "effective_training_only_no_reuse_from_seed42_or_other_folds",
+    "optimizer": {
+      "name": "Adam",
+      "lr": 0.001,
+      "betas": [
+        0.9,
+        0.999
+      ],
+      "eps": 1e-08,
+      "weight_decay": 0,
+      "amsgrad": false,
+      "foreach": false,
+      "fused": false
+    },
+    "loss": "sum(weight_y*CE)/sum(weight_y)",
+    "balance": "n_effective_train/(2*n_class)",
+    "max_epochs": 60,
+    "patience": 8,
+    "shuffle": "numpy_default_rng_run_seed_each_epoch",
+    "selection": "first_strict_maximum_operational_macro_f1_validation",
+    "precision": "float32",
+    "amp": false,
+    "tf32": false,
+    "scheduler": false,
+    "clipping": false,
+    "drop_last": false,
+    "threads": 4,
+    "interop_threads": 1,
+    "workers": 0,
+    "decision": "argmax_logits_tie_N",
+    "scores": "softmax_AFIB_uncalibrated",
+    "reload_atol": 1e-06,
+    "reload_rtol": 1e-05
+  },
+  "recipe_identity": "7d51f1e5eae2dbd4fcb91a7652e88e4016ea7d067b4624947ab7742879258009",
+  "training": {
+    "batch_size": 16,
+    "max_epochs": 60,
+    "patience": 8,
+    "seed_repetitions": [
+      43,
+      44
+    ],
+    "subject_seed": 42
+  },
+  "input": {
+    "channel_name": "MLII",
+    "unit": "mV",
+    "fs_hz": 360,
+    "duration_s": 10,
+    "window_samples": 3600,
+    "channels": 1,
+    "external_preparation": "identity",
+    "metadata_inside_X": false
+  },
+  "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+  "preparation_ref": "mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+  "original_population": {
+    "train": {
+      "windows": 4165,
+      "N": 3883,
+      "AFIB": 282,
+      "groups": 27,
+      "window_ids_sha256": "8cf245d89a6f483c1f00aaf04cf859cc4f11dea6370d661f2c2a9fe04d08a13f"
+    },
+    "validation": {
+      "windows": 1154,
+      "N": 1019,
+      "AFIB": 135,
+      "groups": 8,
+      "window_ids_sha256": "bf110fcc7728f1fd068e60e257415dc73e1c722cb3c00739975de15ba764aa6f"
+    }
+  },
+  "base_population_sha256": "a6995d9d938558f3aaea04eb589f42acbcf98a67cd3d946bd51966133d1d2dab",
+  "controls": {
+    "afib_groups": [
+      "mitdb_subject_201_202",
+      "mitdb_subject_203",
+      "mitdb_subject_210",
+      "mitdb_subject_217",
+      "mitdb_subject_222"
+    ],
+    "normal_groups_per_fold": 6,
+    "normal_assignment": "SHA256_UTF8_42_pipe_full_group_id_ascending_then_position_modulo5",
+    "training_groups": 28,
+    "evaluation_groups": 7,
+    "group_support": {
+      "mitdb_subject_100": [
+        179,
+        0
+      ],
+      "mitdb_subject_103": [
+        179,
+        0
+      ],
+      "mitdb_subject_106": [
+        119,
+        0
+      ],
+      "mitdb_subject_108": [
+        179,
+        0
+      ],
+      "mitdb_subject_109": [
+        179,
+        0
+      ],
+      "mitdb_subject_112": [
+        179,
+        0
+      ],
+      "mitdb_subject_113": [
+        179,
+        0
+      ],
+      "mitdb_subject_115": [
+        179,
+        0
+      ],
+      "mitdb_subject_116": [
+        179,
+        0
+      ],
+      "mitdb_subject_117": [
+        179,
+        0
+      ],
+      "mitdb_subject_118": [
+        179,
+        0
+      ],
+      "mitdb_subject_119": [
+        93,
+        0
+      ],
+      "mitdb_subject_121": [
+        179,
+        0
+      ],
+      "mitdb_subject_122": [
+        179,
+        0
+      ],
+      "mitdb_subject_123": [
+        179,
+        0
+      ],
+      "mitdb_subject_124": [
+        166,
+        0
+      ],
+      "mitdb_subject_200": [
+        48,
+        0
+      ],
+      "mitdb_subject_201_202": [
+        179,
+        111
+      ],
+      "mitdb_subject_203": [
+        0,
+        126
+      ],
+      "mitdb_subject_205": [
+        174,
+        0
+      ],
+      "mitdb_subject_207": [
+        129,
+        0
+      ],
+      "mitdb_subject_208": [
+        121,
+        0
+      ],
+      "mitdb_subject_209": [
+        161,
+        0
+      ],
+      "mitdb_subject_210": [
+        0,
+        169
+      ],
+      "mitdb_subject_212": [
+        179,
+        0
+      ],
+      "mitdb_subject_214": [
+        162,
+        0
+      ],
+      "mitdb_subject_215": [
+        176,
+        0
+      ],
+      "mitdb_subject_217": [
+        0,
+        9
+      ],
+      "mitdb_subject_220": [
+        173,
+        0
+      ],
+      "mitdb_subject_222": [
+        70,
+        2
+      ],
+      "mitdb_subject_223": [
+        129,
+        0
+      ],
+      "mitdb_subject_228": [
+        123,
+        0
+      ],
+      "mitdb_subject_230": [
+        56,
+        0
+      ],
+      "mitdb_subject_233": [
+        142,
+        0
+      ],
+      "mitdb_subject_234": [
+        175,
+        0
+      ]
+    },
+    "holdout_use": "evaluation_only_no_early_stopping_or_checkpoint_selection",
+    "epoch_rule": {
+      "name": "median_best_epoch_42_43_44",
+      "status": "PENDING_AUTHOR_APPROVAL",
+      "needs": "three_completed_equivalent_seed_evidences_then_separate_fixed_budget_acceptance"
+    }
+  },
+  "attempt_ids": {
+    "seed_repetitions": {
+      "43": "issue139_fcn_seed43_01",
+      "44": "issue139_fcn_seed44_01"
+    },
+    "subject_controls": {
+      "201_202": "issue139_fcn_subject_201_202_01",
+      "203": "issue139_fcn_subject_203_01",
+      "210": "issue139_fcn_subject_210_01",
+      "217": "issue139_fcn_subject_217_01",
+      "222": "issue139_fcn_subject_222_01"
+    }
+  },
+  "resources": {
+    "cpu_threads": 4,
+    "device": "cuda:0",
+    "minimum_available_ram_bytes": 4294967296,
+    "minimum_free_cuda_bytes": 4294967296,
+    "maximum_process_rss_bytes": 10737418240,
+    "maximum_wall_seconds": 7200
+  },
+  "costs": {
+    "policy_sha256": "6396dec79cb040a98f298c1ea7243dc264b1a34cc8df59b24e1de22c431cf7da",
+    "window_ids_sha256": "d74e71e847a920c00fda7e9d1b6985829d465414474dcf871721865aa422da3a",
+    "warmups": 10,
+    "measurements": 100,
+    "batch_size": 1,
+    "population": "original_#120_validation_fixed_IDs_not_holdout_metrics",
+    "control_overlap": "may_include_fold_training_only_technical_postfit_cost_no_learning_or_selection"
+  },
+  "budget": {
+    "fits": 7,
+    "finalist_seed_repetitions": 2,
+    "subject_controls": 5,
+    "refinements": 0,
+    "new_smokes": 0,
+    "retries": 0,
+    "qrs": 0,
+    "postfreeze_refits": 0
+  },
+  "approval_policy": {
+    "scope": "EXTERNAL_FINALIST_AND_SCENARIO_ACCEPTANCE_REQUIRED",
+    "execution": "SEPARATE_INDIVIDUAL_GO_PER_ATTEMPT",
+    "controls": "SEPARATE_FIXED_EPOCH_APPROVAL_REQUIRED"
+  },
+  "paths": {
+    "reports": "ml/reports/rhythm_v1/issue139_fcn_stability_v1",
+    "models": "ml/models/rhythm_v1/issue139_fcn_stability_v1"
+  },
+  "prohibited": [
+    "test",
+    "freeze",
+    "automatic_retry",
+    "resume",
+    "new_smoke",
+    "refinement",
+    "QRS",
+    "change_threshold",
+    "choose_best_seed",
+    "holdout_early_stopping"
+  ],
+  "config_hash": "4194f6a35e2195e003a4e2a4fd7c9f5f73c1826494c8854f9f36d39bab5e13ef"
+}
