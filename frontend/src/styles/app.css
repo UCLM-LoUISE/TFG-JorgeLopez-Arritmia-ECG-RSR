@@ -1286,6 +1286,15 @@ dd {
   max-height: calc(100dvh - 30px);
 }
 
+.technical-dialog {
+  overflow: hidden;
+}
+
+.technical-dialog > .dialog-surface {
+  /* Keep the body within the dialog's height cap, minus its two 1px borders. */
+  max-height: min(818px, calc(100dvh - 30px));
+}
+
 .dialog-header {
   display: flex;
   flex: 0 0 auto;
