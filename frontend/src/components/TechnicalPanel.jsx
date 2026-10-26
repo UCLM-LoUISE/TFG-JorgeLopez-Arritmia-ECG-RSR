@@ -36,6 +36,7 @@ export function TechnicalPanel({
   runtimeState,
   connection,
   monitorStats,
+  analyticalState,
   lastSample,
   replayState,
   wsUrl,
@@ -64,7 +65,7 @@ export function TechnicalPanel({
           <div>
             <span className="section-eyebrow">Ruta de datos</span>
             <h3 id="technical-route-title">
-              {isReplay ? "CSV → parser → buffer → canvas" : "Dispositivo → MQTT/TLS → backend → WebSocket → web"}
+              {isReplay ? "CSV original → analítica y visualización independientes" : "Dispositivo → MQTT/TLS → backend → WebSocket → analítica y visualización"}
             </h3>
           </div>
         </div>
@@ -136,6 +137,23 @@ export function TechnicalPanel({
             value={Number.isFinite(monitorStats.publishIntervalMs) ? `${monitorStats.publishIntervalMs} ms` : "Sin datos"}
           />
         </dl>
+      </section>
+
+      <section className="technical-section" aria-labelledby="technical-analysis-title">
+        <h3 id="technical-analysis-title">Ventanas analíticas</h3>
+        <dl className="technical-grid">
+          <TechnicalValue label="Intervalos emitidos" value={analyticalState?.windows_emitted ?? 0} />
+          <TechnicalValue label="Muestras analíticas retenidas" value={analyticalState?.retained_samples ?? 0} />
+          <TechnicalValue label="Estado actual" value={analyticalState?.reason_code || "Sin datos"} code />
+          <TechnicalValue label="Última ventana" value={analyticalState?.last_window
+            ? analyticalState.last_window.availability === "ready" ? "Lista para el siguiente componente" : "No disponible"
+            : "Pendiente"} />
+          <TechnicalValue label="Motivo de la última ventana" value={analyticalState?.last_window?.reason_code || "—"} code />
+          <TechnicalValue label="Incidencias actuales" value={analyticalState?.flags?.join(", ") || "—"} code />
+        </dl>
+        <p className="technical-section-note">
+          Estos estados describen la construcción de ventanas sobre datos originales. No son predicciones N/AFIB ni confirman compatibilidad con un modelo.
+        </p>
       </section>
 
       {(connection.error || connection.lastMqttError) && !isReplay && (

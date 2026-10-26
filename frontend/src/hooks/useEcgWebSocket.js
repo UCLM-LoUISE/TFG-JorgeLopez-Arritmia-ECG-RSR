@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createEcgIngestion } from "../lib/ecgIngestion";
 import {
   INITIAL_MONITOR_STATS,
-  appendSamples,
   buildMonitorStats,
-  samplesFromMessage
 } from "../lib/ecgStream";
 
 const DEFAULT_WS_URL = "ws://localhost:4000/ws/ecg";
@@ -26,6 +25,11 @@ export function useEcgWebSocket({ enabled = true } = {}) {
   const sampleBufferRef = useRef([]);
   const receivedCountRef = useRef(0);
   const droppedCountRef = useRef(0);
+  const ingestionRef = useRef(null);
+  if (ingestionRef.current === null) {
+    ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "live" });
+  }
+  const [analyticalState, setAnalyticalState] = useState(() => ingestionRef.current.getState());
 
   const [sampleCount, setSampleCount] = useState(0);
   const [lastSample, setLastSample] = useState(null);
@@ -40,6 +44,8 @@ export function useEcgWebSocket({ enabled = true } = {}) {
 
   useEffect(() => {
     if (!enabled) {
+      ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
+      setAnalyticalState(ingestionRef.current.getState());
       setConnection({
         ...INITIAL_CONNECTION,
         websocketPhase: "disabled"
@@ -84,6 +90,8 @@ export function useEcgWebSocket({ enabled = true } = {}) {
       }
 
       clearReconnectTimer();
+      ingestionRef.current.beginExecution({ reason: "reset", reconstruction: "from_origin" });
+      setAnalyticalState(ingestionRef.current.getState());
 
       setConnection((previous) => ({
         ...previous,
@@ -175,10 +183,11 @@ export function useEcgWebSocket({ enabled = true } = {}) {
             return;
           }
 
-          const incomingSamples = samplesFromMessage(message);
+          // Analytical ingestion receives RAW before normalize/filter/visual eviction.
+          const { incomingSamples, droppedCount, analysis } = ingestionRef.current.ingestMessage(message);
+          setAnalyticalState(analysis);
 
           if (incomingSamples.length > 0) {
-            const droppedCount = appendSamples(sampleBufferRef, incomingSamples);
             receivedCountRef.current += incomingSamples.length;
             droppedCountRef.current += droppedCount;
 
@@ -229,6 +238,8 @@ export function useEcgWebSocket({ enabled = true } = {}) {
         }
 
         wsRef.current = null;
+        ingestionRef.current.beginExecution({ reason: "reset", reconstruction: "unverified" });
+        setAnalyticalState(ingestionRef.current.getState());
         scheduleReconnect();
       };
     }
@@ -238,6 +249,7 @@ export function useEcgWebSocket({ enabled = true } = {}) {
     return () => {
       disposed = true;
       clearReconnectTimer();
+      ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
 
       const ws = wsRef.current;
 
@@ -268,12 +280,14 @@ export function useEcgWebSocket({ enabled = true } = {}) {
     () => ({
       wsUrl,
       sampleBufferRef,
+      analyticalIngestionRef: ingestionRef,
+      analyticalState,
       sampleCount,
       lastSample,
       monitorStats,
       connection,
       clearSamples
     }),
-    [wsUrl, sampleCount, lastSample, monitorStats, connection, clearSamples]
+    [wsUrl, sampleCount, lastSample, monitorStats, connection, clearSamples, analyticalState]
   );
 }

@@ -37,11 +37,50 @@ test("el contexto vacío explica de forma distinta Directo y Replay", () => {
     "Sin muestra identificada"
   );
   assert.equal(
-    deriveEmptyContextDisplay({ dataSourceMode: "replay", fileName: "captura.csv" }).heading,
+    deriveEmptyContextDisplay({ dataSourceMode: "replay", fileName: "captura.csv", replayStatus: "ready" }).heading,
     "Captura preparada"
   );
   assert.equal(
     deriveEmptyContextDisplay({ dataSourceMode: "replay" }).heading,
     "Aún no hay contexto de captura"
   );
+});
+
+test("el contexto conserva las etiquetas del CSV validado durante su ciclo de reproducción", () => {
+  for (const replayStatus of ["ready", "playing", "paused", "finished"]) {
+    assert.deepEqual(deriveEmptyContextDisplay({ dataSourceMode: "replay", fileName: "captura.csv", replayStatus }), {
+      title: "captura.csv",
+      heading: "Captura preparada",
+      detail: "Los metadatos incluidos en el CSV se muestran antes de iniciar la reproducción."
+    });
+  }
+});
+
+test("un nombre de CSV rechazado no se presenta como captura preparada", () => {
+  assert.deepEqual(deriveEmptyContextDisplay({ dataSourceMode: "replay", fileName: "rechazada.csv", replayStatus: "error" }), {
+    title: "rechazada.csv",
+    heading: "Captura no disponible",
+    detail: "No se ha podido preparar el CSV. No hay metadatos de captura validados."
+  });
+});
+
+test("un CSV pendiente o sin estado acreditado no se presenta como preparado", () => {
+  for (const replayStatus of ["loading", "idle", undefined, "unknown"]) {
+    const display = deriveEmptyContextDisplay({ dataSourceMode: "replay", fileName: "pendiente.csv", replayStatus });
+    assert.equal(display.title, "pendiente.csv");
+    assert.equal(display.heading, replayStatus === "loading" ? "Validando captura" : "Captura no preparada");
+    assert.notEqual(display.heading, "Captura preparada");
+  }
+});
+
+test("cambiar a Directo no reutiliza el contexto de un CSV preparado o rechazado", () => {
+  for (const replayStatus of ["ready", "error"]) {
+    assert.deepEqual(deriveEmptyContextDisplay({ dataSourceMode: "live", fileName: "captura.csv", replayStatus }), {
+      title: "Sin muestra identificada",
+      heading: "Esperando contexto de adquisición",
+      detail: "Dispositivo, sujeto y protocolo aparecerán con la primera muestra válida."
+    });
+  }
+  assert.equal(deriveEmptyContextDisplay({ dataSourceMode: "replay", replayStatus: "idle" }).title,
+    "Sin captura seleccionada");
 });
