@@ -70,7 +70,8 @@ export function servicePresentation(serviceState) {
 export function modelPresentation(model) {
   const permission = model?.authorized === true ? "enabled" : model?.authorized === false ? "blocked" : "unchecked";
   const kind = model?.kind === "fixture" ? "simulator" : model?.kind === "real" ? "model" : "unknown";
-  const name = kind === "simulator" ? "Simulador de integración" : model?.label || "Análisis sin identificar";
+  const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang" }[model?.id];
+  const name = knownName || (kind === "simulator" ? "Simulador de integración" : model?.label || "Análisis sin identificar");
   return { kind, permission, name, permissionLabel: { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
 }
 
@@ -85,10 +86,12 @@ export function sourcePresentation({ mode, referenceProfile, example, replayStat
 }
 
 export function analysisPresentation(context) {
-  const { inference, mode, analyticalState, example, referenceProfile } = context;
+  const { inference, mode, analyticalState, example, referenceProfile, replayState } = context;
   const service = servicePresentation(inference?.serviceState);
   const models = inference?.serviceState?.capabilities?.models || [];
-  const selected = models.find(model => model.id === inference?.modelId);
+  // A known selection can still be named when capabilities are unavailable;
+  // no authorization is inferred from that display name or model ID.
+  const selected = models.find(model => model.id === inference?.modelId) ?? { id: inference?.modelId };
   const model = modelPresentation(selected);
   const source = sourcePresentation(context);
   const state = inference?.state || {};
@@ -101,11 +104,22 @@ export function analysisPresentation(context) {
   else if (source.loaded && model.kind === "simulator") note = "El simulador solo admite ejemplos artificiales registrados.";
   else note = "La disponibilidad del servicio no acredita permisos ni compatibilidad de una fuente.";
   let interval;
-  if (analyticalState?.reason_code === "invalid_data") interval = REASONS.invalid_data;
+  if (mode === "replay" && (replayState?.status === "error" || replayState?.error)) interval = "No se pudo preparar la captura o referencia. Revisa el error de carga.";
+  else if (analyticalState?.reason_code === "invalid_data") interval = REASONS.invalid_data;
+  else if (analyticalState?.reason_code === "gap") interval = REASONS.gap;
+  else if (mode === "replay" && (replayState?.loading || replayState?.status === "loading")) interval = "Preparando captura o referencia";
+  else if (state.pending > 0 || state.inFlight > 0) interval = "Esperando el resultado de un intervalo disponible";
   else if (!source.loaded) interval = mode === "live" ? "Esperando señal del dispositivo" : "Selecciona una captura o una referencia. Usa «Probar con datos de ejemplo», «Seleccionar CSV» o «Capturas».";
-  else if (state.pending > 0 || state.inFlight > 0) interval = "Intervalos disponibles · esperando resultado";
+  else if (mode === "replay" && replayState?.status === "finished") interval = analyticalState?.reason_code === "insufficient_data"
+    ? "Reproducción finalizada. El intervalo final está incompleto" : "Reproducción finalizada";
+  else if (mode === "replay" && replayState?.status === "paused") interval = !state.results?.length || analyticalState?.pending_sample_count > 0
+    ? "Reproducción pausada. Intervalo todavía incompleto" : "Reproducción pausada";
+  else if (analyticalState?.reason_code === "insufficient_data") interval = REASONS.insufficient_data;
+  else if (mode === "replay" && replayState?.status === "ready") interval = `${referenceProfile ? "Referencia" : "Captura"} preparada. Pulsa Reproducir`;
   else if (state.results?.length) interval = "Intervalos recibidos; consulta su resultado y disponibilidad";
-  else interval = "Acumulando muestras para completar un intervalo de 10 segundos";
+  else if (mode === "replay" && replayState?.status === "playing") interval = "Reuniendo muestras para el primer intervalo de 10 s";
+  else if (mode === "live") interval = "Reuniendo muestras para un intervalo de 10 s";
+  else interval = "Reproducción pendiente de iniciar";
   const fixture = models.find(item => item.kind === "fixture" && item.authorized === true);
   const canUseSimulator = service.key === "ready" && source.artificial && referenceProfile &&
     example?.kind === "reference" && fixture && fixture.id !== inference.modelId;

@@ -3,22 +3,6 @@ import { Icon } from "./Icons";
 
 const SPEED_OPTIONS = [0.5, 1, 2];
 
-function formatBytes(bytes) {
-  if (!Number.isFinite(bytes)) {
-    return "Tamaño desconocido";
-  }
-
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 function formatClock(milliseconds) {
   if (!Number.isFinite(milliseconds) || milliseconds < 0) {
     return "00:00.0";
@@ -54,12 +38,23 @@ export function DataSourceControls({
   onRestart,
   onSpeedChange,
   onSeek,
-  onSkip
+  onSkip,
+  onOpenImportDetails
 }) {
   const inputId = useId();
   const [dragging, setDragging] = useState(false);
   const hasFile = replayState.loadedCount > 0;
   const isPlaying = replayState.status === "playing";
+  const warnings = replayState.warnings || [];
+  const hasWarnings = warnings.length > 0 || replayState.ignoredRows > 0;
+  const warningSummary = warnings[0] || (replayState.ignoredRows > 0 ? "Hay filas ignoradas durante la importación." : null);
+  const identity = replayState.fileName || (sourceKind === "reference" ? "Referencia MIT-BIH" : "Abrir una captura CSV");
+  const fileIdentity = replayState.fileName ? (
+    <details className="replay-file-identity">
+      <summary aria-label={`Consultar nombre completo: ${identity}`}><strong id="replay-workbench-title">{identity}</strong></summary>
+      <p><span>Nombre completo: </span>{identity}</p>
+    </details>
+  ) : <h2 id="replay-workbench-title">{identity}</h2>;
   const progress = hasFile && replayState.durationMs > 0
     ? Math.min(100, replayState.currentTimeMs / replayState.durationMs * 100)
     : replayState.status === "finished"
@@ -94,11 +89,11 @@ export function DataSourceControls({
     >
       {sourceKind === "reference" ? (
         <div className="reference-file-summary">
-          <strong id="replay-workbench-title">{replayState.fileName || "Referencia MIT-BIH"}</strong>
-          <span>{replayState.loadedCount > 0 ? `${replayState.loadedCount} muestras · MLII · mV · 360 Hz` : "Selecciona una referencia desde los controles superiores"}</span>
+          {fileIdentity}
+          <span className="replay-source-status">{hasFile ? formatReplayStatus(replayState.status) : "Selecciona una referencia arriba"}</span>
         </div>
       ) : <div
-        className={`csv-dropzone ${dragging ? "is-dragging" : ""} ${replayState.status === "error" ? "has-error" : ""}`}
+        className={`csv-dropzone ${hasFile ? "has-file" : ""} ${dragging ? "is-dragging" : ""} ${replayState.status === "error" ? "has-error" : ""}`}
         onDragEnter={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -113,14 +108,10 @@ export function DataSourceControls({
       >
         <Icon name="upload" size={22} />
         <div>
-          <h2 id="replay-workbench-title">
-            {replayState.fileName || "Abrir una captura CSV"}
-          </h2>
-          <p>
-            {replayState.fileName
-              ? `${formatBytes(replayState.fileSize)} · ${replayState.loadedCount} muestras válidas`
-              : "Arrastra el archivo aquí o selecciónalo desde tu equipo"}
-          </p>
+          {fileIdentity}
+          <p className="replay-source-status">{replayState.fileName
+            ? formatReplayStatus(replayState.status)
+            : "Arrastra o selecciona un CSV"}</p>
         </div>
         <label className="file-button" htmlFor={inputId}>
           Seleccionar CSV
@@ -182,10 +173,10 @@ export function DataSourceControls({
           </button>
         </div>
 
-        <div className="replay-timeline">
+        <div className="replay-timeline" aria-label="Tiempo transcurrido de reproducción">
           <span>{formatClock(replayState.currentTimeMs)}</span>
           <label>
-            <span className="visually-hidden">Posición del replay</span>
+            <span className="visually-hidden">Posición del replay · tiempo transcurrido</span>
             <input
               disabled={!hasFile}
               max="100"
@@ -215,50 +206,13 @@ export function DataSourceControls({
         </div>
       </div>
 
-      <div className={`replay-file-details ${hasFile || replayState.status === "error" ? "" : "is-empty"}`}>
-        {(hasFile || replayState.status === "error") && (
-          <div className="replay-state-line">
-            <span className={`status-dot ${replayState.status === "error" ? "offline" : isPlaying ? "replay" : "standby"}`} aria-hidden="true" />
-            <strong>{formatReplayStatus(replayState.status)}</strong>
-            <span>{replayState.playedCount}/{replayState.loadedCount} muestras</span>
-          </div>
-        )}
-
-        {hasFile && (
-          <dl>
-            <div>
-              <dt>Filas</dt>
-              <dd>{replayState.totalRows}</dd>
-            </div>
-            <div>
-              <dt>Válidas</dt>
-              <dd>{replayState.loadedCount}</dd>
-            </div>
-            <div>
-              <dt>Ignoradas</dt>
-              <dd>{replayState.ignoredRows}</dd>
-            </div>
-            <div>
-              <dt>Frecuencia temporal</dt>
-              <dd>{Number.isFinite(replayState.detectedSamplingRateHz) ? `${replayState.detectedSamplingRateHz.toFixed(1)} Hz` : "No detectada"}</dd>
-            </div>
-            <div className="recognized-fields">
-              <dt>Campos reconocidos</dt>
-              <dd>{replayState.recognizedFields.join(", ") || "value"}</dd>
-            </div>
-          </dl>
-        )}
-
+      {(replayState.error || hasWarnings) && <div className="replay-import-notice">
         {replayState.error && <p className="replay-error" role="alert">{replayState.error}</p>}
-        {replayState.warnings?.length > 0 && (
-          <details className="replay-warnings">
-            <summary>{replayState.warnings.length} advertencias de parseo</summary>
-            <ul>
-              {replayState.warnings.map((warning) => <li key={warning}>{warning}</li>)}
-            </ul>
-          </details>
-        )}
-      </div>
+        {hasWarnings && <p className="replay-warning-summary" role="status">{warningSummary}
+          {warnings.length > 1 && <span> Hay {warnings.length - 1} avisos adicionales.</span>}
+        </p>}
+        {hasWarnings && onOpenImportDetails && <button type="button" className="tool-button" onClick={onOpenImportDetails}>Ver advertencias</button>}
+      </div>}
     </section>
   );
 }

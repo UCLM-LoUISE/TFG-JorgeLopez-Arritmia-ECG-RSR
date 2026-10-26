@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { advanceLivePlayout, expectedSampleIntervalMs, isSampleDiscontinuity, latestTimelineStart, LIVE_PLAYOUT_DELAY_MS } from "../lib/ecgStream";
+import { advanceLivePlayout, expectedSampleIntervalMs, isSampleDiscontinuity, latestTimelineStart } from "../lib/ecgStream";
+import { traceClockLabel } from "../lib/monitorPresentation.js";
 
 const ADC_MIN = 0;
 const ADC_MAX = 1023;
@@ -291,6 +292,11 @@ export function EcgMonitor({
 
   return (
     <div className="ecg-monitor">
+      {freezeActive && (
+        <div className="visual-pause-badge" role="status">
+          Trazado y análisis congelados · la adquisición continúa
+        </div>
+      )}
       <div className="ecg-monitor-surface">
         <canvas
           ref={canvasRef}
@@ -301,22 +307,6 @@ export function EcgMonitor({
           {ariaLabel}
         </canvas>
 
-        <div className="monitor-hud monitor-hud-left" aria-hidden="true">
-          <span>{dataSourceMode === "live" ? "DIRECTO" : "REPLAY"}</span>
-          <strong>{scaleMode === "auto" ? "Escala visual automática" : referenceProfile ? "Escala de referencia ±2 mV" : "Escala ADC completa"}</strong>
-          {dataSourceMode === "live" && <span>Retardo visual objetivo {LIVE_PLAYOUT_DELAY_MS} ms</span>}
-        </div>
-
-        <span className="grid-calibration-note">
-          {showGrid ? "Cuadrícula visual sin calibración clínica" : "Cuadrícula oculta"}
-        </span>
-
-        {freezeActive && (
-          <div className="visual-pause-badge" role="status">
-            Trazado y análisis congelados · la adquisición continúa
-          </div>
-        )}
-
         {displayedSampleCount < 2 && (
           <div className="ecg-empty-state" role="status">
             <span className={`empty-state-indicator ${displayedRuntimeState?.tone || "standby"}`} aria-hidden="true" />
@@ -325,6 +315,13 @@ export function EcgMonitor({
             <small>{emptyState.action}</small>
           </div>
         )}
+      </div>
+      <div className="signal-plot-caption">
+        <span>{traceClockLabel({ dataSourceMode, referenceProfile,
+          sample: displayedSample || replayState?.previewSample })}</span>
+        <span className="grid-calibration-note">
+          {showGrid ? "Cuadrícula visual sin calibración clínica" : "Cuadrícula oculta"}
+        </span>
       </div>
     </div>
   );
@@ -352,9 +349,9 @@ function drawMonitor(ctx, width, height, samples, options) {
 
   const plot = {
     x: width < 520 ? 42 : 56,
-    y: 52,
+    y: 18,
     width: Math.max(80, width - (width < 520 ? 58 : 76)),
-    height: Math.max(100, height - 106)
+    height: Math.max(100, height - 58)
   };
 
   if (options.showGrid) {

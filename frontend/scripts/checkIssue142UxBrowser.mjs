@@ -53,6 +53,7 @@ const key = async (name, modifiers = 0) => {
   await delay(60);
 };
 const choose = async (selector, value) => {
+  if(selector==='[aria-label="Análisis seleccionado"]')await evaluate("document.querySelector('.inference-configuration').open=true");
   await evaluate(`(() => {const element=document.querySelector(${JSON.stringify(selector)});if(!element||element.disabled)throw new Error('Select unavailable');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(element,${JSON.stringify(value)});element.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await delay(120);
 };
@@ -60,8 +61,8 @@ const seek = async value => {
   await evaluate(`(() => {const element=document.querySelector('.replay-timeline input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(element,${JSON.stringify(String(value))});element.dispatchEvent(new Event('input',{bubbles:true}));element.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await delay(180);
 };
-const panel = () => evaluate("document.querySelector('.inference-panel').innerText");
-const stateSnapshot = () => evaluate(`({cursor:document.querySelector('.replay-timeline input')?.value,model:document.querySelector('[aria-label="Análisis seleccionado"]').value,generation:document.querySelector('[data-technical-field="generation"] dd').dataset.technicalValue,windows:[...document.querySelectorAll('.interval-result')].map(e=>[e.dataset.windowId,e.innerText])})`);
+const panel = async () => { await evaluate("document.querySelectorAll('.inference-history').forEach(e=>e.open=true)"); return evaluate("document.querySelector('.inference-panel').innerText"); };
+const stateSnapshot = () => evaluate(`({cursor:document.querySelector('.replay-timeline input')?.value,model:document.querySelector('[aria-label="Análisis seleccionado"]').value,generation:document.querySelector('[data-technical-field="generation"] dd').dataset.technicalValue,windows:[...document.querySelectorAll('.interval-result')].map(e=>[e.dataset.windowId,e.textContent])})`);
 const requestsSince = start => events.slice(start).filter(e => e.method === 'Network.requestWillBeSent').map(e => e.params.request);
 const scientificRequests = requests => requests.filter(r => r.url.includes('/api/inference/windows') || /\/api\/replay\/examples\//.test(r.url) || /\/api\/replay\/development\/[^/]+$/.test(r.url) && !r.url.endsWith('/catalog'));
 const screenshot = async name => {
@@ -78,7 +79,7 @@ const load = async id => {
   await waitFor(`document.querySelector('.example-selector select option[value="${id}"]')&&!document.querySelector('.example-selector select').disabled`);
   await choose('.example-selector select', id); await click('Cargar ejemplo');
   await waitFor("!document.querySelector('.examples-dialog').open");
-  await waitFor("document.querySelector('.replay-state-line').innerText.includes('Preparado')");
+  await waitFor("document.querySelector('.replay-source-status').innerText.includes('Preparado')");
 };
 const noJson = async selector => {
   const result = await evaluate(`(() => {const root=document.querySelector(${JSON.stringify(selector)});return{pres:root.querySelectorAll('pre').length,text:root.innerText};})()`);
@@ -120,7 +121,7 @@ try {
     await noJson('.inference-panel');
   });
   await click('Replay'); await click('MIT-BIH'); await load('reference-201'); await seek(100);
-  await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba B')");
+  await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba B')");
   await check('real_HTTP_fixture_results_reference_and_incomplete_tail_are_separate', async () => {
     const text = await panel(); assert.match(text, /N — etiqueta ficticia/); assert.match(text, /AFIB — etiqueta ficticia/);
     assert.match(text, /Salida del simulador/); assert.match(text, /Resultado de prueba [AB]/);
@@ -149,7 +150,7 @@ try {
     await choose('.example-selector select','reference-201'); await click('Cargar ejemplo');
     await waitFor("!document.querySelector('.examples-dialog').open");
     await send('Network.setBlockedURLs',{urls:[]}); await seek(100);
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba B')");
+    await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba B')");
   });
   await check('blocked_FCN_keeps_model_and_never_substitutes_simulator', async () => {
     await choose('[aria-label="Análisis seleccionado"]','fcn-wang-seed42');
@@ -157,7 +158,7 @@ try {
     await seek(100); await waitFor("document.querySelectorAll('.interval-result').length===3");
     assert.match(await panel(),/modelo pendiente de habilitación/i); assert.doesNotMatch(await panel(),/Resultado de prueba [AB]|Salida del simulador/);
     await click('Usar simulador con este ejemplo'); await click('Reiniciar'); await seek(100);
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba B')");
+    await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba B')");
     assert.equal(await evaluate("document.querySelector('[aria-label=\"Análisis seleccionado\"]').value"),'fixture-v1');
   });
   await check('structured_technical_copy_is_bounded_safe_and_does_not_reset_or_infer', async () => {
@@ -191,14 +192,14 @@ try {
       await dimensions(1649,928); await click('Directo'); await screenshot(`after-live-${theme}`);
       await contrast(theme,'direct-empty','.inference-panel p,.inference-panel dt,.inference-panel dd,.inference-panel select,.inference-panel h2');
       await click('Replay'); await click('MIT-BIH'); await load('reference-201'); await seek(100);
-      await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba B')");
+      await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba B')");
       await evaluate("document.querySelector('.status-panel')?.scrollTo(0,0);window.scrollTo(0,0)");
       await screenshot(`after-simulator-${theme}`); await contrast(theme,'simulator','.inference-panel p,.inference-panel dt,.inference-panel dd,.inference-panel strong,.inference-panel select,.inference-panel button');
       await choose('[aria-label="Análisis seleccionado"]','fcn-wang-seed42'); await click('Reiniciar'); await seek(100);
       await waitFor("document.querySelectorAll('.interval-result').length===3"); await screenshot(`after-fcn-${theme}`);
       await contrast(theme,'fcn-blocked','.inference-panel p,.inference-panel dt,.inference-panel dd,.inference-panel select,.inference-panel button');
       await click('Usar simulador con este ejemplo'); await click('Reiniciar'); await seek(100);
-      await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba B')");
+      await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba B')");
       await click('Probar con datos de ejemplo'); await waitFor("!document.querySelector('.example-selector select').disabled");
       await evaluate("document.querySelector('.example-real-details').open=true"); await screenshot(`after-catalog-${theme}`);
       await contrast(theme,'catalog','.examples-dialog[open] p,.examples-dialog[open] button,.examples-dialog[open] select,.examples-dialog[open] summary,.examples-dialog[open] h2');
@@ -210,7 +211,7 @@ try {
       await viewportCheck(theme,1649,928,'technical'); await closeDialog('.technical-dialog');
       await click('Capturas / CSV'); await load('adc-clean'); await seek(100); await waitFor("document.querySelectorAll('.interval-result').length>=2");
       await screenshot(`after-adc-${theme}`); await contrast(theme,'adc','.inference-panel p,.inference-panel dt,.inference-panel dd,.inference-panel select');
-      await click('MIT-BIH'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba B')");
+      await click('MIT-BIH'); await seek(100); await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba B')");
     }
   });
   await check('responsive_text_controls_reflow_and_single_scroll', async () => {

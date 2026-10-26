@@ -1,4 +1,6 @@
 import "./inferencePresentation.test.js";
+import "./signalHierarchy.test.js";
+import "./monitorPresentation.test.js";
 import "./replaySourceControls.test.js";
 import "./analyticalIdentity.test.js";
 import "./inferenceClient.test.js";

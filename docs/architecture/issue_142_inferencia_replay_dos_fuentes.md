@@ -525,3 +525,140 @@ M frontend/src/styles/app.css
 Se compararon los **95 hashes protegidos** con el inventario inicial: 87 archivos científicos/configuraciones/firmware, siete contratos y el ledger, todos intactos. La cifra anterior de 94 pertenece a §13; el puente web ya versionado en el HEAD recibido explica la diferencia. El ledger conserva **66 eventos, cero intentos activos** y SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`; consumo nuevo cero. También se conserva byte a byte el contenido histórico del informe (§§1–13), el reloj H142-01 y los núcleos de #141. H142-02 mantiene su guarda y sus regresiones. No se alteraron señal RAW, escala analítica, perfiles, modelos, contratos, autorizaciones, firmware, datos o test.
 
 Dictamen de esta adenda: **A/B IMPLEMENTED y TESTED_CPU / TESTED_BROWSER; revisión de UI por el autor pendiente; C NOT_PERFORMED / PENDING_SPECIFIC_GO; DoD integral PARTIAL**. No se acepta la DoD en nombre del autor. No hubo staging, commit, push, PR, merge ni cambios remotos. La siguiente decisión corresponde a la propuesta concreta de §14.5, sin ejecutar inferencia real durante esta entrega.
+
+
+## 15. Adenda de jerarquía visual: señal y pulso primero — 26/10/2026
+
+### 15.1 Base real y alcance de la intervención
+
+El encargo del autor `Prompt_Codex_Issue142_Jerarquia_Visual_Senal_y_Pulso.md` fija el orden de lectura y el alcance de presentación. Base local recibida: rama `feat/issue-142-inferencia-replay-dos-fuentes`, HEAD `3433d21559c6b012482744877923f8e0191e6ad6`, índice y árbol inicialmente limpios. Su padre es `9e2e537eefdb73605baba893be0a6b3df1891c8f`; no se impuso la base histórica ni se verificó sincronización remota. Se conservan literalmente las secciones 1–14.
+
+Antes de editar se copiaron 56 fuentes, scripts, manifiestos e informe a `/tmp/issue142-hierarchy-review/before/`, con inventario de tamaños y SHA-256 en `before-inventory.json`. No había archivos nuevos pendientes. Se verificó la igualdad de las copias; el respaldo excluye secretos, señales y pesos. Otros 125 hashes protegen backend, fuentes/configuraciones científicas, firmware, hooks/productores frontend, contratos y ledger. No se recuperó la implementación descartada ni se modificaron sus autoridades.
+
+La jerarquía es una decisión de diseño del autor pendiente de evaluación de uso. No acredita aptitud clínica, alarmas ni uso en emergencias. La advertencia experimental sigue visible. La evolución de FC/perfil aparece en [el acta de #135](../sprint/issue_135_alcance_recursos_sprint10.md), dentro de #143; esta entrega no implementa sus algoritmos, zonas ni decisiones de compatibilidad.
+
+### 15.2 Antes → después y ubicación de la información
+
+| Antes | Después | Destino de la información | Prueba |
+| --- | --- | --- | --- |
+| Inferencia antes del pulso en ADC/Directo | Pulso → R-R/ADC → picos compactos → inferencia, en DOM y pantalla | Pulso y caducidad visibles; recuentos en desplegable cerrado | SSR `signalHierarchy`, Chrome jerarquía y Directo artificial reciente/caducado |
+| Tarjetas ADC inaplicables en referencia | Análisis prioritario y una explicación breve | MLII/mV y procedencia artificial siguen visibles | Perfil MLII sin lectura ADC; regresiones App |
+| Estadísticas permanentes del parser y gran pie | Archivo identificable, transporte y estado compactos | Información técnica → Archivo e importación; nombre completo desplegable mediante teclado | Metadata SSR; CSV preparado/pausado/EOF, inválido y advertencias en Chrome |
+| Modo, escala y 150 ms sobre la rejilla | Rejilla despejada; modo y escala en controles; reloj en pie del gráfico | Retardo en Visualización; advertencia de cuadrícula y congelación fuera del trazado | Canvas productivo, escala completa, regresiones de playout y congelación |
+| Contexto y diagrama de transporte extensos | Fuente breve junto al título y estado de Directo compacto | Secciones de fuente, continuidad y transporte del diálogo existente | Metadata conservada y diferenciada de mediciones; reloj no cero |
+| Selector largo y varios resultados expandidos | Nombre corto, permiso separado, último recibido e historial cerrado | Configurar análisis e historial retenido; ficha técnica existente | Permisos sin truncar, FCN sin fallback, correlación/EOF e invariancia |
+| `ready` interpretado como acumulación | Preparada / reproduciendo / pausada / finalizada según Replay | Proyección pura; el motor conserva su estado | Ocho nuevas regresiones de presentación y recorridos Chrome |
+| Compresión de los botones del toolbar | Los grupos se redistribuyen sin recortar «20 s» | Controles existentes, con segunda fila cuando hace falta | Revisión de captura y rectángulos de controles frente a ancestros recortadores |
+
+Se conserva un único acceso general a Información técnica, en cabecera. «Ver advertencias» aparece solo ante avisos de importación y abre ese mismo diálogo en la sección pertinente, con foco y retorno al abridor. Los avisos siguen visibles en Replay; no se presentan CSV inválidos como cargas satisfactorias.
+
+Los seis apartados del diálogo agrupan fuente/perfil, importación, adquisición/continuidad, transporte, visualización y análisis/trazabilidad. La frecuencia detectada del archivo, la cadencia del buffer según marcas de muestra y la adquisición nominal declarada tienen procedencias distintas. Se corrige una imprecisión heredada: el intervalo de publicación en Replay puede derivarse del parser. La presencia de una columna no garantiza que cada celda estuviera cumplimentada; se conserva esa limitación explícita sin modificar el parser ni inventar una medición de transporte.
+
+El historial mantiene las entradas originales y el límite del cliente: el contador representa anteriores retenidas, no un total histórico desconocido. Solo el último resultado por llegada queda abierto; no se asocia al cursor como «ritmo actual». Los motivos y la cola incompleta conservan sus identidades. El historial memorizado no se reconstruye por cada frame del cursor ni crea scroll interno; abrirlo no solicita inferencia ni mueve el foco.
+
+### 15.3 Señal, reloj e invariancia
+
+No se alteraron muestras RAW, filtros, amplitudes, umbrales de pulso, criterios R-R, caducidad, `advanceLivePlayout` ni su constante de 150 ms. La escala ADC completa 0–1023 permanece disponible. El cambio geométrico del área de dibujo es de píxeles; X, índices, ticks, ventanas y bindings permanecen iguales.
+
+`ISSUE142_BASELINE_REF=3433d21559c6b012482744877923f8e0191e6ad6 node frontend/src/lib/issue142Mode.test.js` compara App anterior y actual en memoria, con diez productores byte a byte idénticos, HTTP/scheduler artificiales y reloj controlado. Las siete peticiones de tres ejecuciones legítimas (reproducción/EOF/seek), X, ticks, índices, IDs, disponibilidad, resultados y estados son exactamente iguales. SHA-256 de ambas trazas: `d750b3672e6658be3cb4279f6cdff3b38479d70331d38865039293141c3eacc1`. Evidencia: `numerical-before-after.json`; no es inferencia real ni igualdad visual de PNG.
+
+Otro fixture entrega 4.201 muestras ADC con origen 27.000 ms: congelar conserva la instantánea de pulso/trazado mientras la entrada y las dos ventanas analíticas progresan, sin peticiones de modelo. El CSV de reloj original 60.000–71.995 ms conserva sus marcas: Chrome muestra tiempo transcurrido `00:12.0` y eje original 64/68/72 s, con el redondeo visual existente. Relojes generados o ajustados se identifican expresamente y no se llaman originales. El fixture de Directo con recepción controlada pasa de 60 bpm a estimación caducada al cesar las entradas; no se publica en MQTT.
+
+### 15.4 Pruebas efectivamente ejecutadas
+
+| Comprobación | Resultado de esta intervención | Comando / evidencia |
+| --- | --- | --- |
+| Frontend final | 240 PASS; cero fallos, omisiones o cancelaciones | `npm --prefix frontend test`; `frontend-tests.log` |
+| Comparación numérica con base | PASS adicional; 13 tests en la ejecución opcional, doce ya incluidos en la suite | Comando de §15.3; no sumar rondas ni duplicar esos doce |
+| Backend aislado | 37 PASS | `ECG_ISOLATED_TEST=true node --test backend/test/*.test.js` |
+| Puente web | 6 PASS, CPU artificial | `PYTHONDONTWRITEBYTECODE=1 .venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p test_web_replay_bridge.py -v` |
+| Puente #125/#141 | 6 PASS, CPU artificial | Mismo comando con `test_analytical_consumer_bridge.py` |
+| Interacción Chrome | 17 PASS | `checkIssue142Browser.mjs`; `regression-main/browser-results.json` |
+| UX Chrome final | 12 PASS | `checkIssue142UxBrowser.mjs`; `regression-ux-final/ux-browser-results.json` |
+| Jerarquía Chrome final | 10 PASS | `checkIssue142HierarchyBrowser.mjs`; `after-final/hierarchy-browser-results.json` |
+| Lint / build / whitespace | PASS | `npm --prefix frontend run lint`, `npm --prefix frontend run build`, `git diff --check` y archivos nuevos |
+
+Los 240 incluyen 18 controles de composición/metadata, dos de reloj, ocho regresiones nuevas de presentación y dos de App, además de los 210 antecedentes. Los 17 escenarios de interacción se ejecutaron antes del último ajuste de distribución del toolbar y del texto de procedencia; la pasada final de jerarquía/UX sí incorpora ambos. Esos ajustes no modifican hooks, callbacks ni productor de datos. Backend y puentes permanecen idénticos desde su comprobación. No se suman las pasadas intermedias de 237 o de 240.
+
+Entorno: Node v22.23.4, Python 3.12.3, Vite 8.1.3 y Chrome 156.0.8078.47 en Linux. Sin instalar dependencias. Servidores productivos aislados en 4109/5179 y perfil Chrome privado en 9448, sin `.env`, MQTT, capturas personales, pesos, CUDA o test. Los scripts aceptan `--ui=http://127.0.0.1:5179 --api=http://127.0.0.1:4109 --cdp=http://127.0.0.1:9448 --output=<directorio>`; no son otro producto ni requisito para usar los ejemplos normales.
+
+Fallos observados durante la preparación: la revisión de captura encontró el recorte parcial de «20 s», no detectado por la comprobación inicial de desbordamiento de página; se corrigió CSS y se reforzaron las aserciones de rectángulos y solapamientos. La revisión focalizada encontró la etiqueta de publicación derivada descrita en §15.2 y añadió tres regresiones con parser productivo (columna ausente, valor declarado y celda vacía). Los diagnósticos previos del nuevo script correspondían al socket antiguo de StrictMode, selectores trasladados y expectativas de redondeo; se conservaron y no se presentan como pruebas del producto superadas. Un fixture sin `received_at` se completó para comprobar recepción reciente seguida de caducidad. Las pasadas finales no registran excepciones JavaScript no capturadas.
+
+### 15.5 Superficie, accesibilidad y capturas
+
+Lateral de 350 px en escritorio y fullscreen, frente a 400 px en la base equivalente. No se redujo zoom, escala científica ni letra para alcanzar las medidas. Área de trazado en píxeles CSS, misma geometría en claro y oscuro:
+
+| Estado | Viewport | Antes (ancho×alto) | Después (ancho×alto) | Ganancia de altura |
+| --- | --- | --- | --- | --- |
+| Directo vacío | 1649×928 | 1146×525 | 1196×584 | +59 px |
+| ADC preparado | 1649×928 | 1146×380 | 1196×461 | +81 px |
+| ADC reproduciendo | 1649×928 | 1146×375 | 1196×461 | +86 px |
+| Referencia artificial + simulador | 1649×928 | 1146×414 | 1196×456 | +42 px |
+| Referencia artificial + FCN bloqueada | 1649×928 | 1146×414 | 1196×456 | +42 px |
+| Directo vacío | 1366×768 | 863×365 | 913×369 | +4 px |
+| ADC preparado | 1366×768 | 863×142 | 913×249 | +107 px |
+| ADC reproduciendo | 1366×768 | 863×142 | 913×249 | +107 px |
+| Referencia artificial + simulador | 1366×768 | 863×198 | 913×244 | +46 px |
+| Referencia artificial + FCN bloqueada | 1366×768 | 863×198 | 913×244 | +46 px |
+
+El pie ADC pasa de 144 a 79 px a 1649×928 y de 217 a 132 px a 1366×768. El plot ADC reproduciendo se mide observando `rect/clip` del canvas productivo; los estados sin una nueva observación de recorte utilizan el rectángulo medido del canvas y los márgenes reales de `drawMonitor`, con su procedencia indicada. No se confunde superficie exterior con área trazable ni se exige igualdad de píxeles después del redimensionamiento. La segunda fila de herramientas en Directo preserva controles íntegros; no se sacrifica su acceso para maximizar la cifra.
+
+Tamaños comprobados en ambos temas: 1920×1080, 1649×928, 1440×900, 1366×768, 820×720, 390×844 y 320×844 CSS px. 84 observaciones de layout en la pasada final de jerarquía; se verifican los controles ante ancestros que recortan, además del overflow de página. Un único scroll por diálogo, foco Tab/Shift+Tab/Escape y retorno, expansión sin scroll interno del historial y fullscreen comprobados. En pantallas estrechas se admite desplazamiento vertical de página.
+
+Contraste textual computado en las vistas muestreadas: 388 muestras, mínimo oscuro 5,603:1 y claro 4,823:1. El indicador de foco del selector conserva 2 px sólidos y ratios oscuros 13,077/11,815:1 y claros 5,649/6,897:1 respecto a sus fondos; altura muestreada 44 px. El alcance de componentes medido es ese indicador de foco; no se certifican todos los bordes/iconos, menús nativos o lectores de pantalla. Se distinguen los umbrales aplicables de [texto](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) y [componentes](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html); 44 px es una elección de comodidad, no el mínimo universal de [2.5.8](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html). No constituye certificación WCAG ni validación clínica.
+
+**Zoom nativo de Chrome al 200 %: NOT_PERFORMED.** La comprobación de `CSS zoom=2` de la suite UX es una aproximación de distribución y no lo sustituye. Revisión manual del autor y evaluación con usuarios: pendientes.
+
+Hay 20 capturas previas y 20 finales comparables: cinco estados (`live-empty`, `adc-ready`, `adc-playing`, `reference-simulator`, `fcn-blocked`) × dos temas (`dark`, `light`) × dos viewports (`1649x928`, `1366x768`). Bajo `/tmp/issue142-hierarchy-review/`: `before/before-{estado}-{tema}-{viewport}.png` y `after-final/after-{estado}-{tema}-{viewport}.png`. Se conservan capturas adicionales estrechas y de diálogos/UX. `after/` contiene la pasada anterior al arreglo del recorte y no es la evidencia visual definitiva; los diagnósticos de desarrollo quedan identificados por separado. Estos archivos auxiliares no son necesarios para arrancar la aplicación.
+
+### 15.6 Inventario e integridad final
+
+Inventario incremental respecto a `3433d21559c6b012482744877923f8e0191e6ad6`: **19 rutas, quince modificadas y cuatro nuevas**. `A` significa nuevo sin seguimiento; el índice permanece vacío.
+
+```text
+M docs/architecture/issue_142_inferencia_replay_dos_fuentes.md
+M frontend/scripts/checkIssue142Browser.mjs
+A frontend/scripts/checkIssue142HierarchyBrowser.mjs
+M frontend/scripts/checkIssue142UxBrowser.mjs
+M frontend/src/App.jsx
+M frontend/src/components/DataSourceControls.jsx
+M frontend/src/components/EcgMonitor.jsx
+M frontend/src/components/InferencePanel.jsx
+M frontend/src/components/LiveSourceBar.jsx
+M frontend/src/components/StatusPanel.jsx
+M frontend/src/components/TechnicalPanel.jsx
+M frontend/src/lib/inferencePresentation.js
+M frontend/src/lib/inferencePresentation.test.js
+M frontend/src/lib/issue142Mode.test.js
+A frontend/src/lib/monitorPresentation.js
+A frontend/src/lib/monitorPresentation.test.js
+M frontend/src/lib/runTests.js
+A frontend/src/lib/signalHierarchy.test.js
+M frontend/src/styles/app.css
+```
+
+El acumulado respecto a `9679a6a3fd82bfe1e117fe2b4078b09147d19140` es de 44 rutas. `final-inventory.json` registra las rutas incrementales/acumuladas, tamaños y SHA-256 de la entrega y evidencia auxiliar; `incremental.patch` incluye los cuatro archivos nuevos, sin staging. El hash final del informe se conserva externamente para evitar autorreferencia.
+
+Los 125 hashes protegidos coinciden con el inventario inicial. Ledger intacto: 66 eventos, cero intentos activos, SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`; consumo nuevo cero. Hooks, #141, H142-01/H142-02, R4/R6/R7, productores/algoritmos y autoridades permanecen intactos. El informe anterior es prefijo literal de esta entrega. HEAD y rama se mantienen; no se incorporan artefactos privados ni se realiza staging, commit, push, PR, merge o cambio remoto.
+
+### 15.7 Revisión manual y pendiente de C
+
+Arranque habitual, dos terminales desde la raíz del repositorio:
+
+```bash
+cd backend && npm start
+```
+
+```bash
+cd frontend && npm run dev
+```
+
+Abrir `http://localhost:5173` (o la dirección anunciada por Vite). Backend no cambia en esta intervención; si ya está arrancado en la versión actual basta recargar frontend. Los ejemplos están en los controles web; no requieren descargar un CSV de `/tmp` ni otra aplicación.
+
+1. Directo: pulso primero, R-R/ADC y picos debajo; sin señal no aparece 0 bpm. Comprobar «20 s» completo y que la escala ADC completa sigue disponible.
+2. Replay → Capturas/CSV → Probar con datos de ejemplo: cargar ADC sano. Antes de reproducir debe indicar preparada; después verificar pausa/reanudar, ±5 s y velocidades. El pie contiene archivo/transporte, no estadísticas del parser.
+3. Probar los ejemplos con hueco y sin reloj: aviso persistente; «Ver advertencias» abre el detalle. Información técnica debe conservar muestras, columnas, procedencias y objetivo visual de 150 ms, con una sola scrollbar.
+4. Replay → MIT-BIH → ejemplo artificial: configurar explícitamente simulador y abrir historial. Referencia ficticia y resultado A/B permanecen separados. FCN conserva su bloqueo; no hay sustitución automática ni pulso ADC en MLII.
+5. Cambiar tema/fullscreen, desplegar detalles y revisar a 1366×768. Desde el menú real de Chrome poner Zoom 200 %, recorrer controles y diálogos con Tab/Shift+Tab/Escape, comprobar que no se recortan y volver a 100 %. Esta comprobación sigue pendiente del autor.
+
+**UI: READY_FOR_AUTHOR_REVIEW. DoD integral de #142: PARTIAL. C: NOT_PERFORMED / PENDING_SPECIFIC_GO.** Se conserva íntegro el plan de §14.5: aceptar las autoridades aplicables de manifiesto/política, implementar y probar loader/worker con fixtures, y obtener después GO delimitado de lectura/carga/equivalencia. No se ejecutaron las cuatro ventanas/ocho forwards propuestas ni se habilitó ADC; su dictamen de compatibilidad sigue siendo independiente. No se concede aceptación de DoD ni se traslada trabajo automáticamente a otro sprint. Horas humanas reales de esta intervención: NO_REPORTADAS.

@@ -42,6 +42,7 @@ function App() {
   const [presentationMode, setPresentationMode] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
+  const [technicalSection, setTechnicalSection] = useState(null);
   const [now, setNow] = useState(() => Date.now());
 
   const inference = useInferenceService();
@@ -329,6 +330,11 @@ function App() {
     ? activeStream.lastSample.lead
     : "Derivación no confirmada";
   const frozenStatus = visualizationPaused ? frozenAnalysisSnapshot : null;
+  const sourceIdentityLabel = dataSourceMode === "replay"
+    ? activeReplay.replayState.fileName || "Sin archivo seleccionado"
+    : activeStream.lastSample?.session_id
+      ? `Sesión ${activeStream.lastSample.session_id}`
+      : "Dispositivo · sesión aún no identificada";
 
   return (
     <div
@@ -343,7 +349,7 @@ function App() {
         runtimeState={runtimeState}
         onModeChange={handleDataSourceModeChange}
         onOpenCaptures={() => setCaptureDialogOpen(true)}
-        onOpenTechnical={() => setTechnicalDialogOpen(true)}
+        onOpenTechnical={() => { setTechnicalSection(null); setTechnicalDialogOpen(true); }}
         onToggleColorMode={() => setColorMode(colorMode === "light" ? "dark" : "light")}
         onTogglePresentation={togglePresentationMode}
       />
@@ -354,6 +360,7 @@ function App() {
             <div>
               <span className="section-eyebrow">{modeContextLabel}</span>
               <h2 id="signal-workspace-title">Señal ECG</h2>
+              <p className="signal-source-label">{sourceIdentityLabel}</p>
             </div>
             <div className="signal-context" aria-label="Contexto de la señal">
               <span className="context-caution">Uso experimental · no diagnóstico</span>
@@ -410,9 +417,11 @@ function App() {
               onSeek={activeReplay.seekToPercent}
               onSkip={activeReplay.skipByMs}
               onSpeedChange={activeReplay.setSpeed}
+              onOpenImportDetails={() => { setTechnicalSection("import"); setTechnicalDialogOpen(true); }}
             />
           ) : (
             <LiveSourceBar
+              runtimeState={runtimeState}
               connection={activeStream.connection}
               monitorStats={activeStream.monitorStats}
             />
@@ -459,6 +468,10 @@ function App() {
       </AppDialog>
 
       <TechnicalPanel
+        initialSection={technicalSection}
+        scaleMode={scaleMode}
+        windowSeconds={windowSeconds}
+        visualizationPaused={visualizationPaused}
         referenceProfile={referenceProfile}
         example={activeExample}
         sourceKind={replaySource}

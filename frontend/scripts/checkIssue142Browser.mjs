@@ -40,14 +40,15 @@ const waitFor = async (expression, timeout = 10000) => {
   throw new Error(`Timed out: ${expression}\n${await evaluate('document.body.innerText.slice(-2200)')}`);
 };
 const click = async label => { await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(label)} && x.getClientRects().length); if (!b || b.disabled) throw new Error('Button unavailable: '+${JSON.stringify(label)}); b.click(); })()`); await delay(80); };
-const choose = async (selector, value) => { await evaluate(`(() => {const element=document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(element,${JSON.stringify(value)}); element.dispatchEvent(new Event('change',{bubbles:true}));})()`); await delay(100); };
+const choose = async (selector, value) => {
+  if(selector==='[aria-label="Análisis seleccionado"]')await evaluate("document.querySelector('.inference-configuration').open=true"); await evaluate(`(() => {const element=document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(element,${JSON.stringify(value)}); element.dispatchEvent(new Event('change',{bubbles:true}));})()`); await delay(100); };
 const seek = async value => { await evaluate(`(() => {const element=document.querySelector('.replay-timeline input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(element,${JSON.stringify(String(value))}); element.dispatchEvent(new Event('input',{bubbles:true})); element.dispatchEvent(new Event('change',{bubbles:true}));})()`); await delay(180); };
-const panel = () => evaluate("document.querySelector('.inference-panel').innerText");
+const panel = async () => { await evaluate("document.querySelectorAll('.inference-history').forEach(e=>e.open=true)"); return evaluate("document.querySelector('.inference-panel').innerText"); };
 const load = async id => {
   await click('Probar con datos de ejemplo'); await waitFor(`document.querySelector('.example-selector select option[value="${id}"]') && !document.querySelector('.example-selector select').disabled`);
   await choose('.example-selector select', id); await click('Cargar ejemplo');
   await waitFor("!document.querySelector('.examples-dialog').open", 15000);
-  await waitFor("document.querySelector('.replay-state-line')?.innerText.includes('Preparado')");
+  await waitFor("document.querySelector('.replay-source-status')?.innerText.includes('Preparado')");
 };
 const screenshot = async name => { const shot = await send('Page.captureScreenshot', { format: 'png' }); await fs.writeFile(path.join(output, `${name}.png`), Buffer.from(shot.data, 'base64')); };
 const check = async (name, run) => { await run(); checks.push({ name, result: 'PASS' }); console.log(`PASS ${name}`); };
@@ -64,7 +65,7 @@ try {
   await check('reference_visible_controls_adapter_consumer_http_result', async () => {
     await click('Replay'); await click('MIT-BIH'); await load('reference-201');
     await click('2×'); await click('Reproducir');
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')", 12000);
+    await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')", 12000);
     await click('Pausar');
     const text = await panel(); assert.match(text, /0,00–10,00 s/); assert.match(text, /Referencia de prueba\nN — etiqueta ficticia/);
     assert.match(text, /Salida del simulador\nResultado de prueba A/);
@@ -93,7 +94,7 @@ try {
     within(await cursor(), before + 5000);
     await click('Pausar'); const paused = await cursor(); await delay(150); assert.equal(await cursor(), paused);
     await click('Reanudar'); await delay(150); assert.ok(await cursor() > paused);
-    await click('2×'); await seek(99.96); await waitFor("document.querySelector('.replay-state-line').innerText.includes('Finalizado')");
+    await click('2×'); await seek(99.96); await waitFor("document.querySelector('.replay-source-status').innerText.includes('Finalizado')");
     assert.equal(await cursor(), 25000);
     await click('Reiniciar'); assert.equal(await cursor(), 0);
     assert.equal(await evaluate("document.querySelectorAll('.interval-result').length"), 0);
@@ -112,7 +113,7 @@ try {
     await seek(100); await waitFor("document.querySelectorAll('.interval-result').length === 3");
     before = await generation(); text = await panel(); await click('Replay');
     assert.equal(await generation(), before); assert.equal(await panel(), text);
-    assert.match(await evaluate("document.querySelector('.replay-state-line').innerText"), /Finalizado/);
+    assert.match(await evaluate("document.querySelector('.replay-source-status').innerText"), /Finalizado/);
   });
   await check('active_mode_preserves_pending_HTTP_and_real_mode_change_invalidates', async () => {
     await click('Reiniciar');
@@ -124,12 +125,12 @@ try {
     const before = await evaluate("document.querySelector('.inference-technical-grid').textContent");
     await click('Replay'); assert.equal(await evaluate("document.querySelector('.inference-technical-grid').textContent"), before);
     await send('Fetch.continueRequest', { requestId: held.params.requestId }); await send('Fetch.disable');
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+    await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')");
     const replayGeneration = await evaluate("document.querySelector('.inference-technical-grid').textContent");
     await click('Directo'); assert.equal(await evaluate("document.querySelectorAll('.interval-result').length"), 0);
     const live = await evaluate("document.querySelector('.inference-technical-grid').textContent"); assert.notEqual(live, replayGeneration);
     await click('Directo'); assert.equal(await evaluate("document.querySelector('.inference-technical-grid').textContent"), live);
-    await click('Replay'); await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+    await click('Replay'); await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')");
   });
   await check('seek_eof_tail_and_restart', async () => {
     await seek(100); await waitFor("document.querySelectorAll('.interval-result').length === 3");
@@ -148,10 +149,10 @@ try {
     assert.match(original, /reference-v1\/202/);
     assert.equal(metadata, 'sha256:' + createHash('sha256').update(original).digest('hex'), 'structured fingerprint preserves complete original 202 source identity');
     await choose('[aria-label="Análisis seleccionado"]', 'fcn-wang-seed42');
-    await seek(50); await waitFor("document.querySelector('.inference-panel').innerText.includes('modelo pendiente de habilitación') && document.querySelectorAll('.interval-result').length > 0");
+    await seek(50); await waitFor("document.querySelector('.inference-panel').textContent.includes('modelo pendiente de habilitación') && document.querySelectorAll('.interval-result').length > 0");
     assert.doesNotMatch(await panel(), /Resultado de prueba [AB]/);
     await choose('[aria-label="Análisis seleccionado"]', 'fixture-v1'); await seek(100);
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+    await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')");
   });
   await check('adc_csv_example_no_reference_profile_abstention', async () => {
     await click('Capturas / CSV'); await load('adc-clean'); await seek(100);
@@ -161,7 +162,7 @@ try {
     await screenshot('adc-dark-1649');
   });
   await check('source_switch_both_directions_and_live_roundtrip', async () => {
-    await click('MIT-BIH'); await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+    await click('MIT-BIH'); await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')");
     assert.doesNotMatch(await panel(), /Fuente pendiente de autorización/);
     await click('Capturas / CSV'); await waitFor("document.querySelectorAll('.interval-result').length >= 2");
     assert.doesNotMatch(await panel(), /Fuente pendiente de autorización/);
@@ -170,8 +171,8 @@ try {
     assert.equal(await evaluate("document.querySelector('.replay-timeline').innerText"), time);
   });
   await check('gap_missing_clock_and_EOF_states', async () => {
-    await load('adc-gap'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('faltan datos')");
-    await load('adc-no-clock'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('No se puede verificar el tiempo original')");
+    await load('adc-gap'); await seek(100); await waitFor("document.querySelector('.inference-panel').textContent.includes('faltan datos')");
+    await load('adc-no-clock'); await seek(100); await waitFor("document.querySelector('.inference-panel').textContent.includes('No se puede verificar el tiempo original')");
     assert.doesNotMatch(await panel(), /Resultado de prueba [AB]/);
   });
   await check('invalid_csv_no_false_success_then_valid_recovery', async () => {
@@ -183,13 +184,13 @@ try {
   await check('network_failure_recovery_keeps_visual_replay', async () => {
     await send('Network.setBlockedURLs', { urls: [`${api}/api/inference/*`] });
     await seek(100); await waitFor("document.querySelector('.inference-service-state').innerText.includes('No se puede conectar')");
-    assert.match(await evaluate("document.querySelector('.replay-state-line').innerText"), /Finalizado/);
+    assert.match(await evaluate("document.querySelector('.replay-source-status').innerText"), /Finalizado/);
     await send('Network.setBlockedURLs', { urls: [] }); await click('Reintentar conexión');
     await waitFor("document.querySelector('.inference-service-state').innerText.includes('Servicio de análisis disponible')");
     await seek(50); await waitFor("document.querySelectorAll('.interval-result').length >= 1");
   });
   await click('MIT-BIH'); await load('reference-201'); await seek(100);
-  await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+  await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')");
   await check('late_response_after_source_change_is_discarded', async () => {
     await click('Reiniciar');
     const start = events.length;
@@ -203,16 +204,16 @@ try {
     try { await send('Fetch.continueRequest', { requestId: paused.params.requestId }); } catch { /* source reset may have cancelled transport */ }
     await send('Fetch.disable'); await delay(250);
     assert.doesNotMatch(await panel(), /Resultado de prueba [AB]/);
-    await click('MIT-BIH'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+    await click('MIT-BIH'); await seek(100); await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')");
   });
   await check('cancelled_CSV_load_does_not_revive_after_mode_switch', async () => {
     await click('Capturas / CSV');
     await evaluate(`(() => {const transfer=new DataTransfer();const file=new File(['value,time_ms\\n510,0\\n511,5'],'cancelled-artificial.csv',{type:'text/csv'});file.text=()=>new Promise(resolve=>{window.__issue142ResolveCsv=resolve});transfer.items.add(file);const input=document.querySelector('input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-    await waitFor("document.querySelector('.replay-state-line')?.innerText.includes('Validando') || document.body.innerText.includes('Leyendo captura CSV')");
+    await waitFor("document.querySelector('.replay-source-status')?.innerText.includes('Validando') || document.body.innerText.includes('Leyendo captura CSV')");
     await click('Directo');
     await evaluate(`window.__issue142ResolveCsv('value,time_ms\\n510,0\\n511,5')`);await delay(150);await click('Replay');
     assert.doesNotMatch(await evaluate('document.body.innerText'), /Captura preparada|Captura cargada correctamente/);
-    await click('MIT-BIH'); await seek(100);await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+    await click('MIT-BIH'); await seek(100);await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba A')");
   });
   await check('visual_controls_do_not_change_results', async () => {
     const before = await panel();

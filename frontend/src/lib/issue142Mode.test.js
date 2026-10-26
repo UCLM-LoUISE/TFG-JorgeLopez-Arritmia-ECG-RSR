@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { transformSync } from "rolldown/utils";
 
@@ -11,9 +13,9 @@ const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source
 const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
   .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
 
-async function productionUrl(relativePath, { jsx = false, bindings = {} } = {}) {
+async function productionUrl(relativePath, { jsx = false, bindings = {}, sourceText } = {}) {
   const url = new URL(relativePath, import.meta.url);
-  let source = await readFile(url, "utf8");
+  let source = sourceText ?? await readFile(url, "utf8");
   source = source.replace(/^import\s+["'][^"']+\.css["'];?\s*$/gm, "");
   if (jsx) {
     const transformed = transformSync(url.pathname, source, {
@@ -48,12 +50,13 @@ const headerUrl = await productionUrl("../components/AppHeader.jsx", { jsx: true
 } });
 const { AppHeader } = await import(headerUrl);
 AppHeader.fixtureName = "AppHeader";
-const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: {
+const appBindings = {
   "./components/AppHeader": headerUrl,
   "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
   "./hooks/useEcgWebSocket": webSocketUrl,
   "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl
-} });
+};
+const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: appBindings });
 const { default: App } = await import(appUrl);
 const equalDeps = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
   a.every((value, index) => Object.is(value, b[index]));
@@ -189,7 +192,7 @@ function inferenceResponse(request) {
       predicted_class: ready ? "FIXTURE_A" : null, technical_label: ready ? "FIXTURE_A" : null, scores: null } };
 }
 
-function platform({ holdInference = false, holdExample = false } = {}) {
+function platform({ holdInference = false, holdExample = false, fixedClock = false } = {}) {
   const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [];
   let timer = 0, now = 0;
   const set = (name, value) => {
@@ -197,6 +200,13 @@ function platform({ holdInference = false, holdExample = false } = {}) {
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
   };
   set("performance", { now: () => now });
+  if (fixedClock) {
+    const OriginalDate = Date;
+    set("Date", class extends OriginalDate {
+      constructor(...args) { super(...(args.length ? args : [1800000000000 + now])); }
+      static now() { return 1800000000000 + now; }
+    });
+  }
   set("window", { setInterval: () => ++timer, clearInterval() {}, setTimeout, clearTimeout,
     requestAnimationFrame(callback) { const id = ++timer; rafs.set(id, callback); return id; },
     cancelAnimationFrame(id) { rafs.delete(id); }, addEventListener() {}, removeEventListener() {} });
@@ -394,3 +404,151 @@ test("#142 presentation controls and clear-view preserve numerical input, bindin
     assert.equal(inference(app).state.generation, original.state.generation);
   } finally { app.unmount(); fake.restore(); }
 });
+
+async function numericalReplayTrace(Component) {
+  const fake = platform({ fixedClock: true }), app = hookHarness(Component);
+  try {
+    await readyReference(app);
+    transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    transport(app).onPause(); app.flush();
+    const beforeDecoration = structuredClone({ requests: fake.requests.map(item => item.request),
+      state: inference(app).state, analytical: app.props("InferencePanel").analyticalState, replay: transport(app).replayState });
+    for (const seconds of [5, 8, 10, 20]) { app.props("EcgToolbar").onWindowChange(seconds); app.flush(); }
+    for (const scale of ["full", "auto"]) { app.props("EcgToolbar").onScaleModeChange(scale); app.flush(); }
+    app.props("EcgToolbar").onToggleGrid(); app.flush();
+    app.props("AppHeader").onToggleColorMode(); app.flush();
+    await app.props("AppHeader").onTogglePresentation(); app.flush();
+    await app.props("AppHeader").onTogglePresentation(); app.flush();
+    app.props("AppHeader").onOpenTechnical(); app.flush();
+    app.props("TechnicalPanel").onClose(); app.flush();
+    app.props("EcgToolbar").onClear(); app.flush();
+    assert.equal(app.props("EcgMonitor").sampleBufferRef.current.length, 0);
+    assert.deepEqual({ requests: fake.requests.map(item => item.request), state: inference(app).state,
+      analytical: app.props("InferencePanel").analyticalState, replay: transport(app).replayState }, beforeDecoration);
+    transport(app).onPlay(); app.flush(); advance(fake, app, 13000); await settle(app);
+    const atEof = structuredClone({ state: inference(app).state, analytical: app.props("InferencePanel").analyticalState });
+    assert.equal(transport(app).replayState.status, "finished");
+    assert.equal(atEof.state.results.length, 3);
+    transport(app).onSeek(50); app.flush(); await settle(app);
+    const afterSeek = structuredClone({ state: inference(app).state, analytical: app.props("InferencePanel").analyticalState });
+    app.clickMode("replay");
+    assert.deepEqual(inference(app).state, afterSeek.state);
+    transport(app).onSeek(100); app.flush(); await settle(app);
+    return structuredClone({ beforeDecoration, atEof, afterSeek, finalState: inference(app).state,
+      finalAnalytical: app.props("InferencePanel").analyticalState, requests: fake.requests.map(item => item.request) });
+  } finally { app.unmount(); fake.restore(); }
+}
+
+test("#142 hierarchy visual changes preserve exact original X ticks indices IDs and availability through EOF and seek", async () => {
+  const trace = await numericalReplayTrace(App);
+  assert.ok(trace.requests.length > 4);
+  for (const { window } of trace.requests) {
+    assert.equal(window.source_ref, "issue142-mode-artificial:201");
+    assert.equal(window.start_tick % 3600, 0);
+    assert.equal(window.end_tick - window.start_tick, 3600);
+    assert.deepEqual(window.samples.time_ticks, window.samples.source_indices);
+    if (window.availability === "ready") {
+      assert.equal(window.X.length, 3600);
+      assert.deepEqual(window.X, window.samples.values);
+      window.X.forEach((value, index) => assert.equal(value, ((window.start_tick + index) % 17) / 17 - 0.5));
+    } else {
+      assert.equal(window.reason_code, "insufficient_data");
+      assert.equal(window.X, null);
+      assert.equal(window.end_tick, 10800);
+    }
+  }
+});
+
+test("#142 hierarchy Directo visual freeze preserves incoming ADC and analytical progression at a nonzero clock origin", async () => {
+  const fake = platform({ fixedClock: true }), app = hookHarness(App);
+  const { createEcgIngestion } = await import("./ecgIngestion.js");
+  let ingress;
+  try {
+    await settle(app);
+    const stream = globalThis[KEY].stream, windows = [];
+    stream.sampleBufferRef.current = [];
+    ingress = createEcgIngestion({ sourceId: "artificial-live-hierarchy", bufferRef: stream.sampleBufferRef,
+      onWindow(window) { windows.push(window); globalThis[KEY].liveOptions.onWindow(window); } });
+    let received = 0;
+    function feed(start, end) {
+      const samples = Array.from({ length: end - start }, (_, offset) => {
+        const index = start + offset;
+        return { type: "ecg_sample", value: 450 + index % 17, sample_index: index, time_ms: 27000 + index * 5,
+          source: "A0", lead: "unknown", acquisition_sampling_rate_hz: 200 };
+      });
+      const result = ingress.ingestMessage({ type: "ecg_batch", device_id: "ARTIFICIAL-HIERARCHY", session_id: "artificial-nonzero-origin", samples });
+      received += samples.length;
+      stream.sampleCount = received;
+      stream.lastSample = stream.sampleBufferRef.current.at(-1);
+      stream.analyticalState = result.analysis;
+      stream.monitorStats = { receivedCount: received, bufferCount: stream.sampleBufferRef.current.length, lastReceivedAt: Date.now() };
+      stream.connection = { websocketConnected: true, mqttConnected: true };
+      app.flush();
+    }
+    feed(0, 1001);
+    const before = structuredClone({ visible: app.props("StatusPanel").lastSample,
+      pulse: app.props("StatusPanel").pulseEstimate, generation: inference(app).state.generation });
+    app.props("EcgToolbar").onToggleVisualization(); app.flush();
+    assert.equal(app.props("EcgMonitor").visualizationPaused, true);
+    feed(1001, 4201);
+    assert.equal(app.props("EcgMonitor").sampleBufferRef.current.length, 4201);
+    assert.deepEqual(app.props("StatusPanel").lastSample, before.visible);
+    assert.deepEqual(app.props("StatusPanel").pulseEstimate, before.pulse);
+    assert.equal(app.props("InferencePanel").analyticalState.total_samples_received, 4201);
+    assert.equal(inference(app).state.generation, before.generation);
+    assert.equal(windows.length, 2); assert.equal(inference(app).state.results.length, 2);
+    assert.equal(fake.requests.length, 0, "live ADC is not sent to a model");
+    for (const [ordinal, window] of windows.entries()) {
+      assert.equal(window.start_tick, 27000 + ordinal * 10000);
+      assert.equal(window.end_tick, 37000 + ordinal * 10000);
+      assert.equal(window.availability, "ready"); assert.equal(window.expected, null);
+      assert.deepEqual(window.samples.time_ticks, Array.from({ length: 2000 }, (_, index) => window.start_tick + index * 5));
+      assert.deepEqual(window.samples.source_indices, Array.from({ length: 2000 }, (_, index) => ordinal * 2000 + index));
+      assert.deepEqual(window.X, Array.from({ length: 2000 }, (_, index) => 450 + (ordinal * 2000 + index) % 17));
+    }
+    app.props("EcgToolbar").onToggleVisualization(); app.flush();
+    assert.equal(app.props("EcgMonitor").visualizationPaused, false);
+    assert.equal(app.props("StatusPanel").lastSample.time_ms, 48000);
+    assert.equal(inference(app).state.generation, before.generation);
+    assert.equal(fake.requests.length, 0);
+  } finally { ingress?.dispose(); app.unmount(); fake.restore(); }
+});
+
+// Optional reproducible baseline comparison: normal tests need neither Git
+// history nor an evidence output directory. Running this file with the explicit
+// ref below executes both App sources in memory against identical producers.
+// ISSUE142_BASELINE_REF=3433d21559c6b012482744877923f8e0191e6ad6 node frontend/src/lib/issue142Mode.test.js
+if (process.env.ISSUE142_BASELINE_REF) {
+  test("#142 hierarchy baseline App versus working App have byte-identical numerical requests and analytical states", async () => {
+    const baselineRef = process.env.ISSUE142_BASELINE_REF;
+    assert.match(baselineRef, /^[a-f0-9]{40}$/);
+    const root = new URL("../../..", import.meta.url).pathname;
+    const gitSource = relative => execFileSync("git", ["show", `${baselineRef}:${relative}`], { cwd: root, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 });
+    const digest = value => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
+    const producers = ["hooks/useEcgCapture.js", "hooks/useEcgReplay.js", "hooks/useReferenceReplay.js", "hooks/useInferenceService.js",
+      "lib/referenceReplay.js", "lib/ecgIngestion.js", "lib/analyticalConsumer.js", "lib/inferenceClient.js", "lib/ecgCsv.js", "lib/ecgPulse.js"];
+    const producerHashes = {};
+    for (const file of producers) {
+      const relative = `frontend/src/${file}`, current = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+      assert.equal(current, gitSource(relative), `${relative}: this comparison assumes unchanged producers`);
+      producerHashes[relative] = digest(current);
+    }
+    const baselineSource = gitSource("frontend/src/App.jsx");
+    const baselineUrl = await productionUrl("../App.jsx", { jsx: true, bindings: appBindings, sourceText: baselineSource });
+    const { default: BaselineApp } = await import(baselineUrl);
+    const before = await numericalReplayTrace(BaselineApp), after = await numericalReplayTrace(App);
+    assert.deepEqual(after, before);
+    const path = "/tmp/issue142-hierarchy-review/numerical-before-after.json";
+    await mkdir("/tmp/issue142-hierarchy-review", { recursive: true });
+    const report = { baseline_ref: baselineRef, evidence: "Artificial CPU App/hook harness; HTTP replies and scheduler simulated; not browser or real inference",
+      result: "PASS", before_app_sha256: digest(baselineSource), after_app_sha256: digest(await readFile(new URL("../App.jsx", import.meta.url), "utf8")),
+      unchanged_producer_hashes: producerHashes, fixed_epoch_ms: 1800000000000, fixture: "issue142-mode-artificial:201",
+      compared: ["full requests", "X", "ticks", "source indices", "window IDs", "availability", "results", "analytical states", "Replay state"],
+      request_count: after.requests.length, before_trace_sha256: digest(before), after_trace_sha256: digest(after),
+      windows: after.requests.map(request => ({ request_id: request.request_id, execution_id: request.window.execution_id,
+        window_id_sha256: digest(request.window.window_id), start_tick: request.window.start_tick, end_tick: request.window.end_tick,
+        availability: request.window.availability, reason_code: request.window.reason_code, samples: request.window.samples.values.length,
+        X_sha256: digest(request.window.X), ticks_sha256: digest(request.window.samples.time_ticks), indices_sha256: digest(request.window.samples.source_indices) })) };
+    await writeFile(path, `${JSON.stringify(report, null, 2)}\n`);
+  });
+}

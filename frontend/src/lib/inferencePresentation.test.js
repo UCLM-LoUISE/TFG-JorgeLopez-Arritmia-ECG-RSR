@@ -99,7 +99,7 @@ test("#142 UX no-source and live states do not request Replay in Directo", () =>
 
 test("#142 UX pending requests and invalid clock remain explicit", () => {
   const ctx = context(); ctx.inference.state.pending = 1;
-  assert.match(analysisPresentation(ctx).interval, /esperando resultado/);
+  assert.equal(analysisPresentation(ctx).interval, "Esperando el resultado de un intervalo disponible");
   ctx.analyticalState.reason_code = "invalid_data";
   assert.match(analysisPresentation(ctx).interval, /No se puede verificar el tiempo original/);
   ctx.inference.serviceState.status = "loading";
@@ -202,14 +202,16 @@ test("#142 UX production panel contains readable technical result and no raw JSO
   assert.doesNotMatch(html, /Predicción: AFIB/);
 });
 
-test("#142 UX production panel bounds initial cards to three and offers the existing retained history", () => {
+test("#142 UX production panel shows one last arrival and keeps every previous retained interval", () => {
   const ctx = context();
   ctx.inference.state.results = Array.from({ length: 5 }, (_, i) => entry({ window: { ...window, window_id: `window-${i}`, start_tick: i * 3600, end_tick: (i + 1) * 3600 } }));
   const before = JSON.stringify(ctx); freeze(ctx);
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   const [visible, history] = html.split('<details class="inference-history">');
-  assert.equal((visible.match(/class="interval-result"/g) || []).length, 3);
-  assert.equal((history.match(/class="interval-result"/g) || []).length, 2);
+  assert.equal((visible.match(/class="interval-result"/g) || []).length, 1);
+  assert.equal((history.match(/class="interval-result"/g) || []).length, 4);
+  assert.match(visible, /data-window-id="window-4"/);
+  assert.match(history, /Historial de intervalos \(4\)/);
   assert.match(html, /por orden de llegada/); assert.equal(JSON.stringify(ctx), before);
 });
 
@@ -251,4 +253,108 @@ test("#142 UX display source cache follows changed provenance CSV and reference 
   assert.equal(intervalPresentation(entry(), { example: changed, models }).expected.label, "Referencia de prueba");
   changed.fragments[0].signal.identity.source_id = "other-original-source";
   assert.equal(intervalPresentation(entry(), { example: changed, models }).expected.label, "Referencia anotada");
+});
+
+test("#142 hierarchy Replay ready with zero played samples is prepared, never accumulating", () => {
+  for (const referenceProfile of [false, true]) {
+    const ctx = context({ referenceProfile, sampleCount: 0, replayState: { status: "ready", loadedCount: 5000, playedCount: 0, currentTimeMs: 0 },
+      analyticalState: { reason_code: "reset", total_samples_received: 0 } });
+    ctx.inference.state.results = [];
+    assert.equal(analysisPresentation(ctx).interval, `${referenceProfile ? "Referencia" : "Captura"} preparada. Pulsa Reproducir`);
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    assert.doesNotMatch(html, /Acumulando|Reuniendo muestras/);
+  }
+});
+
+test("#142 hierarchy Replay loading playing paused finished have explicit distinct summaries", () => {
+  const ctx = context({ replayState: { status: "loading", loadedCount: 0 }, analyticalState: { reason_code: "warming_up" } });
+  ctx.inference.state.results = [];
+  assert.equal(analysisPresentation(ctx).interval, "Preparando captura o referencia");
+  ctx.replayState = { status: "playing", loadedCount: 5000, playedCount: 100 };
+  assert.equal(analysisPresentation(ctx).interval, "Reuniendo muestras para el primer intervalo de 10 s");
+  ctx.replayState.status = "paused";
+  assert.equal(analysisPresentation(ctx).interval, "Reproducción pausada. Intervalo todavía incompleto");
+  ctx.replayState.status = "finished";
+  assert.equal(analysisPresentation(ctx).interval, "Reproducción finalizada");
+  ctx.analyticalState.reason_code = "insufficient_data";
+  assert.equal(analysisPresentation(ctx).interval, "Reproducción finalizada. El intervalo final está incompleto");
+});
+
+test("#142 hierarchy data and load errors precede generic playback or pending messages", () => {
+  const ctx = context({ replayState: { status: "playing", loadedCount: 5000 }, analyticalState: { reason_code: "invalid_data" } });
+  ctx.inference.state.results = [];
+  ctx.inference.state.pending = 1;
+  assert.match(analysisPresentation(ctx).interval, /No se puede verificar el tiempo original/);
+  ctx.analyticalState.reason_code = "gap";
+  assert.match(analysisPresentation(ctx).interval, /faltan datos/);
+  ctx.replayState.status = "error"; ctx.replayState.error = "CSV no válido";
+  assert.match(analysisPresentation(ctx).interval, /No se pudo preparar/);
+  assert.doesNotMatch(analysisPresentation(ctx).interval, /Pulsa Reproducir|Reuniendo muestras/);
+});
+
+test("#142 hierarchy old results remain visible with a current invalid clock or paused state", () => {
+  const ctx = context({ replayState: { status: "paused", loadedCount: 9000 }, analyticalState: { pending_sample_count: 0 } });
+  let html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.match(html, /Reproducción pausada/); assert.doesNotMatch(html, /Intervalo todavía incompleto/);
+  assert.match(html, /Resultado de prueba A/);
+  ctx.analyticalState.pending_sample_count = 32;
+  html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.match(html, /Intervalo todavía incompleto/);
+  ctx.analyticalState.reason_code = "invalid_data";
+  html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.match(html, /No se puede verificar el tiempo original/); assert.match(html, /Resultado de prueba A/);
+});
+
+test("#142 hierarchy selected name and permission stay outside closed configuration and option text", () => {
+  const ctx = context(); ctx.inference.modelId = models[1].id;
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const [main, configuration] = html.split('<details class="inference-configuration">');
+  assert.match(main, /class="inference-model-name">FCN-Wang/);
+  assert.match(main, /class="inference-model-permission">Pendiente de habilitación/);
+  assert.match(configuration, /<summary>Configurar análisis<\/summary>/);
+  const options = [...configuration.matchAll(/<option[^>]*>(.*?)<\/option>/g)].map(match => match[1]);
+  assert.deepEqual(options, ["Simulador de integración", "FCN-Wang"]);
+  assert.doesNotMatch(html, /<details[^>]*\bopen(?:>|=| )/);
+  const before = JSON.stringify(ctx); freeze(ctx);
+  renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.equal(JSON.stringify(ctx), before);
+});
+
+test("#142 hierarchy missing capabilities keep known selected name without granting authorization", () => {
+  const ctx = context(); ctx.inference.modelId = models[1].id;
+  ctx.inference.serviceState = { status: "backend_unavailable", capabilities: null };
+  const view = analysisPresentation(ctx);
+  assert.equal(view.model.name, "FCN-Wang"); assert.equal(view.model.permission, "unchecked");
+  assert.equal(view.model.permissionLabel, "Permiso sin comprobar");
+  assert.equal(view.simulatorId, null);
+  assert.match(renderToStaticMarkup(React.createElement(InferencePanel, ctx)), /No se puede conectar/);
+});
+
+test("#142 hierarchy latest means arrival, all previous reasons bindings and nonzero times retained", () => {
+  const ctx = context();
+  const details = ["queue_full", "timeout", "response_identity_mismatch"];
+  ctx.inference.state.results = details.map((detail_code, index) => entry({
+    window: { ...window, window_id: `original-${index}`, start_tick: (50 - index * 10) * 1000,
+      end_tick: (60 - index * 10) * 1000, ticks_per_second: 1000 },
+    result: { status: "unavailable", reason_code: "inference_error", detail_code }
+  }));
+  const before = JSON.stringify(ctx); freeze(ctx);
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const [latest, history] = html.split('<details class="inference-history">');
+  assert.match(latest, /30,00–40,00 s/); assert.match(latest, /original-2/);
+  assert.doesNotMatch(latest, /original-0|original-1/);
+  assert.match(history, /40,00–50,00 s/); assert.match(history, /50,00–60,00 s/);
+  assert.match(history, /Tiempo de respuesta agotado/); assert.match(history, /Cola llena/);
+  assert.match(latest, /Respuesta descartada/);
+  assert.equal(JSON.stringify(ctx), before);
+});
+
+test("#142 hierarchy long unknown model name remains complete outside the select and distinct from permission", () => {
+  const label = "Modelo experimental de integración con nombre descriptivo largo";
+  const ctx = context(); ctx.inference.modelId = "long-model";
+  ctx.inference.serviceState.capabilities = { models: [{ id: "long-model", kind: "real", authorized: false, label }] };
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const [main] = html.split('<details class="inference-configuration">');
+  assert.ok(main.includes(label)); assert.match(main, /Pendiente de habilitación/);
+  assert.doesNotMatch(main, /long-model/);
 });
