@@ -19,6 +19,7 @@ function validateExamples(payload) {
 
 function validateDevelopment(payload) {
   if (!payload || payload.kind !== "development" || typeof payload.authorized !== "boolean" ||
+    (payload.expires_at != null && (typeof payload.expires_at !== "string" || !Number.isFinite(Date.parse(payload.expires_at)))) ||
     !Array.isArray(payload.records) || payload.records.length > 100 || payload.records.some(record => !record ||
       typeof record.record_id !== "string" || !/^\d{3}$/.test(record.record_id) || !["train", "validation"].includes(record.split) ||
       !Number.isSafeInteger(record.start_tick) || !Number.isSafeInteger(record.end_tick) ||
@@ -50,6 +51,7 @@ function catalogError(error, development = false) {
 export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample, onLoadDevelopment,
   onCancelPendingLoad, example, loading }) {
   const [open, setOpen] = useState(false);
+  const [dialogKind, setDialogKind] = useState("examples");
   const [catalog, setCatalog] = useState({ status: "unqueried", items: [], error: null });
   const [development, setDevelopment] = useState({ status: "unqueried", data: null, error: null });
   const [selections, setSelections] = useState({ capture: EMPTY_SELECTION, reference: EMPTY_SELECTION });
@@ -153,7 +155,7 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
       pendingLoadRef.current = null;
       setLoadState(null);
       if (outcome?.status === "loaded") setOpen(false);
-      else if (outcome?.status !== "stale") setLoadError("No se pudo cargar la selección. Comprueba su disponibilidad y vuelve a intentarlo.");
+      else if (outcome?.status !== "stale") setLoadError(typeof outcome?.error === "string" ? outcome.error : "No se pudo cargar la selección. Comprueba su disponibilidad y vuelve a intentarlo.");
     } catch {
       if (current()) {
         pendingLoadRef.current = null;
@@ -163,6 +165,7 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
     }
   }
 
+  const chosenRecord = development.data?.records.find(item => recordKey(item) === recordSelection.id);
   const selected = selections[sourceKind];
   const examples = catalog.items.filter(item => item.kind === sourceKind);
   const querying = catalog.status === "loading" || (sourceKind === "reference" && development.status === "loading");
@@ -184,16 +187,24 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
             aria-pressed={sourceKind === "reference"} onClick={() => changeSource("reference")}>MIT-BIH</button>
         </div>
         <span className="replay-profile">{sourceKind === "reference" ? "Referencia MLII · mV · 360 Hz" : "Capturas A0 · ADC crudo"}</span>
-        <button className="tool-button replay-example-action" type="button" onClick={() => setOpen(true)}>
+        {sourceKind === "reference" && <button className="tool-button replay-real-action" type="button"
+          onClick={() => { setDialogKind("development"); setOpen(true); }}>Registros reales de desarrollo</button>}
+        <button className="tool-button replay-example-action" type="button" onClick={() => { setDialogKind("examples"); setOpen(true); }}>
           Probar con datos de ejemplo
         </button>
-        {example && <p className="artificial-source-notice" role="status">
+        {example?.manifest?.artificial === true && <p className="artificial-source-notice" role="status">
           <strong>Datos artificiales · prueba de integración</strong>
           <span>{example.manifest?.label || example.label || "Ejemplo reproducible"}</span>
         </p>}
+        {example?.manifest?.artificial === false && <p className="artificial-source-notice real-source-notice" role="status">
+          <strong>MIT-BIH original · {example.fragments?.[0]?.signal?.identity?.record_id} · {example.manifest.split}</strong>
+          <span>MLII · mV · 360 Hz · Fragmento autorizado: 0–20 s</span>
+        </p>}
       </section>
-      <AppDialog open={open} onClose={close} className="examples-dialog" eyebrow="Pruebas de integración" title="Datos de ejemplo">
-        <p className="dialog-introduction">Señales artificiales para probar la aplicación. No son ECG clínicos ni se guardan en tus capturas. Cargar un ejemplo conserva el análisis seleccionado.</p>
+      <AppDialog open={open} onClose={close} className="examples-dialog"
+        eyebrow={dialogKind === "development" ? "Replay de desarrollo" : "Pruebas de integración"}
+        title={dialogKind === "development" ? "Registros reales de desarrollo" : "Datos de ejemplo"}>
+        {dialogKind === "examples" && <><p className="dialog-introduction">Señales artificiales para probar la aplicación. No son ECG clínicos ni se guardan en tus capturas. Cargar un ejemplo conserva el análisis seleccionado.</p>
         <section aria-label="Ejemplos artificiales">
           <p className="catalog-status" role="status">{catalog.status === "loading" ? "Consultando la lista de ejemplos…"
             : catalog.status === "ready" ? `${examples.length} ejemplos disponibles para esta fuente.` : ""}</p>
@@ -217,10 +228,10 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
             </button>
           </div>
           <p className="catalog-help">Actualiza los ejemplos y su disponibilidad; no modifica la reproducción.</p>
-        </section>
+        </section></>}
         {loadError && <p className="replay-error" role="alert">{loadError}</p>}
-        {sourceKind === "reference" && <details className="example-real-details">
-          <summary>Registros MIT-BIH reales</summary>
+        {sourceKind === "reference" && dialogKind === "development" && <section className="example-real-details" aria-label="Registros originales autorizados">
+          <p className="dialog-introduction">Señal y anotaciones originales, en el fragmento de desarrollo autorizado. La lectura es independiente del permiso del modelo.</p>
           <p role="status">{permission}</p>
           {development.error && <p className="replay-error" role="alert">{development.error} Los ejemplos artificiales verificados siguen disponibles.</p>}
           {development.status === "ready" && !development.data.authorized && <p>Los ejemplos artificiales pueden usarse sin abrir registros reales.</p>}
@@ -235,12 +246,18 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
               </select>
             </label>
             {recordSelection.missing && <p role="status">El intervalo seleccionado ya no está disponible. Selecciona de nuevo un registro.</p>}
-            <p>Lectura limitada al intervalo autorizado. La carga no habilita el modelo ni permite acceder al conjunto reservado.</p>
+            <p>Origen MIT-BIH · MLII · mV · 360 Hz</p>
+            <p><strong>Fragmento autorizado: {chosenRecord ? `${chosenRecord.start_tick / 360}–${chosenRecord.end_tick / 360} s` : "selecciona un registro"}</strong></p>
+            <p>El final del fragmento no es el final del registro. La carga no habilita el modelo ni permite acceder al conjunto reservado.</p>
             <button type="button" className="tool-button" disabled={busy || !recordSelection.id} onClick={() => load("development")}>
-              {loadState === "development" ? "Cargando referencia…" : "Cargar referencia de desarrollo"}
+              {loadState === "development" ? "Cargando registro…" : "Cargar registro"}
             </button>
           </>}
-        </details>}
+          {development.data?.expires_at && <p>Permiso de lectura hasta {new Date(development.data.expires_at).toLocaleString("es-ES")}. Al caducar se rechazan nuevas cargas; no se renueva automáticamente.</p>}
+          <div className="example-actions"><button type="button" className="tool-button" disabled={busy || querying} onClick={() => setRevision(n => n + 1)}>
+            {queryFailed ? "Reintentar" : "Actualizar lista"}
+          </button></div>
+        </section>}
       </AppDialog>
     </>
   );

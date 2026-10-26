@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import sys
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'ml/src'))
@@ -15,6 +17,49 @@ from rhythm import mitbih_replay as replay
 
 
 class WebReplayBridgeTest(unittest.TestCase):
+    def valid_read_request(self):
+        issued = datetime.now(timezone.utc) - timedelta(minutes=1)
+        grant = {"approved": True, "revoked": False, "operation": "replay_development",
+                 "build_sha256": replay.BUILD_SHA, "author": "ARTIFICIAL TEST", "authorization_id": "fixture-read",
+                 "issued_at": issued.isoformat(), "expires_at": (issued + timedelta(hours=24)).isoformat(),
+                 "records": [{"record_id": rid, "split": split, "start_tick": 0, "end_tick": 7201,
+                              "visible_end_tick": 7200, "auxiliary_purpose": "causal_boundary"}
+                             for rid, split in bridge.READ_RECORDS.items()]}
+        return {"mode": "development", "record_id": "100", "split": "train", "start_tick": 0,
+                "count": 7201, "authorization": grant}
+
+    def test_read_scope_includes_exactly_one_auxiliary_sample(self):
+        request = self.valid_read_request()
+        self.assertEqual(bridge.validate_development_request(request), request["authorization"])
+        # Pure validation: no signal/adapter is opened.
+        for change in (lambda r: r.update(count=7200), lambda r: r.update(count=7202),
+                       lambda r: r.update(start_tick=1), lambda r: r.update(record_id="201"),
+                       lambda r: r.update(split="test"), lambda r: r.update(path="../private")):
+            invalid = deepcopy(request); change(invalid)
+            with patch.object(replay, "MitBihReplayAdapter", side_effect=AssertionError("MUST_NOT_READ")):
+                with self.assertRaises(PermissionError): bridge.dispatch(invalid)
+
+    def test_expired_revoked_and_extended_grant_denied_before_adapter(self):
+        request = self.valid_read_request()
+        for change in (lambda g: g.update(revoked=True), lambda g: g.update(approved=False),
+                       lambda g: g.update(expires_at="2000-01-01T00:00:00Z"),
+                       lambda g: g.update(expires_at="2099-01-01T00:00:00Z"),
+                       lambda g: g["records"][0].update(visible_end_tick=7201)):
+            invalid = deepcopy(request); change(invalid["authorization"])
+            with patch.object(replay, "MitBihReplayAdapter", side_effect=AssertionError("MUST_NOT_READ")):
+                with self.assertRaises(PermissionError): bridge.dispatch(invalid)
+
+    def test_prefix_context_is_not_eof_and_preserves_original_support(self):
+        with tempfile.TemporaryDirectory(prefix="issue142-context-fixture-") as root:
+            authority = bridge.build_fixture(root)
+            adapter = replay.MitBihReplayAdapter.__new__(replay.MitBihReplayAdapter)
+            adapter._initialize("201", "train", authority)
+            result = bridge.collect(adapter, count=7201)
+            self.assertEqual(result["descriptor"]["source_end_tick"], 9000)
+            self.assertFalse(result["fragments"][-1]["reader_state"]["end_of_source"])
+            self.assertEqual(sum(len(row["signal"]["samples"]["values"]) for row in result["fragments"]), 7201)
+            self.assertEqual(result["fragments"][-1]["signal"]["samples"]["time_ticks"][-1], 7200)
+
     def test_deterministic_manifest_and_separate_reference(self):
         a = bridge.artificial_reference('201')
         b = bridge.artificial_reference('201')

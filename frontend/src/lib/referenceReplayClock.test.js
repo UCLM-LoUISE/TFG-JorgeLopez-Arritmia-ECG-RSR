@@ -21,8 +21,8 @@ const model = service.capabilities().models.find(entry => entry.id === "fixture-
 const sameDeps = (a, b) => a?.length === b?.length && a.every((item, i) => Object.is(item, b[i]));
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function environment() {
-  const saved = new Map(), frames = new Map(); let now = 0, serial = 0;
+function environment({ sourcePayload = payload, controlledExpiry = false } = {}) {
+  const saved = new Map(), frames = new Map(), timers = new Map(); let now = 0, serial = 0;
   const set = (name, value) => {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -31,8 +31,18 @@ function environment() {
   set("performance", { now: () => now });
   set("window", { requestAnimationFrame(callback) { const id = ++serial; frames.set(id, callback); return id; },
     cancelAnimationFrame(id) { frames.delete(id); } });
-  set("fetch", async () => ({ ok: true, status: 200, json: async () => structuredClone(payload) }));
-  return { frames,
+  set("fetch", async () => ({ ok: true, status: 200, json: async () => structuredClone(sourcePayload) }));
+  if (controlledExpiry) {
+    const NativeDate = Date;
+    set("Date", class extends NativeDate {
+      constructor(...args) { super(...(args.length ? args : [1800000000000 + now])); }
+      static now() { return 1800000000000 + now; }
+    });
+    set("setTimeout", (callback, delay) => { const id = ++serial; timers.set(id, { callback, due: now + delay }); return id; });
+    set("clearTimeout", id => timers.delete(id));
+  }
+  return { frames, timers,
+    expire(delta) { now += delta; for (const [id, timer] of [...timers]) if (timer.due <= now) { timers.delete(id); timer.callback(); } },
     frame(delta = 16) { now += delta; const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach(callback => callback(now)); },
     restore() { for (const [name, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
@@ -134,4 +144,33 @@ test("#142 playing seek invalidates real client generation, late result and dupl
     const emitted = windows.length; platform.frame(16); h.flush(); assert.equal(windows.length, emitted);
     assert.equal(client.getState().results.length, 1);
   } finally { client.dispose(); ctx.close(); }
+});
+
+
+test("#142 loaded development permission expires while paused and withdraws signal/metadata without another request", async () => {
+  const sourcePayload = structuredClone(payload);
+  sourcePayload.manifest = { artificial: false, clinical_data: true, split: "train", expires_at: new Date(1800000001000).toISOString() };
+  sourcePayload.visible_scope = { start_tick: 0, end_tick: 7200, ticks_per_second: 360 };
+  sourcePayload.auxiliary_scope = { start_tick: 7200, end_tick: 7201, purpose: "causal_boundary" };
+  for (const fragment of sourcePayload.fragments) {
+    const samples = fragment.signal.samples, retain = samples.time_ticks.filter(tick => tick <= 7200).length;
+    for (const key of ["values", "time_ticks", "source_indices"]) samples[key] = samples[key].slice(0, retain);
+    fragment.reader_state.end_of_source = false;
+    fragment.reader_state.data_complete_until_tick = samples.time_ticks.at(-1) + 1;
+  }
+  sourcePayload.fragments = sourcePayload.fragments.filter(fragment => fragment.signal.samples.values.length);
+  const platform = environment({ sourcePayload, controlledExpiry: true });
+  let expired = 0;
+  const selected = [], h = hook({ enabled: true, onExpired: () => { expired += 1; }, onExample: value => selected.push(value) });
+  try {
+    await h.value.loadDevelopment({ record_id: "100", start_tick: 0, end_tick: 7200, split: "train" }); h.flush();
+    h.value.seekToPercent(55); h.flush();
+    assert.equal(h.value.replayState.status, "paused"); assert.ok(h.value.sampleCount > 0);
+    platform.expire(1000); h.flush();
+    assert.equal(expired, 1); assert.equal(selected.at(-1), null);
+    assert.equal(h.value.replayState.status, "error"); assert.match(h.value.replayState.error, /caducado/);
+    assert.equal(h.value.sampleCount, 0); assert.equal(h.value.replayState.loadedCount, 0); assert.equal(h.value.example, null);
+    assert.equal(platform.frames.size, 0); assert.equal(platform.timers.size, 0);
+    h.value.play(); h.flush(); assert.equal(h.value.replayState.status, "error");
+  } finally { h.unmount(); platform.restore(); }
 });

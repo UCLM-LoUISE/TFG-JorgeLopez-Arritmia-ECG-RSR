@@ -102,13 +102,14 @@ function fixture({ kind = "reference", examples = () => response({ examples: lis
 }
 async function settle(harness) { for (let i = 0; i < 20; i += 1) { await Promise.resolve(); harness.flush(); } }
 async function open(harness) { harness.click("Probar con datos de ejemplo"); await settle(harness); }
+async function openReal(harness) { harness.click("Registros reales de desarrollo"); await settle(harness); }
 
 // HTTP responses below contain metadata only; loading callbacks are explicit spies.
 test("catalog refresh preserves selected example, playback context and metadata-only requests", async () => {
   const h = fixture();
   try {
     assert.equal(h.calls.length, 0);
-    assert.match(text(h.tree), /sin consultar/);
+    assert.equal(h.button("Registros reales de desarrollo").attributes.disabled, undefined);
     await open(h); h.choose("b");
     h.click("Actualizar lista"); await settle(h);
     assert.equal(h.selectors()[0].attributes.value, "b");
@@ -136,11 +137,12 @@ test("disappearing example clears selection and never silently selects or loads 
 test("development HTTP failure leaves valid examples loadable without fabricating permission denial", async () => {
   const h = fixture({ real: () => response({ authorized: false }, 403) });
   try {
-    await open(h);
+    await openReal(h);
     assert.match(text(h.tree), /No se ha podido comprobar/);
     assert.doesNotMatch(text(h.tree), /no habilitados en este entorno/);
-    assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
     assert.equal(h.button("Reintentar").attributes.disabled, false);
+    await open(h);
+    assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
     await h.click("Cargar ejemplo"); await settle(h); assert.deepEqual(h.loads, ["a"]);
   } finally { h.dispose(); }
 });
@@ -162,8 +164,8 @@ for (const [label, badResponse] of [
 test("malformed development metadata cannot enable real loading; valid retry restores a separate state", async () => {
   const h = fixture({ real: n => response(n === 1 ? { kind: "development", authorized: "true", records: [record()] } : development()) });
   try {
-    await open(h); assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
-    assert.match(text(h.tree), /no tiene el formato esperado/); assert.equal(h.selectors().length, 1);
+    await openReal(h);
+    assert.match(text(h.tree), /no tiene el formato esperado/); assert.equal(h.selectors().length, 0);
     h.click("Reintentar"); await settle(h);
     assert.match(text(h.tree), /no habilitados en este entorno/); assert.doesNotMatch(text(h.tree), /no tiene el formato esperado/);
   } finally { h.dispose(); }
@@ -172,9 +174,10 @@ test("malformed development metadata cannot enable real loading; valid retry res
 test("development JSON failure preserves verified artificial choices and never displays permission denial", async () => {
   const h = fixture({ real: () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("invalid JSON"); } }) });
   try {
-    await open(h);
+    await openReal(h);
     assert.match(text(h.tree), /registros reales no tiene el formato esperado/);
     assert.doesNotMatch(text(h.tree), /no habilitados en este entorno/);
+    await open(h);
     assert.equal(h.selectors()[0].attributes.value, "a");
     assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
     assert.equal(h.selectors().length, 1);
@@ -186,9 +189,10 @@ test("artificial catalogue failure does not disable a separately validated recor
   try {
     await open(h);
     assert.equal(h.button("Cargar ejemplo").attributes.disabled, true);
-    assert.equal(h.button("Cargar referencia de desarrollo").attributes.disabled, false);
+    await openReal(h);
+    assert.equal(h.button("Cargar registro").attributes.disabled, false);
     // Metadata authorization is exercised with a spy, never a real record read.
-    await h.click("Cargar referencia de desarrollo"); await settle(h);
+    await h.click("Cargar registro"); await settle(h);
     assert.deepEqual(h.realLoads, [record()]); assert.deepEqual(h.loads, []);
   } finally { h.dispose(); }
 });
@@ -196,10 +200,10 @@ test("artificial catalogue failure does not disable a separately validated recor
 test("authorized record selection persists across refresh; changed interval requires a new explicit selection", async () => {
   const h = fixture({ real: n => response(development(true, n < 3 ? [record(), record("202")] : [record("202", 3600)])) });
   try {
-    await open(h); h.choose("train:202:0:9000", 1);
-    h.click("Actualizar lista"); await settle(h); assert.equal(h.selectors()[1].attributes.value, "train:202:0:9000");
-    h.click("Actualizar lista"); await settle(h); assert.equal(h.selectors()[1].attributes.value, "");
-    assert.equal(h.button("Cargar referencia de desarrollo").attributes.disabled, true);
+    await openReal(h); h.choose("train:202:0:9000", 0);
+    h.click("Actualizar lista"); await settle(h); assert.equal(h.selectors()[0].attributes.value, "train:202:0:9000");
+    h.click("Actualizar lista"); await settle(h); assert.equal(h.selectors()[0].attributes.value, "");
+    assert.equal(h.button("Cargar registro").attributes.disabled, true);
     assert.deepEqual(h.realLoads, []);
   } finally { h.dispose(); }
 });
@@ -207,9 +211,9 @@ test("authorized record selection persists across refresh; changed interval requ
 test("revocation metadata removes loading controls and does not imply that a network error revoked permission", async () => {
   const h = fixture({ real: n => response(n === 1 ? development(true, [record()]) : development()) });
   try {
-    await open(h); assert.equal(h.selectors().length, 2);
+    await openReal(h); assert.equal(h.selectors().length, 1);
     h.click("Actualizar lista"); await settle(h);
-    assert.equal(h.selectors().length, 1); assert.match(text(h.tree), /no habilitados en este entorno/);
+    assert.equal(h.selectors().length, 0); assert.match(text(h.tree), /no habilitados en este entorno/);
     assert.deepEqual(h.realLoads, []);
   } finally { h.dispose(); }
 });
@@ -250,8 +254,8 @@ for (const action of ["close", "source", "unmount"]) test(`pending example load 
 test("pending authorized-reference load shares cancellation and stale guards without issuing a second load", async () => {
   const pending = deferred(), h = fixture({ real: () => response(development(true, [record()])), loadReal: () => pending.promise });
   try {
-    await open(h);
-    const callback = h.button("Cargar referencia de desarrollo").attributes.onClick;
+    await openReal(h);
+    const callback = h.button("Cargar registro").attributes.onClick;
     const first = callback(); callback(); h.flush();
     assert.deepEqual(h.realLoads, [record()]); assert.deepEqual(h.loads, []);
     h.close(); h.click("Probar con datos de ejemplo"); await settle(h);
@@ -269,5 +273,41 @@ test("loading rejection is distinct from catalog errors and does not create a su
     assert.doesNotMatch(text(h.tree), /private internal diagnostics/);
     assert.equal(h.button("Actualizar lista").attributes.disabled, false);
     assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
+  } finally { h.dispose(); }
+});
+
+test("real development is a principal MIT-BIH action with explicit profile, bounded support and expiry; examples remain separate", async () => {
+  const realRecord = { record_id: "100", split: "train", start_tick: 0, end_tick: 7200 };
+  const h = fixture({ real: () => response({ ...development(true, [realRecord]), expires_at: "2026-10-27T12:00:00Z" }) });
+  try {
+    assert.equal(h.calls.length, 0);
+    await openReal(h);
+    assert.equal(h.dialog().title, "Registros reales de desarrollo");
+    assert.equal(nodes(h.tree).some(node => node.type === "button" && text(node).trim() === "Cargar ejemplo"), false);
+    assert.match(text(h.tree), /Origen MIT-BIH · MLII · mV · 360 Hz/);
+    assert.match(text(h.tree), /Fragmento autorizado:.*0–20 s/);
+    assert.match(text(h.tree), /no es el final del registro/);
+    assert.match(text(h.tree), /Al caducar se rechazan nuevas cargas/);
+    await h.click("Cargar registro"); await settle(h);
+    assert.deepEqual(h.realLoads, [realRecord]); assert.deepEqual(h.loads, []);
+    assert.equal(h.dialog().open, false);
+    await open(h);
+    assert.equal(h.dialog().title, "Datos de ejemplo");
+    assert.match(text(h.tree), /Señales artificiales/);
+    assert.equal(nodes(h.tree).some(node => node.type === "button" && text(node).trim() === "Cargar registro"), false);
+  } finally { h.dispose(); }
+});
+
+test("real source notice never claims artificial data and a real loading denial remains visible without a fallback", async () => {
+  const h = fixture({ real: () => response(development(true, [{ record_id: "203", split: "validation", start_tick: 0, end_tick: 7200 }])),
+    loadReal: async () => ({ status: "error", error: "Permiso de lectura caducado; autoriza una nueva sesión." }) });
+  try {
+    h.props.example = { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] };
+    h.flush();
+    assert.match(text(h.tree), /MIT-BIH original ·\s*203/); assert.match(text(h.tree), /Fragmento autorizado: 0–20 s/);
+    assert.doesNotMatch(text(h.tree), /Datos artificiales · prueba de integración/);
+    await openReal(h); await h.click("Cargar registro"); await settle(h);
+    assert.equal(h.dialog().open, true); assert.match(text(h.tree), /Permiso de lectura caducado/);
+    assert.deepEqual(h.loads, []); assert.equal(h.realLoads.length, 1);
   } finally { h.dispose(); }
 });

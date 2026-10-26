@@ -15,7 +15,7 @@ const REASONS = {
 };
 const DETAILS = {
   model_not_authorized: "No realizado; modelo pendiente de habilitación",
-  source_not_authorized: "Esta fuente no tiene permiso de análisis",
+  source_not_authorized: "Análisis no realizado; esta fuente no tiene permiso de análisis",
   queue_full: "Cola llena: este intervalo no se ha procesado",
   timeout: "Tiempo de respuesta agotado",
   response_identity_mismatch: "Respuesta descartada: no corresponde a este intervalo",
@@ -109,9 +109,11 @@ export function analysisPresentation(context) {
   else if (analyticalState?.reason_code === "gap") interval = REASONS.gap;
   else if (mode === "replay" && (replayState?.loading || replayState?.status === "loading")) interval = "Preparando captura o referencia";
   else if (state.pending > 0 || state.inFlight > 0) interval = "Esperando el resultado de un intervalo disponible";
-  else if (!source.loaded) interval = mode === "live" ? "Esperando señal del dispositivo" : "Selecciona una captura o una referencia. Usa «Probar con datos de ejemplo», «Seleccionar CSV» o «Capturas».";
-  else if (mode === "replay" && replayState?.status === "finished") interval = analyticalState?.reason_code === "insufficient_data"
-    ? "Reproducción finalizada. El intervalo final está incompleto" : "Reproducción finalizada";
+  else if (!source.loaded) interval = mode === "live" ? "Esperando señal del dispositivo" : "Selecciona una captura o una referencia. Usa «Registros reales de desarrollo», «Probar con datos de ejemplo», «Seleccionar CSV» o «Capturas».";
+  else if (mode === "replay" && replayState?.status === "finished") interval = replayState.fragmentLimited
+    ? "Fragmento autorizado finalizado; el registro original continúa"
+    : analyticalState?.last_window?.reason_code === "insufficient_data"
+      ? "Reproducción finalizada. El intervalo final está incompleto" : "Reproducción finalizada";
   else if (mode === "replay" && replayState?.status === "paused") interval = !state.results?.length || analyticalState?.pending_sample_count > 0
     ? "Reproducción pausada. Intervalo todavía incompleto" : "Reproducción pausada";
   else if (analyticalState?.reason_code === "insufficient_data") interval = REASONS.insufficient_data;
@@ -137,6 +139,9 @@ export function expectedPresentation(expected, artificial) {
     incomplete_reference: "Anotación incompleta para este intervalo",
     incomplete_or_overlapping_reference: "Anotación incompleta o con solapamientos",
     transition_or_outside_target: "Sin una única clase N/AFIB de referencia",
+    reference_transition: "Transición de ritmo dentro del intervalo",
+    reference_unknown: "Ritmo de referencia desconocido",
+    outside_target: "Ritmo anotado fuera de las clases N/AFIB",
     reference_identity_mismatch: "Referencia descartada: identidad incompatible"
   };
   return { label: artificial ? "Referencia de prueba" : "Referencia anotada", text: absent[expected?.reason] || "Sin anotación de referencia" };
@@ -163,6 +168,7 @@ export function intervalPresentation(entry, { example, analyticalState, models =
     ["FIXTURE_A", "FIXTURE_B"].includes(result.technical_label);
   const realOutput = result.status === "available" && model?.kind === "real" && CLASSES[result.predicted_class];
   let heading = fixtureOutput ? "Resultado de prueba" : realOutput ? "Resultado experimental" : "Sin clasificación";
+  if (realOutput && result.detail_code === "conserved_comparison_result") heading = "Resultado conservado de la comprobación";
   let output = fixtureOutput ? `Resultado de prueba ${result.technical_label === "FIXTURE_A" ? "A" : "B"}` :
     realOutput || DETAILS[result.detail_code] || REASONS[result.reason_code] || "Resultado no disponible";
   if (result.reason_code === "insufficient_data") { heading = "Intervalo incompleto"; output = REASONS.insufficient_data; }

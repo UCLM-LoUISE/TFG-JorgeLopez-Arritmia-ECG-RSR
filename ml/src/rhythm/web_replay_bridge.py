@@ -11,6 +11,7 @@ import hashlib
 import json
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,70 @@ from rhythm import mitbih_replay as replay
 
 FIXTURE_NAMESPACE = "issue142-artificial-reference-v1"
 FIXTURE_COUNT = 9000
+READ_RECORDS = {"100": "train", "203": "validation"}
+
+
+def validate_development_request(request, *, now=None):
+    """Independent fail-closed guard before the authentic adapter opens data."""
+    if set(request) != {"mode", "record_id", "split", "start_tick", "count", "authorization"}:
+        raise PermissionError("Unsupported development request.")
+    grant = request["authorization"]
+    required = {"approved", "operation", "build_sha256", "author", "authorization_id",
+                "issued_at", "expires_at", "revoked", "records"}
+    if not isinstance(grant, dict) or set(grant) != required:
+        raise PermissionError("Explicit development Replay authority is missing.")
+    try:
+        issued = datetime.fromisoformat(grant["issued_at"].replace("Z", "+00:00"))
+        expiry = datetime.fromisoformat(grant["expires_at"].replace("Z", "+00:00"))
+        current = now or datetime.now(timezone.utc)
+        dates_valid = (issued.utcoffset().total_seconds() == 0 and expiry.utcoffset().total_seconds() == 0
+                       and issued <= current < expiry and (expiry - issued).total_seconds() == 86400)
+    except (ValueError, TypeError, AttributeError):
+        dates_valid = False
+    rows = grant["records"]
+    expected_rows = [{"record_id": rid, "split": split, "start_tick": 0, "end_tick": 7201,
+                      "visible_end_tick": 7200, "auxiliary_purpose": "causal_boundary"}
+                     for rid, split in READ_RECORDS.items()]
+    if (grant["approved"] is not True or grant["revoked"] is not False or not dates_valid
+            or grant["operation"] != "replay_development" or grant["build_sha256"] != replay.BUILD_SHA
+            or not isinstance(grant["author"], str) or not grant["author"].strip()
+            or not isinstance(grant["authorization_id"], str) or not grant["authorization_id"].strip()
+            or rows != expected_rows or request["split"] != READ_RECORDS.get(request["record_id"])
+            or type(request["start_tick"]) is not int or request["start_tick"] != 0
+            or type(request["count"]) is not int or request["count"] != 7201):
+        raise PermissionError("Development Replay authority or scope rejected.")
+    replay._authorize(request["record_id"], request["split"])
+    return grant
+
+
+def development_reference(request):
+    grant = validate_development_request(request)
+    adapter = replay.MitBihReplayAdapter(request["record_id"], split=request["split"])
+    # Constructor has checked membership, manifest and source profile before
+    # any amplitudes. Verify only this record's canonical originals, no variants.
+    for name, expected in adapter._record["source_sha256"].items():
+        replay._read_pinned(adapter._authority, f"ml/data/raw/mitbih_original/1.0.0/{name}", expected)
+    result = collect(adapter, start_tick=0, count=7201)
+    # Only intersecting original rhythm intervals are transported; endpoints
+    # retain their original clock rather than falsely claiming EOF at 20 s.
+    result["annotations"]["intervals"] = [row for row in result["annotations"]["intervals"]
+                                         if row["start_tick"] < 7200 and row["end_tick"] > 0]
+    result["visible_scope"] = {"start_tick": 0, "end_tick": 7200, "ticks_per_second": 360}
+    result["auxiliary_scope"] = {"start_tick": 7200, "end_tick": 7201, "purpose": "causal_boundary"}
+    result["manifest"] = {
+        "id": f"development-{request['record_id']}", "label": f"MIT-BIH · registro {request['record_id']} · primeros 20 s",
+        "dataset": "mitbih_original", "version": "1.0.0", "record_id": request["record_id"],
+        "split": request["split"], "artificial": False, "sample_count": 7200, "transport_sample_count": 7201,
+        "auxiliary_sample_count": 1, "expires_at": grant["expires_at"],
+        "hashes": result["descriptor"]["provenance"]["artifact_hashes"],
+        "annotation_notice": "Anotación original MIT-BIH, separada del análisis del modelo.",
+        "scope_notice": "Fragmento autorizado: 0–20 s. No es el final del registro.",
+        "physical_read": "Verificación de originales y array completo solo del registro solicitado; anotaciones de desarrollo compartidas."
+    }
+    # Permission may expire during hashing/transport. Node also re-reads its
+    # private file after the subprocess and rejects revocation/replacement.
+    validate_development_request(request)
+    return result
 
 
 def build_fixture(root):
@@ -104,22 +169,7 @@ def dispatch(request):
     if request.get("mode") == "fixture" and set(request) == {"mode", "record_id"}:
         return artificial_reference(request["record_id"])
     if request.get("mode") == "development":
-        if set(request) != {"mode", "record_id", "split", "start_tick", "count", "authorization"}:
-            raise PermissionError("Unsupported development request.")
-        grant = request["authorization"]
-        if (not isinstance(grant, dict) or grant.get("approved") is not True
-                or grant.get("operation") != "replay_development"
-                or grant.get("build_sha256") != replay.BUILD_SHA
-                or type(request["start_tick"]) is not int or type(request["count"]) is not int
-                or not any(row.get("record_id") == request["record_id"] and row.get("split") == request["split"]
-                           and type(row.get("start_tick")) is int and type(row.get("end_tick")) is int
-                           and row["start_tick"] <= request["start_tick"]
-                           and request["start_tick"] + request["count"] <= row["end_tick"]
-                           for row in grant.get("records", []) if isinstance(row, dict))):
-            raise PermissionError("Explicit development Replay authority is missing.")
-        replay._authorize(request["record_id"], request["split"])
-        return collect(replay.MitBihReplayAdapter(request["record_id"], split=request["split"]),
-                       start_tick=request["start_tick"], count=request["count"])
+        return development_reference(request)
     raise PermissionError("Operation not allowed.")
 
 

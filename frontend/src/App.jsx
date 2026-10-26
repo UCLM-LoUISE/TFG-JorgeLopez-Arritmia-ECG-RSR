@@ -49,7 +49,7 @@ function App() {
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
   const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "capture") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
-  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference") inference.reset(reason); }, onExample: inference.setExample });
+  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference") inference.reset(reason); }, onExample: inference.setExample, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
   const activeReplay = replaySource === "reference" ? referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
   const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
@@ -128,8 +128,10 @@ function App() {
     });
       if (!referenceProfile) return state;
       return { ...state, shortLabel: activeReplay.replayState.status === "ready" ? "LISTO" : activeReplay.replayState.status === "idle" ? "SIN FUENTE" : state.shortLabel,
-        label: activeReplay.replayState.status === "ready" ? "Referencia preparada" : state.label.replace(/captura CSV|captura/g, "referencia"),
-        description: state.description.replace(/archivo CSV o una captura local/g, "ejemplo de referencia").replace(/CSV/g, "registro").replace(/captura/g, "referencia") };
+        label: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited ? "Fragmento autorizado finalizado" : activeReplay.replayState.status === "ready" ? "Referencia preparada" : state.label.replace(/captura CSV|captura/g, "referencia"),
+        description: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited
+          ? "Se han reproducido los 20 s autorizados. El registro original continúa; no se ha alcanzado su final."
+          : state.description.replace(/archivo CSV o una captura local/g, "un registro autorizado o un ejemplo de referencia").replace(/CSV/g, "registro").replace(/captura/g, "referencia") };
     },
     [
       activeStream.connection,
@@ -267,7 +269,9 @@ function App() {
     setExampleLoading(true);
     try {
       const outcome = await referenceStream.loadDevelopment(record);
-      return mountedRef.current && requestId === selectionRequestIdRef.current ? outcome : { status: "stale" };
+      if (!mountedRef.current || requestId !== selectionRequestIdRef.current) return { status: "stale" };
+      if (outcome.status === "loaded") setLoadedExamples(previous => ({ ...previous, reference: outcome.payload }));
+      return outcome;
     } finally {
       if (mountedRef.current && requestId === selectionRequestIdRef.current) setExampleLoading(false);
     }

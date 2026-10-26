@@ -8,23 +8,31 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 /** Replay authentic #125 deliveries, not CSV reinterpretation or another reader.
  * Only delivery grouping changes; original values, ticks, IDs and annotations
  * are retained. The analytical consumer always runs before the visual branch. */
-export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, onReset = () => {}, visualCapacity = MAX_BUFFER_SIZE } = {}) {
-  let payload = null, fragments = [], offsets = [], total = 0, count = 0, time = 0, dropped = 0, duration = 0;
+export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, onReset = () => {}, visualCapacity = MAX_BUFFER_SIZE,
+  now = () => Date.now() } = {}) {
+  let payload = null, fragments = [], offsets = [], total = 0, count = 0, time = 0, dropped = 0, duration = 0, visibleEnd = null, visibleCount = 0;
+  let authorizationExpired = false;
   const ingestion = createEcgIngestion({ bufferRef, sourceType: "annotated_reference", visualCapacity,
     onWindow: (window) => onWindow?.({ ...window, annotations: payload?.annotations ?? window.annotations }) });
   function state() {
     return { analyticalState: ingestion.getState(), sampleCount: bufferRef.current.length,
       lastSample: bufferRef.current.at(-1) ?? null,
-      monitorStats: total ? { ...buildMonitorStats(bufferRef.current, count, dropped), mode: "replay" } : { ...INITIAL_MONITOR_STATS, mode: "replay" },
-      loadedCount: total, playedCount: count, durationMs: duration, currentTimeMs: time, example: payload };
+      monitorStats: total ? { ...buildMonitorStats(bufferRef.current, visibleCount, dropped), mode: "replay" } : { ...INITIAL_MONITOR_STATS, mode: "replay" },
+      loadedCount: total, playedCount: visibleCount, durationMs: duration, currentTimeMs: time, example: payload,
+      visibleScope: payload?.visible_scope ?? null, auxiliaryScope: payload?.auxiliary_scope ?? null,
+      fragmentLimited: Boolean(payload?.visible_scope && fragments.at(-1)?.reader_state.end_of_source !== true), authorizationExpired };
   }
   function reset(reason = "reset") {
     onReset(reason);
     ingestion.beginExecution({ reason: reason === "source_changed" ? reason : "reset", reconstruction: "from_origin" });
-    bufferRef.current = []; count = 0; dropped = 0; time = 0;
+    bufferRef.current = []; count = 0; visibleCount = 0; dropped = 0; time = 0;
   }
   function load(next) {
     if (next?.kind !== "reference" || !Array.isArray(next.fragments) || !next.fragments.length) throw new TypeError("Referencia sin fragmentos contractuales.");
+    if (next.manifest?.artificial === false && (typeof next.manifest.expires_at !== "string" ||
+        !Number.isFinite(Date.parse(next.manifest.expires_at)) || Date.parse(next.manifest.expires_at) <= now())) {
+      throw new TypeError("Permiso de lectura ausente o caducado. Se necesita una nueva autorización del responsable.");
+    }
     let sum = 0, previousTick = -1;
     const identity = next.fragments[0].signal;
     const originKey = (signal) => canonicalJson([signal?.identity, signal?.signal_epoch_id, signal?.channel, signal?.timebase, signal?.provenance]);
@@ -45,14 +53,36 @@ export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, o
       }
       sum += samples.values.length;
       if (sum > REFERENCE_REPLAY_LIMIT) throw new TypeError("Referencia supera el límite de transporte local.");
+      const reader = delivery.reader_state;
+      if (!reader || typeof reader.end_of_source !== "boolean" || !Number.isSafeInteger(reader.data_complete_until_tick) ||
+          reader.data_complete_until_tick < (samples.time_ticks[0] ?? 0) || reader.data_complete_until_tick > previousTick + 1) {
+        throw new TypeError("Frontera del lector de referencia inválida.");
+      }
     }
     if (!sum) throw new TypeError("Referencia vacía.");
+    const scope = next.visible_scope, auxiliary = next.auxiliary_scope;
+    if (next.manifest?.artificial === false && !scope) throw new TypeError("Referencia real sin soporte visible autorizado.");
+    if (scope && (scope.start_tick !== 0 || !Number.isSafeInteger(scope.end_tick) || scope.end_tick <= 0 ||
+        scope.ticks_per_second !== 360 || scope.end_tick > REFERENCE_REPLAY_LIMIT)) {
+      throw new TypeError("Soporte visible de referencia inválido.");
+    }
+    if (auxiliary && (!scope || auxiliary.start_tick !== scope.end_tick || auxiliary.end_tick !== scope.end_tick + 1 ||
+        auxiliary.purpose !== "causal_boundary")) throw new TypeError("Contexto causal no delimitado.");
+    if (scope && previousTick >= (auxiliary?.end_tick ?? scope.end_tick)) throw new TypeError("Transporte fuera del soporte autorizado.");
+    if (scope && auxiliary && previousTick !== scope.end_tick) throw new TypeError("Sucesor causal ausente.");
+    if (scope && next.fragments.at(-1).reader_state.end_of_source === true && previousTick >= scope.end_tick) {
+      throw new TypeError("El contexto causal no puede utilizarse como EOF del fragmento visible.");
+    }
     reset("source_changed");
-    payload = next; fragments = next.fragments; offsets = nextOffsets; total = sum;
-    duration = (previousTick + 1) * 1000 / 360;
+    authorizationExpired = false;
+    payload = next; fragments = next.fragments; offsets = nextOffsets;
+    visibleEnd = scope?.end_tick ?? previousTick + 1;
+    total = next.fragments.reduce((n, fragment) => n + fragment.signal.samples.time_ticks.filter(tick => tick < visibleEnd).length, 0);
+    duration = visibleEnd * 1000 / 360;
     return state();
   }
   function advanceTo(requestedMs) {
+    if (payload?.manifest?.artificial === false && Date.parse(payload.manifest.expires_at) <= now()) return expire();
     if (!payload) return state();
     const target = clamp(Number(requestedMs) || 0, 0, duration);
     if (target < time) return seek(target);
@@ -88,7 +118,8 @@ export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, o
         acquisition_sampling_rate_hz: 360, source: "MLII", channel_name: "MLII", unit: "mV", lead: "MLII",
         device_id: source.identity.source_id, session_id: source.signal_epoch_id,
         replay_position: offsets[f] + start + i + 1, replay_total: total
-      }));
+      })).filter(sample => sample.time_ticks < visibleEnd);
+      visibleCount += visual.length;
       bufferRef.current.push(...visual);
       const excess = Math.max(0, bufferRef.current.length - visualCapacity);
       if (excess) { bufferRef.current.splice(0, excess); dropped += excess; }
@@ -103,8 +134,13 @@ export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, o
     return state();
   }
   function seek(target) { reset("reset"); return advanceTo(target); }
+  function unload() {
+    reset("source_changed"); payload = null; fragments = []; offsets = []; total = 0; duration = 0;
+    visibleEnd = null; authorizationExpired = false; return state();
+  }
+  function expire() { unload(); authorizationExpired = true; return state(); }
   return { load, advanceTo, seek, reset, getState: state, getConsumer: ingestion.getConsumer,
-    unload() { reset("source_changed"); payload = null; fragments = []; offsets = []; total = 0; duration = 0; return state(); },
+    unload, expire,
     clearVisual() { bufferRef.current = []; return state(); },
     suspend() { onReset("reset"); ingestion.beginExecution({ reason: "source_changed", reconstruction: "unverified" }); return state(); },
     resume() { return payload ? seek(time) : state(); } };

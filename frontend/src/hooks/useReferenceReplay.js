@@ -6,8 +6,8 @@ const INITIAL_REPLAY = { status: "idle", loading: false, fileName: null, fileSiz
   loadedCount: 0, ignoredRows: 0, headers: [], recognizedFields: [], warnings: [], durationMs: 0,
   detectedSamplingRateHz: 360, previewSample: null, currentTimeMs: 0, playedCount: 0, speed: 1, error: null };
 
-export function useReferenceReplay({ enabled = false, onWindow, onReset, onExample } = {}) {
-  const callbacks = useRef({ onWindow, onReset, onExample }); callbacks.current = { onWindow, onReset, onExample };
+export function useReferenceReplay({ enabled = false, onWindow, onReset, onExample, onExpired } = {}) {
+  const callbacks = useRef({ onWindow, onReset, onExample, onExpired }); callbacks.current = { onWindow, onReset, onExample, onExpired };
   const sampleBufferRef = useRef([]), controllerRef = useRef(null), requestIdRef = useRef(0), loadControllerRef = useRef(null);
   if (!controllerRef.current) controllerRef.current = createReferenceReplay({ bufferRef: sampleBufferRef,
     onWindow: (window) => callbacks.current.onWindow?.(window), onReset: (reason) => callbacks.current.onReset?.(reason) });
@@ -17,6 +17,16 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
   const playbackClockRef = useRef(null);
   const enabledRef = useRef(enabled); enabledRef.current = enabled;
   const mountedRef = useRef(true);
+  const expiryHandledRef = useRef(false);
+  const expireSource = useCallback(() => {
+    if (expiryHandledRef.current || !mountedRef.current) return;
+    expiryHandledRef.current = true;
+    requestIdRef.current += 1; loadControllerRef.current?.abort();
+    setStream(controllerRef.current.expire());
+    callbacks.current.onExample?.(null); callbacks.current.onExpired?.();
+    setReplayState(previous => ({ ...INITIAL_REPLAY, speed: previous.speed, status: "error",
+      error: "Permiso de lectura caducado. La señal se ha retirado; se necesita una nueva autorización del responsable." }));
+  }, []);
   const cancelPendingLoad = useCallback(() => {
     requestIdRef.current += 1; loadControllerRef.current?.abort(); loadControllerRef.current = null;
     setReplayState((previous) => previous.loading ? { ...previous, loading: false, status: "idle", error: null } : previous);
@@ -31,9 +41,12 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
       const payload = await read({ signal: controller.signal });
       if (!mountedRef.current || !enabledRef.current || requestId !== requestIdRef.current) return { status: "stale" };
       const next = controllerRef.current.load(payload); setStream(next);
+      expiryHandledRef.current = false;
       callbacks.current.onExample?.(payload);
       setReplayState((previous) => ({ ...INITIAL_REPLAY, speed: previous.speed, status: "ready",
         loadedCount: next.loadedCount, totalRows: next.loadedCount, durationMs: next.durationMs,
+        fragmentLimited: next.fragmentLimited, visibleScope: next.visibleScope, auxiliaryScope: next.auxiliaryScope,
+        expiresAt: payload.manifest?.artificial === false ? payload.manifest.expires_at : null,
         fileName: payload.manifest?.label || label }));
       return { status: "loaded", payload };
     } catch (error) {
@@ -63,6 +76,7 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
   const seekToTime = useCallback((milliseconds) => {
     if (!replayRef.current.loadedCount) return;
     const next = controllerRef.current.seek(milliseconds); setStream(next);
+    if (next.authorizationExpired) { expireSource(); return; }
     // The pending RAF reads this anchor, including a seek performed while
     // status remains playing. It must never advance from the pre-seek cursor.
     if (playbackClockRef.current) {
@@ -71,7 +85,7 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
     }
     setReplayState((previous) => ({ ...previous, currentTimeMs: next.currentTimeMs, playedCount: next.playedCount,
       status: next.currentTimeMs >= next.durationMs ? "finished" : previous.status === "playing" ? "playing" : next.currentTimeMs ? "paused" : "ready" }));
-  }, []);
+  }, [expireSource]);
   const seekToPercent = useCallback((percent) => seekToTime(replayRef.current.durationMs * Number(percent) / 100), [seekToTime]);
   const skipByMs = useCallback((delta) => seekToTime(controllerRef.current.getState().currentTimeMs + Number(delta)), [seekToTime]);
   const setSpeed = useCallback((speed) => { if ([0.5, 1, 2].includes(Number(speed))) setReplayState((previous) => ({ ...previous, speed: Number(speed) })); }, []);
@@ -84,6 +98,7 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
     function step(now) {
       if (stopped || playbackClockRef.current !== clock) return;
       const next = controllerRef.current.advanceTo(clock.start + (now - clock.anchor) * replayState.speed); setStream(next);
+      if (next.authorizationExpired) { expireSource(); return; }
       const finished = next.currentTimeMs >= next.durationMs;
       setReplayState((previous) => ({ ...previous, currentTimeMs: next.currentTimeMs, playedCount: next.playedCount,
         status: finished ? "finished" : "playing" }));
@@ -94,7 +109,18 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
       stopped = true; window.cancelAnimationFrame(raf);
       if (playbackClockRef.current === clock) playbackClockRef.current = null;
     };
-  }, [enabled, replayState.status, replayState.speed]);
+  }, [enabled, replayState.status, replayState.speed, expireSource]);
+  useEffect(() => {
+    if (!replayState.expiresAt) return undefined;
+    let timer;
+    const check = () => {
+      const remaining = Date.parse(replayState.expiresAt) - Date.now();
+      if (remaining <= 0) expireSource();
+      else timer = setTimeout(check, Math.min(remaining, 2147483647));
+    };
+    check();
+    return () => clearTimeout(timer);
+  }, [replayState.expiresAt, expireSource]);
   useEffect(() => {
     if (!enabled) { cancelPendingLoad(); pause(); setStream(controllerRef.current.suspend()); }
     else setStream(controllerRef.current.resume());

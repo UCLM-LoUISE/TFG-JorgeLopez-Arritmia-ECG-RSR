@@ -142,10 +142,12 @@ try {
   });
   await check('development_catalog_network_failure_does_not_disable_artificial_catalog', async () => {
     await send('Network.setBlockedURLs',{urls:[`${api}/api/replay/development/catalog`]});
-    await click('Probar con datos de ejemplo');
-    await waitFor("document.querySelector('.example-real-details').textContent.includes('No se pudo consultar')");
-    await evaluate("document.querySelector('.example-real-details').open=true");
+    await click('Registros reales de desarrollo');
+    await waitFor("document.querySelector('.example-real-details')?.textContent.includes('No se ha podido comprobar')");
     assert.match(await evaluate("document.querySelector('.example-real-details').innerText"),/No se ha podido comprobar/);
+    await closeDialog('.examples-dialog');
+    await click('Probar con datos de ejemplo');
+    await waitFor("document.querySelector('.example-selector select') && !document.querySelector('.example-selector select').disabled");
     assert.equal(await evaluate("[...document.querySelectorAll('.examples-dialog button')].find(e=>e.textContent.trim()==='Cargar ejemplo').disabled"),false);
     await choose('.example-selector select','reference-201'); await click('Cargar ejemplo');
     await waitFor("!document.querySelector('.examples-dialog').open");
@@ -201,9 +203,13 @@ try {
       await click('Usar simulador con este ejemplo'); await click('Reiniciar'); await seek(100);
       await waitFor("document.querySelector('.inference-panel').textContent.includes('Resultado de prueba B')");
       await click('Probar con datos de ejemplo'); await waitFor("!document.querySelector('.example-selector select').disabled");
-      await evaluate("document.querySelector('.example-real-details').open=true"); await screenshot(`after-catalog-${theme}`);
+      await screenshot(`after-catalog-${theme}`);
       await contrast(theme,'catalog','.examples-dialog[open] p,.examples-dialog[open] button,.examples-dialog[open] select,.examples-dialog[open] summary,.examples-dialog[open] h2');
       await viewportCheck(theme,1649,928,'catalog'); await closeDialog('.examples-dialog');
+      await click('Registros reales de desarrollo'); await waitFor("document.querySelector('.example-real-details') && !document.querySelector('.example-real-details').textContent.includes('Consultando')");
+      await screenshot(`after-development-catalog-${theme}`);
+      await contrast(theme,'development-catalog','.examples-dialog[open] p,.examples-dialog[open] button,.examples-dialog[open] select,.examples-dialog[open] h2');
+      await viewportCheck(theme,1649,928,'development-catalog'); await closeDialog('.examples-dialog');
       await click('Información técnica'); await waitFor("document.querySelector('.technical-dialog').open");
       await evaluate("document.querySelector('.inference-technical-details').scrollIntoView({block:'start'})");
       await screenshot(`after-technical-${theme}`);

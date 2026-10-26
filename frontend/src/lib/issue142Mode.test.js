@@ -192,8 +192,8 @@ function inferenceResponse(request) {
       predicted_class: ready ? "FIXTURE_A" : null, technical_label: ready ? "FIXTURE_A" : null, scores: null } };
 }
 
-function platform({ holdInference = false, holdExample = false, fixedClock = false } = {}) {
-  const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [];
+function platform({ holdInference = false, holdExample = false, fixedClock = false, developmentPayload = null, holdDevelopment = false } = {}) {
+  const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [], developmentRequests = [];
   let timer = 0, now = 0;
   const set = (name, value) => {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
@@ -225,6 +225,12 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
       if (!holdExample) return Promise.resolve(json(referencePayload()));
       const pending = deferred(); exampleRequests.push({ ...pending, signal: options.signal }); return waitForResponse(pending, options.signal);
     }
+    if (url.includes("/api/replay/development/")) {
+      const record = url.split("/").at(-1);
+      if (!holdDevelopment) return Promise.resolve(json(developmentPayload(record)));
+      const pending = deferred(); developmentRequests.push({ ...pending, record, signal: options.signal });
+      return waitForResponse(pending, options.signal);
+    }
     if (url.endsWith("/api/inference/windows")) {
       const request = JSON.parse(options.body), pending = deferred();
       const item = { ...pending, request, signal: options.signal }; requests.push(item);
@@ -236,7 +242,7 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
   });
   set(KEY, { current: null, liveOptions: null, stream: { sampleBufferRef: { current: [] }, sampleCount: 2,
     lastSample: null, analyticalState: {}, monitorStats: { receivedCount: 2, lastReceivedAt: null }, connection: {}, clearSamples() {} } });
-  return { requests, exampleRequests, captureRequests, json,
+  return { requests, exampleRequests, captureRequests, developmentRequests, json,
     frame(milliseconds) { now += milliseconds; const callbacks = [...rafs.values()]; rafs.clear(); for (const callback of callbacks) callback(now); },
     restore() { for (const [name, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
@@ -552,3 +558,77 @@ if (process.env.ISSUE142_BASELINE_REF) {
     await writeFile(path, `${JSON.stringify(report, null, 2)}\n`);
   });
 }
+
+
+function developmentFixture(record = "100") {
+  const payload = referencePayload();
+  const source = `ARTIFICIAL-DEVELOPMENT-CONTRACT:${record}`;
+  const signal = payload.fragments[0].signal;
+  signal.identity = { ...signal.identity, source_id: source, record_id: record };
+  signal.signal_epoch_id = `${source}:epoch`; signal.timebase.clock_id = `${source}:clock`;
+  signal.samples = Object.fromEntries(Object.entries(signal.samples).map(([key, values]) => [key, values.slice(0, 7201)]));
+  payload.fragments[0].reader_state = { data_complete_until_tick: 7201, source_end_tick: 650000, end_of_source: false };
+  payload.annotations = { ...payload.annotations, source_id: source, record_id: record,
+    signal_epoch_id: signal.signal_epoch_id, clock_id: signal.timebase.clock_id };
+  payload.manifest = { artificial: false, clinical_data: true, expires_at: "2100-01-01T00:00:00Z", split: record === "100" ? "train" : "validation", label: `Contract fixture ${record}` };
+  payload.visible_scope = { start_tick: 0, end_tick: 7200, ticks_per_second: 360 };
+  payload.auxiliary_scope = { start_tick: 7200, end_tick: 7201, purpose: "causal_boundary" };
+  return payload;
+}
+const developmentRecord = record_id => ({ record_id, split: record_id === "100" ? "train" : "validation", start_tick: 0, end_tick: 7200 });
+
+test("#142 App retains real-source metadata, replaces 100 with 203, and never submits a real source to the selected simulator", async () => {
+  const fake = platform({ developmentPayload: developmentFixture }), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    for (const record of ["100", "203"]) {
+      await app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord(record)); await settle(app);
+      assert.equal(app.props("ReplaySourceControls").example.manifest.artificial, false);
+      assert.equal(app.props("ReplaySourceControls").example.fragments[0].signal.identity.record_id, record);
+      assert.equal(inference(app).state.results.length, 0);
+      assert.equal(inference(app).modelId, fixtureModel.id, "loading must not change selected engine");
+      transport(app).onPlay(); app.flush(); advance(fake, app, 20000); await settle(app);
+      assert.equal(transport(app).replayState.durationMs, 20000);
+      assert.equal(transport(app).replayState.playedCount, 7200);
+      assert.equal(transport(app).replayState.fragmentLimited, true);
+      assert.equal(inference(app).state.results.length, 2);
+      assert.ok(inference(app).state.results.every(entry => entry.binding.source_ref.endsWith(record)));
+      assert.ok(inference(app).state.results.every(entry => entry.result.predicted_class === null));
+      assert.equal(fake.requests.length, 0);
+      assert.match(app.props("TechnicalPanel").runtimeState.label, /Fragmento autorizado finalizado/);
+    }
+  } finally { app.unmount(); fake.restore(); }
+});
+
+for (const change of ["new-record", "mode", "unmount"]) test(`#142 stale real load is discarded after ${change} without relabelling or fallback`, async () => {
+  const fake = platform({ holdDevelopment: true }), app = hookHarness(App);
+  let unmounted = false;
+  try {
+    await settle(app); app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    const first = app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord("100")); app.flush();
+    let second;
+    if (change === "new-record") { second = app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord("203")); app.flush(); }
+    if (change === "mode") app.clickMode("live");
+    if (change === "unmount") { app.unmount(); unmounted = true; }
+    assert.equal(fake.developmentRequests[0].signal.aborted, true);
+    fake.developmentRequests[0].resolve(fake.json(developmentFixture("100")));
+    assert.equal((await first).status, "stale");
+    if (second) {
+      fake.developmentRequests[1].resolve(fake.json(developmentFixture("203")));
+      assert.equal((await second).status, "loaded"); await settle(app);
+      assert.equal(app.props("ReplaySourceControls").example.fragments[0].signal.identity.record_id, "203");
+    }
+    assert.equal(fake.exampleRequests.length, 0); assert.equal(fake.requests.length, 0);
+  } finally { if (!unmounted) app.unmount(); fake.restore(); }
+});
+
+test("#142 malformed HTTP200 real payload yields error without successful load, sample fallback or retained old metadata", async () => {
+  const fake = platform({ developmentPayload: () => ({ kind: "reference", fragments: [] }) }), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    const outcome = await app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord("100")); await settle(app);
+    assert.equal(outcome.status, "error"); assert.equal(transport(app).replayState.status, "error");
+    assert.equal(transport(app).replayState.loadedCount, 0); assert.equal(app.props("ReplaySourceControls").example, null);
+    assert.equal(fake.requests.length, 0); assert.equal(fake.exampleRequests.length, 0);
+  } finally { app.unmount(); fake.restore(); }
+});

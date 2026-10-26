@@ -25,10 +25,12 @@ export function alignExpected(window, annotations) {
     const start = Math.max(window.start_tick, interval.start_tick), end = Math.min(window.end_tick, interval.end_tick);
     if (start !== frontier || !(end > start)) return { ...absent, reason: "incomplete_or_overlapping_reference" };
     frontier = end;
-    classes.add(labels.get(interval.label) || "outside_target");
+    classes.add(labels.get(interval.label) || (interval.label == null || ["UNKNOWN", "unknown", "?", "(UNK", ""].includes(interval.label) ? "unknown" : `outside_target:${interval.label}`));
   }
   if (frontier !== window.end_tick) return { ...absent, reason: "incomplete_reference" };
-  if (classes.size !== 1 || classes.has("outside_target")) return { ...absent, reason: "transition_or_outside_target" };
+  if (classes.size > 1) return { ...absent, reason: "reference_transition" };
+  if (classes.has("unknown")) return { ...absent, reason: "reference_unknown" };
+  if ([...classes].some(label => label.startsWith("outside_target:"))) return { ...absent, reason: "outside_target" };
   return { expected_label: [...classes][0], eligible: window.availability === "ready", reason: window.reason_code,
     annotation_set_ref: annotations.annotation_set_id, purity: 1 };
 }

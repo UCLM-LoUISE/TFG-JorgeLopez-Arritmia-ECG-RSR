@@ -246,3 +246,23 @@ test("contextual warning access targets the import heading without changing data
     globalThis.requestAnimationFrame = previousRequest; globalThis.cancelAnimationFrame = previousCancel;
   }
 });
+
+test("reference technical metadata reads current clock and epoch from consumer state, never stale last-window fields", () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ referenceProfile: true,
+    analyticalState: { clock_id: "clock-current-203", signal_epoch_id: "epoch-current-203", last_window: {
+      clock_id: "clock-stale-100", signal_epoch_id: "epoch-stale-100" } } }));
+  assert.match(text(tree), /clock-current-203/); assert.match(text(tree), /epoch-current-203/);
+  assert.doesNotMatch(text(tree), /clock-stale-100|epoch-stale-100/);
+});
+
+test("bounded reference transport and technical metadata distinguish visible fragment from auxiliary context and original EOF", () => {
+  const replayState = replay({ status: "finished", fragmentLimited: true,
+    visibleScope: { start_tick: 0, end_tick: 7200, ticks_per_second: 360 },
+    auxiliaryScope: { start_tick: 7200, end_tick: 7201, purpose: "causal_boundary" } });
+  const transport = render(DataSourceControls, { sourceKind: "reference", replayState }).tree;
+  assert.match(text(transport), /Fin del fragmento autorizado · el registro continúa/);
+  const technical = render(TechnicalPanel, technicalProps({ referenceProfile: true, replayState,
+    example: { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] } })).tree;
+  assert.match(text(technical), /MIT-BIH original de desarrollo/); assert.match(text(technical), /0–20 s/);
+  assert.match(text(technical), /Tick 7200; no se dibuja ni se incluye en X/); assert.match(text(technical), /no es EOF/);
+});

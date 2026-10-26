@@ -90,7 +90,7 @@ export function DataSourceControls({
       {sourceKind === "reference" ? (
         <div className="reference-file-summary">
           {fileIdentity}
-          <span className="replay-source-status">{hasFile ? formatReplayStatus(replayState.status) : "Selecciona una referencia arriba"}</span>
+          <span className="replay-source-status">{hasFile ? replayState.status === "finished" && replayState.fragmentLimited ? "Fin del fragmento autorizado · el registro continúa" : formatReplayStatus(replayState.status) : "Selecciona una referencia arriba"}</span>
         </div>
       ) : <div
         className={`csv-dropzone ${hasFile ? "has-file" : ""} ${dragging ? "is-dragging" : ""} ${replayState.status === "error" ? "has-error" : ""}`}

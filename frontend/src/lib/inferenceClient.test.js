@@ -5,6 +5,7 @@ import { alignExpected, createInferenceClient, projectWindow, recognizedExampleS
 import { sha256Hex } from "./analyticalIdentity.js";
 import { createReferenceReplay } from "./referenceReplay.js";
 import { ApiRequestError, requestResearchJson, fetchDevelopment } from "./apiConfig.js";
+import { analysisPresentation } from "./inferencePresentation.js";
 
 const model = { id: "fixture-v1", version: "1.0.0", hash: "a".repeat(64) };
 function referencePayload(record = "201", total = 9000, removed = null) {
@@ -60,6 +61,95 @@ test("#142 expected aligns full original support and never relabels transitions 
     { ...payload.annotations, intervals: [{ start_tick: 0, end_tick: 3599, label: "(N" }] },
     { ...payload.annotations, intervals: [{ start_tick: 0, end_tick: 3600, label: "(B" }] }
   ]) assert.equal(alignExpected(window, changed).expected_label, null);
+});
+
+test("#142 annotations distinguish unknown, outside target, transition and absence without altering X eligibility", () => {
+  const payload = referencePayload(), window = windowsOf(payload)[0];
+  for (const [label, reason] of [[null, "reference_unknown"], ["UNKNOWN", "reference_unknown"], ["(B", "outside_target"]]) {
+    const annotation = { ...payload.annotations, intervals: [{ start_tick: 0, end_tick: 3600, label }] };
+    const expected = alignExpected(window, annotation);
+    assert.equal(expected.expected_label, null); assert.equal(expected.reason, reason);
+    assert.equal(window.availability, "ready"); assert.equal(window.X.length, 3600);
+  }
+  assert.equal(alignExpected(window, null).reason, "no_reference");
+  const transition = { ...payload.annotations, intervals: [
+    { start_tick: 0, end_tick: 1800, label: "(N" }, { start_tick: 1800, end_tick: 3600, label: "(AFIB" }
+  ] };
+  assert.equal(alignExpected(window, transition).reason, "reference_transition");
+});
+
+for (const total of [3600, 7200, 9000]) test(`#142 true source EOF at ${total / 360}s reports a tail only when a partial interval exists`, () => {
+  const windows = [], replay = createReferenceReplay({ onWindow: window => windows.push(window) });
+  replay.load(referencePayload("201", total)); replay.advanceTo(total * 1000 / 360);
+  const state = replay.getState();
+  assert.equal(windows.length, Math.ceil(total / 3600));
+  assert.deepEqual(windows.map(window => window.availability), total === 9000 ? ["ready", "ready", "not_ready"] : Array(total / 3600).fill("ready"));
+  const view = analysisPresentation({ inference: { state: { results: [] }, serviceState: {} }, mode: "replay", referenceProfile: true,
+    analyticalState: state.analyticalState, replayState: { status: "finished", loadedCount: total } });
+  assert.equal(view.interval, total === 9000 ? "Reproducción finalizada. El intervalo final está incompleto" : "Reproducción finalizada");
+});
+
+function boundedDevelopmentFixture({ auxiliary = true } = {}) {
+  const payload = referencePayload("100", auxiliary ? 7201 : 7200);
+  payload.manifest = { artificial: false, clinical_data: true, expires_at: "2100-01-01T00:00:00Z", split: "train", label: "Artificial fixture of a bounded development delivery" };
+  payload.visible_scope = { start_tick: 0, end_tick: 7200, ticks_per_second: 360 };
+  if (auxiliary) payload.auxiliary_scope = { start_tick: 7200, end_tick: 7201, purpose: "causal_boundary" };
+  payload.fragments.forEach(fragment => { fragment.reader_state.end_of_source = false; fragment.reader_state.source_end_tick = 650000; });
+  return payload;
+}
+
+test("#142 authorized 20s prefix uses real successor causally, never in X or visual buffer, and never manufactures EOF or third window", () => {
+  const outputs = [];
+  for (const step of [1, 10, 32, 7200]) {
+    const windows = [], bufferRef = { current: [] }, replay = createReferenceReplay({ bufferRef, visualCapacity: 8000, onWindow: window => windows.push(window) });
+    const payload = boundedDevelopmentFixture(), before = structuredClone(payload);
+    replay.load(payload);
+    assert.equal(replay.getState().durationMs, 20000); assert.equal(replay.getState().loadedCount, 7200);
+    for (let tick = 0; tick < 7200; tick += step) {
+      replay.advanceTo(tick * 1000 / 360);
+      assert.ok(windows.every(window => window.end_tick <= tick), "successor cannot become available before original tick");
+    }
+    replay.advanceTo(20000);
+    const state = replay.getState();
+    assert.equal(state.playedCount, 7200); assert.equal(state.analyticalState.total_samples_received, 7201);
+    assert.equal(state.analyticalState.end_of_source, false); assert.equal(state.fragmentLimited, true);
+    assert.deepEqual(windows.map(window => [window.start_tick, window.end_tick, window.availability]), [[0, 3600, "ready"], [3600, 7200, "ready"]]);
+    assert.deepEqual(windows.flatMap(window => window.samples.time_ticks), Array.from({ length: 7200 }, (_, i) => i));
+    assert.equal(bufferRef.current.length, 7200); assert.equal(bufferRef.current.at(-1).time_ticks, 7199);
+    assert.deepEqual(windows.flatMap(window => window.X), before.fragments.flatMap(fragment => fragment.signal.samples.values).slice(0, 7200));
+    assert.deepEqual(payload, before);
+    replay.advanceTo(30000); assert.equal(windows.length, 2); assert.equal(replay.getState().currentTimeMs, 20000);
+    outputs.push(windows);
+  }
+  for (const windows of outputs.slice(1)) assert.deepEqual(windows, outputs[0]);
+});
+
+test("#142 prefix without successor leaves its second interval pending, and excess/undeclared auxiliary samples are rejected", () => {
+  const windows = [], replay = createReferenceReplay({ onWindow: window => windows.push(window) });
+  replay.load(boundedDevelopmentFixture({ auxiliary: false })); replay.advanceTo(20000);
+  assert.equal(windows.length, 1); assert.equal(replay.getState().analyticalState.pending_sample_count, 3600);
+  assert.equal(replay.getState().analyticalState.end_of_source, false);
+  const unlabelled = boundedDevelopmentFixture(); delete unlabelled.auxiliary_scope;
+  assert.throws(() => replay.load(unlabelled), /fuera del soporte/);
+  const extra = boundedDevelopmentFixture(); extra.auxiliary_scope.end_tick += 1;
+  assert.throws(() => replay.load(extra), /Contexto causal/);
+  const falseEof = boundedDevelopmentFixture(); falseEof.fragments.at(-1).reader_state.end_of_source = true;
+  assert.throws(() => replay.load(falseEof), /EOF/);
+});
+
+test("#142 real-source metadata fixture never enters artificial or real inference; seek and model changes preserve zero requests", async () => {
+  let requests = 0;
+  const client = createInferenceClient({ request: async () => { requests += 1; throw new Error("Unexpected real inference"); } });
+  const payload = boundedDevelopmentFixture();
+  const replay = createReferenceReplay({ onWindow: window => client.submitWindow(window), onReset: () => client.reset() });
+  client.setExample(payload); client.configure(model); replay.load(payload); replay.advanceTo(20000); await flush();
+  assert.equal(requests, 0); assert.equal(client.getState().results.length, 2);
+  assert.equal(client.getState().results[0].expected.expected_label, "N");
+  assert.equal(client.getState().results[1].expected.expected_label, "AFIB");
+  client.configure({ id: "fcn-wang", version: "1", hash: "b".repeat(64) }); replay.seek(20000); await flush();
+  assert.equal(requests, 0); assert.equal(client.getState().results.length, 2);
+  assert.ok(client.getState().results.every(entry => entry.result.status === "unavailable" && entry.result.predicted_class === null));
+  client.dispose();
 });
 
 test("#142 request projection removes annotations/expected and keeps untouched X", () => {
@@ -259,4 +349,22 @@ test("#142 actual artificial #125 bridge -> sliced Replay -> #141 -> backend ser
   assert.deepEqual(results.map((entry) => entry.expected.expected_label), ["N", "AFIB", null]);
   assert.ok(results.every((entry) => entry.result.scores === null));
   assert.ok(service.diagnostics().cache_hits > 0); client.dispose();
+});
+
+test("#142 development permission expiry invalidates cached samples and context before seek/replay without renewal", () => {
+  let now = Date.parse("2026-10-26T12:00:00Z");
+  const payload = boundedDevelopmentFixture(); payload.manifest.expires_at = "2026-10-26T12:00:01Z";
+  const windows = [], bufferRef = { current: [] };
+  const replay = createReferenceReplay({ now: () => now, bufferRef, onWindow: window => windows.push(window) });
+  replay.load(payload); replay.advanceTo(11000);
+  assert.equal(windows.length, 1); assert.ok(bufferRef.current.length > 0);
+  now += 1000;
+  replay.seek(20000);
+  assert.equal(windows.length, 1); assert.equal(bufferRef.current.length, 0);
+  assert.equal(replay.getState().authorizationExpired, true); assert.equal(replay.getState().example, null);
+  assert.equal(replay.getState().loadedCount, 0); assert.equal(replay.getState().analyticalState.windows_emitted, 0);
+  assert.throws(() => replay.load(payload), /caducado/);
+  const missing = boundedDevelopmentFixture(); delete missing.manifest.expires_at;
+  assert.throws(() => replay.load(missing), /ausente/);
+  replay.load(referencePayload()); assert.equal(replay.getState().authorizationExpired, false);
 });

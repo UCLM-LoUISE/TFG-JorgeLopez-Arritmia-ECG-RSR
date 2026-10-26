@@ -5,7 +5,10 @@ const dotenv = require("dotenv");
 
 // Tests use the ordinary server without reading private credentials/configuration.
 const isolated = process.env.ECG_ISOLATED_TEST === "true";
-if (!isolated) {
+// Positive authorized Replay checks must never open the personal capture
+// library or connect MQTT. This profile still enforces the real read grant.
+const replayReview = process.env.ECG_REPLAY_READ_REVIEW === "true";
+if (!isolated && !replayReview) {
   dotenv.config({ path: path.resolve(__dirname, "../../.env"), quiet: true });
 }
 
@@ -51,6 +54,7 @@ function resolveBackendPath(filePath) {
 
 const config = {
   isolated,
+  replayReview,
   server: {
     port: Number(process.env.PORT || 4000),
     wsPath: process.env.WS_PATH || "/ws/ecg",
@@ -59,7 +63,7 @@ const config = {
       ...(process.env.ECG_FRONTEND_ORIGIN ? [process.env.ECG_FRONTEND_ORIGIN] : [])]
   },
   captures: {
-    outputRoot: isolated ? null : resolveBackendPath(process.env.ECG_CAPTURE_ROOT || "../ml/data/real")
+    outputRoot: isolated || replayReview ? null : resolveBackendPath(process.env.ECG_CAPTURE_ROOT || "../ml/data/real")
   },
   mqtt: {
     protocol: process.env.MQTT_PROTOCOL || "mqtts",

@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { readReplayAuthority } = require('./replayAuthorization');
+const { createFcnExecutor } = require('./fcnExecutor');
 const { CONTRACT, TEMPORAL_POLICY, FIXTURE_MODEL, FCN_MODEL, canonical, sha256, predictFixture } = require('./artifactRegistry');
 
 const EXAMPLES = Object.freeze([
@@ -13,7 +15,9 @@ const EXAMPLES = Object.freeze([
 const BINDING = ['execution_id', 'window_id', 'source_ref', 'signal_epoch_id', 'clock_id', 'channel_ref',
   'start_tick', 'end_tick', 'window_policy_ref', 'temporal_policy_ref'];
 const REASONS = new Set(['warming_up', 'insufficient_data', 'gap', 'invalid_data', 'incompatible_input', 'source_changed', 'reset', 'inference_error']);
-const BUILD_SHA = '22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607';
+const PROTOCOL_FAILURES = new Set(['invalid_request_identity', 'invalid_window_contract',
+  'window_identity_mismatch', 'window_policy_hash_mismatch', 'invalid_window_availability',
+  'invalid_model_window', 'model_samples_mismatch', 'model_support_mismatch', 'model_provenance_mismatch']);
 // Development membership only, transcribed from #120 evaluation_guards; the
 // authentic adapter independently checks the same authorization before reads.
 const DEVELOPMENT_RECORDS = {
@@ -37,7 +41,8 @@ function adcExample(id) {
     annotation_notice: 'Sin referencia clínica ni clasificación ADC habilitada.' } };
 }
 
-function runBridge(repoRoot, request, { timeoutMs = 20000 } = {}) {
+function runBridge(repoRoot, request, { timeoutMs = 20000, signal } = {}) {
+  if (signal?.aborted) throw problem('replay_cancelled', 499);
   const python = path.join(repoRoot, '.venv-ritmos/bin/python');
   if (!fs.existsSync(python)) throw problem('python_environment_unavailable', 503);
   return new Promise((resolve, reject) => {
@@ -47,8 +52,11 @@ function runBridge(repoRoot, request, { timeoutMs = 20000 } = {}) {
         PYTHONDONTWRITEBYTECODE: '1', OMP_NUM_THREADS: '4', OPENBLAS_NUM_THREADS: '4' }
     });
     let output = '', done = false;
-    const finish = (error, result) => { if (done) return; done = true; clearTimeout(timer); error ? reject(error) : resolve(result); };
+    const finish = (error, result) => { if (done) return; done = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); error ? reject(error) : resolve(result); };
+    const abort = () => { child.kill('SIGKILL'); finish(problem('replay_cancelled', 499)); };
     const timer = setTimeout(() => { child.kill('SIGKILL'); finish(problem('replay_timeout', 504)); }, timeoutMs);
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) abort();
     child.stdout.on('data', bytes => {
       output += bytes;
       if (Buffer.byteLength(output) > 4 * 1024 * 1024) { child.kill('SIGKILL'); finish(problem('replay_response_limit', 413)); }
@@ -66,8 +74,10 @@ function runBridge(repoRoot, request, { timeoutMs = 20000 } = {}) {
 }
 
 function createResearchService({ repoRoot, isolated = false, now = Date.now,
-  bridge = request => runBridge(repoRoot, request), fixtureEngine = predictFixture } = {}) {
+  bridge = (request, options) => runBridge(repoRoot, request, options), fixtureEngine = predictFixture,
+  fcnExecutor = null } = {}) {
   if (!repoRoot) throw new TypeError('repoRoot required');
+  const executor = fcnExecutor || createFcnExecutor({ repoRoot, fixtureOnly: isolated });
   const cache = new Map();
   let pending = null;
   const counters = { bridge_calls: 0, cache_hits: 0 };
@@ -104,62 +114,64 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     try { return structuredClone(await promise); } finally { pending = null; }
   }
   function developmentAuthority() {
-    if (isolated) return { authorized: false, blockers: ['ISOLATED_FIXTURE_ONLY'] };
-    const configured = process.env.ECG_REPLAY_AUTHORIZATION;
-    if (!configured) return { authorized: false, blockers: ['DEVELOPMENT_REPLAY_AUTHORIZATION_MISSING', 'DEVELOPMENT_BUNDLE_IDENTIFICATION_REQUIRED'],
-      zip_configured: Boolean(process.env.ECG_MITBIH_ZIP_PATH) };
-    try {
-      // Local operator configuration, never a browser path. Read only the grant.
-      const stat = fs.lstatSync(configured);
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 65536) throw new Error();
-      const grant = JSON.parse(fs.readFileSync(configured, 'utf8'));
-      if (grant.approved !== true || grant.operation !== 'replay_development' || grant.build_sha256 !== BUILD_SHA
-          || !grant.author || !grant.authorization_id || !Number.isFinite(Date.parse(grant.expires_at))
-          || Date.parse(grant.expires_at) <= now() || !Array.isArray(grant.records) || !grant.records.length
-          || grant.records.some(row => !DEVELOPMENT_RECORDS[row.split]?.has(row.record_id)
-            || !Number.isSafeInteger(row.start_tick) || !Number.isSafeInteger(row.end_tick)
-            || row.start_tick < 0 || row.end_tick <= row.start_tick)) throw new Error();
-      return { authorized: true, grant, authorization_hash: sha256(canonical(grant)) };
-    } catch { return { authorized: false, blockers: ['DEVELOPMENT_REPLAY_AUTHORIZATION_INVALID'] }; }
+    return readReplayAuthority({ repoRoot, isolated, now });
   }
   function developmentCatalog() {
     const authority = developmentAuthority();
     return { kind: 'development', authorized: authority.authorized, blockers: authority.blockers || [],
-      records: authority.authorized ? authority.grant.records : [],
-      message: authority.authorized ? 'Lectura de desarrollo delimitada por la autorización local; no autoriza inferencia.'
-        : 'MIT-BIH real requiere autorización de lectura y el bundle de desarrollo identificado de #125. El ZIP por sí solo no autoriza acceso.',
-      configuration: { authorization: 'ECG_REPLAY_AUTHORIZATION', original_zip: 'ECG_MITBIH_ZIP_PATH',
-        adapter: 'mitbih_replay_adapter/1.0.0', zip_configured: Boolean(process.env.ECG_MITBIH_ZIP_PATH) } };
+      records: authority.authorized ? authority.grant.records.map(row => ({ record_id: row.record_id,
+        split: row.split, start_tick: row.start_tick, end_tick: row.visible_end_tick,
+        auxiliary_context: { start_tick: row.visible_end_tick, end_tick: row.end_tick, purpose: row.auxiliary_purpose } })) : [],
+      expires_at: authority.authorized ? authority.grant.expires_at : null,
+      message: authority.authorized ? 'Lectura de desarrollo delimitada: primeros 20 s. No autoriza inferencia.'
+        : 'MIT-BIH real necesita un permiso local vigente de lectura para 100 y 203 y el bundle identificado de #125.',
+      configuration: { authorization: 'ECG_REPLAY_AUTHORIZATION',
+        default_authorization: 'private/issue142/replay_development_authorization.json',
+        adapter: 'mitbih_replay_adapter/1.0.0' } };
   }
-  async function development(recordId, input) {
+  async function development(recordId, input, { signal } = {}) {
     const authority = developmentAuthority();
     if (!authority.authorized) throw problem('development_replay_not_authorized', 403);
-    if (!/^[0-9]{3}$/.test(recordId) || !input || Object.keys(input).some(k => !['split', 'start_tick', 'count'].includes(k))
-        || !authority.grant.records.some(row => row.record_id === recordId && row.split === input.split
-          && input.start_tick >= row.start_tick && input.start_tick + input.count <= row.end_tick)
-        || !Number.isSafeInteger(input.start_tick) || input.start_tick < 0
-        || !Number.isSafeInteger(input.count) || input.count < 1 || input.count > 9000
-        || !Number.isSafeInteger(input.start_tick + input.count)) throw problem('development_scope_rejected', 403);
-    // No cached private amplitudes. #125 independently denies reserved-test IDs.
+    const row = authority.grant.records.find(entry => entry.record_id === recordId && entry.split === input?.split);
+    // Only the complete approved prefix is exposed; pagination is not a grant.
+    if (!row || !input || Object.keys(input).some(k => !['split', 'start_tick', 'count'].includes(k))
+        || input.start_tick !== 0 || input.count !== 7200) throw problem('development_scope_rejected', 403);
+    if (signal?.aborted) throw problem('replay_cancelled', 499);
     if (pending) throw problem('replay_busy', 429);
-    const promise = bridge({ mode: 'development', record_id: recordId, ...input, authorization: authority.grant });
+    const promise = bridge({ mode: 'development', record_id: recordId, ...input,
+      count: row.end_tick, authorization: authority.grant }, { signal });
     pending = { key: `development:${authority.authorization_hash}:${recordId}`, promise };
     try {
       const value = await promise;
+      if (signal?.aborted) throw problem('replay_cancelled', 499);
       if (developmentAuthority().authorization_hash !== authority.authorization_hash) throw problem('development_authorization_changed', 403);
       return value;
     } finally { pending = null; }
   }
   function capabilities() {
     return { contract_version: CONTRACT, service_version: 'issue142/1.0.0', status: 'operational', isolated,
-      models: [FIXTURE_MODEL, FCN_MODEL], examples_available: true,
+      models: [FIXTURE_MODEL, { ...FCN_MODEL, ...executor.capabilities(), kind: 'real' }], examples_available: true,
+      replay_read_review: process.env.ECG_REPLAY_READ_REVIEW === 'true',
       reference_adapter: { environment_available: fs.existsSync(path.join(repoRoot, '.venv-ritmos/bin/python')),
         requirement: 'Entorno .venv-ritmos con NumPy; no carga modelos al arrancar.' },
-      phase_c: 'NOT_PERFORMED / PENDING_SPECIFIC_GO', development: developmentCatalog(),
+      phase_c: 'NOT_PERFORMED / BLOCKED_MANIFEST_AND_TEMPORAL_POLICY', development: developmentCatalog(),
       limits: { max_request_bytes: 4194304, reference_samples: 3600, cache_entries: 2,
         cache_ttl_ms: 60000, fixture_bridge_timeout_ms: 20000, max_parallel_bridge: 1 } };
   }
-  async function infer(request) {
+  async function loadModel(request, { signal } = {}) {
+    if (!request || Object.keys(request).length !== 1 || request.model_id !== FCN_MODEL.id) throw problem('invalid_model_load_request', 400);
+    if (!executor.capabilities().authorized) throw problem('model_not_authorized', 403);
+    return executor.load({ signal });
+  }
+  async function infer(request, options = {}) {
+    try { return await inferWindow(request, options); }
+    catch (error) {
+      if (request?.model_id === FCN_MODEL.id && PROTOCOL_FAILURES.has(error.code)) executor.stopForProtocolError?.(error.code);
+      throw error;
+    }
+  }
+  async function inferWindow(request, { signal } = {}) {
+    if (signal?.aborted) throw problem('inference_cancelled', 499);
     if (!request || typeof request.request_id !== 'string' || !request.request_id || request.request_id.length > 256
         || !Number.isSafeInteger(request.generation) || request.generation < 0) throw problem('invalid_request_identity');
     const model = [FIXTURE_MODEL, FCN_MODEL].find(item => item.id === request.model_id);
@@ -197,12 +209,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     }
     if (w.channel.name !== 'MLII' || w.channel.unit !== 'mV' || w.channel.lead !== 'MLII'
         || w.identity.source_type !== 'annotated_reference') return response('unavailable', 'incompatible_input', 'adc_profile_not_authorized');
-    if (!model.authorized) return response('unavailable', 'inference_error', 'model_not_authorized');
-    const rid = w.identity.record_id;
-    const source = `issue142-artificial-reference-v1/${rid}`;
-    if (!['201', '202'].includes(rid) || w.source_ref !== source || w.signal_epoch_id !== `${source}/epoch/0`
-        || w.clock_id !== `${source}/clock/source-index` || w.channel_ref !== 'MLII') throw problem('fixture_source_not_registered', 403);
-    if (w.start_tick < 0 || w.start_tick % 3600 !== 0 || w.end_tick - w.start_tick !== 3600 || w.end_tick > 9000
+    if (w.start_tick < 0 || w.start_tick % 3600 !== 0 || w.end_tick - w.start_tick !== 3600 || w.end_tick > (model.kind === 'real' ? 7200 : 9000)
         || w.timebase.ticks_per_second !== 360 || w.timebase.grid_origin_tick !== 0 || w.timebase.uniform_period_ticks !== 1
         || w.timebase.resolution_ticks !== 1 || w.timebase.timestamp_origin !== 'uniform_source_reconstructed'
         || w.decision_time !== w.end_tick || w.raw_sample_count !== 3600 || w.prepared_sample_count !== 3600
@@ -214,7 +221,43 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
         || w.technical_quality?.status !== 'pass' || w.continuity_events?.length !== 0
         || !Array.isArray(w.X) || w.X.length !== 3600 || !Array.isArray(w.samples?.values)
         || w.samples.values.length !== 3600 || w.samples.time_ticks?.length !== 3600
-        || w.samples.source_indices?.length !== 3600) throw problem('invalid_fixture_window');
+        || w.samples.source_indices?.length !== 3600) throw problem(model.kind === 'real' ? 'invalid_model_window' : 'invalid_fixture_window');
+    if (model.kind === 'real') {
+      const capabilities = executor.capabilities();
+      if (!capabilities.authorized) return response('unavailable', 'inference_error', 'model_not_authorized');
+      for (let i = 0; i < 3600; i += 1) {
+        if (!Number.isFinite(w.X[i]) || w.X[i] !== w.samples.values[i]
+            || w.samples.time_ticks[i] !== w.start_tick + i || w.samples.source_indices[i] !== w.start_tick + i) throw problem('model_samples_mismatch', 403);
+        if (w.raw_support_refs?.[i] !== canonical([w.source_ref, w.signal_epoch_id, 'MLII', 'source_index', w.start_tick + i])) throw problem('model_support_mismatch', 403);
+      }
+      if (w.raw_support_refs?.length !== 3600 || w.context_support_refs?.length !== 0
+          || w.first_sample_ref !== w.raw_support_refs[0] || w.last_sample_ref !== w.raw_support_refs.at(-1)) throw problem('model_support_mismatch', 403);
+      const contextKey = canonical({ identity: w.identity, channel: w.channel,
+        timebase: w.timebase, signal_epoch_id: w.signal_epoch_id, representation: 'raw', processing_ref: null,
+        continuity_policy_ref: 'reference_uniform_v1', nominal_sampling_rate_hz: 360, raw_ref: w.raw_ref, provenance: w.provenance });
+      if (w.window_id !== `window:${canonical([contextKey, w.start_tick, w.end_tick, TEMPORAL_POLICY])}`) throw problem('model_provenance_mismatch', 403);
+      // Loading is deliberately separate: Replay, catalogs and this endpoint
+      // cannot deserialize weights as a side effect of viewing a source.
+      const output = await executor.execute({ route: 'web', signal, window: {
+        profile: { channel: w.channel.name, unit: w.channel.unit, fs_hz: w.timebase.ticks_per_second,
+          shape: [1,3600,1], class_order: ['N','AFIB'] }, window_id: w.window_id, record_id: w.identity.record_id,
+        split: ({ '100': 'train', '203': 'validation' })[w.identity.record_id], source_ref: w.source_ref, clock_id: w.clock_id,
+        signal_epoch_id: w.signal_epoch_id, start_tick: w.start_tick, end_tick: w.end_tick, X: w.X
+      } });
+      const envelope = response('available', null, output.reused ? 'conserved_comparison_result' : 'authorized_bounded_comparison', output.predicted_class);
+      envelope.result.scores = output.scores;
+      envelope.result.display_notice = output.reused ? 'Resultado conservado de la comprobación' : null;
+      envelope.result.preparation_ref = `train_global_zscore_v1/sha256:${FCN_MODEL.transform_sha256}`;
+      envelope.result.representation_ref = 'sequence/MLII/mV/360Hz/3600/float32';
+      envelope.result.technical_label = null;
+      envelope.result.execution_evidence = output;
+      return envelope;
+    }
+    if (!model.authorized) return response('unavailable', 'inference_error', 'model_not_authorized');
+    const rid = w.identity.record_id;
+    const source = `issue142-artificial-reference-v1/${rid}`;
+    if (!['201', '202'].includes(rid) || w.source_ref !== source || w.signal_epoch_id !== `${source}/epoch/0`
+        || w.clock_id !== `${source}/clock/source-index` || w.channel_ref !== 'MLII') throw problem('fixture_source_not_registered', 403);
     const bundle = await example(`reference-${rid}`);
     const descriptor = bundle.descriptor;
     if (w.raw_ref !== descriptor.raw_ref || canonical(w.provenance) !== canonical(descriptor.provenance)
@@ -241,6 +284,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     return response('available', null, 'artificial_rule_without_clinical_meaning', label);
   }
   return { capabilities, example, infer, developmentCatalog, development,
+    loadModel, close: () => executor.close(),
     examples: () => ({ examples: EXAMPLES }), diagnostics: () => ({ ...counters, cache_entries: cache.size }),
     clearCache: () => cache.clear() };
 }

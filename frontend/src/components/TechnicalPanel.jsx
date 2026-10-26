@@ -63,6 +63,12 @@ export function TechnicalPanel({
       <section className="technical-section" aria-labelledby="technical-source-title">
         <h3 id="technical-source-title">Fuente, sesión y perfil</h3>
         <TechnicalValues rows={[
+          { label: "Origen del registro", value: example?.manifest?.artificial === false ? "MIT-BIH original de desarrollo" : null },
+          { label: "Registro", value: example?.manifest?.artificial === false ? example.fragments?.[0]?.signal?.identity?.record_id : null },
+          { label: "Partición", value: example?.manifest?.split },
+          { label: "Fragmento visible autorizado", value: replayState.visibleScope ? `${replayState.visibleScope.start_tick / 360}–${replayState.visibleScope.end_tick / 360} s` : null },
+          { label: "Contexto causal separado", value: replayState.auxiliaryScope ? `Tick ${replayState.auxiliaryScope.start_tick}; no se dibuja ni se incluye en X` : null },
+          { label: "Límite de reproducción", value: replayState.fragmentLimited ? "Fragmento autorizado; no es EOF del registro" : null },
           { label: "Modo", value: isReplay ? referenceProfile ? "Replay de referencia" : "Replay CSV" : "Directo" },
           { label: "Fuente", value: referenceProfile ? "MLII" : contextSample?.source || "A0" },
           { label: "Derivación", value: referenceProfile ? "MLII" : contextSample?.lead && contextSample.lead !== "unknown" ? contextSample.lead : "No confirmada" },
@@ -117,8 +123,8 @@ export function TechnicalPanel({
           { label: "Tiempo original de la muestra", value: measurement(originalTimeMs, "ms") },
           { label: isReplay ? "Tiempo de visualización de la muestra" : "Marca temporal declarada por dispositivo", value: measurement(contextSample?.time_ms, "ms") },
           { label: "Procedencia del tiempo de la muestra", value: timeProvenance },
-          { label: "Reloj analítico", value: analyticalState?.last_window?.clock_id, code: true },
-          { label: "Época analítica", value: analyticalState?.last_window?.signal_epoch_id, code: true }
+          { label: "Reloj analítico", value: analyticalState?.clock_id, code: true },
+          { label: "Época analítica", value: analyticalState?.signal_epoch_id, code: true }
         ]} />
         <p className="technical-section-note">La cadencia del buffer se calcula con marcas de muestra; no mide frecuencia de recepción por reloj de pared ni demuestra adquisición uniforme. La frecuencia nominal es declarada. Los descartes del buffer visual no indican por sí mismos pérdida de entrada analítica. Las magnitudes ausentes no se han medido o no fueron declaradas.</p>
       </section>

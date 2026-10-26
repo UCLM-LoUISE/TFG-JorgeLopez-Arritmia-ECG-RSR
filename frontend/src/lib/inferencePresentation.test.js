@@ -45,6 +45,13 @@ async function component(relativePath) {
 const { InferencePanel } = await component("../components/InferencePanel.jsx");
 const { InferenceTechnicalDetails } = await component("../components/InferenceTechnicalDetails.jsx");
 
+test("#142 conserved real comparison is explicitly named without claiming a new analysis", () => {
+  const item = entry({ model_id: models[1].id, result: { status: "available", predicted_class: "N", detail_code: "conserved_comparison_result" } });
+  assert.equal(intervalPresentation(item, { models }).heading, "Resultado conservado de la comprobación");
+  item.result.detail_code = "authorized_bounded_comparison";
+  assert.equal(intervalPresentation(item, { models }).heading, "Resultado experimental");
+});
+
  test("#142 UX service availability is separate from selected-model permission", () => {
   assert.deepEqual(servicePresentation({ status: "ready" }), { key: "ready", label: "Servicio de análisis disponible", retry: false });
   assert.equal(servicePresentation({ status: "loading" }).label, "Comprobando disponibilidad…");
@@ -277,6 +284,8 @@ test("#142 hierarchy Replay loading playing paused finished have explicit distin
   ctx.replayState.status = "finished";
   assert.equal(analysisPresentation(ctx).interval, "Reproducción finalizada");
   ctx.analyticalState.reason_code = "insufficient_data";
+  assert.equal(analysisPresentation(ctx).interval, "Reproducción finalizada", "terminal state alone is not an incomplete tail");
+  ctx.analyticalState.last_window = { availability: "not_ready", reason_code: "insufficient_data" };
   assert.equal(analysisPresentation(ctx).interval, "Reproducción finalizada. El intervalo final está incompleto");
 });
 

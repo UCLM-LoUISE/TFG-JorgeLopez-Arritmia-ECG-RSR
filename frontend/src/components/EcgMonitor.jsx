@@ -58,7 +58,7 @@ function getEmptyState(dataSourceMode, replayState, runtimeState, referenceProfi
     if (replayState?.error) return { title: "No se pudo cargar la referencia", detail: replayState.error, action: "Vuelve a consultar el catálogo de ejemplos." };
     if (replayState?.loading) return { title: "Preparando referencia", detail: "Validando el transporte y la identidad del registro.", action: "Espera a que termine la carga." };
     if (replayState?.loadedCount > 0) return { title: "Referencia preparada", detail: "MLII · mV · 360 Hz · reloj del registro", action: "Pulsa reproducir para iniciar el replay." };
-    return { title: "Selecciona una referencia", detail: "Los ejemplos artificiales están disponibles sin abrir datos clínicos.", action: "Pulsa «Probar con datos de ejemplo» en los controles superiores." };
+    return { title: "Selecciona una referencia", detail: "Puedes cargar un registro real de desarrollo autorizado o un ejemplo artificial.", action: "Pulsa «Registros reales de desarrollo» en los controles superiores." };
   }
   if (dataSourceMode === "replay") {
     if (replayState?.status === "error") {

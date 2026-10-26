@@ -12,7 +12,8 @@ const { createResearchRouter } = require("./research/researchRouter");
 
 const app = express();
 const repoRoot = path.resolve(__dirname, "../..");
-const captureStore = config.isolated ? {
+const captureIsolation = config.isolated || config.replayReview;
+const captureStore = captureIsolation ? {
   getActiveCapture: () => null,
   listCaptures: () => ({ subjects: [], captures: [], active_capture: null, isolated: true })
 } : new CaptureStore({
@@ -25,8 +26,8 @@ app.use(express.json({ limit: "4mb" }));
 app.use("/api", createResearchRouter({ repoRoot, isolated: config.isolated }));
 // Isolation is process-local and never changes the author's .env or library.
 app.use("/api/captures", (req, res, next) => {
-  if (config.isolated && !(req.method === "GET" && ["/", "/active"].includes(req.path))) {
-    return res.status(403).json({ error: "Capturas deshabilitadas en el entorno artificial aislado." });
+  if (captureIsolation && !(req.method === "GET" && ["/", "/active"].includes(req.path))) {
+    return res.status(403).json({ error: "Capturas deshabilitadas en este entorno de revisión aislado." });
   }
   next();
 });
@@ -230,7 +231,7 @@ server.listen(config.server.port, config.server.host, () => {
     getStatus
   );
 
-  mqttClient = config.isolated ? null : createMqttBridge({
+  mqttClient = captureIsolation ? null : createMqttBridge({
     mqttConfig: config.mqtt,
     websocketServer,
     updateStatus,
@@ -244,4 +245,5 @@ server.listen(config.server.port, config.server.host, () => {
   console.log(`[backend] WebSocket: ws://localhost:${config.server.port}${config.server.wsPath}`);
   console.log(`[backend] Capturas ECG: ${config.captures.outputRoot}`);
   if (config.isolated) console.log("[backend] Aislamiento artificial: sin MQTT, dispositivo ni biblioteca real.");
+  if (config.replayReview) console.log("[backend] Revisión Replay con permiso: sin MQTT, dispositivo ni capturas personales.");
 });

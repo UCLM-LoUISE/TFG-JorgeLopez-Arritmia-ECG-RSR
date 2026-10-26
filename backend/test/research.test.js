@@ -58,6 +58,72 @@ test('blocked FCN never falls back to technical fixture', async () => {
   assert.equal(output.result.detail_code, 'model_not_authorized');
   assert.equal(output.result.technical_label, null);
 });
+test('explicit model load is blocked before executor without authority and refuses browser paths', async () => {
+  let loads = 0;
+  const local = createResearchService({ repoRoot, isolated: true, fcnExecutor: {
+    capabilities: () => ({ authorized: false }), load: () => { loads++; }, close: () => {} } });
+  await assert.rejects(local.loadModel({ model_id: 'fcn-wang-seed42' }), /model_not_authorized/);
+  await assert.rejects(local.loadModel({ model_id: 'fcn-wang-seed42', path: '../private' }), /invalid_model_load_request/);
+  assert.equal(loads, 0);
+});
+test('real branch validates causal support and quality before the injected fixture executor', async () => {
+  let calls = 0, stopSignals = 0;
+  const local = createResearchService({ repoRoot, isolated: true, fcnExecutor: {
+    capabilities: () => ({ authorized: true, loaded: true }), execute: () => { calls++; }, close: () => {},
+    stopForProtocolError: () => { stopSignals++; } } });
+  for (const tamper of [w => { w.decision_time = -1; }, w => { w.samples.time_ticks[0] = 999; },
+    w => { w.technical_quality = { status: 'fail' }; }, w => { w.samples.values[0] += 1; },
+    w => { w.raw_support_refs[0] = 'forged'; }, w => { w.provenance = { forged: true }; }]) {
+    const req = request(windows[0], 'fcn-wang-seed42'); tamper(req.window);
+    await assert.rejects(local.infer(req));
+  }
+  assert.equal(calls, 0);
+  assert.equal(stopSignals, 6);
+});
+test('a busy second client does not stop the authorized first client through the service', async () => {
+  let stopSignals = 0;
+  const local = createResearchService({ repoRoot, isolated: true, fcnExecutor: {
+    capabilities: () => ({ authorized:true, loaded:true }),
+    execute: () => { throw Object.assign(new Error('busy'), { code:'fcn_campaign_locked', statusCode:429 }); },
+    stopForProtocolError: () => { stopSignals++; }, close: () => {} } });
+  await assert.rejects(local.infer(request(windows[0], 'fcn-wang-seed42')), /busy/);
+  assert.equal(stopSignals,0);
+});
+test('service can display an authorized conserved result without loading the injected model', async () => {
+  const local = createResearchService({ repoRoot, isolated: true, fcnExecutor: {
+    capabilities: () => ({ authorized:true, loaded:false, available:false }),
+    execute: () => ({ reused:true, predicted_class:'N', scores:[.5,.5] }),
+    load: () => { throw new Error('MUST_NOT_LOAD'); }, close: () => {} } });
+  const output = await local.infer(request(windows[0], 'fcn-wang-seed42'));
+  assert.equal(output.result.detail_code,'conserved_comparison_result');
+  assert.equal(output.result.display_notice,'Resultado conservado de la comprobación');
+  assert.equal(output.result.technical_label,null);
+});
+test('HTTP cancellation reaches the explicitly injected FCN executor without loading a model', async () => {
+  let called, cancelled;
+  const started = new Promise(resolve => { called = resolve; });
+  const aborted = new Promise(resolve => { cancelled = resolve; });
+  const fakeExecutor = { capabilities: () => ({ implemented: true, authorized: true, loaded: true }),
+    execute: ({ signal, window }) => new Promise((resolve, reject) => {
+      assert.equal(window.window_id, windows[0].window_id);
+      assert.ok(signal instanceof AbortSignal); called();
+      signal.addEventListener('abort', () => { cancelled(); reject(Object.assign(new Error('cancelled'), { statusCode: 499 })); }, { once: true });
+    }), load: () => { throw new Error('MUST_NOT_LOAD'); }, close: () => {} };
+  const app = express(); app.use(express.json({ limit: '4mb' }));
+  app.use('/api', createResearchRouter({ repoRoot, isolated: true, fcnExecutor: fakeExecutor }));
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const controller = new AbortController();
+    const pending = fetch(`http://127.0.0.1:${server.address().port}/api/inference/windows`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(request(windows[0], 'fcn-wang-seed42')), signal: controller.signal
+    }).catch(error => error.name);
+    await started; controller.abort();
+    assert.equal(await pending, 'AbortError');
+    await Promise.race([aborted, new Promise((_, reject) => setTimeout(() => reject(new Error('HTTP cancellation lost')), 1000))]);
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
 test('incomplete support preserved as unavailable, not normal', async () => {
   const result = (await service.infer(request(windows[2]))).result;
   assert.equal(result.reason_code, 'insufficient_data'); assert.equal(result.scores, null);
@@ -154,12 +220,17 @@ test('grant revocation on warm context cannot be bypassed; catalog denies reserv
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue142-grant-fixture-'));
   const previous = process.env.ECG_REPLAY_AUTHORIZATION;
   try {
-    process.env.ECG_REPLAY_AUTHORIZATION = path.join(dir, 'grant.json');
-    const local = createResearchService({ repoRoot, bridge: () => { throw new Error('MUST_NOT_READ'); } });
+    fs.mkdirSync(path.join(dir, 'private'), { mode: 0o700 });
+    fs.mkdirSync(path.join(dir, 'private/issue142'), { mode: 0o700 });
+    process.env.ECG_REPLAY_AUTHORIZATION = path.join(dir, 'private/issue142/grant.json');
+    const now = () => Date.parse('2026-10-26T12:00:00Z');
+    const local = createResearchService({ repoRoot: dir, now, bridge: () => { throw new Error('MUST_NOT_READ'); } });
     const grant = { approved: true, operation: 'replay_development', author: 'FIXTURE', authorization_id: 'FIXTURE',
-      expires_at: '2099-01-01T00:00:00Z', build_sha256: '22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607',
-      records: [{ record_id: '201', split: 'train', start_tick: 0, end_tick: 9000 }] };
-    fs.writeFileSync(process.env.ECG_REPLAY_AUTHORIZATION, JSON.stringify(grant));
+      issued_at: '2026-10-26T12:00:00Z', expires_at: '2026-10-27T12:00:00Z', revoked: false,
+      build_sha256: '22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607',
+      records: [['100', 'train'], ['203', 'validation']].map(([record_id, split]) => ({ record_id, split,
+        start_tick: 0, end_tick: 7201, visible_end_tick: 7200, auxiliary_purpose: 'causal_boundary' })) };
+    fs.writeFileSync(process.env.ECG_REPLAY_AUTHORIZATION, JSON.stringify(grant), { mode: 0o600 });
     assert.equal(local.developmentCatalog().authorized, true);
     grant.approved = false; fs.writeFileSync(process.env.ECG_REPLAY_AUTHORIZATION, JSON.stringify(grant));
     assert.equal(local.developmentCatalog().authorized, false);
@@ -179,22 +250,29 @@ test('development transport enforces approved intervals and rechecks permission 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue142-scope-fixture-'));
   const previous = process.env.ECG_REPLAY_AUTHORIZATION;
   try {
-    const location = path.join(dir, 'grant.json'); process.env.ECG_REPLAY_AUTHORIZATION = location;
+    fs.mkdirSync(path.join(dir, 'private'), { mode: 0o700 });
+    fs.mkdirSync(path.join(dir, 'private/issue142'), { mode: 0o700 });
+    const location = path.join(dir, 'private/issue142/grant.json'); process.env.ECG_REPLAY_AUTHORIZATION = location;
+    const now = () => Date.parse('2026-10-26T12:00:00Z');
     const grant = { approved: true, operation: 'replay_development', author: 'FIXTURE', authorization_id: 'FIXTURE',
-      expires_at: '2099-01-01T00:00:00Z', build_sha256: '22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607',
-      records: [{ record_id: '201', split: 'train', start_tick: 0, end_tick: 3600 }] };
-    fs.writeFileSync(location, JSON.stringify(grant));
+      issued_at: '2026-10-26T12:00:00Z', expires_at: '2026-10-27T12:00:00Z', revoked: false,
+      build_sha256: '22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607',
+      records: [['100', 'train'], ['203', 'validation']].map(([record_id, split]) => ({ record_id, split,
+        start_tick: 0, end_tick: 7201, visible_end_tick: 7200, auxiliary_purpose: 'causal_boundary' })) };
+    fs.writeFileSync(location, JSON.stringify(grant), { mode: 0o600 });
     let calls = 0;
-    const local = createResearchService({ repoRoot, bridge: async () => { calls += 1; return { artificial: true }; } });
-    await assert.rejects(local.development('201', { split: 'train', start_tick: 0, count: 3601 }), /scope_rejected/);
-    await assert.rejects(local.development('201', { split: 'train', start_tick: Number.MAX_SAFE_INTEGER, count: 1 }), /scope_rejected/);
-    await assert.rejects(local.development('201', { split: 'train', start_tick: 0, count: 10, path: '../private' }), /scope_rejected/);
+    const local = createResearchService({ repoRoot: dir, now, bridge: async input => {
+      calls += 1; assert.equal(input.count, 7201); return { artificial: true };
+    } });
+    await assert.rejects(local.development('100', { split: 'train', start_tick: 0, count: 7201 }), /scope_rejected/);
+    await assert.rejects(local.development('100', { split: 'train', start_tick: Number.MAX_SAFE_INTEGER, count: 1 }), /scope_rejected/);
+    await assert.rejects(local.development('100', { split: 'train', start_tick: 0, count: 7200, path: '../private' }), /scope_rejected/);
     assert.equal(calls, 0);
-    assert.deepEqual(await local.development('201', { split: 'train', start_tick: 0, count: 10 }), { artificial: true });
-    const revoked = createResearchService({ repoRoot, bridge: async () => {
+    assert.deepEqual(await local.development('100', { split: 'train', start_tick: 0, count: 7200 }), { artificial: true });
+    const revoked = createResearchService({ repoRoot: dir, now, bridge: async () => {
       fs.writeFileSync(location, JSON.stringify({ ...grant, approved: false })); return { artificial: true };
     } });
-    await assert.rejects(revoked.development('201', { split: 'train', start_tick: 0, count: 10 }), /authorization_changed/);
+    await assert.rejects(revoked.development('100', { split: 'train', start_tick: 0, count: 7200 }), /authorization_changed/);
   } finally { previous === undefined ? delete process.env.ECG_REPLAY_AUTHORIZATION : process.env.ECG_REPLAY_AUTHORIZATION = previous; fs.rmSync(dir, { recursive: true }); }
 });
 function artifactFixture() {
