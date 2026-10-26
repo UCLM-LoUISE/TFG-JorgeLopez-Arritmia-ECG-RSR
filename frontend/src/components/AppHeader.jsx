@@ -62,8 +62,8 @@ export function AppHeader({
         <button
           aria-label={
             captureActive
-              ? "Replay CSV. No disponible mientras se guarda una captura."
-              : "Replay CSV"
+              ? "Replay. No disponible mientras se guarda una captura."
+              : "Replay"
           }
           aria-disabled={captureActive || undefined}
           aria-pressed={mode === "replay"}
@@ -75,7 +75,7 @@ export function AppHeader({
           }}
           type="button"
         >
-          Replay CSV
+          Replay
         </button>
       </div>
 

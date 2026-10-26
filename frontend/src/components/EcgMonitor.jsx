@@ -52,7 +52,13 @@ function findVisibleStart(samples, latestTime, windowMs) {
   return timelineStart;
 }
 
-function getEmptyState(dataSourceMode, replayState, runtimeState) {
+function getEmptyState(dataSourceMode, replayState, runtimeState, referenceProfile) {
+  if (dataSourceMode === "replay" && referenceProfile) {
+    if (replayState?.error) return { title: "No se pudo cargar la referencia", detail: replayState.error, action: "Vuelve a consultar el catálogo de ejemplos." };
+    if (replayState?.loading) return { title: "Preparando referencia", detail: "Validando el transporte y la identidad del registro.", action: "Espera a que termine la carga." };
+    if (replayState?.loadedCount > 0) return { title: "Referencia preparada", detail: "MLII · mV · 360 Hz · reloj del registro", action: "Pulsa reproducir para iniciar el replay." };
+    return { title: "Selecciona una referencia", detail: "Los ejemplos artificiales están disponibles sin abrir datos clínicos.", action: "Pulsa «Probar con datos de ejemplo» en los controles superiores." };
+  }
   if (dataSourceMode === "replay") {
     if (replayState?.status === "error") {
       return {
@@ -101,6 +107,7 @@ export function EcgMonitor({
   runtimeState,
   colorMode = "dark",
   dataSourceMode = "live",
+  referenceProfile = false,
   replayState = null,
   windowSeconds = 8,
   scaleMode = "auto",
@@ -131,6 +138,8 @@ export function EcgMonitor({
 
   configRef.current = {
     colorMode,
+    referenceProfile,
+    replayClock: dataSourceMode === "replay",
     lastSample,
     peaks,
     scaleMode,
@@ -260,7 +269,7 @@ export function EcgMonitor({
 
   useEffect(() => {
     scheduleDrawRef.current?.();
-  }, [colorMode, scaleMode, showGrid, showPeakMarkers, windowSeconds]);
+  }, [colorMode, referenceProfile, dataSourceMode, scaleMode, showGrid, showPeakMarkers, windowSeconds]);
 
   useEffect(() => {
     if (!freezeActive) {
@@ -273,11 +282,11 @@ export function EcgMonitor({
   const displayedSampleCount = hasFrozenMeta ? frozenMeta.sampleCount : sampleCount;
   const displayedRuntimeState = hasFrozenMeta ? frozenMeta.runtimeState : runtimeState;
   const currentValue = Number.isFinite(displayedSample?.value)
-    ? Math.round(displayedSample.value)
+    ? referenceProfile ? displayedSample.value.toFixed(3) : Math.round(displayedSample.value)
     : "—";
-  const emptyState = getEmptyState(dataSourceMode, replayState, displayedRuntimeState);
+  const emptyState = getEmptyState(dataSourceMode, replayState, displayedRuntimeState, referenceProfile);
   const ariaLabel = displayedSampleCount > 1
-    ? `Trazado de señal ECG a partir de un buffer de ${displayedSampleCount} muestras. Valor mostrado ${currentValue} ADC crudo.${freezeActive ? " Trazado y análisis congelados; la adquisición continúa." : ""}`
+    ? `Trazado de señal ECG a partir de un buffer de ${displayedSampleCount} muestras. Valor mostrado ${currentValue} ${referenceProfile ? "mV" : "ADC crudo"}.${freezeActive ? " Trazado y análisis congelados; la adquisición continúa." : ""}`
     : `${emptyState.title}. ${emptyState.detail}`;
 
   return (
@@ -294,7 +303,7 @@ export function EcgMonitor({
 
         <div className="monitor-hud monitor-hud-left" aria-hidden="true">
           <span>{dataSourceMode === "live" ? "DIRECTO" : "REPLAY"}</span>
-          <strong>{scaleMode === "auto" ? "Escala visual automática" : "Escala ADC completa"}</strong>
+          <strong>{scaleMode === "auto" ? "Escala visual automática" : referenceProfile ? "Escala de referencia ±2 mV" : "Escala ADC completa"}</strong>
           {dataSourceMode === "live" && <span>Retardo visual objetivo {LIVE_PLAYOUT_DELAY_MS} ms</span>}
         </div>
 
@@ -345,7 +354,7 @@ function drawMonitor(ctx, width, height, samples, options) {
     x: width < 520 ? 42 : 56,
     y: 52,
     width: Math.max(80, width - (width < 520 ? 58 : 76)),
-    height: Math.max(100, height - 92)
+    height: Math.max(100, height - 106)
   };
 
   if (options.showGrid) {
@@ -372,10 +381,10 @@ function drawMonitor(ctx, width, height, samples, options) {
     endIndex -= 1;
   }
   const range = options.scaleMode === "full"
-    ? { min: ADC_MIN, max: ADC_MAX }
-    : computeAdaptiveRange(samples, startIndex, endIndex);
+    ? referenceProfileRange(options.referenceProfile)
+    : computeAdaptiveRange(samples, startIndex, endIndex, options.referenceProfile);
 
-  drawAxes(ctx, plot, range, options.windowSeconds, palette);
+  drawAxes(ctx, plot, range, options.windowSeconds, palette, options.referenceProfile, options.replayClock ? latestTime : null);
   drawSignal(ctx, plot, samples, startIndex, endIndex, startTime, windowMs, range, palette);
 
   if (options.showPeakMarkers && options.peaks.length > 0) {
@@ -416,20 +425,24 @@ function drawIdleBaseline(ctx, plot, palette) {
   ctx.restore();
 }
 
-function drawAxes(ctx, plot, range, windowSeconds, palette) {
+function referenceProfileRange(referenceProfile) {
+  return referenceProfile ? { min: -2, max: 2 } : { min: ADC_MIN, max: ADC_MAX };
+}
+
+function drawAxes(ctx, plot, range, windowSeconds, palette, referenceProfile, replayTime) {
   ctx.save();
   ctx.fillStyle = palette.axis;
   ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
   ctx.textAlign = "right";
-  ctx.fillText(`${Math.round(range.max)}`, plot.x - 8, plot.y + 4);
-  ctx.fillText(`${Math.round(range.min)}`, plot.x - 8, plot.y + plot.height);
+  ctx.fillText(referenceProfile ? range.max.toFixed(2) : `${Math.round(range.max)}`, plot.x - 8, plot.y + 4);
+  ctx.fillText(referenceProfile ? range.min.toFixed(2) : `${Math.round(range.min)}`, plot.x - 8, plot.y + plot.height);
 
   ctx.textAlign = "left";
-  ctx.fillText(`−${windowSeconds} s`, plot.x, plot.y + plot.height + 22);
+  ctx.fillText(replayTime !== null ? `${(replayTime / 1000 - windowSeconds).toFixed(1)} s` : `−${windowSeconds} s`, plot.x, plot.y + plot.height + 22);
   ctx.textAlign = "center";
-  ctx.fillText(`−${windowSeconds / 2} s`, plot.x + plot.width / 2, plot.y + plot.height + 22);
+  ctx.fillText(replayTime !== null ? `${(replayTime / 1000 - windowSeconds / 2).toFixed(1)} s` : `−${windowSeconds / 2} s`, plot.x + plot.width / 2, plot.y + plot.height + 22);
   ctx.textAlign = "right";
-  ctx.fillText("ahora", plot.x + plot.width, plot.y + plot.height + 22);
+  ctx.fillText(replayTime !== null ? `${(replayTime / 1000).toFixed(1)} s` : "ahora", plot.x + plot.width, plot.y + plot.height + 22);
 
   ctx.strokeStyle = palette.baseline;
   ctx.setLineDash([5, 7]);
@@ -532,7 +545,7 @@ function drawPeakMarkers(ctx, plot, peaks, startTime, windowMs, range, palette) 
   ctx.restore();
 }
 
-function computeAdaptiveRange(samples, startIndex, endIndex) {
+function computeAdaptiveRange(samples, startIndex, endIndex, referenceProfile = false) {
   let min = Infinity;
   let max = -Infinity;
 
@@ -546,16 +559,16 @@ function computeAdaptiveRange(samples, startIndex, endIndex) {
   }
 
   if (!Number.isFinite(min) || !Number.isFinite(max)) {
-    return { min: ADC_MIN, max: ADC_MAX };
+    return referenceProfileRange(referenceProfile);
   }
 
   const center = (min + max) / 2;
-  const halfRange = Math.max((max - min) * 0.68, MIN_AUTO_RANGE / 2);
+  const halfRange = Math.max((max - min) * 0.68, (referenceProfile ? 0.1 : MIN_AUTO_RANGE) / 2);
 
   let rangeMin = center - halfRange;
   let rangeMax = center + halfRange;
 
-  if (min >= ADC_MIN && max <= ADC_MAX) {
+  if (!referenceProfile && min >= ADC_MIN && max <= ADC_MAX) {
     if (rangeMin < ADC_MIN) {
       rangeMax += ADC_MIN - rangeMin;
       rangeMin = ADC_MIN;
@@ -576,7 +589,7 @@ function computeAdaptiveRange(samples, startIndex, endIndex) {
 }
 
 function mapValueToY(value, plot, range) {
-  const normalized = (value - range.min) / Math.max(1, range.max - range.min);
+  const normalized = (value - range.min) / Math.max(Number.EPSILON, range.max - range.min);
   const clamped = Math.min(1, Math.max(0, normalized));
 
   return plot.y + plot.height - clamped * plot.height;

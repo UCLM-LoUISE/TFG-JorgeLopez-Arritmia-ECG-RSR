@@ -2067,3 +2067,49 @@ dd {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* #142: secondary Replay controls; the main header keeps its original layout. */
+.replay-source-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; border-bottom: 1px solid var(--color-border); background: var(--color-surface); flex: 0 0 auto; }
+.replay-source-controls .segmented-control button { padding: 9px 12px; }
+.replay-profile, .replay-real-gate { color: var(--color-text-muted); font-size: .74rem; }
+.replay-example-action { margin-left: auto; }
+.replay-real-gate { flex-basis: 100%; }
+.artificial-source-notice { display: flex; flex-wrap: wrap; gap: 4px 14px; flex-basis: 100%; margin: 0; color: var(--color-info); font-size: .75rem; }
+.artificial-source-notice span { color: var(--color-text-muted); }
+.example-selector, .inference-model-select { display: grid; gap: 6px; color: var(--color-text-soft); font-size: .8rem; }
+.example-selector select, .inference-model-select select { width: 100%; min-width: 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); padding: 9px; color: var(--color-text); background: var(--color-bg-deep); }
+.example-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 14px; }
+.example-description, .example-real-details { font-size: .84rem; color: var(--color-text-soft); line-height: 1.6; }
+.examples-dialog { overflow: hidden; }
+.examples-dialog > .dialog-surface { max-height: min(818px, calc(100dvh - 30px)); }
+.examples-dialog pre, .inference-details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .7rem; }
+.reference-file-summary { display: grid; align-content: center; gap: 6px; min-width: 0; padding: 8px; font-size: .8rem; }
+.reference-file-summary strong { overflow-wrap: anywhere; }
+.reference-file-summary span { color: var(--color-text-muted); }
+.inference-panel { border-top: 2px solid var(--color-info) !important; }
+.inference-service-state, .inference-source-note, .inference-empty, .inference-details p { font-size: .76rem; line-height: 1.5; color: var(--color-text-muted); }
+.inference-service-state { margin: 10px 0; }
+.inference-service-state.has-error { color: var(--color-error); }
+.inference-source-note { margin-block: 9px; }
+.interval-results { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.interval-result { border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 10px; background: var(--color-bg-deep); }
+.interval-result-heading { display: flex; flex-wrap: wrap; gap: 5px; justify-content: space-between; font-size: .77rem; }
+.interval-result-heading span { color: var(--color-text-muted); font-size: .7rem; }
+.interval-result dl { display: grid; gap: 6px; margin: 8px 0 0; }
+.interval-result dl > div { display: grid; grid-template-columns: minmax(80px, .8fr) minmax(0, 1fr); gap: 8px; }
+.interval-result dt { color: var(--color-text-muted); font-size: .73rem; }
+.interval-result dd { margin: 0; color: var(--color-text); font-size: .76rem; overflow-wrap: anywhere; }
+.inference-history, .inference-details { margin-top: 12px; font-size: .76rem; color: var(--color-text-soft); }
+.inference-details summary, .inference-history summary, .example-real-details summary { cursor: pointer; padding: 4px 0; }
+.inference-panel :focus-visible, .replay-source-controls :focus-visible, .examples-dialog :focus-visible { outline: 2px solid var(--color-info); outline-offset: 3px; }
+@media (max-width: 1080px) { .inference-panel { grid-column: 1 / -1; } }
+@media (max-width: 620px) { .replay-example-action { margin-left: 0; } .replay-profile { flex-basis: 100%; } .replay-source-controls { padding: 8px; } }
+@media (min-width: 1281px) {
+  .replay-workbench { grid-template-columns: minmax(230px, .4fr) minmax(0, 1fr); }
+  .replay-transport { grid-template-columns: max-content minmax(220px, 1fr) max-content; }
+}
+@media (min-width: 1281px) and (max-width: 1500px) {
+  .replay-workbench { grid-template-columns: 1fr; }
+  .replay-file-details { grid-column: 1; }
+}
+.transport-button { flex-shrink: 0; white-space: nowrap; }

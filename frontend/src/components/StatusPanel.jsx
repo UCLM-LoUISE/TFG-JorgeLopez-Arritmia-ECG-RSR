@@ -73,6 +73,9 @@ function Reading({ detail, label, unit, value }) {
 
 export function StatusPanel({
   connection,
+  children,
+  referenceProfile = false,
+  sourceLabel = null,
   dataSourceMode = "live",
   lastSample,
   monitorStats,
@@ -178,6 +181,13 @@ export function StatusPanel({
 
   return (
     <aside className="metrics-panel" aria-label="Análisis y contexto de la señal">
+      {children}
+      {referenceProfile ? <section className="session-context">
+        <span className="section-eyebrow">Referencia · MLII</span>
+        <h2>{sourceLabel || "Referencia MIT-BIH"}</h2>
+        <p className="method-caveat">Amplitud en mV · 360 Hz · reloj propio del registro. La referencia anotada se muestra separada de cualquier resultado.</p>
+        <p className="method-caveat">Pulso y marcadores R?: no aplicables. El estimador experimental ADC no está validado para este perfil.</p>
+      </section> : <>
       {technicalError && (
         <section className="metrics-alert" role="alert" aria-labelledby="technical-alert-title">
           <span className="section-eyebrow">Incidencia técnica</span>
@@ -316,6 +326,7 @@ export function StatusPanel({
           />
         </dl>
       </details>
+      </>}
     </aside>
   );
 }

@@ -80,11 +80,14 @@ function makeInitialStreamState() {
   };
 }
 
-export function useEcgReplay({ enabled = true } = {}) {
+export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
+  const callbacksRef = useRef({ onWindow, onReset });
+  callbacksRef.current = { onWindow, onReset };
   const sampleBufferRef = useRef([]);
   const ingestionRef = useRef(null);
   if (ingestionRef.current === null) {
-    ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "capture_replay" });
+    ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "capture_replay",
+      onWindow: (window) => callbacksRef.current.onWindow?.(window) });
   }
   const [analyticalState, setAnalyticalState] = useState(() => ingestionRef.current.getState());
   const samplesRef = useRef([]);
@@ -129,6 +132,7 @@ export function useEcgReplay({ enabled = true } = {}) {
   const beginLoading = useCallback((fileName, fileSize) => {
     cancelPlaybackFrame();
     resetBufferRefs();
+    callbacksRef.current.onReset?.("source_changed");
     ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
     setAnalyticalState(ingestionRef.current.getState());
     samplesRef.current = [];
@@ -277,6 +281,7 @@ export function useEcgReplay({ enabled = true } = {}) {
 
   const rebuildBufferAt = useCallback((targetTimeMs) => {
     const nextIndex = findFirstIndexAfter(timelineRef.current, targetTimeMs);
+    callbacksRef.current.onReset?.("reset");
     const rebuilt = ingestionRef.current.rebuildReplay(nextIndex, { visualTransform: decorateVisual });
     // A seek to EOF bypasses the playing RAF; close the original source here
     // as well so its incomplete tail is observable in both paths.
@@ -356,6 +361,7 @@ export function useEcgReplay({ enabled = true } = {}) {
     const shouldRestart = replayStateRef.current.status === "finished";
 
     if (shouldRestart) {
+      callbacksRef.current.onReset?.("reset");
       ingestionRef.current.rebuildReplay(0);
       setAnalyticalState(ingestionRef.current.getState());
       resetBufferRefs();
@@ -402,6 +408,7 @@ export function useEcgReplay({ enabled = true } = {}) {
   }, [cancelPlaybackFrame]);
 
   const restart = useCallback(() => {
+    callbacksRef.current.onReset?.("reset");
     cancelPlaybackFrame();
     ingestionRef.current.rebuildReplay(0);
     setAnalyticalState(ingestionRef.current.getState());
@@ -557,6 +564,7 @@ export function useEcgReplay({ enabled = true } = {}) {
   ]);
 
   useEffect(() => {
+    callbacksRef.current.onReset?.("reset");
     if (!enabled) {
       ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
     } else if (samplesRef.current.length) {
@@ -567,6 +575,7 @@ export function useEcgReplay({ enabled = true } = {}) {
   }, [enabled, decorateVisual]);
 
   useEffect(() => () => {
+    callbacksRef.current.onReset?.("reset");
     ingestionRef.current.beginExecution({ reason: "reset", reconstruction: "unverified" });
     loadRequestIdRef.current += 1;
     cancelPlaybackFrame();

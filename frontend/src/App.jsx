@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppDialog } from "./components/AppDialog";
 import { AppHeader } from "./components/AppHeader";
 import { CaptureControls } from "./components/CaptureControls";
+import { InferencePanel } from "./components/InferencePanel";
+import { ReplaySourceControls } from "./components/ReplaySourceControls";
+import { useInferenceService } from "./hooks/useInferenceService";
+import { useReferenceReplay } from "./hooks/useReferenceReplay";
+import { fetchExample } from "./lib/apiConfig";
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
 import { EcgToolbar } from "./components/EcgToolbar";
@@ -23,6 +28,10 @@ function App() {
   const selectionRequestIdRef = useRef(0);
   const mountedRef = useRef(true);
   const [dataSourceMode, setDataSourceMode] = useState("live");
+  const [replaySource, setReplaySource] = useState("capture");
+  const [loadedExamples, setLoadedExamples] = useState({ capture: null, reference: null });
+  const [exampleLoading, setExampleLoading] = useState(false);
+  const exampleAbortRef = useRef(null);
   const [colorMode, setColorMode] = useState("dark");
   const [windowSeconds, setWindowSeconds] = useState(DEFAULT_WINDOW_SECONDS);
   const [scaleMode, setScaleMode] = useState("auto");
@@ -35,10 +44,21 @@ function App() {
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
+  const inference = useInferenceService();
   const capture = useEcgCapture();
-  const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live" });
-  const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" });
-  const activeStream = dataSourceMode === "live" ? liveStream : replayStream;
+  const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
+  const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "capture") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
+  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference") inference.reset(reason); }, onExample: inference.setExample });
+  const activeReplay = replaySource === "reference" ? referenceStream : replayStream;
+  const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
+  const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
+  const setInferenceExample = inference.setExample;
+  const activeExample = dataSourceMode === "replay" ? loadedExamples[replaySource] : null;
+  // Restore only the explicitly loaded proof belonging to the selected source.
+  // It is not permission to send an arbitrary CSV to the example engine.
+  useLayoutEffect(() => {
+    setInferenceExample(activeExample);
+  }, [activeExample, setInferenceExample]);
   const invalidateSessionLoad = capture.invalidateSessionLoad;
   const invalidateReplayLoad = replayStream.invalidatePendingLoad;
 
@@ -49,6 +69,7 @@ function App() {
       selectionRequestIdRef.current += 1;
       invalidateSessionLoad();
       invalidateReplayLoad();
+      exampleAbortRef.current?.abort();
     };
   }, [invalidateSessionLoad, invalidateReplayLoad]);
 
@@ -95,33 +116,40 @@ function App() {
   }, [presentationMode]);
 
   const runtimeState = useMemo(
-    () => deriveRuntimeState({
+    () => { const state = deriveRuntimeState({
       mode: dataSourceMode,
       connection: activeStream.connection,
-      replayState: replayStream.replayState,
+      replayState: activeReplay.replayState,
       sampleCount: activeStream.sampleCount,
       lastReceivedAt: activeStream.monitorStats.lastReceivedAt,
       now,
       publishIntervalMs: activeStream.monitorStats.publishIntervalMs
-    }),
+    });
+      if (!referenceProfile) return state;
+      return { ...state, shortLabel: activeReplay.replayState.status === "ready" ? "LISTO" : activeReplay.replayState.status === "idle" ? "SIN FUENTE" : state.shortLabel,
+        label: activeReplay.replayState.status === "ready" ? "Referencia preparada" : state.label.replace(/captura CSV|captura/g, "referencia"),
+        description: state.description.replace(/archivo CSV o una captura local/g, "ejemplo de referencia").replace(/CSV/g, "registro").replace(/captura/g, "referencia") };
+    },
     [
       activeStream.connection,
       activeStream.monitorStats.lastReceivedAt,
       activeStream.monitorStats.publishIntervalMs,
       activeStream.sampleCount,
       dataSourceMode,
+      referenceProfile,
       now,
-      replayStream.replayState
+      activeReplay.replayState
     ]
   );
 
   const pulseEstimate = useMemo(
-    () => estimateExperimentalPulse(activeStream.sampleBufferRef.current, {
+    () => referenceProfile ? { pulseBpm: null, peaks: [], quality: { sufficient: false, reason: "No aplicable al perfil MLII" } } : estimateExperimentalPulse(activeStream.sampleBufferRef.current, {
       lookbackMs: Math.max(windowSeconds, 10) * 1000
     }),
     // El buffer se muta in situ; ambos contadores invalidan este análisis de forma intencionada.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [
+      referenceProfile,
       activeStream.monitorStats.receivedCount,
       activeStream.sampleBufferRef,
       activeStream.sampleCount,
@@ -130,6 +158,8 @@ function App() {
   );
 
   function handleDataSourceModeChange(nextMode) {
+    if (nextMode === dataSourceMode) return;
+
     if (nextMode === "replay" && capture.captureState.activeCapture) {
       setCaptureDialogOpen(true);
       return;
@@ -138,10 +168,12 @@ function App() {
     invalidatePendingSelection();
     if (nextMode === "live") {
       replayStream.pause();
+      referenceStream.pause();
     }
 
     setVisualizationPaused(false);
     setFrozenAnalysisSnapshot(null);
+    inference.reset("source_changed");
     setDataSourceMode(nextMode);
   }
 
@@ -149,12 +181,17 @@ function App() {
     selectionRequestIdRef.current += 1;
     capture.invalidateSessionLoad();
     replayStream.invalidatePendingLoad();
+    referenceStream.cancelPendingLoad();
+    exampleAbortRef.current?.abort();
+    setExampleLoading(false);
     return selectionRequestIdRef.current;
   }
 
   async function handleLoadLocalCsv(file) {
     if (!file) return;
     invalidatePendingSelection();
+    inference.reset("source_changed", { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, capture: null }));
     await replayStream.loadCsvFile(file);
   }
 
@@ -162,6 +199,8 @@ function App() {
     // Selection identity starts before the API request, not only when Replay
     // eventually receives CSV. It spans fetch, parse/hash and the mode change.
     const requestId = invalidatePendingSelection();
+    inference.reset("source_changed", { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, capture: null }));
     const isCurrent = () => mountedRef.current && requestId === selectionRequestIdRef.current;
     const loadedCapture = await capture.loadSessionCsv(session);
 
@@ -174,8 +213,63 @@ function App() {
     if (!capture.completeSessionLoad(loadedCapture.requestId, outcome)) return;
     setVisualizationPaused(false);
     setFrozenAnalysisSnapshot(null);
+    setReplaySource("capture");
     setDataSourceMode("replay");
     setCaptureDialogOpen(false);
+  }
+
+  function handleReplaySourceChange(source) {
+    if (source === replaySource) return;
+    invalidatePendingSelection();
+    replayStream.pause();
+    referenceStream.pause();
+    inference.reset("source_changed", { clearExample: true });
+    setReplaySource(source);
+    setVisualizationPaused(false);
+    setFrozenAnalysisSnapshot(null);
+  }
+
+  async function handleLoadExample(id) {
+    const requestId = invalidatePendingSelection();
+    const isCurrent = () => mountedRef.current && requestId === selectionRequestIdRef.current;
+    inference.reset("source_changed", { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, [replaySource]: null }));
+    setExampleLoading(true);
+    try {
+      if (replaySource === "reference") {
+        const outcome = await referenceStream.loadExample(id);
+        if (!isCurrent()) return { status: "stale" };
+        if (outcome.status === "loaded") setLoadedExamples(previous => ({ ...previous, reference: outcome.payload }));
+        return outcome;
+      }
+      const controller = new AbortController();
+      exampleAbortRef.current = controller;
+      const payload = await fetchExample(id, { signal: controller.signal });
+      if (!isCurrent()) return { status: "stale" };
+      if (payload.kind !== "capture" || typeof payload.csv !== "string") throw new Error("El ejemplo no corresponde al recorrido CSV.");
+      const outcome = await replayStream.loadCsvText(payload.csv, payload.manifest?.label || "Ejemplo artificial ADC", null, payload.descriptor || {});
+      if (!isCurrent()) return { status: "stale" };
+      if (outcome.status === "loaded") {
+        inference.setExample(payload);
+        setLoadedExamples(previous => ({ ...previous, capture: payload }));
+      }
+      return outcome;
+    } catch (error) {
+      return isCurrent() ? { status: "error", error: error.message } : { status: "stale" };
+    } finally { if (isCurrent()) setExampleLoading(false); }
+  }
+
+  async function handleLoadDevelopment(record) {
+    const requestId = invalidatePendingSelection();
+    inference.reset("source_changed", { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, reference: null }));
+    setExampleLoading(true);
+    try {
+      const outcome = await referenceStream.loadDevelopment(record);
+      return mountedRef.current && requestId === selectionRequestIdRef.current ? outcome : { status: "stale" };
+    } finally {
+      if (mountedRef.current && requestId === selectionRequestIdRef.current) setExampleLoading(false);
+    }
   }
 
   async function togglePresentationMode() {
@@ -230,7 +324,7 @@ function App() {
 
   const modeContextLabel = dataSourceMode === "live"
     ? "Directo · adquisición"
-    : "Replay CSV · revisión de captura";
+    : referenceProfile ? "Replay · referencia MLII" : "Replay · revisión de captura";
   const leadLabel = activeStream.lastSample?.lead && activeStream.lastSample.lead !== "unknown"
     ? activeStream.lastSample.lead
     : "Derivación no confirmada";
@@ -263,17 +357,21 @@ function App() {
             </div>
             <div className="signal-context" aria-label="Contexto de la señal">
               <span className="context-caution">Uso experimental · no diagnóstico</span>
-              <span>ADC crudo · 0–1023 · sin calibrar</span>
-              <span>{leadLabel}</span>
+              <span>{referenceProfile ? "MLII · mV · 360 Hz" : "ADC crudo · 0–1023 · sin calibrar"}</span>
+              <span>{referenceProfile ? "Reloj del registro" : leadLabel}</span>
             </div>
           </header>
 
+          {dataSourceMode === "replay" && <ReplaySourceControls sourceKind={replaySource} onSourceChange={handleReplaySourceChange}
+            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} example={activeExample} loading={exampleLoading} />}
+
           <EcgToolbar
+            referenceProfile={referenceProfile}
             dataSourceMode={dataSourceMode}
             freezeAvailable={activeStream.sampleCount > 1}
             scaleMode={scaleMode}
             showGrid={showGrid}
-            showPeakMarkers={showPeakMarkers}
+            showPeakMarkers={!referenceProfile && showPeakMarkers}
             visualizationPaused={visualizationPaused}
             windowSeconds={windowSeconds}
             onClear={handleClearSignal}
@@ -285,31 +383,33 @@ function App() {
           />
 
           <EcgMonitor
+            referenceProfile={referenceProfile}
             colorMode={colorMode}
             dataSourceMode={dataSourceMode}
             lastSample={activeStream.lastSample}
             peaks={pulseEstimate.peaks}
-            replayState={replayStream.replayState}
+            replayState={activeReplay.replayState}
             runtimeState={runtimeState}
             sampleBufferRef={activeStream.sampleBufferRef}
             sampleCount={activeStream.sampleCount}
             scaleMode={scaleMode}
             showGrid={showGrid}
-            showPeakMarkers={showPeakMarkers}
+            showPeakMarkers={!referenceProfile && showPeakMarkers}
             visualizationPaused={dataSourceMode === "live" && visualizationPaused}
             windowSeconds={windowSeconds}
           />
 
           {dataSourceMode === "replay" ? (
             <DataSourceControls
-              replayState={replayStream.replayState}
+              sourceKind={replaySource}
+              replayState={activeReplay.replayState}
               onLoadCsv={handleLoadLocalCsv}
-              onPause={replayStream.pause}
-              onPlay={replayStream.play}
-              onRestart={replayStream.restart}
-              onSeek={replayStream.seekToPercent}
-              onSkip={replayStream.skipByMs}
-              onSpeedChange={replayStream.setSpeed}
+              onPause={activeReplay.pause}
+              onPlay={activeReplay.play}
+              onRestart={activeReplay.restart}
+              onSeek={activeReplay.seekToPercent}
+              onSkip={activeReplay.skipByMs}
+              onSpeedChange={activeReplay.setSpeed}
             />
           ) : (
             <LiveSourceBar
@@ -320,14 +420,18 @@ function App() {
         </section>
 
         <StatusPanel
+          referenceProfile={referenceProfile}
+          sourceLabel={activeReplay.replayState.fileName}
           connection={activeStream.connection}
           dataSourceMode={dataSourceMode}
           lastSample={frozenStatus?.lastSample ?? activeStream.lastSample}
           monitorStats={frozenStatus?.monitorStats ?? activeStream.monitorStats}
           now={frozenStatus?.now ?? now}
           pulseEstimate={frozenStatus?.pulseEstimate ?? pulseEstimate}
-          replayState={replayStream.replayState}
-        />
+          replayState={activeReplay.replayState}
+        >
+          <InferencePanel inference={inference} artificial={Boolean(activeExample)} analyticalState={activeStream.analyticalState} />
+        </StatusPanel>
       </main>
 
       <AppDialog
@@ -353,6 +457,9 @@ function App() {
       </AppDialog>
 
       <TechnicalPanel
+        referenceProfile={referenceProfile}
+        artificial={Boolean(activeExample)}
+        inference={inference}
         analyticalState={activeStream.analyticalState}
         apiUrl={capture.apiUrl}
         connection={activeStream.connection}
@@ -360,7 +467,7 @@ function App() {
         mode={dataSourceMode}
         monitorStats={activeStream.monitorStats}
         open={technicalDialogOpen}
-        replayState={replayStream.replayState}
+        replayState={activeReplay.replayState}
         runtimeState={runtimeState}
         wsUrl={liveStream.wsUrl}
         onClose={() => setTechnicalDialogOpen(false)}

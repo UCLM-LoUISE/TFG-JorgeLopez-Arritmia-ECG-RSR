@@ -8,16 +8,28 @@ const { CaptureStore } = require("./captures/captureStore");
 const { config } = require("./config/env");
 const { createMqttBridge } = require("./mqtt/mqttClient");
 const { createEcgWebSocketServer } = require("./websocket/websocketServer");
+const { createResearchRouter } = require("./research/researchRouter");
 
 const app = express();
 const repoRoot = path.resolve(__dirname, "../..");
-const captureStore = new CaptureStore({
+const captureStore = config.isolated ? {
+  getActiveCapture: () => null,
+  listCaptures: () => ({ subjects: [], captures: [], active_capture: null, isolated: true })
+} : new CaptureStore({
   outputRoot: config.captures.outputRoot,
   repoRoot
 });
 
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || config.server.frontendOrigins.includes(origin)) }));
+app.use(express.json({ limit: "4mb" }));
+app.use("/api", createResearchRouter({ repoRoot, isolated: config.isolated }));
+// Isolation is process-local and never changes the author's .env or library.
+app.use("/api/captures", (req, res, next) => {
+  if (config.isolated && !(req.method === "GET" && ["/", "/active"].includes(req.path))) {
+    return res.status(403).json({ error: "Capturas deshabilitadas en el entorno artificial aislado." });
+  }
+  next();
+});
 
 const runtimeStatus = {
   mqttConnected: false,
@@ -211,14 +223,14 @@ server.on("error", (error) => {
   process.exit(1);
 });
 
-server.listen(config.server.port, () => {
+server.listen(config.server.port, config.server.host, () => {
   websocketServer = createEcgWebSocketServer(
     server,
     config.server.wsPath,
     getStatus
   );
 
-  mqttClient = createMqttBridge({
+  mqttClient = config.isolated ? null : createMqttBridge({
     mqttConfig: config.mqtt,
     websocketServer,
     updateStatus,
@@ -231,4 +243,5 @@ server.listen(config.server.port, () => {
   console.log(`[backend] HTTP: http://localhost:${config.server.port}`);
   console.log(`[backend] WebSocket: ws://localhost:${config.server.port}${config.server.wsPath}`);
   console.log(`[backend] Capturas ECG: ${config.captures.outputRoot}`);
+  if (config.isolated) console.log("[backend] Aislamiento artificial: sin MQTT, dispositivo ni biblioteca real.");
 });

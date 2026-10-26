@@ -47,6 +47,7 @@ function formatReplayStatus(status) {
 
 export function DataSourceControls({
   replayState,
+  sourceKind = "capture",
   onLoadCsv,
   onPlay,
   onPause,
@@ -91,7 +92,12 @@ export function DataSourceControls({
       aria-busy={replayState.loading}
       aria-labelledby="replay-workbench-title"
     >
-      <div
+      {sourceKind === "reference" ? (
+        <div className="reference-file-summary">
+          <strong id="replay-workbench-title">{replayState.fileName || "Referencia MIT-BIH"}</strong>
+          <span>{replayState.loadedCount > 0 ? `${replayState.loadedCount} muestras · MLII · mV · 360 Hz` : "Selecciona una referencia desde los controles superiores"}</span>
+        </div>
+      ) : <div
         className={`csv-dropzone ${dragging ? "is-dragging" : ""} ${replayState.status === "error" ? "has-error" : ""}`}
         onDragEnter={(event) => {
           event.preventDefault();
@@ -126,7 +132,7 @@ export function DataSourceControls({
             onChange={handleFileChange}
           />
         </label>
-      </div>
+      </div>}
 
       <div className="replay-transport">
         <div className="transport-buttons" role="group" aria-label="Controles de reproducción">

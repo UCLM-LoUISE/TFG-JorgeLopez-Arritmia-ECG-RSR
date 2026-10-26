@@ -22,6 +22,7 @@ function ToggleButton({ active, disabled = false, icon, label, onClick, title })
 
 export function EcgToolbar({
   dataSourceMode = "live",
+  referenceProfile = false,
   windowSeconds,
   onWindowChange,
   scaleMode,
@@ -64,7 +65,7 @@ export function EcgToolbar({
           onChange={(event) => onScaleModeChange(event.target.value)}
         >
           <option value="auto">Automática</option>
-          <option value="full">ADC completa 0–1023</option>
+          <option value="full">{referenceProfile ? "Referencia ±2 mV" : "ADC completa 0–1023"}</option>
         </select>
       </label>
 
@@ -77,8 +78,10 @@ export function EcgToolbar({
         />
         <ToggleButton
           active={showPeakMarkers}
+          disabled={referenceProfile}
           icon="peak"
           label="Marcadores R?"
+          title={referenceProfile ? "Estimador ADC no validado para este perfil MLII" : undefined}
           onClick={onTogglePeakMarkers}
         />
         {showFreezeControl && (

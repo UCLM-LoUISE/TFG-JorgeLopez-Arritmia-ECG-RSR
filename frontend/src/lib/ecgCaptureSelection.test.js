@@ -9,7 +9,7 @@ import { deriveEmptyContextDisplay } from "./ecgUiPolicy.js";
 // E2E assertion. No real API, ECG, model or network is used.
 const KEY = "__issue141CaptureSelectionFixture";
 const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
-const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect"]
+const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
   .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
 
 async function productionUrl(relativePath, { jsx = false, bindings = {} } = {}) {
@@ -40,10 +40,13 @@ async function productionUrl(relativePath, { jsx = false, bindings = {} } = {}) 
 
 const captureUrl = await productionUrl("../hooks/useEcgCapture.js");
 const replayUrl = await productionUrl("../hooks/useEcgReplay.js");
+const referenceUrl = await productionUrl("../hooks/useReferenceReplay.js");
+const inferenceUrl = await productionUrl("../hooks/useInferenceService.js");
 const webSocketUrl = dataModule(`export const useEcgWebSocket = () => globalThis.${KEY}.stream;`);
 const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: {
   "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
-  "./hooks/useEcgWebSocket": webSocketUrl
+  "./hooks/useEcgWebSocket": webSocketUrl,
+  "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl
 } });
 const { default: App } = await import(appUrl);
 const { useEcgCapture } = await import(captureUrl);
@@ -53,7 +56,7 @@ const equalDeps = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length ===
 
 function hookHarness(component) {
   const slots = [];
-  let cursor = 0, dirty = false, pendingEffects = [], mounted = true;
+  let cursor = 0, dirty = false, pendingEffects = [], pendingLayoutEffects = [], mounted = true;
   const instance = {
     value: null, updatesAfterUnmount: 0,
     useRef(initial) { const index = cursor++; slots[index] ||= { current: initial }; return slots[index]; },
@@ -84,14 +87,23 @@ function hookHarness(component) {
         pendingEffects.push(() => { cleanup?.(); slot.cleanup = effect(); });
       }
     },
+    useLayoutEffect(effect, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) {
+        const cleanup = slots[index]?.cleanup, slot = { deps: deps?.slice(), cleanup: null };
+        slots[index] = slot;
+        pendingLayoutEffects.push(() => { cleanup?.(); slot.cleanup = effect(); });
+      }
+    },
     jsx(type, attributes, ...children) { return { type, attributes, children }; },
     flush() {
       let renders = 0;
       do {
         assert.ok(renders++ < 30, "capture fixture state must settle");
-        cursor = 0; dirty = false; pendingEffects = [];
+        cursor = 0; dirty = false; pendingEffects = []; pendingLayoutEffects = [];
         globalThis[KEY].current = instance;
         try { instance.value = component(); } finally { globalThis[KEY].current = null; }
+        for (const effect of pendingLayoutEffects) effect();
         for (const effect of pendingEffects) effect();
       } while (dirty);
       return instance.value;
@@ -143,6 +155,9 @@ function platform({ delayedDigest = false } = {}) {
     querySelector: () => null, addEventListener() {}, removeEventListener() {}, fullscreenElement: null
   });
   set("fetch", (url) => {
+    if (url.endsWith("/api/inference/capabilities")) return Promise.resolve({ ok: true, status: 200,
+      json: async () => ({ contract_version: "ecg_signal_inference/1.0.0", service_version: "issue142/1.0.0", status: "operational",
+        models: [{ id: "fixture-v1", version: "1.0.0", hash: "a".repeat(64), kind: "fixture" }] }) });
     if (url.endsWith("/api/captures")) return Promise.resolve(response(""));
     assert.match(url, /^http:\/\/localhost:4000\/api\/captures\/subjects\//);
     const pending = deferred(); requests.push({ url, ...pending }); return pending.promise;

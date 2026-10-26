@@ -40,7 +40,10 @@ export function TechnicalPanel({
   lastSample,
   replayState,
   wsUrl,
-  apiUrl
+  apiUrl,
+  referenceProfile = false,
+  artificial = false,
+  inference
 }) {
   const isReplay = mode === "replay";
 
@@ -65,17 +68,17 @@ export function TechnicalPanel({
           <div>
             <span className="section-eyebrow">Ruta de datos</span>
             <h3 id="technical-route-title">
-              {isReplay ? "CSV original → analítica y visualización independientes" : "Dispositivo → MQTT/TLS → backend → WebSocket → analítica y visualización"}
+              {isReplay ? referenceProfile ? "Adaptador #125 → consumidor #141 → servicio / visualización" : "CSV original → analítica y visualización independientes" : "Dispositivo → MQTT/TLS → backend → WebSocket → analítica y visualización"}
             </h3>
           </div>
         </div>
 
         <dl className="technical-grid">
-          <TechnicalValue label="Modo" value={isReplay ? "Replay CSV" : "Directo"} />
-          <TechnicalValue label="Fuente" value={lastSample?.source || "A0"} />
+          <TechnicalValue label="Modo" value={isReplay ? referenceProfile ? "Replay de referencia" : "Replay CSV" : "Directo"} />
+          <TechnicalValue label="Fuente" value={referenceProfile ? "MLII" : lastSample?.source || "A0"} />
           <TechnicalValue
             label="Derivación"
-            value={lastSample?.lead && lastSample.lead !== "unknown" ? lastSample.lead : "No confirmada"}
+            value={referenceProfile ? "MLII" : lastSample?.lead && lastSample.lead !== "unknown" ? lastSample.lead : "No confirmada"}
           />
           <TechnicalValue label="Protocolo" value={lastSample?.protocol} />
         </dl>
@@ -163,8 +166,20 @@ export function TechnicalPanel({
         </section>
       )}
 
+      {inference && <section className="technical-section">
+        <h3>Servicio de resultados por intervalo</h3>
+        <dl className="technical-grid">
+          <TechnicalValue label="Transporte" value={inference.serviceState.status} />
+          <TechnicalValue label="Motor seleccionado" value={inference.modelId} code />
+          <TechnicalValue label="Origen" value={artificial ? "Artificial · prueba de integración" : "Fuente del autor · sin permiso de inferencia"} />
+          <TechnicalValue label="Inferencia real" value="NOT_PERFORMED / PENDING_SPECIFIC_GO" />
+          <TechnicalValue label="En curso / cola" value={`${inference.state.inFlight} / ${inference.state.pending}`} />
+          <TechnicalValue label="Retirados por historial / saturación" value={`${inference.state.discardedHistory} / ${inference.state.dropped}`} />
+        </dl>
+        <p className="technical-section-note">Modelo real pendiente de autorización. Las salidas FIXTURE_A/B solo comprueban la integración y no son clases clínicas. Las anotaciones se mantienen fuera de X.</p>
+      </section>}
       <p className="technical-caveat">
-        Prototipo académico sin finalidad diagnóstica: la señal se representa en ADC crudo y no está calibrada clínicamente en mV. El clasificador de ritmos mediante aprendizaje automático todavía no está integrado; la estimación de pulso y los marcadores R? no son una predicción de ritmo. Tampoco se muestra latencia extremo a extremo, porque el dispositivo aporta tiempo relativo desde su arranque y no una marca temporal absoluta sincronizada.
+        Prototipo académico sin finalidad diagnóstica. {referenceProfile ? "La referencia usa MLII/mV y el reloj del registro; los ejemplos artificiales no son ECG clínicos." : "La señal ADC es cruda y no está calibrada clínicamente en mV. El pulso y los marcadores R? son experimentales."} No se mide latencia de adquisición extremo a extremo ni se atribuye validez clínica al servicio técnico.
       </p>
     </AppDialog>
   );

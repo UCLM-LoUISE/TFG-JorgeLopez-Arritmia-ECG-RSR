@@ -1,0 +1,262 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createAnalyticalConsumer, ANALYTICAL_CONTRACT_VERSION } from "./analyticalConsumer.js";
+import { alignExpected, createInferenceClient, projectWindow, recognizedExampleSources, validateInferenceResponse, windowBinding } from "./inferenceClient.js";
+import { sha256Hex } from "./analyticalIdentity.js";
+import { createReferenceReplay } from "./referenceReplay.js";
+import { ApiRequestError, requestResearchJson, fetchDevelopment } from "./apiConfig.js";
+
+const model = { id: "fixture-v1", version: "1.0.0", hash: "a".repeat(64) };
+function referencePayload(record = "201", total = 9000, removed = null) {
+  const source = `fixture-only:${record}`;
+  const identity = { source_type: "annotated_reference", source_id: source, capture_id: null, device_session_id: null,
+    record_id: record, subject_id: null, group_id: "fixture-201-202", device_id: null, firmware_build_id: null };
+  const signal = { contract_version: ANALYTICAL_CONTRACT_VERSION, fragment_id: `${source}/whole`, identity,
+    signal_epoch_id: `${source}:epoch`, channel: { channel_id: "MLII", name: "MLII", lead: "MLII", unit: "mV", calibration_ref: "fixture-calibration" },
+    nominal_sampling_rate_hz: 360, timebase: { clock_id: `${source}:clock`, ticks_per_second: 360, timestamp_origin: "uniform_source_reconstructed",
+      resolution_ticks: 1, grid_origin_tick: 0, uniform_period_ticks: 1 }, representation: "raw", processing_ref: null,
+    raw_ref: `${source}:raw`, continuity: { policy_ref: "reference_uniform_v1", status: "continuous", events: [] },
+    provenance: { adapter_ref: "artificial-test", origin_ref: source, dataset_id: "fixture-only", dataset_version: "1", artifact_hashes: {}, identity_mapping: {} } };
+  const indices = Array.from({ length: total }, (_, index) => index).filter((index) => index !== removed);
+  const values = indices.map((index) => Math.sin(index / 20));
+  const fragments = [];
+  for (let offset = 0; offset < indices.length; offset += 4096) {
+    const end = Math.min(offset + 4096, indices.length);
+    fragments.push({ signal: { ...signal, fragment_id: `${source}/chunk/${offset}:${end}`,
+      continuity: { ...signal.continuity, events: offset ? [] : [{ kind: "epoch_boundary", right_tick: 0, left_tick: null }] }, samples: {
+      values: values.slice(offset, end), time_ticks: indices.slice(offset, end), source_indices: indices.slice(offset, end)
+    } }, reader_state: { data_complete_until_tick: indices[end - 1] + 1, end_of_source: end === indices.length } });
+  }
+  return { kind: "reference", manifest: { artificial: true, clinical_data: false }, fragments, annotations: { source_id: source, record_id: record,
+    signal_epoch_id: signal.signal_epoch_id, clock_id: signal.timebase.clock_id, annotation_type: "rhythm", annotation_set_id: `${source}:labels`,
+    intervals: [{ start_tick: 0, end_tick: 3600, label: "(N" }, { start_tick: 3600, end_tick: total, label: "(AFIB" }] } };
+}
+function windowsOf(payload = referencePayload()) {
+  const output = [], consumer = createAnalyticalConsumer({ onWindow: (window) => output.push(window) });
+  for (const fragment of payload.fragments) consumer.ingest(fragment, { annotations: payload.annotations });
+  return output;
+}
+function responseFor(request, selected = model) {
+  const window = request.window;
+  return { request_id: request.request_id, generation: request.generation,
+    model_id: selected.id, model_version: selected.version, model_hash: selected.hash, binding: windowBinding(window),
+    result: { contract_version: ANALYTICAL_CONTRACT_VERSION, result_id: `result:${request.request_id}`,
+      execution_id: window.execution_id, window_ref: window.window_id, source_ref: window.source_ref,
+      signal_epoch_id: window.signal_epoch_id, clock_id: window.clock_id, interval: { start_tick: window.start_tick, end_tick: window.end_tick },
+      decision_time: window.decision_time, model_ref: `${selected.id}/${selected.version}/sha256:${selected.hash}`,
+      status: window.availability === "ready" ? "available" : "unavailable", reason_code: window.reason_code,
+      predicted_class: window.availability === "ready" ? "FIXTURE_A" : null, scores: null,
+      technical_label: window.availability === "ready" ? "FIXTURE_A" : null } };
+}
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("#142 expected aligns full original support and never relabels transitions or beat annotations", () => {
+  const payload = referencePayload(), window = windowsOf(payload)[0];
+  assert.equal(alignExpected(window, payload.annotations).expected_label, "N");
+  for (const changed of [
+    { ...payload.annotations, record_id: "202" }, { ...payload.annotations, clock_id: "other" },
+    { ...payload.annotations, annotation_type: "beat" },
+    { ...payload.annotations, intervals: [{ start_tick: 0, end_tick: 1800, label: "(N" }, { start_tick: 1800, end_tick: 3600, label: "(AFIB" }] },
+    { ...payload.annotations, intervals: [{ start_tick: 0, end_tick: 3599, label: "(N" }] },
+    { ...payload.annotations, intervals: [{ start_tick: 0, end_tick: 3600, label: "(B" }] }
+  ]) assert.equal(alignExpected(window, changed).expected_label, null);
+});
+
+test("#142 request projection removes annotations/expected and keeps untouched X", () => {
+  const window = windowsOf()[0]; window.expected = { secret: "must-not-leak" };
+  const projected = projectWindow(window);
+  assert.equal(Object.hasOwn(projected, "annotations"), false);
+  assert.equal(Object.hasOwn(projected, "expected"), false);
+  assert.deepEqual(projected.X, window.X);
+  projected.X[0] = 100;
+  assert.notEqual(projected.X[0], window.X[0]);
+});
+
+test("#142 result matching rejects each changed binding, model version/hash and mismatched support", () => {
+  const request = { request_id: "one", generation: 1, model_id: model.id, window: windowsOf()[0] };
+  const response = responseFor(request);
+  assert.equal(validateInferenceResponse(response, request, model), true);
+  for (const field of Object.keys(response.binding)) {
+    assert.equal(validateInferenceResponse({ ...response, binding: { ...response.binding, [field]: "wrong" } }, request, model), false, field);
+  }
+  for (const field of ["request_id", "generation", "model_id", "model_version", "model_hash"]) {
+    assert.equal(validateInferenceResponse({ ...response, [field]: "wrong" }, request, model), false, field);
+  }
+  assert.equal(validateInferenceResponse({ ...response, binding: undefined }, request, model), false);
+  assert.equal(validateInferenceResponse({ ...response, result: { ...response.result, scores: { values: [0.5, 0.5] } } }, request, model), false);
+  assert.equal(validateInferenceResponse({ ...response, result: { ...response.result, predicted_class: "N" } }, request, model), false);
+});
+
+test("#142 queue transmits registered artificial source only; no clinical data on missing permission", async () => {
+  let calls = 0;
+  const client = createInferenceClient({ request: async (_path, options) => { calls += 1; return responseFor(JSON.parse(options.body)); } });
+  client.configure(model);
+  client.submitWindow(windowsOf()[0]); await flush();
+  assert.equal(calls, 0); assert.equal(client.getState().results[0].result.detail_code, "source_not_authorized");
+  client.reset(); client.setExample(referencePayload()); client.submitWindow(windowsOf()[0]); await flush();
+  assert.equal(calls, 1); assert.equal(client.getState().results[0].result.technical_label, "FIXTURE_A");
+  assert.equal(client.getState().results[0].expected.expected_label, "N"); client.dispose();
+});
+
+test("#142 explicit example identity uses UTF8 CSV SHA256, never filename or client boolean", () => {
+  const csv = "value,time_ms\n1,0\n2,5\n";
+  assert.deepEqual([...recognizedExampleSources({ kind: "capture", csv, manifest: { artificial: true, clinical_data: false } })], [`local-csv-text:sha256:${sha256Hex(csv)}`]);
+  assert.equal(recognizedExampleSources({ isFixture: true, source_id: "forged" }).size, 0);
+});
+
+test("#142 late responses cannot contaminate a new generation, source or model", async () => {
+  let resolve, saved;
+  const client = createInferenceClient({ request: (_path, options) => new Promise((done) => { resolve = done; saved = JSON.parse(options.body); }) });
+  client.configure(model); client.setExample(referencePayload()); client.submitWindow(windowsOf()[0]);
+  client.reset("seek"); resolve(responseFor(saved)); await flush();
+  assert.equal(client.getState().results.length, 0); assert.equal(client.getState().inFlight, 0); client.dispose();
+});
+
+test("#142 finite queue reports saturation, keeps previous intervals and deduplicates", async () => {
+  let resolve, saved;
+  const client = createInferenceClient({ queueLimit: 1, request: (_path, options) => new Promise((done) => { resolve = done; saved = JSON.parse(options.body); }) });
+  client.configure(model); client.setExample(referencePayload()); const windows = windowsOf();
+  assert.equal(client.submitWindow(windows[0]), true); assert.equal(client.submitWindow(windows[0]), false);
+  client.submitWindow(windows[1]); client.submitWindow(windows[2]);
+  assert.equal(client.getState().pending, 1); assert.equal(client.getState().dropped, 1);
+  assert.equal(client.getState().results[0].result.detail_code, "queue_full");
+  resolve(responseFor(saved)); await flush(); client.dispose();
+});
+
+test("#142 timeout is finite, observable and distinct from backend transport failure", async () => {
+  const client = createInferenceClient({ timeoutMs: 5, request: () => new Promise(() => {}) });
+  client.configure(model); client.setExample(referencePayload()); client.submitWindow(windowsOf()[0]);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.equal(client.getState().results[0].result.detail_code, "timeout"); client.dispose();
+  await assert.rejects(requestResearchJson("/anything", { fetchImpl: async () => { throw new TypeError("network"); } }),
+    (error) => error instanceof ApiRequestError && error.code === "backend_unavailable");
+  await assert.rejects(requestResearchJson("/anything", { fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) }) }),
+    (error) => error.code === "route_unavailable");
+  await assert.rejects(requestResearchJson("/anything", { fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new Error("bad json"); } }) }),
+    (error) => error.code === "invalid_response");
+});
+
+test("#142 reference Replay uses original ticks/profile and consumer before visual truncation", () => {
+  const payload = referencePayload(), windows = [], bufferRef = { current: [] };
+  const replay = createReferenceReplay({ bufferRef, visualCapacity: 20, onWindow: (window) => windows.push(window) });
+  replay.load(payload); replay.advanceTo(25000);
+  assert.equal(windows.length, 3); assert.equal(windows[0].availability, "ready");
+  assert.equal(windows[2].reason_code, "insufficient_data");
+  assert.equal(windows[0].X.length, 3600); assert.equal(bufferRef.current.length, 20);
+  assert.equal(bufferRef.current.at(-1).time_ms, 8999 * 1000 / 360);
+  assert.equal(bufferRef.current.at(-1).unit, "mV");
+  assert.equal(replay.getState().analyticalState.end_of_source, true);
+});
+
+test("#142 reference delivery batch 1/10/32/full has identical complete semantics and causal windows", () => {
+  const payload = referencePayload("201", 7200, 3600), outputs = [];
+  for (const step of [1, 10, 32, 7200]) {
+    const windows = [], replay = createReferenceReplay({ onWindow: (window) => windows.push(window) });
+    replay.load(payload);
+    for (let tick = 0; tick <= 7200; tick += step) {
+      replay.advanceTo(tick * 1000 / 360);
+      assert.ok(windows.every((window) => window.end_tick <= tick + 1 || window.decision_time === null));
+    }
+    replay.advanceTo(20000);
+    outputs.push(windows);
+  }
+  for (const output of outputs.slice(1)) assert.deepEqual(output, outputs[0]);
+  // #141 open gap (3599,3601) intersects BOTH half-open candidate windows.
+  assert.equal(outputs[0][0].reason_code, "gap"); assert.equal(outputs[0][1].reason_code, "gap");
+});
+
+test("#142 reference seek resets before replay, preserves deterministic windows and independent 201/202 clocks", () => {
+  const operations = [], replay = createReferenceReplay({ onReset: () => operations.push("reset"), onWindow: (window) => operations.push(window) });
+  replay.load(referencePayload()); replay.advanceTo(21000);
+  const old = operations.find((item) => typeof item === "object"); operations.length = 0;
+  replay.seek(11000);
+  assert.equal(operations[0], "reset");
+  assert.equal(operations[1].window_id, old.window_id); assert.notEqual(operations[1].execution_id, old.execution_id);
+  const firstClock = operations[1].clock_id;
+  replay.load(referencePayload("202")); replay.advanceTo(11000);
+  assert.notEqual(operations.at(-1).clock_id, firstClock);
+});
+
+test("#142 changing expected alone leaves original reference X unchanged", () => {
+  const payload = referencePayload(), modified = structuredClone(payload); modified.annotations.intervals[0].label = "(AFIB";
+  const run = (example) => { const windows = [], replay = createReferenceReplay({ onWindow: (window) => windows.push(window) });
+    replay.load(example); replay.advanceTo(11000); return windows[0]; };
+  const original = run(payload), changed = run(modified);
+  assert.deepEqual(changed.X, original.X); assert.equal(changed.window_id, original.window_id);
+  assert.notEqual(alignExpected(original, payload.annotations).expected_label, alignExpected(changed, modified.annotations).expected_label);
+});
+
+test("#142 replacing/cancelling a source unloads old reference data, while restart preserves it", () => {
+  const replay = createReferenceReplay(); replay.load(referencePayload()); replay.advanceTo(11000);
+  replay.reset(); assert.equal(replay.getState().loadedCount, 9000);
+  replay.unload(); replay.suspend(); replay.resume();
+  assert.equal(replay.getState().loadedCount, 0); assert.equal(replay.getState().sampleCount, 0);
+  assert.equal(replay.getState().example, null); assert.equal(replay.getState().analyticalState.windows_emitted, 0);
+});
+
+test("#142 capped development preview does not manufacture EOF of the original record", () => {
+  const payload = referencePayload(); payload.fragments.at(-1).reader_state.end_of_source = false;
+  const replay = createReferenceReplay(); replay.load(payload); replay.advanceTo(25000);
+  assert.equal(replay.getState().analyticalState.end_of_source, false);
+  assert.equal(replay.getState().analyticalState.windows_emitted, 2);
+});
+
+test("#142 fixture proof is absent for genuine development, even with same fragments", () => {
+  const real = referencePayload(); real.manifest = { artificial: false, clinical_data: true };
+  assert.equal(recognizedExampleSources(real).size, 0);
+});
+
+test("#142 development transport respects granted prefix and refuses reconstruction without it before I/O", async () => {
+  let calls = 0, sent;
+  const fetchImpl = async (_url, options) => { calls += 1; sent = JSON.parse(options.body); return { ok: true, status: 200, json: async () => ({ artificial: "request-only-test" }) }; };
+  await fetchDevelopment({ record_id: "201", split: "train", start_tick: 0, end_tick: 5000 }, { fetchImpl });
+  assert.deepEqual(sent, { split: "train", start_tick: 0, count: 5000 });
+  assert.throws(() => fetchDevelopment({ record_id: "201", split: "train", start_tick: 500, end_tick: 9000 }, { fetchImpl }),
+    (error) => error.code === "reference_prefix_required");
+  assert.equal(calls, 1);
+});
+
+test("#142 transport errors preserve status code and notify service health without a retry loop", async () => {
+  await assert.rejects(requestResearchJson("/anything", { fetchImpl: async () => ({ ok: false, status: 429,
+    json: async () => ({ error: "replay_busy" }) }) }), (error) => error.code === "replay_busy");
+  let calls = 0, health = null;
+  const client = createInferenceClient({ onServiceError: (error) => { health = error.code; }, request: async () => {
+    calls += 1; throw new ApiRequestError("backend_unavailable", "fixture offline");
+  } });
+  client.configure(model); client.setExample(referencePayload()); const windows = windowsOf();
+  client.submitWindow(windows[0]); client.submitWindow(windows[1]); await flush();
+  assert.equal(health, "backend_unavailable"); assert.equal(calls, 1);
+  assert.equal(client.getState().results[1].result.detail_code, "service_unavailable"); client.dispose();
+});
+
+test("#142 bounded UI history does not allow an old duplicate to become a new event", async () => {
+  const client = createInferenceClient({ historyLimit: 2, queueLimit: 1, request: async (_path, options) => responseFor(JSON.parse(options.body)) });
+  client.configure(model); client.setExample(referencePayload()); const original = windowsOf()[0];
+  for (let i = 0; i < 10; i += 1) {
+    client.submitWindow({ ...original, window_id: `${original.window_id}/${i}`, start_tick: i * 3600, end_tick: (i + 1) * 3600 }); await flush();
+  }
+  assert.equal(client.getState().results.length, 2); assert.equal(client.getState().discardedHistory, 8);
+  assert.equal(client.submitWindow({ ...original, window_id: `${original.window_id}/0` }), false);
+  client.dispose();
+});
+
+test("#142 actual artificial #125 bridge -> sliced Replay -> #141 -> backend service matches bound results", async () => {
+  // Same service and authentic adapter as HTTP. Isolated service generates its
+  // own temporary artificial bundle; no ECG, scientific weights or test reads.
+  const { createResearchService } = await import("../../../backend/src/research/researchService.js");
+  const service = createResearchService({ repoRoot: new URL("../../..", import.meta.url).pathname, isolated: true });
+  const payload = await service.example("reference-201"), selected = service.capabilities().models.find((entry) => entry.id === "fixture-v1");
+  const client = createInferenceClient({ request: (_path, options) => service.infer(JSON.parse(options.body)) });
+  client.configure(selected); client.setExample(payload);
+  const replay = createReferenceReplay({ onWindow: client.submitWindow }); replay.load(payload);
+  for (let tick = 0; tick < 9000; tick += 32) replay.advanceTo(tick * 1000 / 360);
+  replay.advanceTo(25000);
+  for (let turn = 0; turn < 20 && (client.getState().pending || client.getState().inFlight); turn += 1) await flush();
+  const results = client.getState().results;
+  assert.equal(results.length, 3);
+  assert.deepEqual(results.map((entry) => entry.result.status), ["available", "available", "unavailable"]);
+  assert.deepEqual(results.map((entry) => entry.result.technical_label), ["FIXTURE_A", "FIXTURE_B", null]);
+  assert.deepEqual(results.map((entry) => entry.expected.expected_label), ["N", "AFIB", null]);
+  assert.ok(results.every((entry) => entry.result.scores === null));
+  assert.ok(service.diagnostics().cache_hits > 0); client.dispose();
+});

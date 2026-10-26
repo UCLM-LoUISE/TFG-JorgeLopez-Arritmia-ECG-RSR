@@ -1,0 +1,365 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { transformSync } from "rolldown/utils";
+
+// Execute production App, AppHeader, Replay and inference with an artificial
+// CPU scheduler and controlled HTTP. This is not React DOM/browser evidence.
+// No real ECG, model or network is used.
+const KEY = "__issue142ModeFixture";
+const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
+  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
+
+async function productionUrl(relativePath, { jsx = false, bindings = {} } = {}) {
+  const url = new URL(relativePath, import.meta.url);
+  let source = await readFile(url, "utf8");
+  source = source.replace(/^import\s+["'][^"']+\.css["'];?\s*$/gm, "");
+  if (jsx) {
+    const transformed = transformSync(url.pathname, source, {
+      lang: "jsx", jsx: { runtime: "classic", pragma: "fixtureJsx" }
+    });
+    assert.deepEqual(transformed.errors, []);
+    source = `const fixtureJsx = (...args) => globalThis.${KEY}.current.jsx(...args);\n${transformed.code}`;
+  }
+  source = source.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
+    if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
+    if (bindings[specifier]) return `from ${JSON.stringify(bindings[specifier])}`;
+    if (specifier.startsWith(".")) {
+      if (specifier.startsWith("./components/")) {
+        const name = specifier.split("/").at(-1);
+        return `from ${JSON.stringify(dataModule(`export function ${name}(){}; ${name}.fixtureName=${JSON.stringify(name)};`))}`;
+      }
+      return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
+    }
+    throw new Error(`Unexpected production import in capture fixture: ${specifier}`);
+  });
+  return dataModule(`import.meta.env = {};\n${source}\n//# sourceURL=${url.href}?artificial-capture-fixture`);
+}
+
+const captureUrl = await productionUrl("../hooks/useEcgCapture.js");
+const replayUrl = await productionUrl("../hooks/useEcgReplay.js");
+const referenceUrl = await productionUrl("../hooks/useReferenceReplay.js");
+const inferenceUrl = await productionUrl("../hooks/useInferenceService.js");
+const webSocketUrl = dataModule(`export const useEcgWebSocket = (options) => { globalThis.${KEY}.liveOptions = options; return globalThis.${KEY}.stream; };`);
+const headerUrl = await productionUrl("../components/AppHeader.jsx", { jsx: true, bindings: {
+  "./BrandMark": dataModule("export function BrandMark() {}"),
+  "./Icons": dataModule("export function Icon() {}")
+} });
+const { AppHeader } = await import(headerUrl);
+AppHeader.fixtureName = "AppHeader";
+const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: {
+  "./components/AppHeader": headerUrl,
+  "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
+  "./hooks/useEcgWebSocket": webSocketUrl,
+  "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl
+} });
+const { default: App } = await import(appUrl);
+const equalDeps = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+  a.every((value, index) => Object.is(value, b[index]));
+
+function hookHarness(component) {
+  const slots = [];
+  let cursor = 0, dirty = false, pendingEffects = [], pendingLayoutEffects = [], mounted = true;
+  const instance = {
+    value: null, updatesAfterUnmount: 0,
+    useRef(initial) { const index = cursor++; slots[index] ||= { current: initial }; return slots[index]; },
+    useState(initial) {
+      const index = cursor++;
+      if (!slots[index]) {
+        const slot = { value: typeof initial === "function" ? initial() : initial };
+        slot.set = (next) => {
+          if (!mounted) { instance.updatesAfterUnmount += 1; return; }
+          const value = typeof next === "function" ? next(slot.value) : next;
+          if (!Object.is(slot.value, value)) { slot.value = value; dirty = true; }
+        };
+        slots[index] = slot;
+      }
+      return [slots[index].value, slots[index].set];
+    },
+    useMemo(factory, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) slots[index] = { value: factory(), deps: deps?.slice() };
+      return slots[index].value;
+    },
+    useCallback(callback, deps) { return instance.useMemo(() => callback, deps); },
+    useEffect(effect, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) {
+        const cleanup = slots[index]?.cleanup, slot = { deps: deps?.slice(), cleanup: null };
+        slots[index] = slot;
+        pendingEffects.push(() => { cleanup?.(); slot.cleanup = effect(); });
+      }
+    },
+    useLayoutEffect(effect, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) {
+        const cleanup = slots[index]?.cleanup, slot = { deps: deps?.slice(), cleanup: null };
+        slots[index] = slot;
+        pendingLayoutEffects.push(() => { cleanup?.(); slot.cleanup = effect(); });
+      }
+    },
+    jsx(type, attributes, ...children) { return { type, attributes, children }; },
+    flush() {
+      let renders = 0;
+      do {
+        assert.ok(renders++ < 30, "capture fixture state must settle");
+        cursor = 0; dirty = false; pendingEffects = []; pendingLayoutEffects = [];
+        globalThis[KEY].current = instance;
+        try { instance.value = component(); } finally { globalThis[KEY].current = null; }
+        for (const effect of pendingLayoutEffects) effect();
+        for (const effect of pendingEffects) effect();
+      } while (dirty);
+      return instance.value;
+    },
+    props(name) {
+      const visit = (node) => {
+        if (Array.isArray(node)) return node.flatMap(visit);
+        if (!node || typeof node !== "object") return [];
+        return [...(node.type?.fixtureName === name ? [node.attributes] : []), ...visit(node.children)];
+      };
+      const found = visit(instance.value);
+      assert.equal(found.length, 1, `${name} is rendered exactly once`);
+      return found[0];
+    },
+    clickMode(name) {
+      globalThis[KEY].current = instance;
+      let header;
+      try { header = AppHeader(instance.props("AppHeader")); } finally { globalThis[KEY].current = null; }
+      const visit = (node) => {
+        if (Array.isArray(node)) return node.flatMap(visit);
+        if (!node || typeof node !== "object") return [];
+        return [...(node.type === "button" && node.children.includes(name === "replay" ? "Replay" : "Directo") ? [node] : []), ...visit(node.children)];
+      };
+      const buttons = visit(header);
+      assert.equal(buttons.length, 1, "click the actual AppHeader mode button");
+      buttons[0].attributes.onClick(); instance.flush();
+    },
+    unmount() {
+      for (const slot of slots) slot?.cleanup?.();
+      mounted = false;
+    }
+  };
+  instance.flush();
+  return instance;
+}
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+const response = (text, { ok = true } = {}) => ({ ok,
+  text: async () => text, json: async () => ({ subjects: [], active_capture: null }) });
+
+const fixtureModel = { id: "fixture-v1", version: "1.0.0", hash: "a".repeat(64), kind: "fixture" };
+function referencePayload() {
+  const source = "issue142-mode-artificial:201", total = 9000;
+  const signal = { contract_version: "ecg_signal_inference/1.0.0", fragment_id: `${source}:whole`,
+    identity: { source_type: "annotated_reference", source_id: source, capture_id: null, device_session_id: null,
+      record_id: "201", subject_id: null, group_id: "fixture-only", device_id: null, firmware_build_id: null },
+    signal_epoch_id: `${source}:epoch`, channel: { channel_id: "MLII", name: "MLII", lead: "MLII", unit: "mV", calibration_ref: "artificial" },
+    nominal_sampling_rate_hz: 360, timebase: { clock_id: `${source}:clock`, ticks_per_second: 360,
+      timestamp_origin: "uniform_source_reconstructed", resolution_ticks: 1, grid_origin_tick: 0, uniform_period_ticks: 1 },
+    representation: "raw", processing_ref: null, raw_ref: `${source}:raw`,
+    continuity: { policy_ref: "reference_uniform_v1", status: "continuous", events: [] },
+    provenance: { adapter_ref: "cpu-artificial-fixture", origin_ref: source, dataset_id: "fixture-only", dataset_version: "1", artifact_hashes: {}, identity_mapping: {} },
+    samples: { values: Array.from({ length: total }, (_, i) => (i % 17) / 17 - 0.5),
+      time_ticks: Array.from({ length: total }, (_, i) => i), source_indices: Array.from({ length: total }, (_, i) => i) } };
+  return { kind: "reference", manifest: { artificial: true, clinical_data: false, label: "Mode regression artificial" },
+    fragments: [{ signal, reader_state: { data_complete_until_tick: total, end_of_source: true } }],
+    annotations: { source_id: source, record_id: "201", signal_epoch_id: signal.signal_epoch_id,
+      clock_id: signal.timebase.clock_id, annotation_type: "rhythm", annotation_set_id: `${source}:labels`,
+      intervals: [{ start_tick: 0, end_tick: 3600, label: "N" }, { start_tick: 3600, end_tick: total, label: "AFIB" }] } };
+}
+
+function inferenceResponse(request) {
+  const window = request.window;
+  const fields = ["execution_id", "window_id", "source_ref", "signal_epoch_id", "clock_id", "channel_ref", "start_tick", "end_tick", "window_policy_ref", "temporal_policy_ref"];
+  const ready = window.availability === "ready";
+  return { request_id: request.request_id, generation: request.generation, model_id: fixtureModel.id,
+    model_version: fixtureModel.version, model_hash: fixtureModel.hash,
+    binding: Object.fromEntries(fields.map((key) => [key, window[key]])),
+    result: { contract_version: "ecg_signal_inference/1.0.0", result_id: `fixture:${request.request_id}`,
+      execution_id: window.execution_id, window_ref: window.window_id, source_ref: window.source_ref,
+      signal_epoch_id: window.signal_epoch_id, clock_id: window.clock_id,
+      interval: { start_tick: window.start_tick, end_tick: window.end_tick }, decision_time: window.decision_time,
+      model_ref: `${fixtureModel.id}/${fixtureModel.version}/sha256:${fixtureModel.hash}`,
+      status: ready ? "available" : "unavailable", reason_code: window.reason_code,
+      predicted_class: ready ? "FIXTURE_A" : null, technical_label: ready ? "FIXTURE_A" : null, scores: null } };
+}
+
+function platform({ holdInference = false, holdExample = false } = {}) {
+  const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [];
+  let timer = 0, now = 0;
+  const set = (name, value) => {
+    saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+  };
+  set("performance", { now: () => now });
+  set("window", { setInterval: () => ++timer, clearInterval() {}, setTimeout, clearTimeout,
+    requestAnimationFrame(callback) { const id = ++timer; rafs.set(id, callback); return id; },
+    cancelAnimationFrame(id) { rafs.delete(id); }, addEventListener() {}, removeEventListener() {} });
+  set("document", { documentElement: { classList: { toggle() {}, remove() {} } },
+    querySelector: () => null, addEventListener() {}, removeEventListener() {}, fullscreenElement: null });
+  const json = (value) => ({ ok: true, status: 200, json: async () => value });
+  const waitForResponse = (pending, signal) => {
+    signal?.addEventListener("abort", () => pending.reject(Object.assign(new Error("Artificial request aborted"), { name: "AbortError" })), { once: true });
+    return pending.promise;
+  };
+  set("fetch", (url, options = {}) => {
+    if (url.endsWith("/api/inference/capabilities")) return Promise.resolve(json({ contract_version: "ecg_signal_inference/1.0.0",
+      service_version: "issue142/1.0.0", status: "operational", models: [fixtureModel] }));
+    if (url.endsWith("/api/captures")) return Promise.resolve(response(""));
+    if (url.includes("/api/replay/examples/")) {
+      if (!holdExample) return Promise.resolve(json(referencePayload()));
+      const pending = deferred(); exampleRequests.push({ ...pending, signal: options.signal }); return waitForResponse(pending, options.signal);
+    }
+    if (url.endsWith("/api/inference/windows")) {
+      const request = JSON.parse(options.body), pending = deferred();
+      const item = { ...pending, request, signal: options.signal }; requests.push(item);
+      if (!holdInference) pending.resolve(json(inferenceResponse(request)));
+      return waitForResponse(pending, options.signal);
+    }
+    assert.match(url, /\/api\/captures\/subjects\//);
+    const pending = deferred(); captureRequests.push({ ...pending, signal: options.signal }); return waitForResponse(pending, options.signal);
+  });
+  set(KEY, { current: null, liveOptions: null, stream: { sampleBufferRef: { current: [] }, sampleCount: 2,
+    lastSample: null, analyticalState: {}, monitorStats: { receivedCount: 2, lastReceivedAt: null }, connection: {}, clearSamples() {} } });
+  return { requests, exampleRequests, captureRequests, json,
+    frame(milliseconds) { now += milliseconds; const callbacks = [...rafs.values()]; rafs.clear(); for (const callback of callbacks) callback(now); },
+    restore() { for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
+    } }
+  };
+}
+
+async function settle(app) {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  app.flush();
+}
+const inference = (app) => app.props("InferencePanel").inference;
+const transport = (app) => app.props("DataSourceControls");
+async function readyReference(app) {
+  await settle(app); app.clickMode("replay");
+  app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+  await app.props("ReplaySourceControls").onLoadExample("reference-mode-fixture"); await settle(app);
+  assert.equal(transport(app).replayState.status, "ready");
+}
+function advance(fake, app, milliseconds) { fake.frame(milliseconds); app.flush(); }
+
+for (const state of ["playing", "paused", "finished"]) {
+  test(`#142 App/Header keeps replay ${state} results, generation and transport on active-mode click`, async () => {
+    const fake = platform(), app = hookHarness(App);
+    try {
+      await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, state === "finished" ? 25000 : 12000);
+      await settle(app);
+      if (state === "paused") { transport(app).onPause(); app.flush(); }
+      const before = { replay: transport(app).replayState, inference: inference(app).state };
+      assert.ok(before.inference.results.length >= 1);
+      app.clickMode("replay");
+      assert.deepEqual(inference(app).state, before.inference);
+      assert.deepEqual(transport(app).replayState, before.replay);
+      advance(fake, app, 16); await settle(app);
+      assert.equal(transport(app).replayState.currentTimeMs, state === "playing" ? 12016 : before.replay.currentTimeMs);
+      assert.equal(inference(app).state.generation, before.inference.generation);
+    } finally { app.unmount(); fake.restore(); }
+  });
+}
+
+test("#142 App/Header preserves a pending prediction and its original binding on active Replay click", async () => {
+  const fake = platform({ holdInference: true }), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
+    assert.equal(fake.requests.length, 1); assert.equal(inference(app).state.inFlight, 1);
+    const before = inference(app).state, pending = fake.requests[0];
+    app.clickMode("replay");
+    assert.equal(pending.signal.aborted, false); assert.deepEqual(inference(app).state, before);
+    pending.resolve(fake.json(inferenceResponse(pending.request))); await settle(app);
+    assert.equal(inference(app).state.results.length, 1);
+    assert.equal(inference(app).state.results[0].result.execution_id, pending.request.window.execution_id);
+    assert.equal(inference(app).state.generation, before.generation);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header active Replay click preserves a pending artificial example load", async () => {
+  const fake = platform({ holdExample: true }), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay");
+    app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    const loading = app.props("ReplaySourceControls").onLoadExample("reference-mode-fixture"); app.flush();
+    assert.equal(app.props("ReplaySourceControls").loading, true);
+    app.clickMode("replay");
+    assert.equal(fake.exampleRequests[0].signal.aborted, false);
+    assert.equal(app.props("ReplaySourceControls").loading, true);
+    fake.exampleRequests[0].resolve(fake.json(referencePayload())); await loading; await settle(app);
+    assert.equal(transport(app).replayState.status, "ready");
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header active Directo click retains results, generation and visual pause", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app);
+    // An ordinary live source remains locally unavailable, through the actual client.
+    const { createAnalyticalConsumer } = await import("./analyticalConsumer.js");
+    const windows = [], consumer = createAnalyticalConsumer({ onWindow: (window) => windows.push(window) });
+    consumer.ingest(referencePayload().fragments[0]);
+    globalThis[KEY].liveOptions.onWindow(windows[0]); app.flush();
+    app.props("EcgToolbar").onToggleVisualization(); app.flush();
+    const before = inference(app).state;
+    assert.equal(before.results.length, 1); assert.equal(app.props("EcgToolbar").visualizationPaused, true);
+    app.clickMode("live");
+    assert.deepEqual(inference(app).state, before);
+    assert.equal(app.props("EcgToolbar").visualizationPaused, true);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header a real mode change invalidates pending inference and pauses Replay", async () => {
+  const fake = platform({ holdInference: true }), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
+    const pending = fake.requests[0], generation = inference(app).state.generation;
+    app.clickMode("live");
+    assert.equal(pending.signal.aborted, true); assert.ok(inference(app).state.generation > generation);
+    assert.equal(inference(app).state.results.length, 0);
+    pending.resolve(fake.json(inferenceResponse(pending.request))); await settle(app);
+    assert.equal(inference(app).state.results.length, 0);
+    advance(fake, app, 1000); app.clickMode("replay");
+    assert.equal(transport(app).replayState.status, "paused");
+    assert.equal(transport(app).replayState.currentTimeMs, 12000);
+    assert.equal(inference(app).state.results.some((result) => result.result?.execution_id === pending.request.window.execution_id), false);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header active Replay click preserves a pending saved-capture CSV load", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay");
+    const loading = app.props("CaptureControls").onLoadSavedCapture({ subjectId: "ARTIFICIAL", sessionId: "mode-only" }); app.flush();
+    const pending = fake.captureRequests[0];
+    assert.equal(app.props("CaptureControls").captureState.loading, true);
+    app.clickMode("replay");
+    assert.equal(app.props("CaptureControls").captureState.loading, true);
+    pending.resolve(response("value,time_ms,sample_index,source,lead,acquisition_sampling_rate_hz\n400,0,0,A0,unknown,200\n401,5,1,A0,unknown,200\n402,10,2,A0,unknown,200"));
+    await loading; await settle(app);
+    assert.equal(transport(app).replayState.status, "ready");
+    assert.equal(transport(app).replayState.fileName, "ARTIFICIAL_mode-only_samples.csv");
+    assert.match(app.props("CaptureControls").captureState.lastAction, /mode-only$/);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 explicit Restart remains destructive while an active Replay click does not reset", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    const before = inference(app).state;
+    app.clickMode("replay");
+    assert.deepEqual(inference(app).state, before);
+    transport(app).onRestart(); app.flush();
+    assert.equal(transport(app).replayState.currentTimeMs, 0);
+    assert.equal(transport(app).replayState.status, "ready");
+    assert.equal(inference(app).state.results.length, 0);
+    assert.ok(inference(app).state.generation > before.generation);
+  } finally { app.unmount(); fake.restore(); }
+});
