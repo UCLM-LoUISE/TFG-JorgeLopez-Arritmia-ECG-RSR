@@ -363,7 +363,7 @@ function App() {
           </header>
 
           {dataSourceMode === "replay" && <ReplaySourceControls sourceKind={replaySource} onSourceChange={handleReplaySourceChange}
-            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} example={activeExample} loading={exampleLoading} />}
+            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection} />}
 
           <EcgToolbar
             referenceProfile={referenceProfile}
@@ -430,7 +430,9 @@ function App() {
           pulseEstimate={frozenStatus?.pulseEstimate ?? pulseEstimate}
           replayState={activeReplay.replayState}
         >
-          <InferencePanel inference={inference} artificial={Boolean(activeExample)} analyticalState={activeStream.analyticalState} />
+          <InferencePanel inference={inference} mode={dataSourceMode} sourceKind={replaySource}
+            referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
+            replayState={activeReplay.replayState} sampleCount={activeStream.sampleCount} />
         </StatusPanel>
       </main>
 
@@ -458,7 +460,9 @@ function App() {
 
       <TechnicalPanel
         referenceProfile={referenceProfile}
-        artificial={Boolean(activeExample)}
+        example={activeExample}
+        sourceKind={replaySource}
+        sampleCount={activeStream.sampleCount}
         inference={inference}
         analyticalState={activeStream.analyticalState}
         apiUrl={capture.apiUrl}

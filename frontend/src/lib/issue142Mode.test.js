@@ -363,3 +363,34 @@ test("#142 explicit Restart remains destructive while an active Replay click doe
     assert.ok(inference(app).state.generation > before.generation);
   } finally { app.unmount(); fake.restore(); }
 });
+
+test("#142 presentation controls and clear-view preserve numerical input, bindings and results", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    transport(app).onPause(); app.flush();
+    const original = structuredClone({ request: fake.requests[0].request, state: inference(app).state,
+      analytical: app.props("InferencePanel").analyticalState, replay: transport(app).replayState });
+    assert.equal(fake.requests.length, 1);
+    for (const seconds of [5, 8, 10, 20]) { app.props("EcgToolbar").onWindowChange(seconds); app.flush(); }
+    for (const scale of ["full", "auto"]) { app.props("EcgToolbar").onScaleModeChange(scale); app.flush(); }
+    app.props("EcgToolbar").onToggleGrid(); app.flush();
+    app.props("AppHeader").onToggleColorMode(); app.flush();
+    app.props("AppHeader").onOpenTechnical(); app.flush();
+    app.props("TechnicalPanel").onClose(); app.flush();
+    assert.deepEqual(fake.requests[0].request, original.request);
+    assert.deepEqual(inference(app).state, original.state);
+    assert.deepEqual(app.props("InferencePanel").analyticalState, original.analytical);
+    assert.deepEqual(transport(app).replayState, original.replay);
+    app.props("EcgToolbar").onClear(); app.flush();
+    assert.equal(app.props("EcgMonitor").sampleBufferRef.current.length, 0);
+    assert.deepEqual(inference(app).state, original.state);
+    assert.deepEqual(app.props("InferencePanel").analyticalState, original.analytical);
+    assert.deepEqual(transport(app).replayState, original.replay);
+    assert.equal(fake.requests.length, 1, "presentation must not resubmit a window");
+    // The next analytical interval still contains exactly the original values.
+    transport(app).onPlay(); app.flush(); advance(fake, app, 1000); await settle(app);
+    assert.deepEqual(fake.requests[0].request, original.request);
+    assert.equal(inference(app).state.generation, original.state.generation);
+  } finally { app.unmount(); fake.restore(); }
+});

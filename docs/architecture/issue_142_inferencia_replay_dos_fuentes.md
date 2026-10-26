@@ -344,3 +344,184 @@ Comprobación manual mínima, sin repetir #141:
 3. Cambiar realmente a **Directo** y volver a **Replay**: se invalida el contexto anterior y el Replay conserva el comportamiento de restauración previsto. **Reiniciar** sigue limpiando explícitamente los resultados.
 
 No hubo staging, commit, push, PR, merge ni cambios remotos. Esta corrección no amplía Sprint 10 ni atribuye horas humanas nuevas; `NO_REPORTADAS` se conserva.
+
+## 14. Adenda de interfaz y preparación de cierre — 26/10/2026
+
+### 14.1 Encargo, base e inventario
+
+Se ejecuta el encargo `Prompt_Codex_Issue142_UX_Profesional_y_Plan_Cierre.md` aportado por el autor. Es una mejora incremental de presentación e interacción con ejemplos artificiales. No constituye aceptación de la DoD ni permiso para la fase C.
+
+La inspección inicial encontró la rama `feat/issue-142-inferencia-replay-dos-fuentes`, **HEAD `9e2e537eefdb73605baba893be0a6b3df1891c8f`**, árbol e índice limpios. El commit ya existente incluye las 33 rutas de la entrega anterior y desciende de `9679a6a3fd82bfe1e117fe2b4078b09147d19140`; esta intervención no lo creó ni verificó su publicación remota. Se tomó inventario SHA-256 y copia de esas 33 rutas antes de editar. Se preservan #141, la corrección de scrollbar y H142-01/H142-02; los núcleos analíticos, cliente de inferencia y reloj de Replay no cambian.
+
+Evidencias auxiliares de esta intervención: `/tmp/issue142-ux-review/`. Incluye `before-inventory.json`, copias `before/`, capturas `before-screens/`, logs, capturas finales, inventario y diff incremental. Los PNG y logs no son dependencias de ejecución ni se incorporan al producto. El inventario final externo identifica también el informe sin insertar su propio hash circularmente.
+
+La reserva histórica de #142 fue de 10 h previstas dentro del 20–25/10/2026; el antecedente 8–12 h no se suma. Esta revisión se fecha el 26/10/2026. Horas humanas efectivas: **NO_REPORTADAS**. No se amplía automáticamente Sprint 10 ni se traslada trabajo a Sprint 11.
+
+### 14.2 Hallazgos, cambios y límites
+
+| Hallazgo | Cambio implementado | Evidencia | Límite |
+| --- | --- | --- | --- |
+| JSON y ventana canónica en el lateral; JSON de permisos en ejemplos | Proyección de presentación y ficha estructurada dentro de Información técnica; catálogo humano | Tests de proyección/SSR y Chrome, sin `<pre>` en lateral/catálogo | Las identidades originales siguen internas; no se acortan para correlación |
+| Fuente artificial confundida con salida artificial y permiso del modelo | Servicio, fuente, análisis y resultado se derivan separadamente | Estados artificial+simulador, artificial+FCN bloqueada, ADC, servicio caído | Transporte disponible no acredita un modelo cargado |
+| Actualización de lista borra selección y mezcla errores de los catálogos | Consultas independientes, selección estable, ausencia comunicada, validación HTTP/formato y cancelación | 20 pruebas CPU del componente y recorrido de Chrome | El catálogo contiene metadata; cargar datos exige otra acción |
+| Texto pequeño y palabras partidas | Tipografía de resultados 15 px y secundaria 14 px, fichas apiladas, palabras corrientes sin ruptura arbitraria | Medidas de viewport y capturas en ambos temas | No equivale a estudio de usabilidad con población representativa |
+| Ambigüedad de controles visuales | «Ventana visible» y «Limpiar vista», ayudas explícitas | Regresión App conserva numéricamente solicitudes, estado analítico y resultados | Limpiar solo vacía el buffer gráfico; no elimina datos ni resultados |
+| Desbordamiento observado a 320 px | Distribución flexible de metadata del transporte y margen nativo del range corregido | Chrome verifica anchura y solapamientos | El gráfico bidimensional se evalúa aparte del texto y los controles |
+| Escape de foco al ciclar Tab en un diálogo | Ciclo Tab/Shift+Tab en los extremos y retorno al botón de apertura | Chrome reproduce antes y verifica después | No se cambia Replay ni el control de permisos |
+| Trazabilidad extensa | Huellas SHA-256 abreviadas visualmente, completas en ficha copiable acotada | Tests de privacidad, copia y no mutación | La ficha no exporta X, señales, rutas, objetos anidados ni IDs personales en claro |
+
+La ficha copia un esquema explícito de metadata, de máximo 4.096 caracteres, con modelo/versión/hash, soporte, códigos, huellas de fuente/época/reloj/ejecución/ventana/políticas y contadores. No serializa objetos arbitrarios. El valor completo de cada huella queda accesible en la ficha; los IDs originales se conservan internamente. Abrirla o copiarla no altera el motor ni dispara inferencias.
+
+El reconocimiento de ejemplos en la proyección reutiliza una caché débil por objeto para evitar recalcular el hash del mismo CSV en cada refresco visual. Cambios de CSV, procedencia o identidad invalidan esa caché. No es una autoridad ni reemplaza las validaciones del cliente o del servidor.
+
+### 14.3 Estados y vocabulario de la vista de trabajo
+
+| Situación | Presentación |
+| --- | --- |
+| Consulta de capacidades pendiente | Comprobando disponibilidad; todavía no confirma permisos |
+| Servicio disponible | Servicio de análisis disponible, independiente de modelo/perfil |
+| Error de conexión | No se puede conectar; Reintentar conexión; CSV local sigue disponible |
+| Directo vacío | Esperando señal del dispositivo |
+| Replay vacío | Selecciona una captura o referencia; controles concretos CSV, Capturas o ejemplos |
+| Referencia artificial + simulador | Prueba de integración; Resultado de prueba A/B; referencia ficticia en campo separado |
+| Referencia artificial + FCN bloqueada | Datos de ejemplo · modelo real no habilitado; sin salida sustitutiva del simulador |
+| Captura ADC | Clasificación no habilitada para estas capturas; sin anotación de referencia |
+| Gap / reloj no acreditado | Intervalo no clasificable por falta de datos / tiempo original no verificable |
+| Cola EOF incompleta | Conserva 20,00–30,00 s; final a 25,00 s solo cuando lo acredita el estado original coincidente |
+| Anotaciones ausentes, incompletas o no únicas | Motivos distintos; ninguna ausencia se interpreta como N |
+| Timeout / cola llena / identidad discordante | Indisponibilidad explícita; respuestas obsoletas no se reasignan |
+
+«N» y «AFIB» son clases de ritmo, no clases AAMI de latidos. Las anotaciones reales se describen como ritmo normal anotado o fibrilación auricular; N no demuestra ausencia de otras alteraciones. En ejemplos toda etiqueta de referencia se identifica como ficticia. FIXTURE_A/B siguen siendo códigos técnicos, sin sensibilidad, precisión ni confianza clínica inventadas.
+
+Se muestran los tres últimos resultados **por llegada**, conservando el tiempo original de cada uno; el historial mantiene su límite de 30 entradas y una expansión acotada. Las tarjetas no reciben foco automático. Los tiempos requieren ticks enteros y frecuencia temporal válida; no existe fallback inventado a 1.000 ticks/s. La explicación de EOF coteja fuente, época, reloj, ejecución, escala y frontera original; nunca usa cantidad/frecuencia nominal ADC.
+
+**Actualizar lista** consulta únicamente metadata de ejemplos y, en referencia, disponibilidad de registros autorizados. Conserva la selección si existe; si desaparece pide elegir de nuevo y no carga otro ejemplo. **Reintentar** se ofrece tras un error de consulta. Ninguno reinicia Replay, carga amplitudes, selecciona el simulador ni otorga permisos. Un fallo exclusivo de desarrollo deja utilizable el catálogo artificial verificado. Cerrar el diálogo cancela consultas/cargas pendientes; cambiar de fuente o desmontar invalida respuestas antiguas. La carga de un ejemplo conserva el análisis seleccionado. «Usar simulador con este ejemplo» requiere una elección explícita y una referencia artificial reconocida.
+
+### 14.4 Verificación actual y matriz A/B/C
+
+Las cifras de §13 son antecedentes. Esta ronda ejecuta las suites del producto con fixtures artificiales CPU y servicios locales aislados. Los éxitos HTTP de Chrome utilizan el router, adaptador, consumidor y motor artificial productivos. Los fallos inyectados se identifican como pruebas negativas; no se fabrican respuestas positivas para acreditar integración.
+
+| Capa | Resultado de esta ronda | Procedencia |
+| --- | --- | --- |
+| Frontend | 210 PASS, cero fallos/omisiones | `npm --prefix frontend test`: incluye 19 proyecciones/SSR, 20 catálogo, nueva regresión numérica App y las anteriores |
+| Backend | 37 PASS | `ECG_ISOLATED_TEST=true node --test backend/test/*.test.js` |
+| Puente web | 6 PASS | Python unittest `test_web_replay_bridge.py`, artificial CPU |
+| Puente #125/#141 | 6 PASS | Python unittest `test_analytical_consumer_bridge.py`, artificial CPU |
+| Regresiones Chrome | 17 PASS | `checkIssue142Browser.mjs`; conserva H142-01/H142-02 y verifica 201/202 contra binding HTTP |
+| UX Chrome y accesibilidad medida | 12 PASS; límites y mediciones en §14.7 | `checkIssue142UxBrowser.mjs`; mediciones y capturas auxiliares |
+| Lint / build / whitespace | PASS | Sin nuevas dependencias ni cambios de lockfiles |
+| Revisión de esta UI por el autor | PENDING_AUTHOR_REVIEW | No se atribuye PASS_AUTHOR_ATTESTED |
+
+Comandos Python: `PYTHONDONTWRITEBYTECODE=1 .venv-ritmos/bin/python -B -m unittest discover -s ml/tests -p test_web_replay_bridge.py -v` y el mismo comando con `test_analytical_consumer_bridge.py`. Lint/build: `npm --prefix frontend run lint` y `npm --prefix frontend run build`. Whitespace: `git diff --check`, incluyendo comprobación de archivos nuevos. Los dos scripts Chrome aceptan `--ui=http://127.0.0.1:5179 --api=http://127.0.0.1:4109 --cdp=http://127.0.0.1:9448 --output=...` y exigen backend aislado. Estos puertos son de prueba, no un tercer producto ni un requisito de arranque del autor.
+
+| Alcance | Implementación | Verificación y pendiente |
+| --- | --- | --- |
+| A: servicio/contratos y vista de resultados | IMPLEMENTED para integración artificial | TESTED_CPU / TESTED_BROWSER; loader real todavía pendiente |
+| B1: Replay de referencia | IMPLEMENTED, ejemplo #125 → #141 → HTTP → UI | TESTED_CPU / TESTED_BROWSER; lectura real no ejecutada |
+| B2: Replay ADC | IMPLEMENTED, visualización y abstención | TESTED_CPU / TESTED_BROWSER; no equivalencia con MLII |
+| UX actual | IMPLEMENTED | Pruebas automatizadas registradas; revisión del autor pendiente |
+| C: equivalencia real offline/web | NOT_PERFORMED / PENDING_SPECIFIC_GO | Requiere las decisiones e ingeniería de §14.5 |
+| DoD integral #142 | **PARTIAL** | No se concede aceptación ni cierre por pasar fixtures |
+
+### 14.5 Preparación concreta de C — borrador no aprobado
+
+| Requisito | Evidencia local | Decisión mínima pendiente |
+| --- | --- | --- |
+| Selección de artefacto | [#139 §§21–25](../ml/issue_139_finalistas_estabilidad_freeze.md): FCN seed 42, checkpoint original 14, NO_REFIT_THIS_VERSION | Mantener la selección existente; no elegir otra seed por equivalencia |
+| Manifiesto y política | #139 conserva approved=false y FREEZE_BLOCKED; [política](temporal_policy_10s_nonoverlap_v1.md) SPECIFIED_PENDING_AUTHOR_REVIEW | Revisar y aceptar el manifiesto concreto junto con la política identificada |
+| #122 y revisión académica | Diferimiento ya registrado; APPLICABILITY_NOT_VERIFIED para el compromiso académico | Aclarar si afecta a la tutoría y obtener revisión si procede; no inventar aprobación ni exigirla incondicionalmente |
+| Lectura real | Catálogo/grant preparados; prefijo desde cero; máximo 9.000 muestras por carga | Autorizar registros/particiones/soporte/build/caducidad y distinguir E/S física de soporte transportado |
+| Carga e inferencia | `validateArtifact` verifica buffers; no deserializa tensores; único predictor ejecutable actual es fixture | Implementar worker/loader con pruebas artificiales y, después, GO específico de ejecución |
+| Perfil ADC | [#104](../ml/issue_104_preparacion_perfiles_ecg.md), S10-09 A2 | Estudiar compatibilidad y decisión propia; A1 o el rechazo no habilitan ADC. Un dictamen negativo conserva Replay visual |
+| Equivalencia | [#94 §11](issue_94_contrato_senal_procesamiento_inferencia.md), fixtures de #142 | Fijar entradas/entorno/tolerancias/población antes de ejecutar; sin test |
+
+Los cuerpos locales `08_S10-08.md` y `09_S10-09.md` del paquete de planificación del autor están marcados propuesta NO_PUBLICADA. Se consultan como planificación local, sin certificar el estado remoto de GitHub. La DoD tampoco se verifica remotamente en esta intervención.
+
+**Artefacto conservado:** `issue123_fcn_screening_01`, checkpoint `ec14c35675bf5ebd5200d21bdc93820a1e3b1f28b2a557a86f867bdd431cfff5`, transformación `57fb8b4f120fe290ddb1f3198dd875ed2960c7d9862780c2d8cb2c2b710fb4d4`, configuración ejecutada `860668abf62374acaf857366ee8658decdb2193c390f9841cdb7e61a0de91ef2`. Runtime histórico #123 `2a79c58d66af0b3f0f8cd1f71b112a24ad7434e67cd4ce57b19ce0d99c69a051`; el futuro worker tendrá su identidad separada, todavía inexistente. Política `rhythm_nonoverlap_10s/1.0.0/sha256:00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731`. Build de desarrollo documentado `22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607`; su vigencia se comprobará antes del GO futuro sin abrir ahora sus señales.
+
+**Propuesta mínima:** registros 100/train y 203/validation, prefijos `[0,7200)` (20 s) por fuente. Son casos ya documentados en [#107 §14](issue_107_replay_fc_localizacion_temporal.md); no se escogen por salida del modelo. No se afirma que representen el rendimiento general.
+
+| Caso propuesto de integración | Registro / partición | Ticks originales |
+| --- | --- | --- |
+| C142-100-000000-003600-v1 | 100 / train | [0,3600) |
+| C142-100-003600-007200-v1 | 100 / train | [3600,7200) |
+| C142-203-000000-003600-v1 | 203 / validation | [0,3600) |
+| C142-203-003600-007200-v1 | 203 / validation | [3600,7200) |
+
+Los nombres de caso no sustituyen `window_id`. Antes de un GO deben fijarse todos los mapeos contractuales desde metadata. La primera ventana de 100 tiene anotación inicial desconocida según #107; eso no es un fallo técnico ni una razón para abstenerse usando la etiqueta. Propuesta de consumo: **ocho forwards como máximo**, cuatro ventanas × offline/web, batch 1; cero calentamientos adicionales, retries, refits o entrenamiento. Ventana no apta: conservar abstención, sin sustituirla por otra. Seek, velocidades y estrés se prueban con fixtures; no habilitan repeticiones reales libres.
+
+Propuesta de entorno: ambas vías CPU FP32 determinista, cuatro hilos, mismas versiones e implementación. Igualdad byte a byte de amplitudes float64, índices, ticks y soporte antes de preparar; igualdad del tensor float32 normalizado con el transformador original, sin reajustarlo. `eval`, carga estricta, sin gradientes; anotaciones fuera de X. Para este mismo entorno determinista se propone igualdad exacta de scores (`atol=0`, `rtol=0`), clases y abstenciones conforme a #94. No es una garantía medida. Otra plataforma requiere tolerancia justificada y aceptada previamente; las tolerancias históricas de recarga FCN no se trasladan automáticamente. Nunca relajar una tolerancia tras observar el fallo.
+
+Falta un loader local con rutas permitidas, hashes/autoridad y carga segura del estado, y un worker administrado por el backend habitual con preparación original, perfil, batch 1 y salida N/AFIB/scores identificada. Debe implementar autorización por operación/artefacto/ID/soporte y límite persistente para impedir un segundo forward por seek, reload o generación nueva. Probar esto con fixtures antes de tocar pesos reales. El manifiesto académico de #139 y el esquema operativo de `validateArtifact` son objetos distintos: se requiere mapeo explícito revisado, no copiar un hash incompatible ni cambiar un booleano `authorized`.
+
+**Frontera de lectura que debe autorizarse con precisión:** actualmente `mitbih_replay.read_chunk` verifica/deserializa el array completo del registro; `read_annotations` verifica el JSONL de desarrollo y devuelve la pista del registro. `web_replay_bridge.collect` limita muestras transportadas, no toda esa lectura física. El GO futuro debe reconocer esas lecturas de archivos de desarrollo, diferenciándolas de los 20 s expuestos y los intervalos inferidos. Si solo se autoriza lectura física de un prefijo, falta ingeniería antes del GO. No se amplía el acceso ahora. Un prefijo de 20/25 s no es EOF del registro ni navegación integral; no incluye automáticamente los casos tardíos de transición/EOF real.
+
+Mediciones propuestas: carga/verificación, I/O, preparación, inferencia residente y HTTP/UI por separado, con fronteras/relojes identificados. Ocho operaciones proporcionan observaciones de integración, no un benchmark #120 de 100 IDs/diez calentamientos ni un speedup frente a costes GPU históricos. Persistir plan aprobado, entorno, hashes, mapeos, hashes de X/tensores, respuestas/scores/clases, discrepancias y tiempos. Pesos, señales y autorizaciones permanecen privados. Parar ante discrepancia de identidad, preparación, soporte, salida, permiso o presupuesto; conservar el fallo, sin cambiar receta, población ni tolerancias.
+
+**Próxima decisión concreta:** el autor revisa la propuesta y resuelve la aceptación aplicable del manifiesto/política y la aclaración académica. A continuación puede autorizar la ingeniería del worker y sus fixtures. El GO delimitado de lectura/carga/ocho operaciones es posterior, con hashes y condiciones finales. No requiere #140 ni test. La prueba mínima MLII no acredita ADC; el cierre integral requiere revisar también el dictamen aplicable de S10-09 A2 y la matriz completa.
+
+### 14.6 Arranque y revisión del autor
+
+Se conserva el arranque habitual en dos terminales desde la raíz: `cd backend && npm start` y `cd frontend && npm run dev`. Abrir `http://localhost:5173`. Esta adenda no cambia backend: si ya ejecuta la versión de §13, basta recargar frontend; si era anterior a #142, reiniciar backend como indica §3. No editar `.env` ni descargar ejemplos desde `/tmp`.
+
+Revisión visual pendiente del autor: elegir Replay → MIT-BIH → Probar con datos de ejemplo → Cargar ejemplo; seleccionar explícitamente simulador o FCN bloqueada y comprobar que se entiende la distinción entre referencia ficticia y resultado. En Capturas/CSV cargar el ejemplo ADC sano/gap/sin reloj, sin usar una captura personal. Revisar comodidad de textos/colores, seek en marcha, modo repetido, Actualizar lista, Información técnica y teclado. Las verificaciones automatizadas no sustituyen esa valoración de comprensión ni una revisión con usuarios representativos.
+
+### 14.7 Mediciones, capturas e integridad final
+
+Entorno de la verificación: Node `v22.23.4`, Python `3.12.3`, Vite `8.1.3`, Chrome `156.0.8078.47` en Linux. No se instalaron dependencias. Tras la corrección de foco se volvieron a comprobar los 210 tests frontend, los 17 escenarios de regresión Chrome, lint y build. Los 12 escenarios UX también incluyen esa corrección. Las rondas no se suman para inflar los totales. Backend y puentes no cambiaron después de sus verificaciones de esta intervención.
+
+Revisión visual posterior del autor, 26/10/2026: señaló que «Información técnica» en cabecera y «Ver información técnica» en el lateral abrían el mismo diálogo. Se retira el acceso redundante del lateral, su prop y estilo; se conserva únicamente el botón de cabecera. Tras este ajuste se verifican nuevamente frontend, lint y build. Los escenarios Chrome anteriores preceden esta retirada y no se presentan como repetidos después; sus selectores ya utilizan el acceso de cabecera. Esta observación no equivale a aceptación integral de la UI o la DoD.
+
+| Comprobación UX | Medición observada | Alcance y limitación |
+| --- | --- | --- |
+| Contraste de textos | 410 muestras; mínimo oscuro 6,895:1 y claro 5,304:1 | CSS computado y fondos compuestos de las vistas muestreadas; no todos los estados imaginables |
+| Foco visible del selector | Contorno sólido de 2 px; mínimo medido 5,648:1 respecto a los fondos adyacentes | Selector de ejemplos en ambos temas; no se certifican todos los controles de la aplicación |
+| Tamaño del selector muestreado | Altura 44 px | Comodidad de diseño; no se presenta como mínimo AA universal |
+| Reflow y desplazamiento | 49 observaciones sin overflow horizontal detectado; como máximo una zona de scroll por diálogo | Siete tamaños en claro/oscuro, más fullscreen y ampliación aproximada; gráfico medido separadamente |
+| Teclado | Tab / Shift+Tab / Escape y retorno al abridor PASS | Diálogos de ejemplos e información técnica; sin medición de lector de pantalla |
+| Copia de ficha | 1.034 caracteres y 20 campos permitidos en el caso observado | Clipboard real, límite 4.096; sin X, señales o objetos arbitrarios; no reinicia ni solicita inferencia |
+| Catálogo | Refresh conserva selección, cursor y resultados; solo GET de metadata | Fallo exclusivo de desarrollo inyectado como prueba negativa; catálogo artificial productivo continúa operativo |
+| Pantalla completa | Entrada/salida conservan resultados | Recorrido real de Fullscreen API en Chrome automatizado |
+| Ampliación 200 % | PASS de distribución con `CSS zoom=2` | **Aproximación**; zoom nativo del menú de Chrome al 200 % **NOT_PERFORMED**, pendiente de revisión manual |
+
+Tamaños comprobados: 1920×1080, 1649×928, 1440×900, 1366×768, 820×720, 390×844 y 320×844 CSS px. Los logs de Chrome no registraron excepciones JavaScript. No se midieron los desplegables nativos fuera del DOM ni la locución de un lector de pantalla. Estas mediciones parciales no certifican WCAG ni sustituyen evaluación con usuarios. Referencias: [contraste mínimo](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [tamaño mínimo de objetivos](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [mensajes de estado](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html) y [patrón de diálogo modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
+
+Las capturas anteriores se tomaron antes de editar, con las fuentes de HEAD y servicios artificiales aislados; las posteriores corresponden a la versión final. Directorios bajo `/tmp/issue142-ux-review/`:
+
+| Estado | Captura anterior, ambos temas | Captura posterior, ambos temas |
+| --- | --- | --- |
+| Directo vacío | `before-screens/before-direct-{dark,light}.png` | `ux-browser/after-live-{dark,light}.png` |
+| Referencia y simulador | `before-screens/before-simulator-{dark,light}.png` | `ux-browser/after-simulator-{dark,light}.png` |
+| FCN bloqueada | `before-screens/before-fcn-{dark,light}.png` | `ux-browser/after-fcn-{dark,light}.png` |
+| ADC artificial | `before-screens/before-adc-{dark,light}.png` | `ux-browser/after-adc-{dark,light}.png` |
+| Ejemplos | `before-screens/before-catalog-{dark,light}.png` | `ux-browser/after-catalog-{dark,light}.png` |
+| Información técnica | `before-screens/before-technical-{dark,light}.png` | `ux-browser/after-technical-{dark,light}.png` |
+
+Resultados estructurados: `browser/browser-results.json` y `ux-browser/ux-browser-results.json`. Hay capturas adicionales de reflow, pantalla completa y ampliación aproximada. Son evidencia auxiliar local, no datos científicos ni archivos necesarios para iniciar la aplicación.
+
+**Inventario incremental: 16 rutas**, once modificadas y cinco nuevas, respecto al HEAD recibido:
+
+```text
+M docs/architecture/issue_142_inferencia_replay_dos_fuentes.md
+M frontend/scripts/checkIssue142Browser.mjs
+A frontend/scripts/checkIssue142UxBrowser.mjs
+M frontend/src/App.jsx
+M frontend/src/components/AppDialog.jsx
+M frontend/src/components/EcgToolbar.jsx
+M frontend/src/components/InferencePanel.jsx
+A frontend/src/components/InferenceTechnicalDetails.jsx
+M frontend/src/components/ReplaySourceControls.jsx
+M frontend/src/components/TechnicalPanel.jsx
+A frontend/src/lib/inferencePresentation.js
+A frontend/src/lib/inferencePresentation.test.js
+M frontend/src/lib/issue142Mode.test.js
+A frontend/src/lib/replaySourceControls.test.js
+M frontend/src/lib/runTests.js
+M frontend/src/styles/app.css
+```
+
+`A` identifica aquí un archivo nuevo sin seguimiento, no un archivo staged. El acumulado respecto a `9679a6a3fd82bfe1e117fe2b4078b09147d19140` es **39 rutas**: las 33 anteriores, cinco nuevas y `AppDialog.jsx`. `final-inventory.json` conserva inventario incremental y acumulado, tamaños y SHA-256 completos de fuentes, pruebas, documentación y evidencia auxiliar. `incremental.patch` incluye también los cinco archivos nuevos; `git-status.txt` registra el índice vacío y los cambios locales. El hash del informe se guarda externamente para evitar autorreferencia.
+
+Se compararon los **95 hashes protegidos** con el inventario inicial: 87 archivos científicos/configuraciones/firmware, siete contratos y el ledger, todos intactos. La cifra anterior de 94 pertenece a §13; el puente web ya versionado en el HEAD recibido explica la diferencia. El ledger conserva **66 eventos, cero intentos activos** y SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`; consumo nuevo cero. También se conserva byte a byte el contenido histórico del informe (§§1–13), el reloj H142-01 y los núcleos de #141. H142-02 mantiene su guarda y sus regresiones. No se alteraron señal RAW, escala analítica, perfiles, modelos, contratos, autorizaciones, firmware, datos o test.
+
+Dictamen de esta adenda: **A/B IMPLEMENTED y TESTED_CPU / TESTED_BROWSER; revisión de UI por el autor pendiente; C NOT_PERFORMED / PENDING_SPECIFIC_GO; DoD integral PARTIAL**. No se acepta la DoD en nombre del autor. No hubo staging, commit, push, PR, merge ni cambios remotos. La siguiente decisión corresponde a la propuesta concreta de §14.5, sin ejecutar inferencia real durante esta entrega.

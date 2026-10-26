@@ -1,0 +1,273 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { transformSync } from "rolldown/utils";
+
+// Production JSX and HTTP helpers, controlled React scheduling and metadata HTTP.
+// These CPU fixtures do not read signal samples or provide browser/clinical evidence.
+const KEY = "__issue142CatalogFixture";
+const dataModule = source => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+const reactModule = dataModule(["useState", "useRef", "useEffect"].map(name =>
+  `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
+const url = new URL("../components/ReplaySourceControls.jsx", import.meta.url);
+const transformed = transformSync(url.pathname, await readFile(url, "utf8"), {
+  lang: "jsx", jsx: { runtime: "classic", pragma: "fixtureJsx", pragmaFrag: "fixtureFragment" }
+});
+assert.deepEqual(transformed.errors, []);
+let source = transformed.code.replace(/from ["']react["']/g, `from ${JSON.stringify(reactModule)}`)
+  .replace(/from ["']\.\/AppDialog["']/g, `from ${JSON.stringify(dataModule("export function AppDialog() {}"))}`)
+  .replace(/from ["']\.\.\/lib\/apiConfig["']/g, `from ${JSON.stringify(new URL("./apiConfig.js", import.meta.url).href)}`);
+source = `const fixtureFragment="fragment"; const fixtureJsx=(type,attributes,...children)=>({type,attributes:attributes||{},children});\n${source}`;
+const { ReplaySourceControls } = await import(dataModule(source));
+const equalDeps = (a, b) => a?.length === b?.length && a?.every((value, i) => Object.is(value, b[i]));
+const nodes = node => Array.isArray(node) ? node.flatMap(nodes) : node && typeof node === "object"
+  ? [node, ...nodes(node.children)] : [];
+const text = node => Array.isArray(node) ? node.map(text).join(" ") : node && typeof node === "object"
+  ? text(node.children) : typeof node === "string" || typeof node === "number" ? String(node) : "";
+const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
+const response = (payload, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => structuredClone(payload) });
+const example = (id, kind = "reference") => ({ id, kind, label: `Ejemplo ${id}`, description: "Señal artificial para probar la interfaz." });
+const list = [example("a"), example("b"), example("adc", "capture")];
+const record = (record_id = "201", start_tick = 0) => ({ record_id, split: "train", start_tick, end_tick: 9000 });
+const development = (authorized = false, records = []) => ({ kind: "development", authorized, records, blockers: [],
+  configuration: { authorization: "PRIVATE_CONFIG_MUST_NOT_RENDER" }, message: "RAW_MESSAGE_MUST_NOT_RENDER" });
+
+function fixture({ kind = "reference", examples = () => response({ examples: list }),
+  real = () => response(development()), load = async () => ({ status: "loaded" }), loadReal = load } = {}) {
+  const calls = [], loads = [], realLoads = [];
+  let cancelled = 0;
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (requestUrl, options) => {
+    const path = new URL(requestUrl).pathname;
+    calls.push({ path, signal: options.signal });
+    if (path === "/api/replay/examples") return examples(calls.filter(call => call.path === path).length);
+    if (path === "/api/replay/development/catalog") return real(calls.filter(call => call.path === path).length);
+    throw new Error(`Unexpected request for samples/inference: ${path}`);
+  };
+  const props = { sourceKind: kind, loading: false, onLoadExample: id => { loads.push(id); return load(id); },
+    onLoadDevelopment: value => { realLoads.push(value); return loadReal(value); },
+    onCancelPendingLoad: () => { cancelled += 1; }, onSourceChange: next => { props.sourceKind = next; } };
+  const slots = [];
+  let cursor = 0, dirty = false, effects = [], mounted = true;
+  const harness = {
+    tree: null, updatesAfterUnmount: 0, calls, loads, realLoads, props,
+    get cancelled() { return cancelled; },
+    useRef(initial) { const index = cursor++; slots[index] ||= { current: initial }; return slots[index]; },
+    useState(initial) {
+      const index = cursor++;
+      if (!slots[index]) {
+        const slot = { value: typeof initial === "function" ? initial() : initial };
+        slot.set = value => {
+          if (!mounted) { harness.updatesAfterUnmount += 1; return; }
+          const next = typeof value === "function" ? value(slot.value) : value;
+          if (!Object.is(next, slot.value)) { slot.value = next; dirty = true; }
+        };
+        slots[index] = slot;
+      }
+      return [slots[index].value, slots[index].set];
+    },
+    useEffect(effect, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) {
+        const cleanup = slots[index]?.cleanup, slot = { deps, cleanup: null };
+        slots[index] = slot;
+        effects.push(() => { cleanup?.(); slot.cleanup = effect(); });
+      }
+    },
+    flush() {
+      if (!mounted) return;
+      let limit = 30;
+      do {
+        assert.ok(limit-- > 0, "catalog renders settle");
+        cursor = 0; dirty = false; effects = [];
+        globalThis[KEY] = { current: harness };
+        harness.tree = ReplaySourceControls(props);
+        for (const effect of effects) effect();
+      } while (dirty);
+    },
+    button(label) {
+      const matching = nodes(harness.tree).filter(node => node.type === "button" && text(node).trim() === label);
+      assert.equal(matching.length, 1, `unique button ${label}`); return matching[0];
+    },
+    click(label) { const button = harness.button(label); assert.ok(!button.attributes.disabled, `${label} enabled`); const outcome = button.attributes.onClick(); harness.flush(); return outcome; },
+    selectors() { return nodes(harness.tree).filter(node => node.type === "select"); },
+    choose(id, index = 0) { const select = harness.selectors()[index]; assert.ok(!select.attributes.disabled); select.attributes.onChange({ target: { value: id } }); harness.flush(); },
+    dialog() { return nodes(harness.tree).find(node => node.type?.name === "AppDialog").attributes; },
+    close() { harness.dialog().onClose(); harness.flush(); },
+    unmount() { if (!mounted) return; for (const slot of slots) slot?.cleanup?.(); mounted = false; },
+    dispose() { harness.unmount(); globalThis.fetch = previousFetch; delete globalThis[KEY]; }
+  };
+  harness.flush();
+  return harness;
+}
+async function settle(harness) { for (let i = 0; i < 20; i += 1) { await Promise.resolve(); harness.flush(); } }
+async function open(harness) { harness.click("Probar con datos de ejemplo"); await settle(harness); }
+
+// HTTP responses below contain metadata only; loading callbacks are explicit spies.
+test("catalog refresh preserves selected example, playback context and metadata-only requests", async () => {
+  const h = fixture();
+  try {
+    assert.equal(h.calls.length, 0);
+    assert.match(text(h.tree), /sin consultar/);
+    await open(h); h.choose("b");
+    h.click("Actualizar lista"); await settle(h);
+    assert.equal(h.selectors()[0].attributes.value, "b");
+    assert.deepEqual(h.calls.map(call => call.path), ["/api/replay/examples", "/api/replay/development/catalog", "/api/replay/examples", "/api/replay/development/catalog"]);
+    assert.deepEqual(h.loads, []); assert.deepEqual(h.realLoads, []); assert.equal(h.cancelled, 0);
+    assert.match(text(h.tree), /no modifica la reproducción/);
+    assert.equal(nodes(h.tree).some(node => node.type === "pre"), false);
+    assert.doesNotMatch(text(h.tree), /PRIVATE_CONFIG|RAW_MESSAGE|authorized|record_id/);
+  } finally { h.dispose(); }
+});
+
+test("disappearing example clears selection and never silently selects or loads its replacement", async () => {
+  const h = fixture({ examples: n => response({ examples: n === 1 ? list : [example("c")] }) });
+  try {
+    await open(h); h.choose("b"); h.click("Actualizar lista"); await settle(h);
+    assert.equal(h.selectors()[0].attributes.value, "");
+    assert.match(text(h.tree), /ya no está disponible/); assert.equal(h.button("Cargar ejemplo").attributes.disabled, true);
+    h.click("Actualizar lista"); await settle(h);
+    assert.equal(h.selectors()[0].attributes.value, ""); assert.deepEqual(h.loads, []);
+    h.choose("c"); await h.click("Cargar ejemplo"); await settle(h);
+    assert.deepEqual(h.loads, ["c"]); assert.equal(h.dialog().open, false);
+  } finally { h.dispose(); }
+});
+
+test("development HTTP failure leaves valid examples loadable without fabricating permission denial", async () => {
+  const h = fixture({ real: () => response({ authorized: false }, 403) });
+  try {
+    await open(h);
+    assert.match(text(h.tree), /No se ha podido comprobar/);
+    assert.doesNotMatch(text(h.tree), /no habilitados en este entorno/);
+    assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
+    assert.equal(h.button("Reintentar").attributes.disabled, false);
+    await h.click("Cargar ejemplo"); await settle(h); assert.deepEqual(h.loads, ["a"]);
+  } finally { h.dispose(); }
+});
+
+for (const [label, badResponse] of [
+  ["HTTP", () => response({ examples: list }, 500)],
+  ["JSON", () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("bad JSON"); } })],
+  ["schema", () => response({ examples: [{ id: "a", kind: "reference", label: { unsafe: true } }] })],
+  ["duplicate identities", () => response({ examples: [example("a"), example("a")] })]
+]) test(`examples ${label} error blocks its load and exposes retry`, async () => {
+  const h = fixture({ examples: badResponse });
+  try {
+    await open(h); assert.equal(h.button("Cargar ejemplo").attributes.disabled, true);
+    assert.equal(h.button("Reintentar").attributes.disabled, false);
+    assert.match(text(h.tree), /formato esperado|No se pudo consultar/); assert.deepEqual(h.loads, []);
+  } finally { h.dispose(); }
+});
+
+test("malformed development metadata cannot enable real loading; valid retry restores a separate state", async () => {
+  const h = fixture({ real: n => response(n === 1 ? { kind: "development", authorized: "true", records: [record()] } : development()) });
+  try {
+    await open(h); assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
+    assert.match(text(h.tree), /no tiene el formato esperado/); assert.equal(h.selectors().length, 1);
+    h.click("Reintentar"); await settle(h);
+    assert.match(text(h.tree), /no habilitados en este entorno/); assert.doesNotMatch(text(h.tree), /no tiene el formato esperado/);
+  } finally { h.dispose(); }
+});
+
+test("development JSON failure preserves verified artificial choices and never displays permission denial", async () => {
+  const h = fixture({ real: () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("invalid JSON"); } }) });
+  try {
+    await open(h);
+    assert.match(text(h.tree), /registros reales no tiene el formato esperado/);
+    assert.doesNotMatch(text(h.tree), /no habilitados en este entorno/);
+    assert.equal(h.selectors()[0].attributes.value, "a");
+    assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
+    assert.equal(h.selectors().length, 1);
+  } finally { h.dispose(); }
+});
+
+test("artificial catalogue failure does not disable a separately validated record catalogue", async () => {
+  const h = fixture({ examples: () => response({}, 500), real: () => response(development(true, [record()])) });
+  try {
+    await open(h);
+    assert.equal(h.button("Cargar ejemplo").attributes.disabled, true);
+    assert.equal(h.button("Cargar referencia de desarrollo").attributes.disabled, false);
+    // Metadata authorization is exercised with a spy, never a real record read.
+    await h.click("Cargar referencia de desarrollo"); await settle(h);
+    assert.deepEqual(h.realLoads, [record()]); assert.deepEqual(h.loads, []);
+  } finally { h.dispose(); }
+});
+
+test("authorized record selection persists across refresh; changed interval requires a new explicit selection", async () => {
+  const h = fixture({ real: n => response(development(true, n < 3 ? [record(), record("202")] : [record("202", 3600)])) });
+  try {
+    await open(h); h.choose("train:202:0:9000", 1);
+    h.click("Actualizar lista"); await settle(h); assert.equal(h.selectors()[1].attributes.value, "train:202:0:9000");
+    h.click("Actualizar lista"); await settle(h); assert.equal(h.selectors()[1].attributes.value, "");
+    assert.equal(h.button("Cargar referencia de desarrollo").attributes.disabled, true);
+    assert.deepEqual(h.realLoads, []);
+  } finally { h.dispose(); }
+});
+
+test("revocation metadata removes loading controls and does not imply that a network error revoked permission", async () => {
+  const h = fixture({ real: n => response(n === 1 ? development(true, [record()]) : development()) });
+  try {
+    await open(h); assert.equal(h.selectors().length, 2);
+    h.click("Actualizar lista"); await settle(h);
+    assert.equal(h.selectors().length, 1); assert.match(text(h.tree), /no habilitados en este entorno/);
+    assert.deepEqual(h.realLoads, []);
+  } finally { h.dispose(); }
+});
+
+for (const action of ["close", "source", "unmount"]) test(`old metadata is invalidated on ${action}`, async () => {
+  const old = deferred();
+  const h = fixture({ examples: n => n === 1 ? old.promise : response([example("fresh", "capture")]) });
+  try {
+    h.click("Probar con datos de ejemplo"); await settle(h);
+    if (action === "close") h.close();
+    if (action === "source") { h.props.sourceKind = "capture"; h.flush(); await settle(h); }
+    if (action === "unmount") h.unmount();
+    assert.equal(h.calls[0].signal.aborted, true);
+    old.resolve(response([example("OBSOLETE")])); await settle(h);
+    assert.doesNotMatch(text(h.tree), /Ejemplo OBSOLETE/);
+    if (action === "source") assert.equal(h.selectors()[0].attributes.value, "fresh");
+    assert.equal(h.updatesAfterUnmount, 0); assert.deepEqual(h.loads, []);
+  } finally { h.dispose(); }
+});
+
+for (const action of ["close", "source", "unmount"]) test(`pending example load is cancelled on ${action}; double click and late resolution have no effect`, async () => {
+  const pending = deferred(), h = fixture({ load: () => pending.promise });
+  try {
+    await open(h);
+    const callback = h.button("Cargar ejemplo").attributes.onClick;
+    const first = callback(); callback(); h.flush();
+    assert.deepEqual(h.loads, ["a"]);
+    if (action === "close") { h.close(); h.click("Probar con datos de ejemplo"); await settle(h); }
+    if (action === "source") { h.props.sourceKind = "capture"; h.flush(); await settle(h); }
+    if (action === "unmount") h.unmount();
+    assert.equal(h.cancelled, 1);
+    pending.resolve({ status: "loaded" }); await first; await settle(h);
+    if (action !== "unmount") assert.equal(h.dialog().open, true, "old success cannot close the current dialog");
+    assert.equal(h.updatesAfterUnmount, 0);
+  } finally { h.dispose(); }
+});
+
+test("pending authorized-reference load shares cancellation and stale guards without issuing a second load", async () => {
+  const pending = deferred(), h = fixture({ real: () => response(development(true, [record()])), loadReal: () => pending.promise });
+  try {
+    await open(h);
+    const callback = h.button("Cargar referencia de desarrollo").attributes.onClick;
+    const first = callback(); callback(); h.flush();
+    assert.deepEqual(h.realLoads, [record()]); assert.deepEqual(h.loads, []);
+    h.close(); h.click("Probar con datos de ejemplo"); await settle(h);
+    pending.resolve({ status: "error", error: "OLD_ERROR" }); await first; await settle(h);
+    assert.equal(h.cancelled, 1); assert.doesNotMatch(text(h.tree), /OLD_ERROR|No se pudo cargar/);
+    assert.equal(h.dialog().open, true);
+  } finally { h.dispose(); }
+});
+
+test("loading rejection is distinct from catalog errors and does not create a successful selection", async () => {
+  const h = fixture({ load: async () => { throw new Error("private internal diagnostics"); } });
+  try {
+    await open(h); await h.click("Cargar ejemplo"); await settle(h);
+    assert.equal(h.dialog().open, true); assert.match(text(h.tree), /No se pudo cargar la selección/);
+    assert.doesNotMatch(text(h.tree), /private internal diagnostics/);
+    assert.equal(h.button("Actualizar lista").attributes.disabled, false);
+    assert.equal(h.button("Cargar ejemplo").attributes.disabled, false);
+  } finally { h.dispose(); }
+});

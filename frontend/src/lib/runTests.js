@@ -1,3 +1,5 @@
+import "./inferencePresentation.test.js";
+import "./replaySourceControls.test.js";
 import "./analyticalIdentity.test.js";
 import "./inferenceClient.test.js";
 import "./referenceReplayClock.test.js";

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 const args = Object.fromEntries(process.argv.slice(2).map(arg => arg.replace(/^--/, '').split('=')));
 const ui = args.ui || 'http://127.0.0.1:5173';
 const api = args.api || 'http://127.0.0.1:4000';
@@ -43,7 +44,7 @@ const choose = async (selector, value) => { await evaluate(`(() => {const elemen
 const seek = async value => { await evaluate(`(() => {const element=document.querySelector('.replay-timeline input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(element,${JSON.stringify(String(value))}); element.dispatchEvent(new Event('input',{bubbles:true})); element.dispatchEvent(new Event('change',{bubbles:true}));})()`); await delay(180); };
 const panel = () => evaluate("document.querySelector('.inference-panel').innerText");
 const load = async id => {
-  await click('Probar con datos de ejemplo'); await waitFor("document.querySelector('.example-selector select')?.options.length > 0");
+  await click('Probar con datos de ejemplo'); await waitFor(`document.querySelector('.example-selector select option[value="${id}"]') && !document.querySelector('.example-selector select').disabled`);
   await choose('.example-selector select', id); await click('Cargar ejemplo');
   await waitFor("!document.querySelector('.examples-dialog').open", 15000);
   await waitFor("document.querySelector('.replay-state-line')?.innerText.includes('Preparado')");
@@ -53,7 +54,7 @@ const check = async (name, run) => { await run(); checks.push({ name, result: 'P
 const dimensions = async (width, height) => { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await delay(160); };
 try {
   await send('Runtime.enable'); await send('Network.enable'); await dimensions(1649, 928);
-  await send('Page.navigate', { url: ui }); await waitFor("document.querySelector('.inference-service-state')?.innerText.includes('Servicio disponible')");
+  await send('Page.navigate', { url: ui }); await waitFor("document.querySelector('.inference-service-state')?.innerText.includes('Servicio de análisis disponible')");
   await check('same_application_capabilities_and_isolation', async () => {
     assert.equal(await evaluate('document.title'), 'ECG Research Monitor');
     assert.equal((await (await fetch(`${api}/api/captures`)).json()).isolated, true);
@@ -63,10 +64,10 @@ try {
   await check('reference_visible_controls_adapter_consumer_http_result', async () => {
     await click('Replay'); await click('MIT-BIH'); await load('reference-201');
     await click('2×'); await click('Reproducir');
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')", 12000);
+    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')", 12000);
     await click('Pausar');
-    const text = await panel(); assert.match(text, /\[0.00, 10.00\) s/); assert.match(text, /Referencia artificial\nN/);
-    assert.match(text, /Salida de prueba\nFIXTURE_A/);
+    const text = await panel(); assert.match(text, /0,00–10,00 s/); assert.match(text, /Referencia de prueba\nN — etiqueta ficticia/);
+    assert.match(text, /Salida del simulador\nResultado de prueba A/);
     assert.ok(events.some(e => e.method === 'Network.responseReceived' && e.params.response.url.endsWith('/api/inference/windows') && e.params.response.status === 200));
   });
   await check('pause_speeds_no_hidden_advance', async () => {
@@ -98,7 +99,7 @@ try {
     assert.equal(await evaluate("document.querySelectorAll('.interval-result').length"), 0);
   });
   await check('active_Replay_preserves_playing_paused_EOF_results_and_generation', async () => {
-    const generation = () => evaluate("[...document.querySelectorAll('.inference-details dl > div')].find(e=>e.querySelector('dt').textContent==='Generación').querySelector('dd').textContent");
+    const generation = () => evaluate("[...document.querySelectorAll('.inference-technical-grid > div')].find(e=>e.querySelector('dt').textContent==='Generación').querySelector('dd').textContent");
     await click('1×'); await seek(48); await click('Reanudar');
     await waitFor("document.querySelectorAll('.interval-result').length === 1");
     let before = await generation(), text = await panel();
@@ -120,19 +121,19 @@ try {
     let held; const deadline = Date.now() + 8000;
     while (!held && Date.now() < deadline) { held = events.slice(start).find(e=>e.method === 'Fetch.requestPaused'); if (!held) await delay(50); }
     assert.ok(held, 'Hold actual HTTP response for the unchanged mode');
-    const before = await evaluate("document.querySelector('.inference-details dl').textContent");
-    await click('Replay'); assert.equal(await evaluate("document.querySelector('.inference-details dl').textContent"), before);
+    const before = await evaluate("document.querySelector('.inference-technical-grid').textContent");
+    await click('Replay'); assert.equal(await evaluate("document.querySelector('.inference-technical-grid').textContent"), before);
     await send('Fetch.continueRequest', { requestId: held.params.requestId }); await send('Fetch.disable');
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')");
-    const replayGeneration = await evaluate("document.querySelector('.inference-details dl').textContent");
+    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
+    const replayGeneration = await evaluate("document.querySelector('.inference-technical-grid').textContent");
     await click('Directo'); assert.equal(await evaluate("document.querySelectorAll('.interval-result').length"), 0);
-    const live = await evaluate("document.querySelector('.inference-details dl').textContent"); assert.notEqual(live, replayGeneration);
-    await click('Directo'); assert.equal(await evaluate("document.querySelector('.inference-details dl').textContent"), live);
-    await click('Replay'); await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')");
+    const live = await evaluate("document.querySelector('.inference-technical-grid').textContent"); assert.notEqual(live, replayGeneration);
+    await click('Directo'); assert.equal(await evaluate("document.querySelector('.inference-technical-grid').textContent"), live);
+    await click('Replay'); await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
   });
   await check('seek_eof_tail_and_restart', async () => {
     await seek(100); await waitFor("document.querySelectorAll('.interval-result').length === 3");
-    const text = await panel(); assert.match(text, /FIXTURE_B/); assert.match(text, /Ventana incompleta/); assert.match(text, /\[20.00, 30.00\) s/);
+    const text = await panel(); assert.match(text, /Resultado de prueba B/); assert.match(text, /Intervalo incompleto/); assert.match(text, /20,00–30,00 s/);
     await screenshot('reference-dark-1649');
     await click('Reiniciar'); assert.equal(await evaluate("document.querySelectorAll('.interval-result').length"), 0);
     await seek(80); await waitFor("document.querySelectorAll('.interval-result').length === 2");
@@ -140,22 +141,27 @@ try {
   });
   await check('independent_reference_clock_and_model_gate', async () => {
     await load('reference-202'); await seek(100); await waitFor("document.querySelectorAll('.interval-result').length === 3");
-    assert.match(await evaluate("document.querySelector('.inference-details pre').textContent"), /reference-v1\/202/);
-    await choose('[aria-label="Motor de resultados"]', 'fcn-wang-seed42');
-    await seek(50); await waitFor("document.querySelector('.inference-panel').innerText.includes('Modelo real pendiente de autorización') && document.querySelectorAll('.interval-result').length > 0");
-    assert.doesNotMatch(await panel(), /FIXTURE_[AB]/);
-    await choose('[aria-label="Motor de resultados"]', 'fixture-v1'); await seek(100);
-    await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')");
+    const metadata = await evaluate("document.querySelector('[data-technical-field=source_fingerprint] dd')?.dataset.technicalValue");
+    const responses = events.filter(e => e.method === 'Network.responseReceived' && e.params.response.url.endsWith('/api/inference/windows'));
+    const body = await send('Network.getResponseBody', {requestId:responses.at(-1).params.requestId});
+    const original = JSON.parse(body.body).binding.source_ref;
+    assert.match(original, /reference-v1\/202/);
+    assert.equal(metadata, 'sha256:' + createHash('sha256').update(original).digest('hex'), 'structured fingerprint preserves complete original 202 source identity');
+    await choose('[aria-label="Análisis seleccionado"]', 'fcn-wang-seed42');
+    await seek(50); await waitFor("document.querySelector('.inference-panel').innerText.includes('modelo pendiente de habilitación') && document.querySelectorAll('.interval-result').length > 0");
+    assert.doesNotMatch(await panel(), /Resultado de prueba [AB]/);
+    await choose('[aria-label="Análisis seleccionado"]', 'fixture-v1'); await seek(100);
+    await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
   });
   await check('adc_csv_example_no_reference_profile_abstention', async () => {
     await click('Capturas / CSV'); await load('adc-clean'); await seek(100);
     await waitFor("document.querySelectorAll('.interval-result').length >= 2");
-    assert.match(await panel(), /Sin referencia/); assert.match(await panel(), /Clasificación no habilitada/); assert.doesNotMatch(await panel(), /FIXTURE_[AB]/);
+    assert.match(await panel(), /Sin anotación de referencia/); assert.match(await panel(), /Clasificación no habilitada/); assert.doesNotMatch(await panel(), /Resultado de prueba [AB]/);
     assert.match(await evaluate("document.querySelector('.signal-context').innerText"), /ADC crudo/);
     await screenshot('adc-dark-1649');
   });
   await check('source_switch_both_directions_and_live_roundtrip', async () => {
-    await click('MIT-BIH'); await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')");
+    await click('MIT-BIH'); await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
     assert.doesNotMatch(await panel(), /Fuente pendiente de autorización/);
     await click('Capturas / CSV'); await waitFor("document.querySelectorAll('.interval-result').length >= 2");
     assert.doesNotMatch(await panel(), /Fuente pendiente de autorización/);
@@ -164,9 +170,9 @@ try {
     assert.equal(await evaluate("document.querySelector('.replay-timeline').innerText"), time);
   });
   await check('gap_missing_clock_and_EOF_states', async () => {
-    await load('adc-gap'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('Discontinuidad')");
-    await load('adc-no-clock'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('Datos o reloj no acreditados')");
-    assert.doesNotMatch(await panel(), /FIXTURE_[AB]/);
+    await load('adc-gap'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('faltan datos')");
+    await load('adc-no-clock'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('No se puede verificar el tiempo original')");
+    assert.doesNotMatch(await panel(), /Resultado de prueba [AB]/);
   });
   await check('invalid_csv_no_false_success_then_valid_recovery', async () => {
     await evaluate(`(() => {const transfer=new DataTransfer();transfer.items.add(new File(['bad_not_csv'],'invalid-artificial.csv',{type:'text/csv'}));const input=document.querySelector('input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -176,14 +182,14 @@ try {
   });
   await check('network_failure_recovery_keeps_visual_replay', async () => {
     await send('Network.setBlockedURLs', { urls: [`${api}/api/inference/*`] });
-    await seek(100); await waitFor("document.querySelector('.inference-service-state').innerText.includes('sin conexión')");
+    await seek(100); await waitFor("document.querySelector('.inference-service-state').innerText.includes('No se puede conectar')");
     assert.match(await evaluate("document.querySelector('.replay-state-line').innerText"), /Finalizado/);
-    await send('Network.setBlockedURLs', { urls: [] }); await click('Comprobar conexión');
-    await waitFor("document.querySelector('.inference-service-state').innerText.includes('Servicio disponible')");
+    await send('Network.setBlockedURLs', { urls: [] }); await click('Reintentar conexión');
+    await waitFor("document.querySelector('.inference-service-state').innerText.includes('Servicio de análisis disponible')");
     await seek(50); await waitFor("document.querySelectorAll('.interval-result').length >= 1");
   });
   await click('MIT-BIH'); await load('reference-201'); await seek(100);
-  await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')");
+  await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
   await check('late_response_after_source_change_is_discarded', async () => {
     await click('Reiniciar');
     const start = events.length;
@@ -196,8 +202,8 @@ try {
     await click('Capturas / CSV');
     try { await send('Fetch.continueRequest', { requestId: paused.params.requestId }); } catch { /* source reset may have cancelled transport */ }
     await send('Fetch.disable'); await delay(250);
-    assert.doesNotMatch(await panel(), /FIXTURE_[AB]/);
-    await click('MIT-BIH'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')");
+    assert.doesNotMatch(await panel(), /Resultado de prueba [AB]/);
+    await click('MIT-BIH'); await seek(100); await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
   });
   await check('cancelled_CSV_load_does_not_revive_after_mode_switch', async () => {
     await click('Capturas / CSV');
@@ -206,7 +212,7 @@ try {
     await click('Directo');
     await evaluate(`window.__issue142ResolveCsv('value,time_ms\\n510,0\\n511,5')`);await delay(150);await click('Replay');
     assert.doesNotMatch(await evaluate('document.body.innerText'), /Captura preparada|Captura cargada correctamente/);
-    await click('MIT-BIH'); await seek(100);await waitFor("document.querySelector('.inference-panel').innerText.includes('FIXTURE_A')");
+    await click('MIT-BIH'); await seek(100);await waitFor("document.querySelector('.inference-panel').innerText.includes('Resultado de prueba A')");
   });
   await check('visual_controls_do_not_change_results', async () => {
     const before = await panel();
@@ -217,7 +223,7 @@ try {
   await check('responsive_themes_and_single_dialog_scroll', async () => {
     for (const theme of ['dark','light']) {
       if (theme === 'light') await click('Modo claro');
-      for (const [width,height] of [[1649,928],[1440,900],[1366,768],[820,720],[390,844]]) {
+      for (const [width,height] of [[1920,1080],[1649,928],[1440,900],[1366,768],[820,720],[390,844],[320,844]]) {
         await dimensions(width,height);
         const layout = await evaluate(`({width:innerWidth,scroll:document.documentElement.scrollWidth,header:document.querySelector('.app-header').getBoundingClientRect().right,canvas:document.querySelector('canvas').getBoundingClientRect().height})`);
         assert.ok(layout.scroll <= layout.width + 1, JSON.stringify(layout)); assert.ok(layout.header <= width + 1); assert.ok(layout.canvas >= 100);

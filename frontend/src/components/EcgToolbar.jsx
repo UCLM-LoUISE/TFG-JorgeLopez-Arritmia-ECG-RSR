@@ -41,8 +41,8 @@ export function EcgToolbar({
   return (
     <section className="ecg-toolbar" aria-label="Herramientas del visor ECG">
       <div className="toolbar-group window-group">
-        <span className="toolbar-label">Ventana</span>
-        <div className="segmented-control" role="group" aria-label="Ventana temporal">
+        <span className="toolbar-label" title="Solo cambia el tramo visible; los intervalos analíticos siguen siendo de 10 segundos">Ventana visible</span>
+        <div className="segmented-control" role="group" aria-label="Ventana visible del gráfico">
           {WINDOW_OPTIONS.map((seconds) => (
             <button
               className={windowSeconds === seconds ? "is-active" : ""}
@@ -95,13 +95,14 @@ export function EcgToolbar({
           />
         )}
         <button
-          aria-label="Vaciar todas las muestras del visor"
+          aria-label="Limpiar vista"
+          title="Limpia solo el trazado; conserva el archivo, los resultados y el estado analítico"
           className="tool-button"
           type="button"
           onClick={onClear}
         >
           <Icon name="clear" size={17} />
-          <span>Vaciar señal</span>
+          <span>Limpiar vista</span>
         </button>
       </div>
     </section>

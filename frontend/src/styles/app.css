@@ -784,6 +784,7 @@ dd {
 }
 
 .replay-timeline input {
+  margin: 0;
   min-height: 44px;
   accent-color: var(--color-info);
 }
@@ -831,8 +832,9 @@ dd {
 
 .replay-file-details dl > div {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .replay-file-details dt {
@@ -1098,9 +1100,9 @@ dd {
 
 .analysis-metrics dd,
 .metadata-item dd {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   color: var(--color-text-soft);
-  font-size: 0.84rem;
+  font-size: 0.875rem;
   font-weight: 760;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -1221,7 +1223,7 @@ dd {
 }
 
 .technical-inline-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 .fatal-error-page {
@@ -1388,7 +1390,7 @@ dd {
 
 .technical-value dd {
   margin-top: 4px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   color: var(--color-text-soft);
   font-size: 0.78rem;
   font-weight: 680;
@@ -1396,6 +1398,7 @@ dd {
 }
 
 .technical-code {
+  overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.75rem !important;
 }
@@ -2082,26 +2085,55 @@ dd {
 .example-description, .example-real-details { font-size: .84rem; color: var(--color-text-soft); line-height: 1.6; }
 .examples-dialog { overflow: hidden; }
 .examples-dialog > .dialog-surface { max-height: min(818px, calc(100dvh - 30px)); }
-.examples-dialog pre, .inference-details pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .7rem; }
 .reference-file-summary { display: grid; align-content: center; gap: 6px; min-width: 0; padding: 8px; font-size: .8rem; }
 .reference-file-summary strong { overflow-wrap: anywhere; }
 .reference-file-summary span { color: var(--color-text-muted); }
 .inference-panel { border-top: 2px solid var(--color-info) !important; }
-.inference-service-state, .inference-source-note, .inference-empty, .inference-details p { font-size: .76rem; line-height: 1.5; color: var(--color-text-muted); }
+.inference-panel { font-size: .9375rem; line-height: 1.5; overflow-anchor: none; }
+.inference-service-state, .inference-source-note, .inference-empty { font-size: .875rem; line-height: 1.5; color: var(--color-text-muted); }
 .inference-service-state { margin: 10px 0; }
 .inference-service-state.has-error { color: var(--color-error); }
 .inference-source-note { margin-block: 9px; }
-.interval-results { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
-.interval-result { border: 1px solid var(--color-border); border-radius: var(--radius-sm); padding: 10px; background: var(--color-bg-deep); }
-.interval-result-heading { display: flex; flex-wrap: wrap; gap: 5px; justify-content: space-between; font-size: .77rem; }
-.interval-result-heading span { color: var(--color-text-muted); font-size: .7rem; }
-.interval-result dl { display: grid; gap: 6px; margin: 8px 0 0; }
-.interval-result dl > div { display: grid; grid-template-columns: minmax(80px, .8fr) minmax(0, 1fr); gap: 8px; }
-.interval-result dt { color: var(--color-text-muted); font-size: .73rem; }
-.interval-result dd { margin: 0; color: var(--color-text); font-size: .76rem; overflow-wrap: anywhere; }
-.inference-history, .inference-details { margin-top: 12px; font-size: .76rem; color: var(--color-text-soft); }
-.inference-details summary, .inference-history summary, .example-real-details summary { cursor: pointer; padding: 4px 0; }
-.inference-panel :focus-visible, .replay-source-controls :focus-visible, .examples-dialog :focus-visible { outline: 2px solid var(--color-info); outline-offset: 3px; }
+.inference-context-row { display: grid; gap: 3px; font-size: .875rem; }
+.inference-context-row dt { color: var(--color-text-muted); }
+.inference-context-row dd { color: var(--color-text-soft); }
+.inference-analysis-note, .inference-order-note { font-size: .875rem; line-height: 1.5; color: var(--color-text-muted); margin-block: 10px; }
+.inference-order-note { margin-top: 16px; }
+.inference-panel .tool-button { min-height: 44px; white-space: normal; }
+.technical-fingerprint { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; }
+.technical-metadata-copy { margin-top: 14px; min-height: 44px; }
+.catalog-status, .catalog-help { margin-block: 10px; color: var(--color-text-muted); font-size: .875rem; }
+.inference-model-select { margin-block: 14px 8px; font-size: .875rem; }
+.inference-model-select select { min-height: 44px; }
+.interval-results { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.interval-result { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px; background: var(--color-bg-deep); }
+.interval-result-heading { display: flex; flex-wrap: wrap; gap: 6px 10px; justify-content: space-between; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.interval-result-heading span { color: var(--color-text-soft); font-size: .875rem; }
+.interval-result dl { display: grid; gap: 10px; margin: 12px 0 0; }
+.interval-result dl > div { display: grid; gap: 3px; }
+.interval-result dt { color: var(--color-text-muted); font-size: .875rem; }
+.interval-result dd { margin: 0; color: var(--color-text); font-size: .9375rem; overflow-wrap: break-word; }
+.interval-result p { margin-top: 8px; font-size: .875rem; color: var(--color-text-soft); }
+.inference-history { margin-top: 12px; font-size: .875rem; color: var(--color-text-soft); }
+.inference-history > .interval-results { max-height: 26rem; overflow-y: auto; padding-right: 4px; }
+.inference-history summary, .example-real-details summary { cursor: pointer; padding: 10px 0; min-height: 44px; }
+.inference-panel :focus-visible, .replay-source-controls :focus-visible, .examples-dialog :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+/* Readable metadata belongs to the existing, single-scroll technical dialog. */
+.technical-dialog .technical-section h3 { font-size: 1rem; }
+.technical-dialog :is(.technical-value dt, .technical-value dd, .technical-summary strong,
+  .technical-summary p, .technical-section-note, .technical-caveat) { font-size: .875rem; line-height: 1.5; }
+.technical-dialog .technical-code { font-size: .875rem !important; }
+.technical-dialog .technical-value dd:not(.technical-code) { overflow-wrap: break-word; }
+.examples-dialog { font-size: .9375rem; line-height: 1.5; }
+.examples-dialog :is(.dialog-introduction, .example-description, .example-real-details, .example-selector) { font-size: .9375rem; }
+.examples-dialog .example-selector select { min-height: 44px; }
+.examples-dialog :is(.example-actions button, .example-real-details button) { min-height: 44px; white-space: normal; }
+.replay-source-controls .tool-button, .replay-source-controls .segmented-control button { min-height: 44px; }
+.example-actions-help { font-size: .875rem; color: var(--color-text-muted); }
+.metrics-panel :is(.reading-explanation p, .method-caveat, .analysis-placeholder p,
+  .context-placeholder p, .replay-local-note, .metadata-item dt, .metadata-item dd) { font-size: .875rem; line-height: 1.5; }
+.metadata-item { gap: 12px; flex-wrap: wrap; }
+.metadata-item dd.is-missing { white-space: nowrap; }
 @media (max-width: 1080px) { .inference-panel { grid-column: 1 / -1; } }
 @media (max-width: 620px) { .replay-example-action { margin-left: 0; } .replay-profile { flex-basis: 100%; } .replay-source-controls { padding: 8px; } }
 @media (min-width: 1281px) {

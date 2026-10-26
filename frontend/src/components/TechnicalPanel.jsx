@@ -1,4 +1,5 @@
 import { AppDialog } from "./AppDialog";
+import { InferenceTechnicalDetails } from "./InferenceTechnicalDetails";
 
 function formatTimestamp(value) {
   if (!value) {
@@ -42,7 +43,9 @@ export function TechnicalPanel({
   wsUrl,
   apiUrl,
   referenceProfile = false,
-  artificial = false,
+  example = null,
+  sourceKind = "capture",
+  sampleCount = 0,
   inference
 }) {
   const isReplay = mode === "replay";
@@ -166,18 +169,9 @@ export function TechnicalPanel({
         </section>
       )}
 
-      {inference && <section className="technical-section">
-        <h3>Servicio de resultados por intervalo</h3>
-        <dl className="technical-grid">
-          <TechnicalValue label="Transporte" value={inference.serviceState.status} />
-          <TechnicalValue label="Motor seleccionado" value={inference.modelId} code />
-          <TechnicalValue label="Origen" value={artificial ? "Artificial · prueba de integración" : "Fuente del autor · sin permiso de inferencia"} />
-          <TechnicalValue label="Inferencia real" value="NOT_PERFORMED / PENDING_SPECIFIC_GO" />
-          <TechnicalValue label="En curso / cola" value={`${inference.state.inFlight} / ${inference.state.pending}`} />
-          <TechnicalValue label="Retirados por historial / saturación" value={`${inference.state.discardedHistory} / ${inference.state.dropped}`} />
-        </dl>
-        <p className="technical-section-note">Modelo real pendiente de autorización. Las salidas FIXTURE_A/B solo comprueban la integración y no son clases clínicas. Las anotaciones se mantienen fuera de X.</p>
-      </section>}
+      {inference && <InferenceTechnicalDetails inference={inference} mode={mode} sourceKind={sourceKind}
+        referenceProfile={referenceProfile} example={example} analyticalState={analyticalState}
+        replayState={replayState} sampleCount={sampleCount} />}
       <p className="technical-caveat">
         Prototipo académico sin finalidad diagnóstica. {referenceProfile ? "La referencia usa MLII/mV y el reloj del registro; los ejemplos artificiales no son ECG clínicos." : "La señal ADC es cruda y no está calibrada clínicamente en mV. El pulso y los marcadores R? son experimentales."} No se mide latencia de adquisición extremo a extremo ni se atribuye validez clínica al servicio técnico.
       </p>
