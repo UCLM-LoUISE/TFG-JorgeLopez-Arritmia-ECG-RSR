@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const DEFAULT_API_URL = "http://localhost:4000";
 
@@ -57,6 +57,51 @@ function flattenSessions(subjects) {
 export function useEcgCapture() {
   const apiUrl = import.meta.env.VITE_ECG_API_URL || DEFAULT_API_URL;
   const [captureState, setCaptureState] = useState(INITIAL_CAPTURE_STATE);
+  const mountedRef = useRef(true);
+  const sessionLoadIdRef = useRef(0);
+  const sessionLoadStateRef = useRef(null);
+
+  const invalidateSessionLoad = useCallback(() => {
+    sessionLoadIdRef.current += 1;
+    const load = sessionLoadStateRef.current;
+    sessionLoadStateRef.current = null;
+    if (!mountedRef.current || !load) return;
+    // Clear only status owned by this selection; do not erase an unrelated
+    // capture-management action or publish an obsolete success/error.
+    setCaptureState((previous) => ({
+      ...previous,
+      loading: load.pending ? false : previous.loading,
+      error: load.error && previous.error === load.error ? null : previous.error,
+      lastAction: load.lastAction && previous.lastAction === load.lastAction ? null : previous.lastAction
+    }));
+  }, []);
+
+  const completeSessionLoad = useCallback((requestId, outcome) => {
+    const load = sessionLoadStateRef.current;
+    if (!mountedRef.current || requestId !== sessionLoadIdRef.current || !load?.pending) return false;
+    // HTTP success only downloads text. Confirm a loaded capture after the
+    // current Replay parser/hash has accepted it; stale work publishes neither.
+    if (outcome?.status === "stale") {
+      sessionLoadStateRef.current = null;
+      setCaptureState((previous) => ({ ...previous, loading: false }));
+      return false;
+    }
+    const loaded = outcome?.status === "loaded";
+    const message = loaded ? null : outcome?.error || "No se pudo validar el CSV de la captura.";
+    const lastAction = loaded ? `Captura cargada correctamente: ${load.subjectId}/${load.sessionId}` : null;
+    sessionLoadStateRef.current = { pending: false, error: message, lastAction };
+    setCaptureState((previous) => ({ ...previous, loading: false, error: message, lastAction }));
+    return loaded;
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sessionLoadIdRef.current += 1;
+      sessionLoadStateRef.current = null;
+    };
+  }, []);
 
   const refreshCaptures = useCallback(async () => {
     setCaptureState((previous) => ({
@@ -212,10 +257,15 @@ export function useEcgCapture() {
   }, [apiUrl, refreshCaptures]);
 
   const loadSessionCsv = useCallback(async ({ subjectId, sessionId }) => {
+    const requestId = ++sessionLoadIdRef.current;
+    const isCurrent = () => mountedRef.current && requestId === sessionLoadIdRef.current;
+    if (!mountedRef.current) return null;
+    sessionLoadStateRef.current = { pending: true, error: null, lastAction: null, subjectId, sessionId };
     setCaptureState((previous) => ({
       ...previous,
       loading: true,
-      error: null
+      error: null,
+      lastAction: null
     }));
 
     try {
@@ -224,22 +274,21 @@ export function useEcgCapture() {
         `/api/captures/subjects/${encodePath(subjectId)}/sessions/${encodePath(sessionId)}/csv`
       );
 
-      setCaptureState((previous) => ({
-        ...previous,
-        loading: false,
-        lastAction: `Captura cargada correctamente: ${subjectId}/${sessionId}`,
-        error: null
-      }));
-
+      if (!isCurrent()) return null;
       return {
+        requestId,
         csvText,
-        fileName: `${subjectId}_${sessionId}_samples.csv`
+        fileName: `${subjectId}_${sessionId}_samples.csv`,
+        analyticalDescriptor: { captureId: `local-capture:${subjectId}/${sessionId}` }
       };
     } catch (error) {
+      if (!isCurrent()) return null;
+      const message = error instanceof Error ? error.message : "No se pudo cargar la captura.";
+      sessionLoadStateRef.current = { pending: false, error: message, lastAction: null };
       setCaptureState((previous) => ({
         ...previous,
         loading: false,
-        error: error instanceof Error ? error.message : "No se pudo cargar la captura."
+        error: message
       }));
 
       return null;
@@ -277,7 +326,9 @@ export function useEcgCapture() {
     stopCapture,
     deleteSession,
     deleteSubject,
-    loadSessionCsv
+    loadSessionCsv,
+    completeSessionLoad,
+    invalidateSessionLoad
   }), [
     apiUrl,
     captureState,
@@ -286,6 +337,8 @@ export function useEcgCapture() {
     stopCapture,
     deleteSession,
     deleteSubject,
-    loadSessionCsv
+    loadSessionCsv,
+    completeSessionLoad,
+    invalidateSessionLoad
   ]);
 }

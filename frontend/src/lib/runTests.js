@@ -1,3 +1,9 @@
+import "./analyticalIdentity.test.js";
+import "./analyticalConsumer.test.js";
+import "./ecgIngestion.test.js";
+import "./ecgAnalyticalPipeline.test.js";
+import "./ecgHooksIntegration.test.js";
+import "./ecgCaptureSelection.test.js";
 import "./ecgCsv.test.js";
 import "./ecgStatus.test.js";
 import "./ecgUiPolicy.test.js";

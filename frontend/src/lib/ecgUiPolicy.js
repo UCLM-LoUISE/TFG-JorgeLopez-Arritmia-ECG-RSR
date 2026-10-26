@@ -30,9 +30,32 @@ export function deriveAnalysisDisplay({ pulseBpm, peakCount = 0, bufferCount = 0
   };
 }
 
-export function deriveEmptyContextDisplay({ dataSourceMode, fileName }) {
+export function deriveEmptyContextDisplay({ dataSourceMode, fileName, replayStatus }) {
   if (dataSourceMode === "replay") {
     if (fileName) {
+      // These states follow successful CSV validation in useEcgReplay. A
+      // requested name alone also survives loading, failure or cancellation.
+      if (replayStatus === "error") {
+        return {
+          title: fileName,
+          heading: "Captura no disponible",
+          detail: "No se ha podido preparar el CSV. No hay metadatos de captura validados."
+        };
+      }
+      if (replayStatus === "loading") {
+        return {
+          title: fileName,
+          heading: "Validando captura",
+          detail: "El contexto de la captura estará disponible cuando finalice la validación del CSV."
+        };
+      }
+      if (!["ready", "playing", "paused", "finished"].includes(replayStatus)) {
+        return {
+          title: fileName,
+          heading: "Captura no preparada",
+          detail: "No hay un CSV validado disponible para consultar sus metadatos."
+        };
+      }
       return {
         title: fileName,
         heading: "Captura preparada",

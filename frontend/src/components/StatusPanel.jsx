@@ -107,7 +107,8 @@ export function StatusPanel({
   });
   const emptyContext = deriveEmptyContextDisplay({
     dataSourceMode,
-    fileName: replayState.fileName
+    fileName: replayState.fileName,
+    replayStatus: replayState.status
   });
   const contextSessionId = !isReplay || replayHasField("session_id")
     ? contextSample?.session_id

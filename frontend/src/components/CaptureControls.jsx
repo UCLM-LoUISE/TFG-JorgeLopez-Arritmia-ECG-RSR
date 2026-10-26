@@ -266,9 +266,7 @@ export function CaptureControls({
 
       {captureState.error && (
         <p className={`capture-message ${isReplayMode ? "notice" : "error"}`} role="alert">
-          {isReplayMode
-            ? "Biblioteca local no disponible. Puedes cargar un CSV manual."
-            : captureState.error}
+          {captureState.error}
         </p>
       )}
 

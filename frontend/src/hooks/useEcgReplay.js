@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseEcgCsv } from "../lib/ecgCsv";
+import { createEcgIngestion, csvTextSha256 } from "../lib/ecgIngestion";
 import {
   INITIAL_MONITOR_STATS,
-  MAX_BUFFER_SIZE,
-  appendSamples,
   buildMonitorStats
 } from "../lib/ecgStream";
 
@@ -81,8 +80,13 @@ function makeInitialStreamState() {
   };
 }
 
-export function useEcgReplay() {
+export function useEcgReplay({ enabled = true } = {}) {
   const sampleBufferRef = useRef([]);
+  const ingestionRef = useRef(null);
+  if (ingestionRef.current === null) {
+    ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "capture_replay" });
+  }
+  const [analyticalState, setAnalyticalState] = useState(() => ingestionRef.current.getState());
   const samplesRef = useRef([]);
   const timelineRef = useRef([]);
   const receivedCountRef = useRef(0);
@@ -125,6 +129,8 @@ export function useEcgReplay() {
   const beginLoading = useCallback((fileName, fileSize) => {
     cancelPlaybackFrame();
     resetBufferRefs();
+    ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
+    setAnalyticalState(ingestionRef.current.getState());
     samplesRef.current = [];
     timelineRef.current = [];
     nextSampleIndexRef.current = 0;
@@ -145,9 +151,16 @@ export function useEcgReplay() {
     }));
   }, [cancelPlaybackFrame, resetBufferRefs]);
 
-  const loadParsedText = useCallback((text, fileName, fileSize) => {
+  const loadParsedText = useCallback(async (text, fileName, fileSize, requestId, descriptor = {}) => {
     try {
       const parsed = parseEcgCsv(text);
+      const artifactHash = await csvTextSha256(text);
+      if (requestId !== loadRequestIdRef.current) return { status: "stale" };
+      ingestionRef.current.loadReplay(parsed, {
+        ...descriptor,
+        ...(artifactHash ? { sourceId: `local-csv-text:sha256:${artifactHash}`, artifactHash } : {})
+      });
+      setAnalyticalState(ingestionRef.current.getState());
 
       samplesRef.current = parsed.samples;
       timelineRef.current = parsed.timelineMs;
@@ -175,11 +188,14 @@ export function useEcgReplay() {
           speed: previous.replayState.speed
         }
       }));
+      return { status: "loaded" };
     } catch (error) {
+      if (requestId !== loadRequestIdRef.current) return { status: "stale" };
       samplesRef.current = [];
       timelineRef.current = [];
       nextSampleIndexRef.current = 0;
       currentTimeRef.current = 0;
+      const message = error instanceof Error ? error.message : "No se pudo cargar el CSV.";
 
       setStreamState((previous) => ({
         sampleCount: 0,
@@ -191,18 +207,19 @@ export function useEcgReplay() {
           fileName,
           fileSize,
           speed: previous.replayState.speed,
-          error: error instanceof Error ? error.message : "No se pudo cargar el CSV."
+          error: message
         }
       }));
+      return { status: "error", error: message };
     }
   }, []);
 
-  const loadCsvText = useCallback((text, fileName = "samples.csv", fileSize = null) => {
-    loadRequestIdRef.current += 1;
+  const loadCsvText = useCallback(async (text, fileName = "samples.csv", fileSize = null, descriptor = {}) => {
+    const requestId = ++loadRequestIdRef.current;
     const resolvedFileSize = Number.isFinite(fileSize) ? fileSize : getTextSize(text);
 
     beginLoading(fileName, resolvedFileSize);
-    loadParsedText(text, fileName, resolvedFileSize);
+    return loadParsedText(text, fileName, resolvedFileSize, requestId, descriptor);
   }, [beginLoading, loadParsedText]);
 
   const loadCsvFile = useCallback(async (file) => {
@@ -218,14 +235,15 @@ export function useEcgReplay() {
       const text = await file.text();
 
       if (requestId !== loadRequestIdRef.current) {
-        return;
+        return { status: "stale" };
       }
 
-      loadParsedText(text, file.name, file.size);
+      return loadParsedText(text, file.name, file.size, requestId);
     } catch (error) {
       if (requestId !== loadRequestIdRef.current) {
-        return;
+        return { status: "stale" };
       }
+      const message = error instanceof Error ? error.message : "No se pudo leer el archivo CSV.";
 
       setStreamState((previous) => ({
         sampleCount: 0,
@@ -237,39 +255,44 @@ export function useEcgReplay() {
           fileName: file.name,
           fileSize: file.size,
           speed: previous.replayState.speed,
-          error: error instanceof Error ? error.message : "No se pudo leer el archivo CSV."
+          error: message
         }
       }));
+      return { status: "error", error: message };
     }
   }, [beginLoading, loadParsedText]);
 
+  const invalidatePendingLoad = useCallback(() => {
+    // The selection owner can invalidate file.text()/hash work from before
+    // its own fetch. No new source, successful load or error is manufactured.
+    loadRequestIdRef.current += 1;
+    setStreamState((previous) => previous.replayState.loading ? {
+      ...previous,
+      replayState: { ...previous.replayState, status: "idle", loading: false, error: null }
+    } : previous);
+  }, []);
+
+  const decorateVisual = useCallback((samples, { startIndex, total }) =>
+    decorateReplaySamples(samples, startIndex, total), []);
+
   const rebuildBufferAt = useCallback((targetTimeMs) => {
-    const samples = samplesRef.current;
-    const timeline = timelineRef.current;
-    const nextIndex = findFirstIndexAfter(timeline, targetTimeMs);
-    const startIndex = Math.max(0, nextIndex - MAX_BUFFER_SIZE);
-    const visibleSamples = decorateReplaySamples(
-      samples.slice(startIndex, nextIndex),
-      startIndex,
-      samples.length
-    );
-
-    sampleBufferRef.current = visibleSamples;
+    const nextIndex = findFirstIndexAfter(timelineRef.current, targetTimeMs);
+    const rebuilt = ingestionRef.current.rebuildReplay(nextIndex, { visualTransform: decorateVisual });
+    // A seek to EOF bypasses the playing RAF; close the original source here
+    // as well so its incomplete tail is observable in both paths.
+    setAnalyticalState(nextIndex >= samplesRef.current.length
+      ? ingestionRef.current.finishReplay().state : rebuilt.analysis);
     receivedCountRef.current = nextIndex;
-    droppedCountRef.current = startIndex;
+    droppedCountRef.current = rebuilt.droppedCount;
     nextSampleIndexRef.current = nextIndex;
-
+    const visibleSamples = sampleBufferRef.current;
     return {
       sampleCount: visibleSamples.length,
       lastSample: visibleSamples[visibleSamples.length - 1] || null,
-      monitorStats: buildMonitorStats(
-        visibleSamples,
-        receivedCountRef.current,
-        droppedCountRef.current
-      ),
+      monitorStats: buildMonitorStats(visibleSamples, receivedCountRef.current, droppedCountRef.current),
       playedCount: nextIndex
     };
-  }, []);
+  }, [decorateVisual]);
 
   const seekToTime = useCallback((requestedTimeMs) => {
     if (samplesRef.current.length === 0) {
@@ -333,6 +356,8 @@ export function useEcgReplay() {
     const shouldRestart = replayStateRef.current.status === "finished";
 
     if (shouldRestart) {
+      ingestionRef.current.rebuildReplay(0);
+      setAnalyticalState(ingestionRef.current.getState());
       resetBufferRefs();
       nextSampleIndexRef.current = 0;
       currentTimeRef.current = 0;
@@ -378,6 +403,8 @@ export function useEcgReplay() {
 
   const restart = useCallback(() => {
     cancelPlaybackFrame();
+    ingestionRef.current.rebuildReplay(0);
+    setAnalyticalState(ingestionRef.current.getState());
     resetBufferRefs();
     nextSampleIndexRef.current = 0;
     currentTimeRef.current = 0;
@@ -433,7 +460,7 @@ export function useEcgReplay() {
   }, []);
 
   useEffect(() => {
-    if (streamState.replayState.status !== "playing") {
+    if (!enabled || streamState.replayState.status !== "playing") {
       cancelPlaybackFrame();
       return undefined;
     }
@@ -460,20 +487,17 @@ export function useEcgReplay() {
       let bufferChanged = false;
 
       if (batchEndIndex > batchStartIndex) {
-        const retainedStartIndex = Math.max(
-          batchStartIndex,
-          batchEndIndex - MAX_BUFFER_SIZE
-        );
-        const skippedCount = retainedStartIndex - batchStartIndex;
-        const replaySamples = decorateReplaySamples(
-          samples.slice(retainedStartIndex, batchEndIndex),
-          retainedStartIndex,
-          samples.length
-        );
-        const droppedCount = appendSamples(sampleBufferRef, replaySamples);
+        // All original rows traverse analysis before any visual retention or
+        // received_at/replay decoration. RAF only chooses delivery grouping.
+        const ingested = ingestionRef.current.deliverReplayThrough(batchEndIndex, {
+          visualTransform: decorateVisual
+        });
+        const replaySamples = ingested.incomingSamples;
+        const droppedCount = ingested.droppedCount;
+        setAnalyticalState(ingested.analysis);
 
         receivedCountRef.current += batchEndIndex - batchStartIndex;
-        droppedCountRef.current += skippedCount + droppedCount;
+        droppedCountRef.current += droppedCount;
         nextSampleIndexRef.current = batchEndIndex;
         lastSample = replaySamples[replaySamples.length - 1] || null;
         bufferChanged = true;
@@ -512,6 +536,8 @@ export function useEcgReplay() {
       }
 
       if (finished) {
+        const final = ingestionRef.current.finishReplay();
+        setAnalyticalState(final.state);
         animationFrameRef.current = null;
         return;
       }
@@ -524,11 +550,24 @@ export function useEcgReplay() {
     return cancelPlaybackFrame;
   }, [
     cancelPlaybackFrame,
+    decorateVisual,
+    enabled,
     streamState.replayState.speed,
     streamState.replayState.status
   ]);
 
+  useEffect(() => {
+    if (!enabled) {
+      ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
+    } else if (samplesRef.current.length) {
+      ingestionRef.current.rebuildReplay(nextSampleIndexRef.current, { visualTransform: decorateVisual });
+      if (nextSampleIndexRef.current >= samplesRef.current.length) ingestionRef.current.finishReplay();
+    }
+    setAnalyticalState(ingestionRef.current.getState());
+  }, [enabled, decorateVisual]);
+
   useEffect(() => () => {
+    ingestionRef.current.beginExecution({ reason: "reset", reconstruction: "unverified" });
     loadRequestIdRef.current += 1;
     cancelPlaybackFrame();
   }, [cancelPlaybackFrame]);
@@ -549,6 +588,8 @@ export function useEcgReplay() {
   return useMemo(
     () => ({
       sampleBufferRef,
+      analyticalIngestionRef: ingestionRef,
+      analyticalState,
       sampleCount: streamState.sampleCount,
       lastSample: streamState.lastSample,
       monitorStats: streamState.monitorStats,
@@ -556,6 +597,7 @@ export function useEcgReplay() {
       replayState: streamState.replayState,
       loadCsvText,
       loadCsvFile,
+      invalidatePendingLoad,
       play,
       pause,
       restart,
@@ -566,9 +608,11 @@ export function useEcgReplay() {
     }),
     [
       streamState,
+      analyticalState,
       connection,
       loadCsvText,
       loadCsvFile,
+      invalidatePendingLoad,
       play,
       pause,
       restart,

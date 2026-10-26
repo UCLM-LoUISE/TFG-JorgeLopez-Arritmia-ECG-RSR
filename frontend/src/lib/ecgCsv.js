@@ -261,6 +261,11 @@ export function parseEcgCsv(text) {
     )
   ];
   const samples = [];
+  // Independent original-row channel for #141. Presentation may repair its
+  // own timeline or omit a row, but the analytical consumer must see neither
+  // repaired timestamps nor a silently filtered sequence.
+  const analyticalRows = [];
+  const analyticalEndOffsets = [];
   const timelineMs = [];
   let generatedTimeCount = 0;
   let ignoredRows = 0;
@@ -282,6 +287,16 @@ export function parseEcgCsv(text) {
 
     headers.forEach((header, index) => {
       row[header] = values[index] ?? "";
+    });
+
+    analyticalRows.push({
+      ...row,
+      original_row_1based: rowIndex + 1,
+      original_column_count_valid: values.length === headers.length,
+      value: toOptionalNumber(row.value),
+      sample_index: toOptionalNumber(row.sample_index),
+      time_ms: toOptionalNumber(row.time_ms) ??
+        (toOptionalNumber(row.time_s) === null ? null : toOptionalNumber(row.time_s) * 1000)
     });
 
     const sourceTime = resolveSourceTime(row, sourceTimeCursorMs);
@@ -335,6 +350,7 @@ export function parseEcgCsv(text) {
     previousValidSourceTimeMs = sourceTime.timeMs;
     previousNormalizedTimeMs = normalizedTimeMs;
     timelineMs.push(elapsedTimeMs);
+    analyticalEndOffsets.push(analyticalRows.length);
 
     samples.push({
       type: "ecg_sample",
@@ -382,6 +398,8 @@ export function parseEcgCsv(text) {
 
   return {
     samples,
+    analyticalRows,
+    analyticalEndOffsets,
     timelineMs,
     totalRows: Math.max(0, records.length - 1),
     ignoredRows,

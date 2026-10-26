@@ -20,6 +20,8 @@ const DEFAULT_WINDOW_SECONDS = 8;
 
 function App() {
   const appRef = useRef(null);
+  const selectionRequestIdRef = useRef(0);
+  const mountedRef = useRef(true);
   const [dataSourceMode, setDataSourceMode] = useState("live");
   const [colorMode, setColorMode] = useState("dark");
   const [windowSeconds, setWindowSeconds] = useState(DEFAULT_WINDOW_SECONDS);
@@ -35,8 +37,20 @@ function App() {
 
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live" });
-  const replayStream = useEcgReplay();
+  const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" });
   const activeStream = dataSourceMode === "live" ? liveStream : replayStream;
+  const invalidateSessionLoad = capture.invalidateSessionLoad;
+  const invalidateReplayLoad = replayStream.invalidatePendingLoad;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      selectionRequestIdRef.current += 1;
+      invalidateSessionLoad();
+      invalidateReplayLoad();
+    };
+  }, [invalidateSessionLoad, invalidateReplayLoad]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
@@ -121,6 +135,7 @@ function App() {
       return;
     }
 
+    invalidatePendingSelection();
     if (nextMode === "live") {
       replayStream.pause();
     }
@@ -130,14 +145,33 @@ function App() {
     setDataSourceMode(nextMode);
   }
 
+  function invalidatePendingSelection() {
+    selectionRequestIdRef.current += 1;
+    capture.invalidateSessionLoad();
+    replayStream.invalidatePendingLoad();
+    return selectionRequestIdRef.current;
+  }
+
+  async function handleLoadLocalCsv(file) {
+    if (!file) return;
+    invalidatePendingSelection();
+    await replayStream.loadCsvFile(file);
+  }
+
   async function handleLoadSavedCapture(session) {
+    // Selection identity starts before the API request, not only when Replay
+    // eventually receives CSV. It spans fetch, parse/hash and the mode change.
+    const requestId = invalidatePendingSelection();
+    const isCurrent = () => mountedRef.current && requestId === selectionRequestIdRef.current;
     const loadedCapture = await capture.loadSessionCsv(session);
 
-    if (!loadedCapture) {
+    if (!loadedCapture || !isCurrent()) {
       return;
     }
 
-    replayStream.loadCsvText(loadedCapture.csvText, loadedCapture.fileName);
+    const outcome = await replayStream.loadCsvText(loadedCapture.csvText, loadedCapture.fileName, null, loadedCapture.analyticalDescriptor);
+    if (!isCurrent()) return;
+    if (!capture.completeSessionLoad(loadedCapture.requestId, outcome)) return;
     setVisualizationPaused(false);
     setFrozenAnalysisSnapshot(null);
     setDataSourceMode("replay");
@@ -269,7 +303,7 @@ function App() {
           {dataSourceMode === "replay" ? (
             <DataSourceControls
               replayState={replayStream.replayState}
-              onLoadCsv={replayStream.loadCsvFile}
+              onLoadCsv={handleLoadLocalCsv}
               onPause={replayStream.pause}
               onPlay={replayStream.play}
               onRestart={replayStream.restart}
@@ -319,6 +353,7 @@ function App() {
       </AppDialog>
 
       <TechnicalPanel
+        analyticalState={activeStream.analyticalState}
         apiUrl={capture.apiUrl}
         connection={activeStream.connection}
         lastSample={activeStream.lastSample}
