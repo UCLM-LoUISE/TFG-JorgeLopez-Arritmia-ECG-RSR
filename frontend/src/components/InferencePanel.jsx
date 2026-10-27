@@ -28,13 +28,19 @@ const RetainedHistory = memo(function RetainedHistory({ results, example, models
 });
 
 export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example,
-  analyticalState, replayState, sampleCount }) {
+  analyticalState, replayState, sampleCount, onLoadComparisonSource }) {
   const { serviceState, state, modelId, setModelId, refresh } = inference;
   const models = serviceState.capabilities?.models || [];
   const results = state.results || [];
   const presentation = analysisPresentation({ inference, mode, sourceKind, referenceProfile, example,
     analyticalState, replayState, sampleCount });
   const latest = results.at(-1);
+  const comparison = inference.comparison, operation = inference.comparisonOperation;
+  const campaignStatus = comparison?.campaign?.status;
+  const realModel = models.find(item => item.kind === "real");
+  const comparisonModel = models.find(item => item.id === comparison?.model?.id);
+  const campaignLabels = { NOT_PREPARED: "Sin preparar", PENDING: "Pendiente de completar las dos vías", COMPLETED: "Cuatro parejas verificadas",
+    STOPPED: "Comparación detenida", BLOCKED: "Comparación bloqueada", BUSY: "Operación en curso", FAILED: "Comparación con discrepancia" };
   const eof = analyticalState?.end_of_source === true;
   const showSummary = !latest || state.pending > 0 || state.inFlight > 0 ||
     ["invalid_data", "gap"].includes(analyticalState?.reason_code) ||
@@ -58,6 +64,30 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           {models.map(model => <option value={model.id} key={model.id}>{modelPresentation(model).name}</option>)}
         </select>
       </label>
+      {mode === "replay" && sourceKind === "reference" && inference.prepareComparison && <div className="inference-comparison-controls">
+        <p className="inference-analysis-note">Comprobación offline/web: cuatro intervalos, dos vías y ocho operaciones como máximo. No evalúa eficacia clínica.</p>
+        <button type="button" className="tool-button" disabled={operation?.busy || comparison?.activated}
+          onClick={() => inference.prepareComparison("artificial")}>Preparar comparación artificial</button>
+        <button type="button" className="tool-button" disabled={operation?.busy || comparison?.activated || !realModel?.authorized}
+          onClick={() => inference.prepareComparison("real")}>Preparar comparación real autorizada</button>
+        {!realModel?.authorized && <p className="inference-analysis-note">La comparación real permanece pendiente de sus permisos específicos.</p>}
+        {comparison?.activated && <>
+          <p role="status" className="inference-analysis-note">{comparison.descriptor?.kind === "fixture" ? "Datos y pesos fabricados" : "Campaña real delimitada"} · {campaignLabels[campaignStatus] || "Estado sin verificar"}.
+            {Number.isSafeInteger(comparison.campaign?.forwards_reserved) ? ` Operaciones consumidas: ${comparison.campaign.forwards_reserved}/8.` : " Consumo sin acreditar."}</p>
+          <button type="button" className="tool-button" disabled={operation?.busy || comparisonModel?.loaded || ["STOPPED", "BLOCKED", "FAILED", "COMPLETED"].includes(campaignStatus)}
+            onClick={inference.loadComparisonModel}>Cargar modelo de comparación</button>
+          <button type="button" className="tool-button" disabled={operation?.busy || !comparisonModel?.loaded || ["STOPPED", "BLOCKED", "FAILED", "COMPLETED"].includes(campaignStatus)}
+            onClick={() => { if (window.confirm("Ejecutar las cuatro operaciones offline de la campaña identificada. Los consumos no se reinician, incluso si una operación falla.")) inference.runOfflineComparison(); }}>Ejecutar vía offline</button>
+          <p className="inference-analysis-note">Carga cada referencia y pulsa Reproducir para la vía web. La carga del archivo por sí sola no ejecuta el modelo. Las repeticiones consultan resultados conservados.</p>
+          {(comparison.sources || []).map((source, index) => <button type="button" className="tool-button" key={source.fragments?.[0]?.signal?.identity?.source_id || index}
+            disabled={operation?.busy || ["STOPPED", "BLOCKED", "FAILED"].includes(campaignStatus)}
+            onClick={() => onLoadComparisonSource?.(source)}>Cargar caso {source.fragments?.[0]?.signal?.identity?.record_id || index + 1} de comparación</button>)}
+          {comparison.campaign?.pairs?.length > 0 && <ul className="inference-analysis-note">{comparison.campaign.pairs.map(pair =>
+            <li key={pair.pair_id || pair.window_id}>{pair.binding?.record_id} · {(pair.binding?.start_tick || 0) / 360}–{(pair.binding?.end_tick || 0) / 360} s: {pair.status === "PASS" ? "Vías coincidentes" : pair.status === "FAILED" ? "Discrepancia" : "Falta una vía"}</li>)}</ul>}
+        </>}
+        {operation?.busy && <p role="status" className="inference-analysis-note">Operación de comparación en curso…</p>}
+        {operation?.error && <p role="alert" className="replay-error">{operation.error}</p>}
+      </div>}
       {presentation.simulatorId && <>
         <p className="inference-analysis-note">Cambiar al simulador habilita una prueba de integración con salidas A/B, sin clasificación clínica.</p>
         <button type="button" className="tool-button" onClick={() => setModelId(presentation.simulatorId)}>Usar simulador con este ejemplo</button>

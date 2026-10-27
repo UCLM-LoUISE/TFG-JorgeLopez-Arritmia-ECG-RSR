@@ -49,9 +49,10 @@ function App() {
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
   const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "capture") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
-  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference") inference.reset(reason); }, onExample: inference.setExample, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
+  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference") inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
   const activeReplay = replaySource === "reference" ? referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
+  const activeReplayState = dataSourceMode === "replay" ? activeReplay.replayState : {};
   const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
   const setInferenceExample = inference.setExample;
   const activeExample = dataSourceMode === "replay" ? loadedExamples[replaySource] : null;
@@ -277,6 +278,20 @@ function App() {
     }
   }
 
+  async function handleLoadComparisonSource(payload) {
+    if (dataSourceMode !== "replay" || replaySource !== "reference") return { status: "inactive" };
+    const requestId = invalidatePendingSelection();
+    inference.reset("source_changed", { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, reference: null }));
+    setExampleLoading(true);
+    try {
+      const outcome = await referenceStream.loadPreparedSource(payload);
+      if (!mountedRef.current || requestId !== selectionRequestIdRef.current) return { status: "stale" };
+      if (outcome.status === "loaded") setLoadedExamples(previous => ({ ...previous, reference: outcome.payload }));
+      return outcome;
+    } finally { if (mountedRef.current && requestId === selectionRequestIdRef.current) setExampleLoading(false); }
+  }
+
   async function togglePresentationMode() {
     if (presentationMode) {
       setPresentationMode(false);
@@ -434,7 +449,7 @@ function App() {
 
         <StatusPanel
           referenceProfile={referenceProfile}
-          sourceLabel={activeReplay.replayState.fileName}
+          sourceLabel={activeReplayState.fileName}
           connection={activeStream.connection}
           dataSourceMode={dataSourceMode}
           lastSample={frozenStatus?.lastSample ?? activeStream.lastSample}
@@ -443,9 +458,9 @@ function App() {
           pulseEstimate={frozenStatus?.pulseEstimate ?? pulseEstimate}
           replayState={activeReplay.replayState}
         >
-          <InferencePanel inference={inference} mode={dataSourceMode} sourceKind={replaySource}
+          <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
-            replayState={activeReplay.replayState} sampleCount={activeStream.sampleCount} />
+            replayState={activeReplayState} sampleCount={activeStream.sampleCount} />
         </StatusPanel>
       </main>
 
@@ -488,7 +503,7 @@ function App() {
         mode={dataSourceMode}
         monitorStats={activeStream.monitorStats}
         open={technicalDialogOpen}
-        replayState={activeReplay.replayState}
+        replayState={activeReplayState}
         runtimeState={runtimeState}
         wsUrl={liveStream.wsUrl}
         onClose={() => setTechnicalDialogOpen(false)}

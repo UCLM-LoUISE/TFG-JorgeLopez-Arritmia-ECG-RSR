@@ -368,3 +368,138 @@ test("#142 development permission expiry invalidates cached samples and context 
   assert.throws(() => replay.load(missing), /ausente/);
   replay.load(referencePayload()); assert.equal(replay.getState().authorizationExpired, false);
 });
+
+const fcnModel = { id: "fcn-wang-seed42", version: "issue123_fcn_screening_01", hash: "b".repeat(64), transform_sha256: "e".repeat(64), kind: "real" };
+function fcnResponse(request) {
+  const value = responseFor(request, fcnModel);
+  const binding = { ...windowBinding(request.window), record_id: request.window.identity.record_id, split: "train", x_sha256: "c".repeat(64), tensor_sha256: "d".repeat(64) };
+  value.result = { ...value.result, channel_ref: request.window.channel_ref, interval: { ...value.result.interval, ticks_per_second: 360 }, predicted_class: "N", technical_label: null, scores: [0.5, 0.5], result_kind: "model",
+    preparation_ref: "train_global_zscore_v1/sha256:" + "e".repeat(64), representation_ref: "sequence/MLII/mV/360Hz/3600/float32",
+    detail_code: "authorized_bounded_comparison", execution_evidence: { status: "COMPLETED", model_id: fcnModel.id, model_version: fcnModel.version,
+      checkpoint_sha256: fcnModel.hash, class_order: ["N", "AFIB"], predicted_class: "N", scores: [0.5, 0.5], logits: [0, 0], binding,
+      tensor_sha256: binding.tensor_sha256, route: "web", device: "cpu", precision: "float32", batch: 1, threads: 4, batchnorm_unchanged: true,
+      reused: false, consumption_key: "f".repeat(64), equivalence: { window_id: binding.window_id, status: "PENDING_PAIR", atol: 0, rtol: 0 }, campaign_status: "PENDING" } };
+  return value;
+}
+test("#142 real response validates class order, bounded scores, logits, evidence and unavailable nulls", () => {
+  const request = { request_id: "fcn-response", generation: 4, model_id: fcnModel.id, window: windowsOf(referencePayload("100"))[0] };
+  const original = fcnResponse(request);
+  assert.equal(validateInferenceResponse(original, request, fcnModel), true);
+  const mutations = [
+    r => { r.result.predicted_class = "NONEXISTENT_CLASS"; },
+    r => { r.result.scores = [-1, 2]; }, r => { r.result.scores = [0.7, 0.7]; }, r => { r.result.scores = [NaN, 1]; },
+    r => { r.result.scores = [0.5]; }, r => { r.result.technical_label = "FIXTURE_A"; },
+    r => { r.result.execution_evidence.class_order.reverse(); }, r => { r.result.execution_evidence.predicted_class = "AFIB"; },
+    r => { r.result.execution_evidence.scores = [0.4, 0.6]; }, r => { r.result.execution_evidence.logits = [0, 2]; },
+    r => { r.result.execution_evidence.binding.clock_id = "other"; }, r => { r.result.execution_evidence.route = "offline"; },
+    r => { r.result.execution_evidence.checkpoint_sha256 = "a".repeat(64); }, r => { r.result.execution_evidence = null; },
+    r => { r.result.execution_evidence.reused = true; }, r => { r.result.execution_evidence.equivalence.status = "FAILED"; },
+    r => { r.result.execution_evidence.campaign_status = "STOPPED"; }, r => { r.result.execution_evidence.equivalence.atol = 0.01; },
+    r => { r.result.status = "unavailable"; r.result.reason_code = "inference_error"; },
+  ];
+  for (const mutate of mutations) {
+    const changed = structuredClone(original); mutate(changed);
+    assert.equal(validateInferenceResponse(changed, request, fcnModel), false, mutate.toString());
+  }
+  const unavailable = structuredClone(original);
+  Object.assign(unavailable.result, { status: "unavailable", reason_code: "inference_error", predicted_class: null, scores: null, execution_evidence: null });
+  assert.equal(validateInferenceResponse(unavailable, request, fcnModel), true);
+  const cached = structuredClone(original); cached.result.execution_evidence.reused = true; cached.result.detail_code = "conserved_comparison_result";
+  assert.equal(validateInferenceResponse(cached, request, fcnModel), true);
+});
+
+
+async function allowedFcnCampaign(selected = fcnModel) {
+  const windows = ["100", "203"].flatMap(record => windowsOf(referencePayload(record)).slice(0, 2));
+  const rows = await Promise.all(windows.map(async window => {
+    const bytes = new ArrayBuffer(window.X.length * 8), view = new DataView(bytes);
+    window.X.forEach((value, index) => view.setFloat64(index * 8, value, true));
+    const hash = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+    return { window_id: window.window_id, record_id: window.identity.record_id, split: window.identity.record_id === "100" ? "train" : "validation",
+      source_ref: window.source_ref, clock_id: window.clock_id, signal_epoch_id: window.signal_epoch_id, start_tick: window.start_tick,
+      end_tick: window.end_tick, x_sha256: hash, tensor_sha256: "d".repeat(64) };
+  }));
+  const state = { activated: true, descriptor: { schema: "issue142_campaign_descriptor/1.0.0", authorization_sha256: "9".repeat(64),
+    model_id: selected.id, model_version: selected.version, artifact_hashes: { checkpoint: selected.hash }, expires_at: "2100-01-01T00:00:00Z",
+    tolerances: { atol: 0, rtol: 0 }, max_forwards: 8, routes: ["offline", "web"], temporal_policy_ref: windows[0].temporal_policy_ref, windows: rows },
+    campaign: { status: "PENDING" } };
+  return { windows, state, response(request) {
+    const value = fcnResponse(request), row = rows.find(item => item.window_id === request.window.window_id);
+    Object.assign(value, { model_id: selected.id, model_version: selected.version, model_hash: selected.hash });
+    Object.assign(value.result, { model_ref: `${selected.id}/${selected.version}/sha256:${selected.hash}`,
+      result_kind: selected.kind === "fixture_fcn" ? "artificial_fcn" : "model" });
+    Object.assign(value.result.execution_evidence, { binding: row, model_id: selected.id, model_version: selected.version, checkpoint_sha256: selected.hash });
+    return value;
+  } };
+}
+async function settleClient(client) { for (let turn = 0; turn < 80 && (client.getState().pending || client.getState().inFlight); turn += 1) await flush(); }
+for (const kind of ["real", "fixture_fcn"]) test(`#142 ${kind} route requires active campaign and only transmits its exact permitted windows`, async () => {
+  const selected = { ...fcnModel, kind, authorized: true, loaded: true, available: true }, proof = await allowedFcnCampaign(selected), requests = [];
+  const client = createInferenceClient({ request: async (path, options) => { const request = JSON.parse(options.body); requests.push({ path, request }); return proof.response(request); } });
+  client.configure(selected);
+  client.submitWindow(proof.windows[0]); await settleClient(client); assert.equal(requests.length, 0, "capabilities booleans alone do not grant a source");
+  client.setCampaign(proof.state); client.reset("seek");
+  client.submitWindow(proof.windows[0]); await settleClient(client);
+  assert.equal(requests.length, 1); assert.equal(requests[0].path, "/api/inference/windows");
+  assert.equal(Object.hasOwn(requests[0].request.window, "annotations"), false);
+  assert.equal(client.getState().results[0].result.predicted_class, "N");
+  client.configure({ ...selected, forwards_reserved: 1 });
+  assert.equal(client.getState().results.length, 1, "observational capabilities changes do not erase results");
+  assert.equal(client.submitWindow(proof.windows[0]), false); assert.equal(requests.length, 1);
+  client.reset("seek"); const adc = structuredClone(proof.windows[0]); adc.channel.name = "A0"; adc.channel.unit = "ADC_count";
+  client.submitWindow(adc); await settleClient(client); assert.equal(requests.length, 1);
+  client.reset("seek"); const unknown = structuredClone(proof.windows[0]); unknown.source_ref = "not-registered";
+  client.submitWindow(unknown); await settleClient(client); assert.equal(requests.length, 1);
+  client.dispose();
+});
+test("#142 real invalid response stops queued operations and is unavailable without a default N", async () => {
+  const proof = await allowedFcnCampaign(), calls = [], stops = [];
+  const client = createInferenceClient({ request: async (_path, options) => { const request = JSON.parse(options.body); calls.push(request);
+    const response = proof.response(request); response.result.scores = [-1, 2]; return response; }, onProtocolError: reason => stops.push(reason) });
+  client.configure({ ...fcnModel, authorized: true, loaded: true, available: true }); client.setCampaign(proof.state);
+  client.submitWindow(proof.windows[0]); client.submitWindow(proof.windows[1]); await settleClient(client);
+  assert.equal(calls.length, 1); assert.deepEqual(stops, ["fcn_invalid_web_response"]);
+  assert.equal(client.getState().results.length, 2);
+  assert.ok(client.getState().results.every(entry => entry.result.status === "unavailable" && entry.result.predicted_class === null)); client.dispose();
+});
+test("#142 changed X is rejected before HTTP and stops comparison; expired or stopped campaign creates no request", async () => {
+  const proof = await allowedFcnCampaign(), stops = []; let calls = 0;
+  const client = createInferenceClient({ request: async () => { calls += 1; }, onProtocolError: reason => stops.push(reason) });
+  client.configure({ ...fcnModel, authorized: true, loaded: true, available: true }); client.setCampaign(proof.state);
+  const changed = structuredClone(proof.windows[0]); changed.X[0] += 0.1; client.submitWindow(changed); await settleClient(client);
+  assert.equal(calls, 0); assert.deepEqual(stops, ["fcn_input_identity_mismatch"]);
+  for (const change of [state => { state.descriptor.expires_at = "2000-01-01T00:00:00Z"; }, state => { state.campaign.status = "STOPPED"; }, state => { state.activated = false; }]) {
+    client.reset(); client.configure({ ...fcnModel, authorized: true, loaded: true, available: true });
+    const state = structuredClone(proof.state); change(state); client.setCampaign(state);
+    client.submitWindow(proof.windows[0]); await settleClient(client); assert.equal(calls, 0);
+  }
+  client.dispose();
+});
+test("#142 comparison cancellation discards late response; busy sibling does not request a campaign stop", async () => {
+  const proof = await allowedFcnCampaign(), requests = [], stops = [];
+  const client = createInferenceClient({ request: (_path, options) => new Promise(resolve => requests.push({ request: JSON.parse(options.body), resolve })), onProtocolError: reason => stops.push(reason) });
+  client.configure({ ...fcnModel, authorized: true, loaded: true, available: true }); client.setCampaign(proof.state); client.submitWindow(proof.windows[0]);
+  for (let turn = 0; turn < 80 && !requests.length; turn += 1) await flush();
+  assert.equal(requests.length, 1); client.reset("source_changed"); requests[0].resolve(proof.response(requests[0].request)); await settleClient(client); await flush();
+  assert.equal(client.getState().results.length, 0); client.dispose();
+  for (const code of ["fcn_campaign_locked", "comparison_busy"]) {
+  const busy = createInferenceClient({ request: async () => { throw Object.assign(new Error("Busy"), { code }); }, onProtocolError: reason => stops.push(reason) });
+  busy.configure({ ...fcnModel, authorized: true, loaded: true, available: true }); busy.setCampaign(proof.state); busy.submitWindow(proof.windows[0]); await settleClient(busy);
+  assert.deepEqual(stops, []); assert.equal(busy.getState().results[0].result.predicted_class, null); busy.dispose();
+  }
+});
+
+test("#142 blocked FCN reports model permission before campaign scope; authorized out-of-scope stays a source rejection", async () => {
+  let requests = 0;
+  const client = createInferenceClient({ request: async () => { requests += 1; throw new Error("Must stay local"); } });
+  const payload = referencePayload("100"), window = windowsOf(payload)[0];
+  client.setExample(payload);
+  client.configure({ ...fcnModel, authorized: false, loaded: false, available: false });
+  client.submitWindow(window); await settleClient(client);
+  assert.equal(client.getState().results[0].result.detail_code, "model_not_authorized");
+  assert.equal(client.getState().results[0].result.predicted_class, null);
+  client.reset(); client.configure({ ...fcnModel, authorized: true, loaded: true, available: true });
+  client.submitWindow(window); await settleClient(client);
+  assert.equal(client.getState().results[0].result.detail_code, "source_not_authorized");
+  assert.equal(requests, 0); client.dispose();
+});

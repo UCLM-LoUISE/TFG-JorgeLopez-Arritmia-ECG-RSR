@@ -26,7 +26,11 @@ export function TechnicalPanel({
   sampleCount = 0, inference, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null
 }) {
   const isReplay = mode === "replay";
+  referenceProfile = isReplay && referenceProfile;
   const imported = isReplay && replayState.loadedCount > 0 && ["ready", "playing", "paused", "finished"].includes(replayState.status);
+  const referenceMetadata = referenceProfile && imported;
+  const referenceExample = referenceMetadata ? example : null;
+  const activeExample = isReplay && (referenceProfile ? imported : example?.kind === "capture") ? example : null;
   const contextSample = isReplay ? imported ? lastSample || replayState.previewSample : null : lastSample;
   const field = name => !isReplay || replayState.recognizedFields?.includes(name) ? contextSample?.[name] : null;
   const originalTimeMs = Number.isFinite(contextSample?.source_time_ms) ? contextSample.source_time_ms
@@ -63,12 +67,12 @@ export function TechnicalPanel({
       <section className="technical-section" aria-labelledby="technical-source-title">
         <h3 id="technical-source-title">Fuente, sesión y perfil</h3>
         <TechnicalValues rows={[
-          { label: "Origen del registro", value: example?.manifest?.artificial === false ? "MIT-BIH original de desarrollo" : null },
-          { label: "Registro", value: example?.manifest?.artificial === false ? example.fragments?.[0]?.signal?.identity?.record_id : null },
-          { label: "Partición", value: example?.manifest?.split },
-          { label: "Fragmento visible autorizado", value: replayState.visibleScope ? `${replayState.visibleScope.start_tick / 360}–${replayState.visibleScope.end_tick / 360} s` : null },
-          { label: "Contexto causal separado", value: replayState.auxiliaryScope ? `Tick ${replayState.auxiliaryScope.start_tick}; no se dibuja ni se incluye en X` : null },
-          { label: "Límite de reproducción", value: replayState.fragmentLimited ? "Fragmento autorizado; no es EOF del registro" : null },
+          { label: "Origen del registro", value: referenceExample?.manifest?.artificial === false ? "MIT-BIH original de desarrollo" : null },
+          { label: "Registro", value: referenceExample?.manifest?.artificial === false ? referenceExample.fragments?.[0]?.signal?.identity?.record_id : null },
+          { label: "Partición", value: referenceExample?.manifest?.split },
+          { label: "Fragmento visible autorizado", value: referenceMetadata && replayState.visibleScope ? `${replayState.visibleScope.start_tick / 360}–${replayState.visibleScope.end_tick / 360} s` : null },
+          { label: "Contexto causal separado", value: referenceMetadata && replayState.auxiliaryScope ? `Tick ${replayState.auxiliaryScope.start_tick}; no se dibuja ni se incluye en X` : null },
+          { label: "Límite de reproducción", value: referenceMetadata && replayState.fragmentLimited ? "Fragmento autorizado; no es EOF del registro" : null },
           { label: "Modo", value: isReplay ? referenceProfile ? "Replay de referencia" : "Replay CSV" : "Directo" },
           { label: "Fuente", value: referenceProfile ? "MLII" : contextSample?.source || "A0" },
           { label: "Derivación", value: referenceProfile ? "MLII" : contextSample?.lead && contextSample.lead !== "unknown" ? contextSample.lead : "No confirmada" },
@@ -182,7 +186,7 @@ export function TechnicalPanel({
         <p className="technical-section-note">Estos estados describen la construcción de ventanas sobre datos originales. No son predicciones N/AFIB ni confirman compatibilidad con un modelo.</p>
       </section>
       {inference && <InferenceTechnicalDetails inference={inference} mode={mode} sourceKind={sourceKind}
-        referenceProfile={referenceProfile} example={example} analyticalState={analyticalState}
+        referenceProfile={referenceProfile} example={activeExample} analyticalState={analyticalState}
         replayState={replayState} sampleCount={sampleCount} />}
       <p className="technical-caveat">Prototipo académico sin finalidad diagnóstica. {referenceProfile
         ? "La referencia usa MLII/mV y el reloj del registro; los ejemplos artificiales no son ECG clínicos."

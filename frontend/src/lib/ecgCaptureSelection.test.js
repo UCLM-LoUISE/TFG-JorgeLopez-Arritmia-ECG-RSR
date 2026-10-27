@@ -155,6 +155,7 @@ function platform({ delayedDigest = false } = {}) {
     querySelector: () => null, addEventListener() {}, removeEventListener() {}, fullscreenElement: null
   });
   set("fetch", (url) => {
+    if (url.endsWith("/api/inference/equivalence/status")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ activated: false, descriptor: null, campaign: { status: "NOT_PREPARED" }, sources: [] }) });
     if (url.endsWith("/api/inference/capabilities")) return Promise.resolve({ ok: true, status: 200,
       json: async () => ({ contract_version: "ecg_signal_inference/1.0.0", service_version: "issue142/1.0.0", status: "operational",
         models: [{ id: "fixture-v1", version: "1.0.0", hash: "a".repeat(64), kind: "fixture" }] }) });

@@ -80,26 +80,55 @@ test('real branch validates causal support and quality before the injected fixtu
   assert.equal(calls, 0);
   assert.equal(stopSignals, 6);
 });
-test('a busy second client does not stop the authorized first client through the service', async () => {
+// These service fixtures explicitly activate a manufactured campaign. They do
+// not approve FCN or read development ECG; the executor remains injected.
+async function activatedFixtureOptions(t, fake) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'issue142-service-active-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const directory = 'private/artificial'; fs.mkdirSync(path.join(root, directory), { recursive: true, mode: 0o700 });
+  const otherBundle = await service.example('reference-202');
+  const otherConsumer = consumerFactory();
+  const all = [...windows.filter(w => w.availability === 'ready'), ...otherBundle.fragments.flatMap(c => otherConsumer.ingest(c).windows).filter(w => w.availability === 'ready')];
+  const { inputHash, PROFILE } = require('../src/research/fcnExecutor');
+  const prepared = all.map(w => {
+    const tensor = Buffer.alloc(14400); w.X.forEach((x, i) => tensor.writeFloatLE(x, i * 4));
+    return { window_id:w.window_id,record_id:w.identity.record_id,split:'train',source_ref:w.source_ref,clock_id:w.clock_id,signal_epoch_id:w.signal_epoch_id,
+      start_tick:w.start_tick,end_tick:w.end_tick,x_sha256:inputHash(w.X),tensor_sha256:sha256(tensor),X:w.X.slice(),shape:PROFILE.shape,
+      dtype:'float64',tensor_dtype:'float32',time_ticks:w.samples.time_ticks.slice(),source_indices:w.samples.source_indices.slice() };
+  });
+  fake.campaignDescriptor = () => ({ schema:'issue142_campaign_descriptor/1.0.0',kind:'fixture',model_id:'manufactured-fcn',model_version:'service-test',
+    authorization_sha256:'a'.repeat(64),manifest_sha256:'b'.repeat(64),artifact_hashes:{checkpoint:'c'.repeat(64),transform:'d'.repeat(64)},
+    windows:prepared.map(({X,shape,dtype,tensor_dtype,time_ticks,source_indices,...binding}) => binding) });
+  fake.campaignStatus = () => ({status:'PENDING',forwards_reserved:0,completed_pairs:0});
+  fake.stopForProtocolError ||= () => false;
+  const sources=Buffer.from(JSON.stringify([bundle,otherBundle]));fs.writeFileSync(path.join(root,directory,'sources.json'),sources,{mode:0o600});
+  fs.writeFileSync(path.join(root,directory,'manifest.json'),JSON.stringify({source_payloads_path:`${directory}/sources.json`,source_payloads_sha256:sha256(sources)}),{mode:0o600});
+  fs.writeFileSync(path.join(root,directory,'config.json'),JSON.stringify({manifest_path:`${directory}/manifest.json`}),{mode:0o600});
+  return {repoRoot:root,isolated:true,fcnExecutor:fake,equivalenceOptions:{artificialDirectory:directory,executorFactory:()=>fake,
+    inputs:async()=>({windows:structuredClone(prepared)})}};
+}
+test('a busy second client does not stop the authorized first client through the service', async t => {
   let stopSignals = 0;
-  const local = createResearchService({ repoRoot, isolated: true, fcnExecutor: {
+  const local = createResearchService(await activatedFixtureOptions(t, {
     capabilities: () => ({ authorized:true, loaded:true }),
     execute: () => { throw Object.assign(new Error('busy'), { code:'fcn_campaign_locked', statusCode:429 }); },
-    stopForProtocolError: () => { stopSignals++; }, close: () => {} } });
-  await assert.rejects(local.infer(request(windows[0], 'fcn-wang-seed42')), /busy/);
+    stopForProtocolError: () => { stopSignals++; }, close: () => {} }));
+  await local.startComparison({mode:'artificial'});
+  await assert.rejects(local.infer(request(windows[0], 'manufactured-fcn')), /busy/);
   assert.equal(stopSignals,0);
 });
-test('service can display an authorized conserved result without loading the injected model', async () => {
-  const local = createResearchService({ repoRoot, isolated: true, fcnExecutor: {
+test('service can display an authorized conserved result without loading the injected model', async t => {
+  const local = createResearchService(await activatedFixtureOptions(t, {
     capabilities: () => ({ authorized:true, loaded:false, available:false }),
     execute: () => ({ reused:true, predicted_class:'N', scores:[.5,.5] }),
-    load: () => { throw new Error('MUST_NOT_LOAD'); }, close: () => {} } });
-  const output = await local.infer(request(windows[0], 'fcn-wang-seed42'));
+    load: () => { throw new Error('MUST_NOT_LOAD'); }, close: () => {} }));
+  await local.startComparison({mode:'artificial'});
+  const output = await local.infer(request(windows[0], 'manufactured-fcn'));
   assert.equal(output.result.detail_code,'conserved_comparison_result');
   assert.equal(output.result.display_notice,'Resultado conservado de la comprobación');
   assert.equal(output.result.technical_label,null);
 });
-test('HTTP cancellation reaches the explicitly injected FCN executor without loading a model', async () => {
+test('HTTP cancellation reaches the explicitly injected FCN executor without loading a model', async t => {
   let called, cancelled;
   const started = new Promise(resolve => { called = resolve; });
   const aborted = new Promise(resolve => { cancelled = resolve; });
@@ -110,14 +139,16 @@ test('HTTP cancellation reaches the explicitly injected FCN executor without loa
       signal.addEventListener('abort', () => { cancelled(); reject(Object.assign(new Error('cancelled'), { statusCode: 499 })); }, { once: true });
     }), load: () => { throw new Error('MUST_NOT_LOAD'); }, close: () => {} };
   const app = express(); app.use(express.json({ limit: '4mb' }));
-  app.use('/api', createResearchRouter({ repoRoot, isolated: true, fcnExecutor: fakeExecutor }));
+  app.use('/api', createResearchRouter(await activatedFixtureOptions(t, fakeExecutor)));
   const server = http.createServer(app);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
+    const activation=await fetch(`http://127.0.0.1:${server.address().port}/api/inference/equivalence/start`, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode:'artificial'})});
+    assert.equal(activation.status,200);
     const controller = new AbortController();
     const pending = fetch(`http://127.0.0.1:${server.address().port}/api/inference/windows`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(request(windows[0], 'fcn-wang-seed42')), signal: controller.signal
+      body: JSON.stringify(request(windows[0], 'manufactured-fcn')), signal: controller.signal
     }).catch(error => error.name);
     await started; controller.abort();
     assert.equal(await pending, 'AbortError');

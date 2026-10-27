@@ -1,6 +1,6 @@
 # Issue #142 — Servicio integrado y Replay de las dos fuentes
 
-**Estado vigente — 26/10/2026, adenda §16:** Replay original delimitado de 100/train y 203/validation comprobado; ejecutor FCN implementado y probado con fixtures. C real `NOT_PERFORMED / BLOCKED`, cero forwards reales y DoD `PARTIAL`. Las secciones 1–15 y el párrafo siguiente conservan el estado cronológico de sus respectivas entregas.
+**Estado vigente — 27/10/2026, cierre propuesto §23:** requisitos técnicos de la DoD original contrastados y acreditados; C real COMPLETED/PASS de equivalencia informática (4/4 parejas, 8/8 consumos), aceptada por el autor con sus limitaciones. Cabecera al 200 %: revisión manual comunicada por el autor, sin ampliar su alcance. Preparada para revisión final y PR normal hacia develop, todavía sin publicación, integración o cierre administrativo. D02 PENDING_ACADEMIC_SCOPE_RESOLUTION, #139 FREEZE_BLOCKED, #122 NOT_PERFORMED/BLOCKED y valor incremental RR pendiente, independientes de esta integración. Las secciones 1–22 son antecedentes cronológicos conservados; no se declara eficacia clínica ni FCN definitiva.
 
 Estado de esta entrega, **26/10/2026**: A, B1 y B2 implementadas y comprobadas con fixtures CPU y navegador real. C: `NOT_PERFORMED / PENDING_SPECIFIC_GO`. **DoD global: PARTIAL**, pendiente de revisión del autor e integración científica real. No se declara la issue terminada ni se concede autorización científica.
 
@@ -808,3 +808,689 @@ Ledger histórico intacto: **66 eventos, cero intentos activos**, SHA-256 `56718
 `private/issue142/review/final-inventory.json` registra base, estado Git, rutas cambiadas/nuevas, tamaños, SHA-256 y comprobación de fuentes protegidas y evidencias. El diff completo, incluidos archivos nuevos sin staging, se conserva en `/tmp/issue142-real-20261026/delivery.patch`. El hash del informe se registra externamente para evitar autorreferencia. Los archivos privados quedan ignorados, el índice vacío y HEAD sin cambio. No se hizo commit, push, PR, merge ni modificación remota.
 
 Se mantienen **10 h previstas** como antecedente, horas humanas reales **NO_REPORTADAS** y tiempo máquina separado. Esta intervención está fechada el 26/10, después del corte del 25/10; no se amplía ese corte ni se simula entrega puntual. No se asigna Estimate ni se cierra Sprint 10 mediante esta adenda.
+
+## 17. Corrección integral y cierre verificable de ingeniería — 26/10/2026
+
+### 17.1 Autoridad, base y alcance efectivamente ejecutado
+
+Encargo: `Prompt_Codex_Issue142_Correccion_Integral_y_Cierre_Verificable.md`, facilitado por el autor. Base real `c6f875767cdbcd0db8b0f0c98677fed3b93b9506`, rama `feat/issue-142-inferencia-replay-dos-fuentes`, árbol e índice inicialmente limpios. Se conservó ese commit y toda su entrega; no se retiraron ni recuperaron cambios. El inventario previo está en `/tmp/issue142-integral-20261026-223539/before-inventory.json`. No se verificó sincronización remota. El ZIP de auditoría citado no se encontró por su nombre exacto en Escritorio/Descargas: no se atribuye su lectura ni ejecución; los defectos se contrastaron con fuentes y reproducciones locales.
+
+Esta ronda usa exclusivamente señales, anotaciones y pesos fabricados para ingeniería CPU. Se verifican por bytes las identidades científicas históricas, sin deserializar sus checkpoints. No se leen nuevas amplitudes reales, capturas personales o test, ni se ejecutan CUDA, entrenamientos, inferencias científicas o reservas. La lectura original 100/203 acreditada en §16 es evidencia histórica; no se presenta como repetida en esta ronda.
+
+### 17.2 Hallazgos, correcciones y rutas
+
+| Bloque | Reproducción y corrección | Regresión y evidencia |
+| --- | --- | --- |
+| A: caducidad de una referencia retenida | Se reprodujo la invalidación del contexto de otra fuente. `useReferenceReplay` purga su contenido caducado; solo la fuente activa publica cambios en el contexto compartido. App conserva solicitudes y resultados de captura/Directo. | App: activa reproduciendo/pausada, inactiva con captura y petición pendiente, Directo, carga concurrente, regreso y desmontaje. Logs antes/después `frontend-app-*`; regresiones del reloj y suite completa. |
+| B: procedencia visible | Se reprodujo metadata MIT-BIH en Directo. App entrega al panel técnico el estado de la fuente vigente; `TechnicalPanel` condiciona soporte visible, contexto causal y EOF a la referencia activa. No se destruye una referencia aún válida por cambiar de modo. | App y render del panel; transiciones, cancelación, errores y regreso. Logs `frontend-technical-*`; recorrido de navegador. |
+| C: estado persistido | Se reprodujeron capacidad disponible tras pérdida del estado y aceptación de salidas discrepantes. Capacidades, carga y ejecución comparten comprobación de ancla, esquema, autorización, estados, claims, resultados, locks y STOP. Estado no acreditado implica contador `null`, bloqueo y consulta sin escritura. | Executor: inicial, corrupción/pérdida, identidad ajena, lock activo/huérfano, reserva huérfana, STOP, reinicio, caché y ocho operaciones máximas. Reproducción inicial `executor-before.log`; 50 pruebas finales. |
+| D: UI y validación FCN | Se conecta la activación explícita, carga de modelo, ruta offline y casos web desde los controles de la aplicación. El cliente solo transmite las ventanas de la campaña autorizada; comprueba hash X y valida clase, orden, scores, logits, identidad, estado, nulos y reutilización. No hay fallback ni predicción ADC. | Fixtures negativos y positivos del cliente, App, HTTP y Chrome. Respuesta inválida queda visible como unavailable y solicita STOP. Se corrigió además `comparison_busy` mal clasificado: un cliente ocupado no detiene al primero. Chrome detectó la prioridad incorrecta de `source_not_authorized` para FCN bloqueada; se reprodujo con regresión y se corrigió a `model_not_authorized`, conservando las expectativas originales. |
+| E: comparación completa | El coordinador obtiene entradas offline del adaptador original en un proceso independiente; la vía web procede de Replay → #141 → cliente → HTTP. Verifica X, ticks, índices, forma, dtype original/tensor y hashes antes del forward; persiste cuatro parejas y sus ocho rutas separadas. | Integración HTTP con Python FCN fabricado y recorrido Chrome. Dos rutas por pareja, diferencias cero, mitades incompletas, discordancia, reinicio, revocación y STOP. La equivalencia artificial no acredita equivalencia real. |
+
+No se modifican `analyticalConsumer`, los contratos históricos, el algoritmo de pulso, sus marcadores, las amplitudes, sus unidades o relojes. Se conserva la jerarquía señal/pulso y una scrollbar en el diálogo técnico. No se introduce JSON en la vista principal.
+
+### 17.3 Coordinador y contrato operativo
+
+`equivalenceCoordinator.js` organiza la activación y la ruta offline. `web_fcn_inputs.py` vuelve a abrir el bundle original autorizado; no reutiliza X enviado por el navegador ni `sources.json`. Su modo offline no importa Torch ni construye un modelo. Conserva amplitudes `float64`, ticks/índices exactos, entrada `(1,3600,1)` y tensor `float32` con el normalizador congelado; su aritmética se contrasta con la preparación FCN original usando fixtures.
+
+La preparación artificial crea una vez, mediante acción explícita, un bundle de namespace `issue142-artificial-equivalence-v1`, pesos fabricados y constantes de normalización identificadas como artificiales. No hay entrenamiento. Registro 100/train y 203/validation son **identificadores del fixture**, no lecturas MIT-BIH en esta modalidad. Una preparación parcial, caducada o detenida no se sobrescribe ni reinicia automáticamente. Los paquetes y consumos están bajo `private/issue142/`, excluidos de Git. El entorno de prueba puede seleccionar otro directorio artificial identificado; el navegador no acepta rutas ni crea una autorización real.
+
+La carga de pesos es una acción distinta de preparar, cargar una fuente o reproducir. GET de estado/capacidades no reserva ni carga modelos. El acceso web exige campaña activada, identidad de modelo y cuatro ventanas exactas; todo contexto ajeno queda unavailable. Las anotaciones permanecen fuera de X. Las rutas offline/web reservan claves distintas dentro del registro privado, separado del ledger de entrenamiento.
+
+El contrato de comparación exige igualdad de identidad, orden de clases, clase, scores y logits, con `atol=rtol=0`; el manifiesto artificial declara estos campos expresamente. Una sola ruta no constituye una pareja completa. Solo cuatro parejas PASS y ocho rutas completas acreditan COMPLETED de **esa comparación**. Ante discrepancia, se conservan las dos salidas y una parada durable; no se devuelve posteriormente una caché como equivalencia aprobada. Seek, reproducción y reinicio consultan resultados conservados sin abrir otro cupo. Una segunda petición ocupada se rechaza sin invalidar al cliente legítimo.
+
+El cliente admite un error aritmético máximo de `1e-6` al comprobar la suma de probabilidades y su consistencia con softmax de logits. Esa comprobación de formato/coherencia es distinta de la equivalencia entre vías, que permanece exactamente cero. La clase sigue el argmax del modelo con empate hacia la primera clase; no se introduce un umbral diagnóstico.
+
+Las fuentes protegidas por la identidad runtime real incluyen `fcn_model.py`, `web_fcn_worker.py`, `web_fcn_inputs.py`, `web_replay_bridge.py`, `fcnExecutor.js`, `artifactRegistry.js`, `researchService.js` y `equivalenceCoordinator.js`. Cualquier autorización real futura debe referirse al árbol final e inventario efectivo; no se reutiliza una identidad anterior a estos cambios.
+
+### 17.4 Pruebas finales y límites de medición
+
+| Batería final | Resultado | Alcance |
+| --- | --- | --- |
+| Frontend | 279 PASS | CPU artificial: núcleo, hooks, App, render, validación, caducidad, modo, errores y acciones explícitas. |
+| Backend | 116 PASS | 7 capturas + 11 coordinador + 1 E2E HTTP/worker + 50 executor + 12 permisos + 35 servicio. |
+| Python | 83 PASS | 34 adaptador #125 + 6 puente #141 + 9 Replay web + 22 worker + 12 entradas offline. |
+| Lint y build frontend | PASS | Árbol corregido; sin dependencias nuevas. |
+
+Los conteos son pruebas distintas de la última ronda, no sumas de ejecuciones repetidas: las 407 pruebas de §16 pasan a 478, con 20 casos frontend, 36 backend y 15 Python adicionales. Las pruebas anteriores se conservan dentro de las baterías finales. La batería Python se ejecuta por módulo en procesos separados: el puente #141 exige ausencia de importación Torch. Una primera invocación que mezcló sus módulos con tests del worker en el mismo proceso falló por esa contaminación del propio runner; se conserva el log y no se relajó la guarda. Los ajustes de configuración CORS y selectores del guion Chrome también quedan separados de las evidencias finales, sin falsificar respuestas positivas.
+
+Comandos de CPU: `npm --prefix frontend test`, `npm --prefix frontend run lint`, `npm --prefix frontend run build`; cada `backend/test/*.test.js` mediante `node` en proceso propio; cada uno de `test_mitbih_replay`, `test_analytical_consumer_bridge`, `test_web_replay_bridge`, `test_web_fcn_worker` y `test_web_fcn_inputs` mediante `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=ml/src:ml/tests .venv-ritmos/bin/python -B -m unittest <módulo> -v`.
+
+El worker distingue `io_seconds`, `load_seconds`, `preparation_seconds` y `resident_inference_seconds`. El lector offline identifica autorización/E/S y lectura/preparación. En las cuatro respuestas web artificiales persistidas en la última comprobación de equivalencia, preparación: **0,120–0,280 ms** y forward residente: **13,532–15,869 ms**. Son observaciones individuales CPU, sin calentamientos ni valor estadístico de benchmark. I/O/carga y trayecto HTTP no tienen una serie persistida validada en ese recuento y no se les atribuye una cifra. El tiempo HTTP incluiría transporte y validación y no equivale al model-only; tampoco se mezcla con los veinte segundos reproducidos. No se deduce speedup frente a GPU. Costes reales de C: `NOT_MEASURED`.
+
+`checkIssue142EquivalenceBrowser.mjs` completó **8 escenarios PASS** en Chrome: carga explícita, cuatro operaciones offline, dos fuentes vía App/consumidor/HTTP, cuatro parejas con diferencias cero, reutilización, transición Directo y respuesta negativa fabricada con scores inválidos. La campaña artificial alcanzó COMPLETED antes de esa última inyección; después quedó deliberadamente **STOPPED con 8/8**, sin nueva reserva. El resultado adverso no se presenta como una campaña aprobada. Evidencia: `browser-equivalence-verified/equivalence-browser.json` y capturas bajo el directorio de revisión. Las respuestas positivas proceden del worker real con pesos fabricados; solo la prueba negativa altera explícitamente la respuesta HTTP.
+
+Sobre las fuentes finales se repitieron también los 17 escenarios de recorrido, 12 de UX y 10 de jerarquía: **47 escenarios Chrome PASS en total**, incluidos los ocho nuevos. Log `browser-all-final.log`; evidencias `browser-main-verified`, `browser-ux-verified` y `browser-hierarchy-verified`. Se usaron los servidores productivos aislados en 4112/5182, `ECG_ISOLATED_TEST=true`, y Chrome con perfil temporal; no se modificaron los servicios del autor en 4000/5173. Entorno: Node 22.23.4, Python 3.12.3, Vite 8.1.3 y Chrome 156.0.8078.47. Zoom nativo 200 % y revisión manual del autor continúan pendientes.
+
+### 17.5 Decisiones exactas que siguen bloqueando C real
+
+| Gate real | Evidencia de lectura | Estado vigente |
+| --- | --- | --- |
+| FCN seed42/época14, transformación y receta ejecutada | Checkpoint SHA-256 `ec14c35675bf5ebd5200d21bdc93820a1e3b1f28b2a557a86f867bdd431cfff5`; transform `57fb8b4f120fe290ddb1f3198dd875ed2960c7d9862780c2d8cb2c2b710fb4d4`; executed_config `860668abf62374acaf857366ee8658decdb2193c390f9841cdb7e61a0de91ef2`. Comparación por bytes con inventario previo, sin cargar pesos. | PASS de integridad; selección previa conservada, no habilita ejecución. |
+| Manifiesto #139 y política temporal | Objetos y hashes del punto 1 inferior; `approved=false / FREEZE_BLOCKED` y `SPECIFIED_PENDING_AUTHOR_REVIEW`. | BLOCKED: falta aceptación vinculada a esos contenidos. |
+| Dependencia académica #122 | #139 §§20/25.2; diferimiento aceptado y aplicabilidad `APPLICABILITY_NOT_VERIFIED`. | Falta resolver aplicabilidad y acreditar revisión cuando proceda; no se presume consentimiento. |
+| Preregistro de cuatro casos reales | No existe configuración operativa real materializada que ligue cuatro IDs/X/tensores y runtime final con los permisos. | NOT_MATERIALIZED; preparar tras resolver los gates anteriores. |
+| Lectura delimitada | Permiso aprobado, no revocado, emitido `2026-10-26T18:54:06Z`, caduca `2026-10-27T18:54:06Z`; hash inferior. | Vigente en el sondeo, sin ampliación ni nueva lectura real en esta ronda. |
+| Carga/ejecución y consumo | GO previo condicionado a los gates; §16 registra cero forwards reales y esta ronda añade cero. No se ha activado campaña real ni existe su registro operativo final. | BLOCKED_BEFORE_EXECUTION. No se inventa un contador operativo inicial a partir del ledger de entrenamiento; deberá acreditarse al materializar el preregistro. |
+
+1. Aceptar el objeto preparado de [#139 §22](../ml/issue_139_finalistas_estabilidad_freeze.md) junto con la [política temporal](temporal_policy_10s_nonoverlap_v1.md). El objeto continúa `approved=false / FREEZE_BLOCKED`; la política, `SPECIFIED_PENDING_AUTHOR_REVIEW`. SHA-256 del bloque JSON literal: `2176728a4501ae192c393558e4a37c6968a522299d7317879881ef03935f8322`; identidad canónica de política: `00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731`. La selección seed42/época14 y NO_REFIT ya existe: no se vuelve a decidir.
+2. Resolver `APPLICABILITY_NOT_VERIFIED` de la revisión académica del diferimiento #122 en #139 §§20/25.2. **El diferimiento ya está aceptado**; falta establecer si requiere revisión académica y documentarla cuando proceda. No se presume aprobación del tutor ni se inventa una obligación incondicional.
+3. Materializar el preregistro operativo exacto y comprobar la aplicabilidad del **GO condicionado ya existente**: cuatro casos 100/203 × `[0,3600)`/`[3600,7200)`, dos rutas, ocho forwards como máximo, CPU FP32/cuatro hilos y tolerancias cero. Debe vincular identidades de ventanas/X/tensor, modelo, preparación, runtime final, autoridad, vigencia y registro persistido. No se pide un consentimiento genérico duplicado ni se amplía el cupo. No se ha materializado una aprobación real en esta ronda.
+
+El permiso de lectura existente conserva SHA-256 `f88f18287dc7b3e59e65f4dc559e32105144f61b8fd77368bd13458d19ad23ea` y vencimiento **27/10/2026 18:54:06Z**. No fue renovado. Su vigencia no habilita cargar ni inferir FCN; después de vencer requeriría una decisión expresa nueva para leer. #143 A2 solo condiciona habilitar clasificación ADC, no la lectura Replay visual ni la comparación mínima MLII. Tras C aún procede revisión final del autor y autorización administrativa por separado.
+
+### 17.6 DoD contrastada sin inventar requisitos literales
+
+Fuente: cuerpo local `08_S10-08.md`, del paquete Sprint 10 marcado NO_PUBLICADA, y encargo vigente del autor; no se afirma verificación remota de GitHub. Las citas son obligaciones de esa prosa; las filas son un desglose de comprobación, no una numeración original.
+
+| Obligación textual | Implementado | Ejecutado | Verificado | Pendiente |
+| --- | --- | --- | --- | --- |
+| «Servicio y dos Replay realmente integrados» | App/servicio y ambos recorridos, FCN solo para perfil compatible | Fixtures CPU/HTTP/Chrome; lectura real histórica §16 | Ingeniería en alcance ensayado | C con FCN real; revisión del autor |
+| «matriz E2E y equivalencia documentada» | Dos lectores/rutas y cuatro parejas persistidas | Comparación artificial independiente | Igualdad exacta y STOP adverso | Cuatro parejas reales NOT_PERFORMED |
+| «anotaciones separadas y estados de error comprobados» | Sidecar, procedencia, nulidad y errores | Regresiones y negativos | PASS técnico | Validación real circunscrita a C |
+| «Capturas sin referencia clínica no acreditan acierto diagnóstico» | expected ausente y abstención ADC | Capturas artificiales | PASS como límite | No se atribuye eficacia clínica |
+| «Solo API/fixtures = PARTIAL, no integración real completa» | Estado explícito | Sin C real | PARTIAL conservado | No cerrar por la sola ingeniería |
+| «Evidencias: fuentes/tests, contrato, versión, registros de equivalencia, demo técnica y límites de disponibilidad» | Fuentes, registros, scripts e inventario | Pruebas de esta adenda | Hashes y alcance identificados | Evidencias reales de C |
+| «Contrastar cada requisito anterior con su evidencia real; distinguir ingeniería, ejecución y validación» | Esta matriz | Comparación documental | Procedencia separada | Aceptación final |
+| «Revisar y aceptar la DoD final antes de marcar Done; registrar PARTIAL/BLOCKED/NOT_PERFORMED cuando falten requisitos» | Estado PARTIAL/C BLOCKED | No se acepta en nombre del autor | Sin cierre ni Done | Decisión expresa posterior |
+| «Identificar fuentes, pruebas efectivamente ejecutadas, versiones, límites y pendientes; sin datos privados o artefactos pesados publicados» | Informe e inventario/diff | Verificación local | Privados excluidos, índice vacío | Publicación solo con autorización |
+
+### 17.7 Arranque, revisión del autor y entrega
+
+Se usa la aplicación habitual. Desde la raíz, en dos terminales independientes:
+
+```bash
+cd backend && npm start
+```
+
+```bash
+cd frontend && npm run dev
+```
+
+Abrir `http://localhost:5173`. Reiniciar el backend propio si estaba ejecutando la versión anterior; durante esta revisión Codex solo detuvo sus servidores aislados. No hace falta otra aplicación ni descargar ejemplos a mano.
+
+1. En **Replay → MIT-BIH → Configurar análisis**, preparar comparación artificial. Debe indicar datos/pesos fabricados y consumo 0/8; no carga el modelo automáticamente.
+2. Pulsar **Cargar modelo de comparación** y después **Ejecutar vía offline**. Debe quedar 4/8, sin parejas completas.
+3. Cargar los casos 100 y 203 mediante los botones de comparación y reproducir cada uno hasta 20 s. Ver referencia ficticia separada de salida fabricada, tiempos de cada intervalo y cuatro parejas coincidentes al alcanzar 8/8. Pausa/seek/reinicio conservan soporte; una consulta repetida indica resultado conservado y no aumenta el consumo.
+4. Volver a Directo y abrir Información técnica: no debe mostrar fragmento o contexto causal de la referencia retenida. Volver a una referencia vigente debe conservar el estado adecuado. La prueba de caducidad con captura activa está automatizada con reloj/permiso artificial: no hay que renovar el permiso real para probarla.
+5. Capturas/CSV siguen disponibles mediante ejemplos artificiales, con abstención ADC. Revisar una scrollbar, temas y teclado. Zoom **nativo** de Chrome al 200 % sigue pendiente del autor; CSS zoom no se presenta como equivalente.
+
+La propuesta de PR es documentalmente parcial/Draft, con `Refs #142`; no solicita merge ni cierre. Inventario, hashes y diff incremental sin staging: `/tmp/issue142-integral-20261026-223539/`. Los paquetes artificiales, resultados y permisos quedan privados e ignorados. Ledger histórico: 66 eventos, cero activos, SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`. Presupuesto científico y artefactos originales intactos; cero forwards reales nuevos.
+
+**Dictamen: ingeniería A–E preparada para revisión; C real BLOCKED/NOT_PERFORMED y DoD #142 PARTIAL.** No hay staging, commit, push, PR, merge, cierre ni cambios remotos. Se conservan 10 h previstas como antecedente, horas reales NO_REPORTADAS y corte 25/10 sin ampliación; la corrección está fechada el 26/10.
+
+### 17.8 Propuesta de PR, sin publicación
+
+Título: `fix(web): corregir contexto de Replay y verificar equivalencia artificial (#142)`.
+
+Descripción propuesta:
+
+> Corrige la caducidad de referencias inactivas y la metadata retenida al cambiar de fuente. Hace coherentes capacidades y consumo con el estado persistido y conecta una comparación explícita offline/web desde la aplicación, con validación estricta de respuestas y parada durable ante discrepancias.
+>
+> Verificación: 279 pruebas frontend, 116 backend y 83 Python PASS; 47 escenarios Chrome PASS; lint, build e integridad local. Cuatro parejas artificiales coinciden exactamente mediante adaptador offline independiente y Replay → consumidor #141 → HTTP → worker. Los pesos y señales de esta comprobación son fabricados; se conserva el resultado adverso de STOP probado después de completarlas.
+>
+> C real permanece BLOCKED/NOT_PERFORMED y la DoD integral PARTIAL. Pendientes la aceptación del manifiesto/política, resolver la aplicabilidad de revisión académica de #122 y materializar el preregistro final bajo el GO condicionado existente; después, ejecutar C cuando sea aplicable y obtener revisión final del autor. No se habilita clasificación ADC ni acceso al test. Ledger, modelos y datos originales intactos; evidencias privadas excluidas de Git.
+>
+> Preparar como Draft. Esta entrega no solicita merge ni cierre.
+>
+> Refs #142
+
+## 18. H142-ESTADO-TARDIO y paquete actualizado de revisión — 26/10/2026
+
+### 18.1 Base, causa y reparación focalizada
+
+Autoridad: `Prompt_Codex_Issue142_Estado_Tardio_y_Paquete_Final.md`, facilitado por el autor. Se comprobó la rama `feat/issue-142-inferencia-replay-dos-fuentes` y HEAD `c6f875767cdbcd0db8b0f0c98677fed3b93b9506`, con índice vacío y 25 archivos pendientes deliberados de la entrega anterior. Se conservaron y copiaron, con inventario de hashes, a `/tmp/issue142-late-status-20261026-234005/before/`. No se consultó el remoto ni se descartó trabajo. Las secciones 1–17 permanecen intactas respecto a esa copia; solo se actualiza la cabecera y se añade esta adenda.
+
+El hook aceptaba cualquier snapshot mientras estuviera montado: una respuesta COMPLETED retenida podía sustituir a STOPPED ya recibido. La reproducción es técnica y no demuestra reactivación del servidor ni nuevos forwards. Se conservaron expectativas correctas que fallan antes del cambio: la primera ronda estable de 15 regresiones tuvo 10 FAIL y 5 PASS; la ampliación final contiene 16 casos.
+
+`useInferenceService` comprueba ahora **secuencia de consulta y generación de contexto** tanto en éxito como en error. Preparar, cargar, ejecutar la ruta offline, detener y limpiar el efecto invalidan observaciones anteriores; aceptar una respuesta de acción invalida también los GET iniciados durante su espera. Las continuaciones de capacidades y de acciones antiguas quedan descartadas. La parada aborta la petición local anterior, pero la validación al resolver sigue siendo necesaria aunque el transporte ignore la cancelación. No se añade polling ni inferencia implícita.
+
+Las fuentes solo se conservan si coinciden autorización **y manifiesto** de la campaña vigente. El cliente utiliza esa misma pareja para cambiar de contexto; una identidad nueva legítima puede reemplazar un estado STOPPED, sin bloqueo permanente local. Un refresco ordinario de la misma campaña conserva fuentes, selección e historial.
+
+Cambios incrementales de esta intervención: `useInferenceService.js`, `inferenceClient.js`, el registro de `runTests.js`, una fixture de `issue142Mode.test.js`, este informe y los nuevos `inferenceServiceStatus.test.js` y `checkIssue142StatusRaceBrowser.mjs`. La fixture anterior no declaraba manifiesto; se añadió únicamente su hash artificial, conservando las aserciones originales. Backend, productor Python, recetas, #139, señal/pulso y estilos no cambian en esta intervención.
+
+### 18.2 Pruebas efectivamente realizadas y procedencia
+
+| Comprobación final | Resultado y alcance |
+| --- | --- |
+| `npm --prefix frontend test` | **295 PASS**, cero fallos/omisiones: 279 anteriores y 16 nuevas. Hook, cliente y API productivos con planificador CPU y promesas HTTP controladas; no equivale a React DOM. |
+| Test nuevo independiente | **16 PASS**, también ejecutado desde la copia del paquete mediante `node --test frontend/src/lib/inferenceServiceStatus.test.js`. Registrado en `runTests.js`. |
+| Chrome: respuesta atrasada | **3 PASS**, App productiva con snapshots HTTP negativos explícitamente fabricados y retrasados: COMPLETED→STOPPED, PENDING→COMPLETED y NOT_PREPARED tras preparación. Cero solicitudes de carga/forward; estado real del backend intacto. Los contadores inyectados no son consumos medidos ni una campaña científica. |
+| Chrome: regresiones afectadas | **47 PASS** adicionales: 8 de equivalencia artificial, 17 de recorrido, 12 UX y 10 jerarquía, todos sobre el frontend final. Las respuestas positivas de equivalencia proceden del worker con pesos fabricados; el caso adverso posterior conserva STOP. No se acredita C real. |
+| Python incluido en el paquete | **34 PASS**: 12 de `test_web_fcn_inputs` y 22 de `test_web_fcn_worker`, ejecutados desde la copia aislada con fixtures CPU. Productor y pruebas coinciden por bytes con la entrega anterior. |
+| Lint / build / whitespace | PASS sobre el árbol final. |
+| Backend y otros puentes | Los 116 PASS backend y 83 PASS Python de §17 son históricos; de esos 83 se reejecutan los 34 anteriores. No se suman rondas ni se presentan los 49 restantes o backend como reejecutados ahora. |
+
+Las 16 regresiones cubren ambos órdenes de resolución, errores obsoletos, preparación/parada intercaladas, desmontaje y nueva sesión, cleanup→setup de StrictMode, fuentes/selección/historial, cambio independiente de autorización o manifiesto, acción supersedida y capacidades antiguas. Los refrescos por sí mismos no cargan ni infieren. Una revisión estática independiente focalizada no encontró otro defecto material; no constituye ejecución de tests por el revisor.
+
+Se conservan los diagnósticos iniciales. Una primera versión del guion de regresión esperaba una continuación obsoleta y agotó su espera; se sustituyó esa espera por una aserción determinista, sin cambiar el comportamiento exigido. La batería completa detectó la fixture sin manifiesto indicada en §18.1. Al verificar la copia del paquete faltaban primero módulos de apoyo y después la configuración pública `preparacion_perfiles_v1.json`; ambos fallos de empaquetado se conservaron, se incluyeron sus dependencias originales sin modificarlas y la ronda final pasó. No se ocultaron fallos relajando guardas.
+
+Entorno: Node 22.23.4, npm 10.9.9, Python 3.12.3, NumPy 2.4.4, PyTorch 2.10.0+cu128 utilizado exclusivamente en CPU, Vite 8.1.3 y Chrome 156.0.8078.47. Navegador aislado en 4114/5184 con `ECG_ISOLATED_TEST=true` y perfil temporal; se detuvieron solo los procesos de esta revisión. No se afectaron los servicios del autor en 4000/5173. Zoom nativo 200 % continúa NOT_PERFORMED; las aproximaciones CSS siguen identificadas como tales.
+
+### 18.3 Paquete y comprobación manual mínima
+
+Paquete: `/tmp/issue142-late-status-20261026-234005/Issue142_Estado_Tardio_Revision.zip`. Su `INVENTARIO.json` identifica rutas, SHA-256 y bytes de los fuentes y evidencias incluidos; `RESULTADOS.json` y `README.txt` registran comandos, resultados, entorno y límites. `diff-incremental.patch` representa solo esta intervención respecto a la copia previa, incluidos archivos nuevos; no confunde todo el diff contra HEAD con el cambio focalizado. El inventario es identificación de contenido, no firma ni aprobación.
+
+Se incluyen las rutas solicitadas del worker, entradas offline, sus dos tests, runner/hook/pruebas frontend, escenario Chrome nuevo, cuatro módulos backend e informe final. Se añaden las dependencias fuente indispensables y la configuración pública de perfiles, identificadas como apoyo sin modificación. El test nuevo del hook y los dos tests Python pueden ejecutarse desde esa copia; `npm test` completo y las comprobaciones de navegador requieren el repositorio completo y sus dependencias, no se finge que el ZIP parcial es una aplicación desplegable. No contiene permisos operativos, pesos, amplitudes, `.env`, credenciales, datos clínicos, node_modules, dist ni estado de campañas. Los registros y capturas de equivalencia anteriores con payloads se conservan fuera del ZIP; se aportan logs técnicos y los tres casos negativos de estado sin amplitudes.
+
+**Se ha modificado el frontend**, sin añadir botones ni cambiar su distribución. Para revisión manual basta reiniciar Vite o recargar la pestaña servida por la versión actual, abrir Replay → MIT-BIH → Configurar análisis y comprobar la conservación de fuente/selección al actualizar y cambiar de modo. La carrera exacta está cubierta por el script negativo, que demora HTTP de forma controlada; no requiere que el autor consuma una campaña para reproducirla. No hay que repetir #141. Arranque habitual de §17.7 conservado: `cd backend && npm start` y, en otra terminal, `cd frontend && npm run dev`.
+
+### 18.4 Integridad y dictamen vigente
+
+Se conservan por bytes ledger científico, datos, recetas, modelos, autorizaciones existentes, #139 y política temporal. Ledger: 66 eventos, cero activos, SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`. Esta intervención no lee amplitudes reales ni ejecuta FCN entrenada, test, CUDA, entrenamientos, QRS o nuevas reservas científicas. Las operaciones de navegador de equivalencia usan otra campaña artificial de prueba, sin reiniciar ninguna campaña consumida.
+
+Los gates reales de §17.5 siguen vigentes: aceptación vinculada al manifiesto #139 y política temporal; resolver aplicabilidad de revisión académica del diferimiento #122 ya decidido; materializar el preregistro final de cuatro casos bajo el GO condicionado existente y acreditar su consumo/permisos antes de ejecutar. No se concede aprobación del tutor ni se renueva el permiso de lectura, que vence el 27/10/2026 18:54:06Z. Replay de originales autorizado, equivalencia artificial y C real siguen siendo tres niveles de evidencia distintos.
+
+**Dictamen: H142-ESTADO-TARDIO corregido y paquete verificable preparado para revisión; C real BLOCKED/NOT_PERFORMED, DoD #142 PARTIAL.** Índice vacío y HEAD conservado; sin staging, commit, publicación, PR, merge, cierre ni cambios remotos. Horas reales NO_REPORTADAS; no se modifica el corte del sprint ni se acepta la DoD en nombre del autor.
+
+## 19. Cabecera, preparación real y cierre funcional condicionado — 27/10/2026
+
+### 19.1 Autoridad y comprobaciones del autor
+
+Encargo: `Prompt_Codex_Issue142_Cierre_Funcional_Zoom_y_Fase_C.md` y mensaje expreso del autor del 27/10/2026. Rama comprobada `feat/issue-142-inferencia-replay-dos-fuentes`, HEAD `c6f875767cdbcd0db8b0f0c98677fed3b93b9506`, índice vacío y 28 archivos pendientes al comenzar. Se conservaron en `private/issue142/closure-20261026T234502Z/before/`, con inventario previo. El nombre del directorio usa UTC; la intervención corresponde al 27/10 en Europe/Madrid. Sin verificación remota ni descartes. Las secciones 1–18 se conservan; solo cambia la cabecera y se añade esta adenda.
+
+| Comprobación comunicada | Estado y procedencia |
+| --- | --- |
+| Actualizar lista | `PASS_AUTHOR_ATTESTED`: conserva Referencia artificial B y selección. No acredita invariancia numérica de X por una imagen. |
+| Replay → Directo → Replay | `PASS_AUTHOR_ATTESTED`: funciona y recupera la referencia. No se pide repetirla. |
+| Información técnica en Directo | Evidencia del autor: Directo/A0, ADC sin calibrar, cero muestras, analítica reset y sin reloj/época/fragmento MIT-BIH retenidos. |
+| Información técnica al regresar | Evidencia del autor: Referencia artificial B, MLII/mV, 9.000 muestras, 360 Hz, 25 s y reloj/época propios. |
+| Zoom nativo 200 %, antes de la corrección | `FAIL_AUTHOR_OBSERVED_LAYOUT`: solapamiento superior efectivamente observado. Ya no es una prueba no realizada. |
+
+La fecha acreditada de comunicación/documentación es 27/10; la hora y fecha exactas del ensayo, versión de Chrome y hash del árbol probado por el autor no están acreditados. Estas observaciones no son pruebas ejecutadas por Codex ni aceptación de la DoD integral. La cola incompleta `[20,30)` del ejemplo de 25 s conserva su aviso correcto; no se modificó ni se inventaron muestras.
+
+### 19.2 H142-ZOOM-200-CABECERA: causa, cambio y límites
+
+La cabecera es un grid dentro de `.research-monitor`, contenedor flex vertical. Al ocupar varias filas en pantalla completa, su `flex-shrink:1` permitía comprimir la caja hasta el mínimo de 68 px, manteniendo controles fuera de ella; el contenido comenzaba antes de terminar esos controles. Caso reproducido: viewport CSS 825×464, cabecera hasta y=68, botones hasta y=108 y workspace desde y=68. La geometría y la captura muestran el solapamiento; no se atribuye el aviso nativo de Chrome a la aplicación.
+
+Cambio mínimo: **una regla `flex-shrink: 0` en `.app-header` de `frontend/src/styles/app.css`**. La altura real de sus filas queda reservada antes del contenido. No cambia tipografía, escala, z-index, controles, offsets, curvas, reloj, retardo, pulso o permisos. Las ocho combinaciones al 100 % mantienen la disposición: variación máxima de altura de 0,046875 px CSS por eliminación del encogimiento subpíxel; no se declara igualdad de píxeles absoluta.
+
+`checkIssue142HeaderLayoutBrowser.mjs` mide caja de cabecera, botones, inicio del contenido/lateral, desbordamiento horizontal y diálogo productivo abierto/cerrado con teclado, con máximo un contenedor de scroll. Matriz: ambos temas, normal/pantalla completa, referencias 1649×928 y 1366×768 al 100 % y con viewport CSS reducido a 825×464 y 683×384, más dos casos de estrés 960×480. **Antes: 6 FAIL / 12 PASS; después: 18 PASS.** Evidencia persistente `header-before/`, `header-after/` y `layout-comparison.json`.
+
+La reducción de viewport mediante CDP es una **aproximación del espacio disponible**, no zoom nativo. Ctrl+Plus en Chrome headless no modificó `innerWidth`, DPR ni escala visual; no hay teclado de escritorio virtual disponible. No se usaron CSS zoom, transform ni pageScaleFactor para declarar zoom nativo. Estado posterior: `CORRECTED_GEOMETRY / NATIVE_AUTHOR_RECHECK_PENDING`. La única comprobación manual nueva es recargar el frontend corregido, activar pantalla completa y zoom nativo 200 %, en ambos temas, y verificar que los botones quedan encima del contenido sin solapamiento. No se repiten selección/lista ni modos ya acreditados.
+
+### 19.3 Preparación real independiente, sin ejecución de FCN
+
+Se revalidó con los componentes productivos el permiso de lectura existente antes y después de preparar los casos. SHA-256 `f88f18287dc7b3e59e65f4dc559e32105144f61b8fd77368bd13458d19ad23ea`, vigente hasta **27/10/2026 18:54:06Z, 19:54:06 Europe/Madrid**. No se renovó. Cubre solo 100/train y 203/validation, visible `[0,7200)`, sucesor causal 7200 fuera de X/dibujo y lectura física de los originales/arrays completos de esos dos registros requerida por #125 para integridad, además de sus metadatos/anotaciones de desarrollo. No se abrieron otros registros, test ni capturas personales.
+
+Se prepararon por dos recorridos independientes las cuatro entradas: adaptador offline y puente → Replay → consumidor #141. Coinciden exactamente X float64, ticks e índices int64, y sus hashes concuerdan con la evidencia histórica. Se calculó también el hash esperado del tensor float32 mediante la preparación congelada y el normalizador original, sin importar Torch, deserializar pesos o construir el modelo. Esto no acredita todavía el tensor efectivamente utilizado por una inferencia.
+
+| Caso fijo | Registro/split | Intervalo ticks | SHA-256 de X float64 | SHA-256 esperado del tensor float32 |
+| --- | --- | --- | --- | --- |
+| C142-100-000000-003600-v1 | 100/train | `[0,3600)` | `23bfeaa0b84e587592b9df29471343d99737605a25bc31dbd6d7c6c25435f570` | `611b6b21255898d6aea4dad6b77dc0d6767ac6acb7a65e7497dc3c76a37d1a54` |
+| C142-100-003600-007200-v1 | 100/train | `[3600,7200)` | `8f09e5e0c0c219863c8738dd922b1f78580b287f10c60116d9ba1fa12648bd17` | `151f15efe671ed2026d2a0d3c0bde2ff4e5a18135e119bd93837140d1362d359` |
+| C142-203-000000-003600-v1 | 203/validation | `[0,3600)` | `5737f80efdd2b2d6f56e5b32f623daf330f491dbf2c650018ad1a264f97779a7` | `a1a612d67ec02a513cf9f55d36785d2280b67468ad526479afef78302c954f8f` |
+| C142-203-003600-007200-v1 | 203/validation | `[3600,7200)` | `9e42cf1358996479527fd3eed8873672ab5933b5ac6913fbdde66949b61c8a01` | `e7e3c4f3d75ac476073acca432b68c19ede2e2850d94c8ae0cb6e90b0013b23f` |
+
+Preregistro propuesto `private/issue142/closure-20261026T234502Z/preregistration-proposed.json`, SHA-256 `d4d5c33054b60c2cac73a4cfa2d326992d3239e8e47d98da7b9f015c2771a5c7`, estado `PREPARED_NOT_APPROVED`, `approved=false`. Contiene las cuatro identidades window_id productivas completas, modelo/normalizador/configuración/receta fijados, mapas runtime y objetos de aprobación. No es un fichero de autorización ejecutable. Preparación efectiva: 27/10/2026 00:50:16 Madrid; resultados en `authority-preparation-result.json`. Solo se conservaron metadatos y hashes, no amplitudes/payloads.
+
+La identidad del mapa runtime de ocho fuentes permanece `e554f7d61765a08110121ab98e8b194a4f1f5c8cfca0e10c3b36d3183bea9b2a`. FCN sigue siendo seed42/época14 original y NO_REFIT_THIS_VERSION; no se vuelve a elegir. Dispositivo previsto CPU, FP32, batch1 y cuatro hilos, clases N/AFIB, offline+web, tolerancias cero y máximo **ocho forwards totales de la campaña**, sin warmups ni retries. La comprobación de entrada no consume ese cupo. C real sigue **NOT_PERFORMED: cero cargas y cero forwards nuevos**. No se han medido costes reales de carga/modelo/trayecto web; siguen NOT_MEASURED. Los tiempos de pruebas artificiales no los sustituyen.
+
+### 19.4 Ficha única y decisiones que faltan
+
+La ficha vigente completa está en `private/issue142/closure-20261026T234502Z/authority-pending-decisions.md`, SHA-256 `f72f34f6a70d62570c4885822971695db4ca86b237f5dfad0236dad31bbd7744`; se incluye como propuesta no emitida en el paquete de revisión. Actualiza §17.5 con objetos, algoritmos de hash, fuentes, resultados adversos y textos de aceptación. No contiene aprobaciones concedidas.
+
+| ID estable | Clasificación y decisión concreta | Objeto y efecto |
+| --- | --- | --- |
+| H142-D01-MANIFEST-POLICY | **Falta decisión del autor.** Aceptar ambos contenidos identificados, con sus resultados adversos y límites. | [#139 §22](../ml/issue_139_finalistas_estabilidad_freeze.md): documento `e8f4a91b2fe8561a80587d1a8f41d57bdd9540c89da9d4f6501b2a0a23f57700`, bloque JSON literal `2176728a4501ae192c393558e4a37c6968a522299d7317879881ef03935f8322`; [política](temporal_policy_10s_nonoverlap_v1.md): documento `bc201207cdeb38db8d7b6edd03cda34a34a475f097d8a0cb689871132ae9bd5c`, objeto canónico `00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731`. Siguen approved=false/FREEZE_BLOCKED y SPECIFIED_PENDING_AUTHOR_REVIEW; no se halló aceptación posterior válida. |
+| H142-D02-122-APPLICABILITY | **Falta aclaración/evidencia académica aplicable.** Aportar hechos que permitan documentar NOT_APPLICABLE, o revisión pertinente que acredite REQUIREMENT_SATISFIED; si resulta necesaria y no existe, REQUIRED_PENDING_TUTOR_REVIEW. | #139 §§20/25.2, decisiones de tutoría y alcance contrastados en la ficha. El diferimiento ya está aceptado: no se pregunta de nuevo. No se inventa aprobación de Roberto, necesidad incondicional de correo ni una dispensa. |
+| H142-P03-PREREG-GO | **Preparación terminada; activación condicionada.** No requiere otro GO genérico duplicado. | GO anterior condicionado comprobado, cuatro casos fijados y campaña propuesta estable `issue142-real-c142-fcn42-epoch14-v1`. Al acreditar D01/D02 se materializan sus constancias y el preregistro operativo antes del forward, bajo esa misma identidad y máximo ocho total; vigencia no superior a 24h ni al permiso de lectura utilizado. |
+| H142-D04-READ-RENEWAL | **No pendiente en este sondeo.** Solo pasa a ser decisión si vence el permiso antes de C. | Vencimiento 27/10 19:54:06 Madrid; renovación delimitada propuesta en la misma ficha, no emitida. No cambia identidad/histórico ni reinicia consumos. |
+
+No existe configuración/estado operativo real localizado ni variable de activación aplicable. Por tanto, consumo operativo observado **null / NOT_MATERIALIZED**; el antecedente documental es cero y esta preparación añade cero. No se fabrica un contador persistido cero. Inmediatamente antes de cualquier ejecución se revalidarán permisos, estados/aliases, cupo, hashes, recursos y exclusión real; no se crea un ID alternativo para recuperar un consumo. El sondeo CPU dispone de 16 hilos lógicos; RAM disponible pasó de 3,587 GiB durante las pruebas a 4,952 GiB tras detener solo sus procesos. Es una observación, no disponibilidad futura. No se inicializó CUDA ni se modificó el ledger.
+
+**Solo D01 y D02 faltan como decisiones/evidencias humanas actuales.** C no se ejecuta porque no están acreditadas, aunque las entradas ya estén preparadas y exista el GO condicionado. #143 A2 se mantiene como requisito de habilitar clasificación ADC, sin impedir la comparación mínima MLII ni el Replay visual con expected=null. La aceptación final de #142 continúa pendiente y no se deduce de las dos comprobaciones manuales.
+
+### 19.5 Verificaciones finales y niveles de evidencia
+
+| Batería sobre el árbol final | Resultado efectivo |
+| --- | --- |
+| Frontend completo | **295 PASS**, cero fail/skip; incluye caducidad, fuentes, modos/seek y respuestas tardías. |
+| Backend artificial | **116 PASS**: 7 capturas, 11 coordinador, 1 HTTP, 50 executor, 12 permisos y 35 servicio; presupuesto/STOP incluidos. |
+| Python artificial, módulos separados | **83 PASS**: 34 adaptador, 6 puente #141, 9 puente web, 22 worker y 12 entradas. |
+| Chrome, geometría nueva | **18 PASS**, con mediciones antes/después; viewport aproximado, no zoom nativo. |
+| Chrome, regresiones afectadas | **50 PASS**: 3 snapshots negativos tardíos, 8 equivalencia con pesos fabricados, 17 recorrido, 12 UX y 10 jerarquía. |
+| Lint, build, whitespace | PASS; sin dependencias nuevas. |
+| Lectura real delimitada | Cuatro parejas de entradas exactas y cuatro tensores esperados fijados, sin modelo. No se presenta como equivalencia de predicciones. |
+| FCN entrenada / aceptación final | **NOT_PERFORMED / PENDING**, respectivamente. |
+
+Son 494 tests CPU distintos y 68 escenarios de navegador de esta ronda, no acumulaciones de rondas previas. Se separan: planificadores/fixtures CPU; snapshots negativos de HTTP; aplicación/servidor/worker productivos con datos y pesos fabricados; lectura real sin FCN; C entrenada no ejecutada; y observaciones manuales del autor. La equivalencia artificial conservó cuatro parejas y ocho rutas, seguida de STOP deliberado por su prueba adversa; no acredita la campaña real.
+
+Comandos: `npm --prefix frontend test`, `npm --prefix frontend run lint`, `npm --prefix frontend run build`; cada `backend/test/*.test.js` mediante `node --test` en proceso aislado; los cinco módulos Python anteriores mediante `.venv-ritmos/bin/python -m unittest discover -s ml/tests -p '<archivo>.py' -v` en procesos separados y solo fixtures. Se conservaron el fallo inicial del intérprete del sistema sin NumPy y el primer evento Enter incompleto del guion Chrome; se corrigieron el intérprete y el guion, sin relajar expectativas del producto. La comparación al 100 % detectó la diferencia subpíxel declarada, no se ocultó como igualdad exacta.
+
+Entorno: Node22.23.4, npm10.9.9, Python3.12.3, NumPy2.4.4, Torch2.10.0+cu128 utilizado solo CPU, Vite8.1.3 y Chrome156.0.8078.47. Chrome usó servidores productivos aislados 4116/5186 y perfil temporal, sin biblioteca personal ni MQTT; solo sus procesos se detuvieron. No se presenta esa prueba como sesión manual del autor en los puertos habituales.
+
+### 19.6 Matriz final de DoD y entrega propuesta
+
+Fuente de contraste: prosa original de #142 facilitada en el contexto y copia local `08_S10-08.md` marcada NO_PUBLICADA, junto con el encargo vigente. No se afirma una verificación remota de GitHub. Los controles siguientes son un desglose de obligaciones, no una nueva enumeración literal.
+
+| Obligación | Implementado / ejecutado / verificado | Pendiente |
+| --- | --- | --- |
+| Frontera mínima y preparación/modelo con versión/hash | Servicio integrado al backend; carga explícita y artefacto original fijado. Fixtures y worker artificial comprobados. | Activación/carga de FCN real bajo gates. |
+| Dos Replay adaptador → consumidor → servicio → interfaz | Referencia y Capturas/CSV operativos con fixtures, parser, identidades, errores y controles E2E. Lectura real 100/203 circunscrita al permiso. | No se atribuye clasificación ADC; #143 A2 sigue independiente. |
+| X sin etiquetas/grupo/rutas como features | Proyección y preparación verificadas; anotaciones sidecar, expected=null sin referencia. | No se afirma acierto diagnóstico de capturas. |
+| Pausa, seek, velocidades, lotes, fuentes/modelos, respuestas tardías, cola/errores | Regresiones CPU/Chrome vigentes; observaciones del autor sobre lista y modos registradas por separado. | Solo revisión nativa focalizada del layout corregido. |
+| Cabecera accesible sin solapamiento observado | Regla mínima y 18 casos de geometría, teclado y scrollbar única. | Zoom nativo posterior a la corrección: verificación del autor, sin repetir #141. |
+| Fase C: mismas entradas, tolerancias predeclaradas y equivalencia offline/web | Cuatro entradas y tensores esperados preparados; comparación artificial probada. | D01/D02; materialización bajo GO condicionado y cuatro parejas de predicciones FCN reales. No es PASS científico. |
+| Revisar I/O #125 y autorización/identidad/integridad | Lectura física adicional acreditada por permiso específico vigente; no EOF ficticio ni tick7200 en X. | Revalidar vigencia antes de ejecutar; renovar solo si caduca. |
+| Evidencias, demo técnica, costes y límites de disponibilidad | Fuentes/tests/hashes, logs persistentes, ficha y paquete; costes artificiales separados. | Costes reales C NOT_MEASURED y evidencia de ejecución. |
+| Contrastar requisitos y distinguir ingeniería, ejecución y validación | Esta matriz y procedencias separadas. | Revisión/aceptación final expresa del autor. |
+| Identificar fuentes/versiones/límites, excluir datos privados y no marcar Done sin DoD | Inventarios/diff/paquete saneado; ledger/modelos/datos intactos. | Publicación e integración posteriores autorizadas. |
+
+Estado global: **PARTIAL / BLOCKED_PENDING_AUTHOR_DECISIONS**. No queda una corrección de implementación demostrada pendiente; sí C real, dos decisiones acreditables, revisión nativa del layout y aceptación final. No se declara READY_FOR_AUTHOR_ACCEPTANCE integral ni cierre de #142.
+
+Cambios incrementales de esta intervención: `frontend/src/styles/app.css`, el nuevo `frontend/scripts/checkIssue142HeaderLayoutBrowser.mjs` y este informe. La entrega anterior permanece conservada. Ledger: 66 eventos, cero activos, SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`; modelos, datos, recetas, split, autorizaciones, #139 y fuentes runtime sin cambios. Sin staging, commit, push, PR, merge, cierre o actualización de Projects.
+
+Resumen/inventario, diff incremental, comandos/logs, ficha única, preregistro propuesto y paquete de revisión quedan persistentemente en `private/issue142/closure-20261026T234502Z/`, comprobado como ignorado. Paquete saneado `Issue142_Cierre_Funcional_Revision.zip`: fuentes finales y evidencia técnica, sin ECG, pesos, permisos operativos, estados de campaña, credenciales ni otros archivos pesados. No depende de conservar `/tmp`.
+
+Arranque habitual desde la raíz, en terminales separadas: `cd backend && npm start` y `cd frontend && npm run dev`; web `http://localhost:5173`, API4000. Recargar el frontend para ensayar la cabecera corregida; lista y modos ya están acreditados y no se solicitan otra vez.
+
+Se conservan **10 h previstas** y horas reales **NO_REPORTADAS**. No se modifica Estimate ni el corte del Sprint10 del 25/10. Tras decisiones y recursos disponibles, la activación/C/revisión documental podría requerir aproximadamente 1–2 h humanas si no aparece un defecto nuevo; es estimación de trabajo pendiente, no horas realizadas ni duración medida del modelo. La espera académica no tiene una estimación acreditada y queda fuera.
+
+Propuesta de commit: `feat(web): integrar Replay y preparar equivalencia FCN (#142)`.
+
+Propuesta de PR **Draft**, destino **develop**. Título: `feat(web): integrar Replay y preparar equivalencia FCN (#142)`.
+
+> Integra los dos Replay con el consumidor #141 y el servicio existente, con resultados alineados, referencias separadas y abstención ADC. Corrige contexto/caducidad, respuestas de comparación obsoletas y el solapamiento de cabecera al ocupar varias filas; conserva la distribución señal/pulso y los controles actuales.
+>
+> Verificación: 295 tests frontend, 116 backend y 83 Python PASS; 68 escenarios Chrome PASS, con datos/pesos fabricados y geometría por viewport. Las observaciones manuales del autor de lista y modos se registran por separado. El fallo previo de zoom nativo al 200 % queda documentado; la corrección pasa geometría automatizada y requiere revisión nativa posterior focalizada.
+>
+> Se preparan cuatro casos reales 100/train y203/validation bajo permiso de lectura, con IDs/hashes y normalizador original, sin cargar FCN ni ejecutar forwards reales. C sigue NOT_PERFORMED y la DoD PARTIAL/BLOCKED_PENDING_AUTHOR_DECISIONS: falta aceptar manifiesto/política y acreditar aplicabilidad académica de #122, antes de activar el GO condicionado existente. No se altera el diferimiento ya decidido ni se amplía el cupo de ocho forwards totales.
+>
+> Ledger/modelos/datos originales intactos. Evidencias sensibles excluidas; test reservado cerrado. Preparada como Draft, sin solicitar merge ni cierre.
+>
+> Refs #142
+
+## 20. Aceptación delimitada D01 y resolución documental D02 — 27/10/2026
+
+### 20.1 Procedencia y resultado de D01
+
+Fuente: mensaje expreso del autor en la conversación activa del 27/10/2026. Acepta los objetos exactos de la ficha de §19 exclusivamente para la integración experimental de #142, reconoce adversos y limitaciones y no declara FCN modelo definitivo del TFG ni impide otras versiones. La hora del mensaje no está acreditada; la constancia y el sondeo se registraron a las **10:48:49 Europe/Madrid**. No se atribuye esta decisión a Roberto ni a una consulta remota de GitHub.
+
+Los cuatro hashes se recalcularon mediante los mismos algoritmos de §19.4 y coinciden; se contrastaron también selección, receta, preparación y geometría temporal:
+
+| Objeto aceptado | SHA-256 verificado |
+| --- | --- |
+| Documento #139, incluido §22 | `e8f4a91b2fe8561a80587d1a8f41d57bdd9540c89da9d4f6501b2a0a23f57700` |
+| JSON literal de #139 §22, UTF-8 entre fences sin salto final | `2176728a4501ae192c393558e4a37c6968a522299d7317879881ef03935f8322` |
+| Documento de política temporal | `bc201207cdeb38db8d7b6edd03cda34a34a475f097d8a0cb689871132ae9bd5c` |
+| Objeto canónico `rhythm_nonoverlap_10s/1.0.0` | `00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731` |
+
+**H142-D01-MANIFEST-POLICY: PASS.** Constancia documental externa privada `private/issue142/decision-20261027T094229Z/d01-author-record.json`, SHA-256 `70311b6d6ab68665ba6fe37cb07ac0cd4882628e6b75ad55bc8c7bbe8b83844b`. Registra el texto y su alcance; no es un manifiesto operativo aprobado ni permite omitir D02. No se cambian los `approved=false`, FREEZE_BLOCKED y estados históricos de los objetos aceptados. La ficha anterior se conserva como antecedente; D01 ya no se solicita de nuevo.
+
+Se conserva FCN seed42/época14, NO_REFIT_THIS_VERSION, preparación original y política de 10 s no solapados. Los resultados adversos de §19.4 siguen vigentes, incluyendo 0/9 AFIB en 217 y 0/2 en 222 en los controles correspondientes. Esta aceptación no habilita A0/ADC ni demuestra eficacia clínica.
+
+### 20.2 D02: compromiso de tutoría, afectación y resolución propuesta
+
+La fuente de la tutoría es la [adenda post-tutoría del 06/10](decisiones_post_tutoria_2026-10-06.md), transmitida por el autor, contrastada con su aclaración actual; no una nueva aprobación académica firmada o una transcripción remota verificada. Su §E.7, líneas 159–163, exige comparar uno o dos métodos existentes con una aportación propia bajo condiciones controladas. **No exige superar los baselines ni inventar una arquitectura.** La aportación puede residir en preparación, calidad, representación, modelo o decisión temporal.
+
+La documentación permite separar cuatro hechos:
+
+1. [#105 §7](../ml/issue_105_metodos_publicados_comparacion_propia.md), línea 150, y `own_pipeline` de [la configuración congelada](../../ml/configs/rhythm_v1/comparacion_publicada_v1.json), líneas 395–412, concretaron la pregunta propia en el valor incremental de RR automático/G1 frente a G2. No es una exigencia literal de Roberto de utilizar RF-G1G2, sino la concreción posterior elegida para ese compromiso.
+2. #105, línea 160, prevé suspender G1 y continuar sin RR si falla el gate. [#121](../ml/issue_121_xqrs_viabilidad_rr.md) aporta ese resultado negativo de calidad. El diferimiento ya aceptado en [#139 §20](../ml/issue_139_finalistas_estabilidad_freeze.md) es defendible, sin repetir QRS o un fit y sin demostrar inutilidad general de RR ni superioridad de G2.
+3. Existe comparación RF-G2/FCN y otras redes sobre los mismos 1.154 IDs de validation, split y métricas: [#138 §18.2](../ml/issue_138_andreotti_resnet_ritmos.md), líneas 492–510. Los resultados adversos no la invalidan. G2 forma parte del pipeline documentado; no se afirma que carezca de aportación de ingeniería. Esa comparación **no aísla el efecto incremental G1**, como precisa el mismo informe en la línea 570.
+4. No se localiza una decisión posterior que establezca que G2, el estudio negativo QRS y las comparaciones existentes bastan como aportación propia para el compromiso general. [#135 §5](../sprint/issue_135_alcance_recursos_sprint10.md), líneas 106/111, prevé revisión con Roberto cuando se afecten objetivos o compromisos; no impone aprobación del tutor para cualquier integración. Aceptar la DoD de una issue mediante fallo documentado no equivale a esa resolución académica.
+
+**Dictamen: D02_PENDING_ACADEMIC_SCOPE_RESOLUTION.** El diferimiento afecta a la realización de la comparación propia planificada en #105, aunque no incumple una condición de superioridad inexistente. No se acredita `NOT_APPLICABLE` ni `REQUIREMENT_SATISFIED`; tampoco se inventa una obligación universal de obtener otro correo. La aclaración del autor sobre la ausencia de superioridad exigida se incorpora, pero no se convierte en aceptación de una contribución sustitutiva.
+
+**Resolución mínima propuesta, todavía no aprobada:** conservar #122 NOT_PERFORMED/BLOCKED y su pregunta incremental sin responder; presentar como evidencia efectivamente obtenida el estudio negativo de calidad/QRS y la comparación del pipeline G2 con FCN/TCN en condiciones comunes. Determinar expresamente si esa aportación existente satisface el compromiso general. Si supone revisar la concreción acordada, obtener y conservar la revisión académica pertinente. Es una resolución de alcance/afirmaciones, no una propuesta de entrenar de nuevo, cambiar recetas o seleccionar resultados favorables. Si no se acepta esa suficiencia, el objetivo permanece pendiente; no se declara satisfecho para habilitar C.
+
+Texto de consulta preparado, **no enviado**:
+
+> El compromiso era comparar una o dos referencias con la aportación propia en el mismo dataset, partición y métricas, sin exigir superioridad. Están documentadas las comparaciones RF-G2/FCN/TCN y el estudio negativo del gate QRS; G1 quedó suspendido conforme al protocolo y RF-G1G2 no se ejecutó. La pregunta sobre el valor incremental RR sigue sin respuesta. ¿Es suficiente como aportación propia para esta versión el pipeline G2 con esas comparaciones y el estudio de calidad, o debe mantenerse pendiente ese compromiso? No se propone repetir experimentos ni ocultar el diferimiento.
+
+El análisis independiente y sus ocho fuentes con líneas/hashes están en `private/issue142/decision-20261027T094229Z/d02-independent.md` y `.json`, complementados por `d02-complement.md`. Ante la pregunta sobre una decisión posterior que reconociese la suficiencia de la contribución existente, el autor respondió expresamente en esta intervención: **«No existe; deja preparada la consulta de alcance»**. Se conserva esa confirmación y la consulta lista para copiar en `consulta-alcance.md`, sin enviarla ni atribuir una aprobación académica. La única decisión documental no acreditada es ahora D02; no se repiten la aceptación D01 ni el diferimiento de #122.
+
+### 20.3 Estado operativo y resultado de C
+
+Revalidación de solo lectura mediante los validadores productivos: ledger **66 eventos, cero intentos activos**, cadena/protocolo/presupuesto PASS, SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`. Saldo usado: 17/36 ajustes pre-freeze, 8/9 screenings, 7/11 smokes y 1/2 configuraciones QRS; sin consumo adicional. No se confunde ese ledger con el contador propio de C.
+
+Los 18 archivos protegidos del inventario previo siguen idénticos por hash: manifiestos/política, split, entradas 100/203, checkpoint/transform/configuración, ledger y permiso. Las ocho fuentes runtime conservan el mapa canónico `e554f7d61765a08110121ab98e8b194a4f1f5c8cfca0e10c3b36d3183bea9b2a`. No se interpretaron amplitudes, cargaron modelos ni ejecutaron inferencias en esta intervención.
+
+El permiso de lectura pasó el validador productivo a las 10:48:49 Madrid, SHA-256 `f88f18287dc7b3e59e65f4dc559e32105144f61b8fd77368bd13458d19ad23ea`, aprobado/no revocado, vigente hasta **27/10/2026 18:54:06Z = 19:54:06 Madrid**. No está caducado en ese sondeo y no se renovó. Si caduca antes de la futura ejecución, se solicitará renovación delimitada y no se creará automáticamente.
+
+RAM disponible observada: **4,112 GiB**; 16 CPU lógicas detectadas para el plan de cuatro hilos. Sondeo temporal, no garantía futura. C está diseñada CPU/FP32/batch1 y no requiere inicializar CUDA. La exclusión efectiva y los recursos se deberán comprobar inmediatamente antes de activar, no se declaran adquiridos mediante este informe.
+
+Se mantiene el preregistro propuesto de §19.3, SHA-256 `d4d5c33054b60c2cac73a4cfa2d326992d3239e8e47d98da7b9f015c2771a5c7`, sin modificarlo ni aprobarlo retrospectivamente. La secuencia operativa completa y formatos de validación están preparados en `private/issue142/decision-20261027T094229Z/operational-review.md`. No se crea aún manifiesto/autorización operativa: el GO anterior sigue condicionado a D02 y gates.
+
+**Resultado C: NOT_PERFORMED / BLOCKED_PENDING_D02_RESOLUTION**, cero cargas y cero forwards nuevos. No es FAILED ni una discrepancia de equivalencia observada: no hubo campaña. El estado real canónico sigue sin materializar, contador observado `null / NOT_MATERIALIZED`; no se inventa un cero persistido. Identidad estable `issue142-real-c142-fcn42-epoch14-v1`, cuatro ventanas ya fijadas y máximo ocho forwards totales, sin warmups, retries o cambio de ID. No se ha consumido su cupo ni creado una reserva.
+
+Una vez acreditada D02 y los gates, la secuencia autorizada es preparación explícita → carga original → cuatro forwards offline independientes → reproducción productiva en App de 100 y 203, dos forwards por registro. Se exigen cuatro parejas PASS, entradas/tensores/identidades coincidentes y diferencias de logits/puntuaciones exactamente cero (`atol=rtol=0`). Primer fallo o consumo incierto: STOP y conservar todas las evidencias, sin repetir. No se ejecuta el guion artificial contra esta campaña: contiene un STOP adverso deliberado. Ningún resultado de estas cuatro ventanas se presentará como test o estimación de rendimiento general.
+
+### 20.4 DoD y pasos para la aceptación final
+
+| Obligación / gate | Estado acreditado | Pendiente concreto |
+| --- | --- | --- |
+| Servicio, consumidor y dos Replay en la aplicación habitual | PASS de ingeniería y fixtures/Chrome históricos, con las procedencias de §19.5; no cambia código ni web | La compatibilidad ADC sigue separada en #143; no se atribuye clasificación real a capturas |
+| Artefacto y política exactos aceptados para #142 (D01) | **PASS**, decisión expresa y cuatro hashes idénticos | Ninguna repetición de esta aceptación |
+| Relación con el compromiso de aportación propia (D02) | **BLOCKED**, afectación documentada; no es un problema de superar baselines | Determinación de suficiencia académica de la contribución existente y su evidencia pertinente |
+| Preregistro, cuatro ventanas, tolerancias y cupo | PREPARED, entradas fijadas antes de salidas | Materialización operativa solo al satisfacer D02 y gates; mismo ID y máximo ocho total |
+| Lectura delimitada e integridad | PASS en el sondeo; ledger, artefactos y runtime intactos | Revalidación inmediata; renovación únicamente si vence el permiso |
+| Equivalencia con FCN entrenada offline/web | **NOT_PERFORMED** | Ejecutar y conservar C; cuatro parejas PASS o registrar fallo/STOP |
+| Costes observados del trayecto real de C | **NOT_MEASURED** | Persistir los tiempos efectivamente expuestos por ese recorrido; sin sustituirlos por benchmarks históricos |
+| Cabecera corregida al 200 % | PASS geométrico histórico; revisión nativa posterior pendiente | Única comprobación manual visual focalizada del autor, ambos temas; no repetir lista o modos ya acreditados |
+| DoD integral y entrega | **PARTIAL** | Revisar las evidencias finales y aceptación expresa del autor; publicación/integración posteriores por separado |
+
+Pasos exactos: **(1)** resolver documentalmente la única cuestión D02 anterior con procedencia verificable, conservando el diferimiento y la pregunta sin responder; **(2)** revalidar vigencia/recursos/concurrencia e identidades, materializar el GO condicionado existente y ejecutar C dentro del cupo; **(3)** registrar la revisión nativa del layout corregido que falta; **(4)** contrastar la matriz y aceptar expresamente la entrega final y sus limitaciones. No se solicita otro GO genérico ni se concede aceptación por el autor. La publicación, PR y cierre administrativo requerirán su encargo posterior.
+
+Solo se actualizan la cabecera y esta adenda del informe versionable; las secciones 1–19 se conservan literalmente. Se reutilizan las pruebas históricas de §19.5 porque sus fuentes no cambiaron; no se ejecutan pruebas, modelos, entrenamiento, CUDA, benchmark ni test. Se conserva el diseño de la web, el alcance experimental, todos los adversos, permisos y ledger. Rama/HEAD e índice permanecen sin cambios; sin staging, commit, push, PR, merge ni cierre. Evidencia y ficha actualizada: `private/issue142/decision-20261027T094229Z/`; el paquete de revisión de §19 conserva su identidad anterior y no se presenta como paquete actualizado de esta adenda.
+
+## 21. Separación de autoridad aprobada e ingeniería verificada — 27/10/2026
+
+### 21.1 Decisión y límites
+
+El autor aprueba expresamente la opción B del dictamen privado de separación D02/C y autoriza implementar y verificar la ingeniería con fixtures. La decisión es prospectiva y exclusiva de la equivalencia informática delimitada; no aprueba el freeze global ni acepta cumplido el compromiso académico. **No autoriza todavía nuevas amplitudes, carga de pesos entrenados o inferencias reales.**
+
+Constancia privada `private/issue142/real-c142-v1/technical-scope-decision.json`, SHA-256 `5ba4358ed4f20dfbee094b71e87bb46b3f7418cc90b9798712f222c509455bf6`, permisos 0600. Su aprobación corresponde al alcance de ingeniería: `execution_authorized=false`, `allows_scientific_promotion=false`. Mantiene D02 PENDING_ACADEMIC_SCOPE_RESOLUTION, #139 FREEZE_BLOCKED, #122 NOT_PERFORMED/BLOCKED e investigación incremental RR pendiente. La consulta académica permanece preparada y no enviada. D01 y sus objetos exactos se reutilizan; no se vuelve a aceptar ni se representa como freeze_decision=APPROVED.
+
+### 21.2 Implementación mínima
+
+Se añade `authority_profile=engineering_equivalence/1.0.0` junto a la vía histórica `scientific_freeze/1.0.0`, que conserva sus exigencias. La ausencia del discriminador sigue la vía histórica; un perfil desconocido o una mezcla de autoridades se rechaza. No existe un fallback que omita D02 para conseguir autorización. La vía técnica exige constancia de alcance, D01 y documentos/objetos exactos, selección original, propuesta de entradas y un permiso operativo independiente vigente, vinculado a la campaña única. Sin ese permiso, la constancia sola no habilita el modelo.
+
+Cambios productivos limitados a `backend/src/research/fcnExecutor.js` y `ml/src/rhythm/web_fcn_worker.py`: separación de finalidad y comprobaciones comunes de identidad conservadas, con validación anterior a pesos/Torch. Se comprueban permisos privados, hashes, cuatro bindings, tipos, fechas UTC y caducidad, estado académico pendiente explícito y prohibición de promoción. Los snapshots Node identifican la finalidad admitida y distinguen `scientific_promotion=false` de aprobación científica. Se conservan exclusión, claims, máximo ocho, caché verificada y STOP. No se modifican modelo, transformador, receta, datos, split, tiempos ECG, frontend o estilos.
+
+### 21.3 Pruebas efectivamente ejecutadas
+
+| Módulo / recorrido artificial | Resultado final |
+| --- | --- |
+| Executor Node, históricos y nuevos controles | 131 PASS |
+| Worker Python, pesos fabricados CPU | 49 PASS |
+| Paridad de permisos Node/Python, sin Torch/pesos/datos | 61 PASS reportados: 60 casos compartidos y su contenedor |
+| Coordinador | 11 PASS |
+| HTTP de equivalencia, fixtures/pesos fabricados | 1 PASS |
+| Servicio y restricciones de fuentes | 35 PASS |
+| Entradas offline/adapter con fixtures | 12 PASS |
+
+Son **300 tests reportados PASS**, cero fallos/omisiones en las ejecuciones finales. No se suman rondas repetidas ni se presenta como nueva la batería previa de frontend/Chrome. Las pruebas cubren las dos vías de autoridad, rechazo de promoción y dispensas, permisos, identidad, integridad, duplicados JSON, caducidad y fechas inválidas, concurrencia, STOP y cupo sin novena operación. El corpus de paridad usa los mismos archivos de metadatos fabricados en ambas implementaciones y comprueba que no se importa Torch; no constituye prueba exhaustiva de todo JSON posible. La ejecución inicial Node encontró una restricción EPERM del sandbox al crear el subproceso de tests; la repetición autorizada pasó. Logs y primera salida conservados en la evidencia privada.
+
+Los ficheros de control se generarán con enteros explícitos para ticks, dimensiones y contadores, como las entradas ya fijadas. Python distingue tipos numéricos JSON que JavaScript normaliza al parsear; se revalidarán los controles operativos en ambos lenguajes antes de cargar/reservar. No se extrapola la paridad de estos 60 casos a cualquier codificación no prevista. La revisión independiente estática final no encontró un defecto material para el alcance aprobado.
+
+### 21.4 Identidades y preparación del GO
+
+Nuevo mapa runtime de ocho fuentes: `9d82ae7bf5db591c4677e258e684bc0a36c9e7ec4f14d9761b3f6823e62ce55b`. El anterior `e554f7d6…` y el preregistro propuesto científico `d4d5c330…` se conservan como antecedentes. Solo cambia la ingeniería de autoridad; no se presenta el runtime nuevo como identidad histórica del entrenamiento #123.
+
+Revisión privada propuesta `private/issue142/technical-authority-20261027T103803Z/preregistration-next-proposed.json`, SHA-256 `6e62ad7ea9337fa0cf93be9a6e690a4844a579435e7fc4fa4753ad0b7f8d86b8`, PREPARED_NOT_APPROVED / approved=false. Conserva las cuatro ventanas, window_id, hashes X/tensor, modelo, receta y tolerancias, e incorpora el runtime y la decisión prospectivos. La constancia técnica sigue enlazada a la propuesta original para fijar las entradas; no la convierte en permiso. No se crean manifiesto, GO o configuración operativa real ni directorio de consumo.
+
+Ficha concreta de autorización pendiente y secuencia oficial: `private/issue142/technical-authority-20261027T103803Z/GO_C_REAL_PROPUESTO.md`. Conserva ID `issue142-real-c142-fcn42-epoch14-v1`, cuatro ventanas de 100/train y 203/validation, offline+App, máximo ocho total, CPU/FP32/batch1/cuatro hilos, atol=rtol=0, sin calentamientos/retries/refit. Prevé revalidar identidades, lectura, recursos y consumo, cargar explícitamente, ejecutar cuatro offline y cuatro web, y detener ante la primera discrepancia sin repetir. No es un GO concedido. El permiso de lectura existente vence 27/10/2026 a las 19:54:06 Madrid; no se renovó ni se utilizó para nuevas amplitudes en esta intervención. Si vence antes del futuro GO/ejecución, solicitar renovación delimitada; no crearla automáticamente.
+
+### 21.5 DoD y conservación
+
+| Control | Estado actual |
+| --- | --- |
+| D01 y admisión técnica de alcance | Aceptadas y fijadas por hashes; no aprobación global |
+| Separación mínima y fixtures | PASS de ingeniería; revisión independiente sin defecto material encontrado |
+| GO operativo, carga y equivalencia FCN real | PENDING / NOT_PERFORMED; cero cargas/forwards reales nuevos |
+| Costes reales de C | NOT_MEASURED |
+| D02, freeze #139 y pregunta #122 | Pendientes expresamente; ya no se declaran resueltos para admitir ingeniería técnica |
+| DoD integral #142 | PARTIAL, pendiente de C, evidencias y revisión/aceptación final del autor |
+
+La cabecera corregida sin solapamiento en la vista mostrada se registra como observación del autor aportada en el encargo de separación, no como prueba nueva de Codex ni acreditación de zoom nativo 200 % en ambos temas. No se solicita repetir lista/modos ni se reabre UI. La posibilidad de investigar una versión futura mejor se conserva: esta admisión solo fija el artefacto de esta comprobación.
+
+Ledger histórico intacto: 66 eventos/cero activos, SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`. El estado real de C permanece ausente: contador null/NOT_MATERIALIZED; cero operaciones añadidas no equivale a un contador persistido cero. No se leyeron pesos entrenados/amplitudes ni se modificaron autorizaciones históricas, modelos, experimentos o adversos. Solo se registra una constancia nueva de alcance no ejecutable.
+
+Esta intervención conserva íntegramente las secciones 1–20; cambia cabecera y añade esta sección. Cambios versionables incrementales: dos fuentes, sus dos módulos de pruebas, un módulo nuevo de paridad y este informe. Evidencia, diffs e inventario en `private/issue142/technical-authority-20261027T103803Z/`, ignorados. Sin staging, commit, push, PR, merge ni cierre; no se modifica el calendario o atribuyen horas reales.
+
+## 22. GO operativo y equivalencia real delimitada — 27/10/2026
+### 22.1 Autoridad, gates y ejecución única
+
+El autor concede el GO expreso condicionado mediante `Prompt_Codex_Issue142_GO_Operativo_Final_Fase_C.md`, conservado privadamente con SHA-256 `75f9053f717e55ac3f1e3853b56a76fadc11d788e8fcb4b5cceb321d03e4d91f`. Se aplica exclusivamente a `issue142-real-c142-fcn42-epoch14-v1`, perfil `engineering_equivalence/1.0.0`. No sustituye D02, no acepta el freeze global y no cambia los objetos D01 ni su alcance.
+
+Antes de materializar se contrastaron los 31 archivos de trabajo, rama `feat/issue-142-inferencia-replay-dos-fuentes`, HEAD `c6f875767cdbcd0db8b0f0c98677fed3b93b9506`, índice vacío, ocho fuentes runtime, documentos/objetos D01, recibo técnico, propuestas y artefactos originales. Todos los hashes coincidieron. Node y Python validaron después los controles operativos reales antes de importar Torch o cargar pesos. Se reutilizaron las 300 pruebas de ingeniería PASS de §21, sin repetirlas ni modificar sus fuentes.
+
+El permiso de lectura existente, SHA-256 `f88f18287dc7b3e59e65f4dc559e32105144f61b8fd77368bd13458d19ad23ea`, pasó el validador productivo para 100/train y 203/validation; permanecía vigente hasta **27/10/2026 18:54:06Z = 19:54:06 Madrid**. No se renovó. Solo se abrió el alcance de desarrollo aprobado: originales/arrays de esos dos registros y metadatos/anotaciones de desarrollo permitidos, sin test ni capturas personales. La preparación transporta 7.201 muestras por registro, de las que 7.200 son visibles/clasificables; tick 7200 es exclusivamente contexto causal, fuera de X y del trazado.
+
+No existían directorio/estado canónicos ni alias de consumo real antes de esta materialización; no se interpretó esa ausencia como un contador previamente persistido. Se verificaron cero intentos científicos activos y ausencia de campañas/worker FCN competidores. Se adquirió `flock(LOCK_EX|LOCK_NB)` sobre el mutex compartido `ml/reports/rhythm_v1/sprint09/.campaign.lock`, abierto existente sin truncar/escribir; se mantuvo durante toda la ejecución y se liberó al terminar. Es exclusión cooperativa con los runners que usan ese mutex, no un bloqueo de cualquier proceso externo arbitrario.
+
+Se utilizaron los mismos backend/frontend productivos y Chrome automatizado con perfil temporal, en puertos 4116/5186/CDP9456, manteniendo intactos los servicios habituales del autor. Backend con `ECG_REPLAY_READ_REVIEW=true`, sin MQTT/biblioteca personal y sin modo artificial `ECG_ISOLATED_TEST`. Desde la App se pulsó preparar comparación real → cargar explícitamente → cuatro operaciones offline → cargar/reproducir caso100 → cargar/reproducir caso203. La vía web recorrió App → Replay → ingestión/consumidor #141 → cliente HTTP → servicio → worker FCN. No se sustituyó por peticiones etiquetadas como web ni se inyectaron respuestas.
+
+El driver se ejecutó una sola vez: **12:02:39.526–12:03:05.316Z (13:02:39–13:03:05 Madrid)**. Preparar y cargar produjeron cero forwards; los cuatro siguientes fueron offline y los cuatro últimos web, cada uno con reserva/claim irreversible. Los seis controles positivos del recorrido real terminaron PASS; no son una nueva batería unitaria ni ocho entrenamientos. Sin reintentos, calentamientos, reinicio, reanudación, cambio de ID, segunda carga explícita o selección por resultados. Los servicios temporales y el worker se cerraron después del estado terminal conservado; no se altera el estado al cerrar procesos.
+
+### 22.2 Identidades operativas y entradas
+
+FCN `fcn-wang-seed42` / `issue123_fcn_screening_01`, seed42, checkpoint original época14, normalizador original, `NO_REFIT_THIS_VERSION`; CPU/FP32/batch1, cuatro hilos intraoperación, interop1, evaluación con BN inmutable y sin gradientes. No se entrenó ni cambió la receta.
+
+| Objeto | SHA-256 verificado |
+| --- | --- |
+| Runtime canónico de ocho fuentes | `9d82ae7bf5db591c4677e258e684bc0a36c9e7ec4f14d9761b3f6823e62ce55b` |
+| Constancia técnica de alcance | `5ba4358ed4f20dfbee094b71e87bb46b3f7418cc90b9798712f222c509455bf6` |
+| Propuesta previa aceptada por este GO | `6e62ad7ea9337fa0cf93be9a6e690a4844a579435e7fc4fa4753ad0b7f8d86b8` |
+| Checkpoint original | `ec14c35675bf5ebd5200d21bdc93820a1e3b1f28b2a557a86f867bdd431cfff5` |
+| Transformador original | `57fb8b4f120fe290ddb1f3198dd875ed2960c7d9862780c2d8cb2c2b710fb4d4` |
+| Configuración ejecutada original | `860668abf62374acaf857366ee8658decdb2193c390f9841cdb7e61a0de91ef2` |
+| Receta científica FCN | `e52b2db1ac22d59203ba50a2ea3da7287870d2f0a80c668a4c2550dc0325d241` |
+| Manifiesto operativo privado | `9b96504ca2e4a628e4c7647fc42ab0cd907598914ae39930723f63b528c480b6` |
+| GO operativo privado | `dcf421dc0cae90725f5c7a77c3131a7d298c172356f322859c48c00da835fa57` |
+| Configuración privada del ejecutor | `52f459ad5809ee9c4991190794d98b3863c7ae5b6f4dacf6d4e21faa6b3a7840` |
+| Preregistro operativo privado | `5326f6772a917e624b64dc4079382621d2bc07a30668fd678a73cced86afb978` |
+
+Los objetos operativos se crearon prospectivamente a las 12:00:57.450873Z, en `private/issue142/real-c142-v1/`, con archivos0600 y directorio0700; vencimiento igual al permiso de lectura. Las propuestas históricas permanecen literalmente `approved=false`; el recibo de alcance sigue `execution_authorized=false`, porque es el permiso operativo independiente el que autoriza la ejecución. No hay `freeze_decision=APPROVED` en la vía técnica.
+
+Las identidades de entrada completas, window_id, reloj, época original y procedencia constan en el preregistro y en los cuatro requests web privados. Soporte semiabierto, MLII/mV/360Hz, preparación original global aprendida en train; Xfloat64 LE `(1,3600,1)` y tensorfloat32 de la misma forma:
+
+| Registro/split e intervalo | SHA-256 X original | SHA-256 tensor preparado |
+| --- | --- | --- |
+| 100/train `[0,3600)` | `23bfeaa0b84e587592b9df29471343d99737605a25bc31dbd6d7c6c25435f570` | `611b6b21255898d6aea4dad6b77dc0d6767ac6acb7a65e7497dc3c76a37d1a54` |
+| 100/train `[3600,7200)` | `8f09e5e0c0c219863c8738dd922b1f78580b287f10c60116d9ba1fa12648bd17` | `151f15efe671ed2026d2a0d3c0bde2ff4e5a18135e119bd93837140d1362d359` |
+| 203/validation `[0,3600)` | `5737f80efdd2b2d6f56e5b32f623daf330f491dbf2c650018ad1a264f97779a7` | `a1a612d67ec02a513cf9f55d36785d2280b67468ad526479afef78302c954f8f` |
+| 203/validation `[3600,7200)` | `9e42cf1358996479527fd3eed8873672ab5933b5ac6913fbdde66949b61c8a01` | `e7e3c4f3d75ac476073acca432b68c19ede2e2850d94c8ae0cb6e90b0013b23f` |
+
+Ticks e índices originales son 0..3599 para el primer intervalo, SHA-256 `98f285ccf8da3cb7ba1acc3d5d03444e5cea23ece218b836656dbbfc84f3fa39`, y3600..7199 para el segundo, SHA-256 `195b2076b83bbdc3b67899df3b4a336c76a18e40347a88d1f46be4b90024ad64`, enteros64LE. La paridad incluye soporte, IDs, reloj/época, procedencia, política temporal, modelo, preparación, X y tensor. No se cambian timestamps, etiquetas o amplitudes para forzar igualdad.
+
+### 22.3 Resultados reales y adversos conservados
+
+**Resultado terminal: COMPLETED/PASS de equivalencia técnica**, ocho consumos persistidos, cuatro offline + cuatro web, cuatro parejas PASS, `atol=rtol=0`. Los valores siguientes son los mismos en ambas vías; orden `[N,AFIB]`, sin redondeo usado para aceptar la igualdad:
+
+| Registro e intervalo | Clase offline/web | Scores `[N,AFIB]` | Logits `[N,AFIB]` | Diferencias máximas scores/logits | Pareja |
+| --- | --- | --- | --- | --- | --- |
+| 100 `[0,3600)` | N / N | `[0.9996358156204224, 0.00036417285446077585]` | `[4.101988792419434, -3.8155288696289062]` | 0 / 0 | PASS |
+| 100 `[3600,7200)` | N / N | `[0.9992703795433044, 0.0007295852992683649]` | `[3.7483272552490234, -3.4739770889282227]` | 0 / 0 | PASS |
+| 203 `[0,3600)` | N / N | `[0.907964825630188, 0.09203517436981201]` | `[1.7093586921691895, -0.5796762704849243]` | 0 / 0 | PASS |
+| 203 `[3600,7200)` | N / N | `[0.8297872543334961, 0.1702127903699875]` | `[1.2000716924667358, -0.38404834270477295]` | 0 / 0 | PASS |
+
+**El PASS no significa cuatro clasificaciones correctas.** El modelo produjo N en los cuatro casos. La App mantiene como referencia anotada AFIB en203/10–20s, frente a predicción N: esa discordancia adversa permanece visible. Los intervalos0–10s aparecen como transición de ritmo en la referencia, sin forzar una etiqueta única desde C. La anotación es sidecar, fuera de X. No se calcula una macro-F1 nueva ni se presenta esta selección mínima como test independiente, eficacia clínica o criterio de selección definitiva. Tampoco se demuestra generalización ni calidad de probabilidades/confianza clínica.
+
+Se verificaron cuatro peticiones web auténticas HTTP200, `result_kind=model`, `reused=false`, con X/soportes y hashes de requests recalculados; ningún resultado prefabricado. Todos los outputs son finitos, clase coherente con logits, mismo orden de clases, BN/estado del modelo inmutable. No hubo errores de navegador/HTTP, pares incompletos, discrepancia entre rutas, STOP u operaciones huérfanas. Las situaciones de indisponibilidad, caducidad, fallo, ADC, concurrencia y STOP conservan la evidencia artificial de ingeniería; no se consumieron forwards adicionales para reproducir negativas con pesos reales.
+
+### 22.4 Costes efectivamente observados y recursos
+
+| Ventana | Preparación offline (ms) | Residente offline (ms) | Preparación web (ms) | Residente web (ms) | HTTP web pared (ms) |
+| --- | --- | --- | --- | --- | --- |
+| 100 `[0,3600)` | 0.174739 | 15.091562 | 0.120087 | 14.435395 | 87.398000 |
+| 100 `[3600,7200)` | 0.110539 | 12.064689 | 0.110057 | 12.333047 | 88.714000 |
+| 203 `[0,3600)` | 0.123604 | 11.334943 | 0.121068 | 16.653091 | 94.170000 |
+| 203 `[3600,7200)` | 0.107462 | 11.752781 | 0.113975 | 11.412541 | 115.742000 |
+
+HTTP de preparación 553.586000ms, carga explícita 1897.401000ms y petición conjunta offline 427.051000ms. Son fronteras observadas diferentes: preparación residente y forward del worker por operación; HTTP pared desde petición a fin de descarga en Chrome, incluyendo su transporte/validaciones. La carga HTTP agrega importación/validación/carga y no se desglosa como tiempo puro de deserialización. Tiempos I/O y deserialización separados, extremo a extremo dispositivo→pantalla y benchmark completo#120: **NOT_MEASURED por C**. Los datos exactos sin redondeo están en el estado/red privados. No hay calentamientos, cien IDs ni speedups con fronteras distintas.
+
+Cinco comprobaciones inmediatamente previas a preparar, cargar, offline y cada reproducción acreditaron RAM disponible≥4GiB; mínimo observado **4425904128bytes = 4.121944GiB**. Son observaciones en instantes, no un mínimo continuo prometido. Worker observado después: RSS640.044KiB, HWM645.232KiB (según `/proc`), muy inferior a10GiB. PyTorch intraop4/interop1, OMP/BLAS/MKL4 y CUDA_VISIBLE_DEVICES vacío; diez hilos del sistema incluyen pools del runtime, no se afirma que el proceso tenga solo cuatro hilos del kernel. Se trabajó en CPU y no se invocó cómputo CUDA; la distribución PyTorch enlazada con CUDA mapea sus librerías al importar. Esa presencia no se oculta ni se interpreta como cálculo GPU; no había descriptores `/dev/nvidia` o `/dev/dri` abiertos en el sondeo. No se inicializó CUDA mediante una sonda para verificarlo.
+
+### 22.5 Persistencia, presupuesto e integridad
+
+Raíz canónica conservada: `ml/reports/rhythm_v1/issue142_private/fcn-operations-b075ad85ae18b7676a75b77f973f990f2c083f78537f5dd0f9fc6ff07174d40a/`. Su `state.json`, SHA-256 `15ebbe7f7cfac42415d9ff2955011ba4f8b486b1682805ad6af945fca9cb2e3f`, contiene ocho operaciones COMPLETED y cuatro parejas PASS. Se conservan el ancla `initialized` y ocho claims distintos. No se borra, reinicia, migra o cambia la identidad. **Cupo8/8 agotado, sin autorización para una novena operación**; mostrar resultados conservados no es una nueva ejecución ni permite eludir la caducidad.
+
+Los hashes de resultados incluyen ruta, binding y tiempos; por ello deben diferir entre offline/web aunque los valores del modelo coincidan:
+
+| Caso | SHA-256 resultado offline | SHA-256 resultado web |
+| --- | --- | --- |
+| 100 `[0,3600)` | `29be4e5695c2f3cd51359e04aead6cf13e2e4110e14e4e13361e69aa2aaf9998` | `bffd886f6c81273f63939aaf18d91118f151c3042e37b8334d541869f53a445f` |
+| 100 `[3600,7200)` | `ddd229d6a2cfb9ded4fe6f2c6dafd2c45a25683fd47832a98ace73fe2555237b` | `1b24b88235a722e12eeb5a64432eed894888d5ee064fd964dd31596938c0b6d8` |
+| 203 `[0,3600)` | `690f2d617578870c2c7f1c2db86f376273900758d3129948d4e54eb09fdaaeb9` | `25bcaf7a6d190b74c9987398f46d9caeb158d79555a9102a39afb2b895cc3bf2` |
+| 203 `[3600,7200)` | `e323744726146a03fa47952ca24701a59a675f36a01061a385fcb0aeaf6c9785` | `04704f91f906540cdb98f7fed8888980ff4545d8a6fe0e04cf4aae765f5ffe5c` |
+
+Evidencias privadas: `private/issue142/c-real-execution-20261027T115700Z/`. Incluye GO del autor, inventario/copia previa, validaciones, recursos, driver positivo, red real con cuatro requests, salidas, UI/screenshots, observación del proceso y copia verificada del estado terminal. La revisión independiente posterior recalculó claims/tokens/claves de operación, hashes de resultados y requests/X, igualdad exacta y ausencia de reservas activas; no ejecutó ningún modelo.
+
+| Evidencia | SHA-256 |
+| --- | --- |
+| `run-result.json` | `288300e308d621e14b78f4561d94f85161d2cdc8e2aeddf6e221d5d965f5d55b` |
+| `network-evidence.json` | `6a302280449cb77556a9ffd4d5b7552a60cc32ff23d88948a19e219697e2fd65` |
+| Resumen completo privado de equivalencia | `3224acc7b4bfcd5b40166d5d850f6f9a76a3e6bfd1a7ea75f72751ccdc341a01` |
+
+El ledger científico histórico permanece **66eventos/cero activos**, SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`: fits17/36, screenings8/9, smokes7/11, QRS1/2. C usa su cupo operativo propio y no añade entrenamientos, screenings, smokes, retries o eventos a ese ledger. Todos los experimentos, modelos, checkpoint/normalizador/receta, fuentes D01 y resultados adversos históricos permanecen intactos. No hubo acceso al test, capturas personales, entrenamiento o nueva selección científica.
+
+### 22.6 Matriz final de DoD y aceptación pendiente
+
+| Obligación | Implementado | Ejecutado/verificado | Pendiente |
+| --- | --- | --- | --- |
+| Servicio y dos Replay en App habitual | Sí, backend/frontend existentes | Fixtures CPU/Chrome históricos; referencia real delimitada en esta C | Capturas ADC no adquieren compatibilidad FCN por esta entrega |
+| Entrada independiente del canvas y continuidad#141 | Sí | Regresiones históricas; cuatro X reales coinciden con offline | Sin cambio de contrato o filtrado RAW |
+| D01 y autoridad técnica separada | Sí | Objetos exactos, permiso operativo y validaciones Node/Python PASS | No promociona freeze ni resuelve D02 |
+| Preregistro/identidades/límites | Sí | Cuatro ventanas previas, mismo modelo y8/8consumos, sin retries | Ningún GO adicional concedido |
+| C real FCN offline/web | Sí | COMPLETED/PASS, cuatro parejas exactas | No demuestra eficacia predictiva |
+| Costes del recorrido real | Sí | Preparación/residente y HTTP medidos, ámbitos diferenciados | Desgloses/E2E/benchmark#120 no medidos por C |
+| Indisponibilidad/fallos/STOP/integridad | Sí | Evidencia artificial de §21; C real sin fallos y estado terminal íntegro | No se fabrican casos adversos reales adicionales |
+| Navegación/lista/modos y estética | Sí | Procedencias históricas y comprobaciones del autor conservadas; sin cambios UI ahora | Solo queda acreditar revisión nativa200% en ambos temas, si no se ha realizado |
+| Evidencias privadas y Git | Sí | Inventarios/hashes/copias, sin pesos/ECG/permisos en índice | Revisión del paquete final antes de publicar |
+| DoD y cierre#142 | Entrega técnica preparada | C real completada, dictamen de ingeniería PASS | **Aceptación final expresa del autor; publicación/PR/integración y cierre administrativo separados** |
+| D02, #139 y #122 | Separación aprobada para C | PENDING_ACADEMIC_SCOPE_RESOLUTION / FREEZE_BLOCKED / NOT_PERFORMED-BLOCKED conservados | Consulta/decisión académica y valor incrementalRR, fuera de esta equivalencia |
+
+**Dictamen: C_REAL_COMPLETED_TECHNICAL_EQUIVALENCE_PASS; DOD_PENDING_AUTHOR_FINAL_ACCEPTANCE.** No se acepta la DoD en nombre del autor. Para la aceptación final: revisar las cuatro parejas y la discordancia203/AFIB→N; acreditar la comprobación visual nativa200% en ambos temas que falta, conservando sin repetir lista/modos ya confirmados; aceptar expresamente el alcance técnico y sus limitaciones. La consulta académica D02 sigue preparada y no enviada. Una autorización posterior e independiente deberá ordenar la publicación/PR; no se presupone por haber ejecutado C.
+
+En esta intervención solo cambia la cabecera y se añade §22 al informe versionable; se conservan literalmente las secciones1–21. El código productivo, los tests y el diseño no cambian. Árbol con los mismos31paths pendientes e índice vacío; no se hace staging, commit, push, PR, merge ni cierre de issue. Los artefactos operativos y científicos sensibles permanecen ignorados/fuera de Git. No se atribuyen horas humanas a la duración del driver ni se modifica el calendario.
+
+## 23. Contraste final de DoD y propuesta de entrega — 27/10/2026
+
+### 23.1 Fuente original y aceptación delimitada del autor
+
+Fuente de contraste: DoD original transcrita en §13 de `Prompt_Codex_Issue142_Reimplementacion_UI_Arranque.md`, aportado por el autor; se coteja también el cuerpo de `08_S10-08.md` del paquete local de planificación, marcado expresamente **NO_PUBLICADA**. No se presenta esa copia como verificación de la issue remota ni se consulta GitHub en esta revisión. Ambos textos coinciden materialmente en la DoD; el paquete añade fuentes/tests, contrato, versión, registros de equivalencia, demo y límites de disponibilidad, además de revisión final y exclusión de privados.
+
+> Servicio y dos Replay realmente integrados, matriz E2E y equivalencia documentada; anotaciones separadas y estados de error comprobados. Capturas sin referencia clínica no acreditan acierto diagnóstico. Solo API/fixtures = PARTIAL, no integración real completa.
+
+El autor acepta ahora el resultado real de C como evidencia de integración informática, **no como demostración de eficacia clínica**, y solicita preparar el cierre para revisar la propuesta antes de publicar. Esta decisión no se extiende a la aceptación académica D02, el freeze global o la elección definitiva del modelo. La revisión final de la entrega/DoD y el cierre administrativo no se deducen automáticamente de aceptar la equivalencia.
+
+La revisión de la **cabecera al 200 % se registra PASS_AUTHOR_ATTESTED**, conforme al mensaje actual del autor que confirma que ya fue comunicada. No es una nueva prueba de Codex; no se añaden temas, navegadores, dispositivos, resoluciones o condiciones que el autor no haya confirmado. También se conservan sus comprobaciones de Actualizar lista y Replay→Directo→Replay. La petición anterior de repetir la revisión al 200 % queda superada por esta constancia; no se convierte comprobar ambos temas nuevamente en un bloqueo añadido de la DoD.
+
+### 23.2 Evidencias persistidas, resultados y límites
+
+Revisión exclusivamente de lectura de C: inventario privado final de 71/71 archivos íntegros, estado canónico de 10/10 archivos y copia terminal idénticos; ocho claims y operaciones COMPLETED (4 offline/4 web), cuatro parejas PASS. Recálculo de bindings, hashes, tokens y resultados sin cargar pesos, importar Torch o ejecutar inferencias/pruebas. El estado conserva SHA-256 `15ebbe7f7cfac42415d9ff2955011ba4f8b486b1682805ad6af945fca9cb2e3f`; inventario privado `ec9f33d0c045d86c976f037932f34899b2e1e868d99b2e3fcfcc9bb988bce4bc`. El detalle de entradas, clases/scores/logits, fronteras de tiempo y artefactos exactos permanece en §22 y la evidencia privada identificada allí.
+
+| Registro y tiempo original | Clase offline | Clase web | Diferencias máximas scores/logits | Equivalencia |
+| --- | --- | --- | --- | --- |
+| 100, 0–10 s | N | N | 0/0 | PASS |
+| 100, 10–20 s | N | N | 0/0 | PASS |
+| 203, 0–10 s | N | N | 0/0 | PASS |
+| 203, 10–20 s | N | N | 0/0 | PASS |
+
+**Resultado adverso conservado: las cuatro predicciones fueron N; en 203/10–20 s la anotación es AFIB y la FCN predice N.** La UI no cambia esa referencia ni la usa como feature o salida de sustitución. Las primeras ventanas con transición permanecen identificadas como tales. La igualdad exacta de rutas, con `atol=rtol=0`, acredita integración informática para estas cuatro entradas; no equivale a acierto, test independiente, generalización, calibración de scores o eficacia clínica.
+
+FCN original `issue123_fcn_screening_01`, seed 42, checkpoint de época 14 y preparación original, sin refit. Ventanas de 3.600 muestras MLII/mV/360 Hz, CPU/FP32/batch 1/cuatro hilos intraop, mismas identidades, X, tensores, clases, scores y logits. Vía web real App→Replay→consumidor #141→HTTP→worker. Tick 7200 causal fuera de X/trazado. Cupo 8/8 agotado: esta preparación de cierre añade **cero** forwards y no autoriza repetir C. Los permisos se verificaron durante la ejecución; una comprobación ya terminada no concede disponibilidad operativa futura ni renovación.
+
+Ledger histórico íntegro: 66 eventos, cadena SHA verificada, cero intentos activos; SHA-256 `567184660bd6aefe02699ab07ab116a2ddc301a7c3428e93a0978fd697d592ae`. Fits 17/36, screenings 8/9, smokes 7/11 y QRS 1/2 sin cambio. La campaña C mantiene su registro operativo independiente y no modifica experimentos históricos.
+
+Se conservan los tiempos realmente persistidos de preparación, forward residente y HTTP (§22.4). No se presenta esta campaña mínima como nuevo benchmark completo #120 ni latencia dispositivo→pantalla. La clasificación ADC sigue sin habilitar: Replay de capturas/CSV funciona con referencia ausente y abstención de perfil. El estudio #143 A2 y cualquier permiso para ADC son independientes y no se dan por satisfechos al integrar MIT-BIH. No se lee test ni se reabre ciencia para cerrar #142.
+
+### 23.3 Matriz de la DoD original y pendientes reales
+
+Los controles siguientes desglosan la prosa original; no son requisitos nuevos ni una enumeración literal de GitHub.
+
+| Obligación original / fase | Evidencia real | Dictamen y pendiente |
+| --- | --- | --- |
+| A: frontera compatible con backend y modelo/preparación con versión/hash | Router productivo, registro, cargador explícito, checkpoint/normalizador originales; contratos y validadores Node/Python, C real | ACREDITADO; sin exigir servidor o UI alternativos |
+| B: dos Replay, adaptador→consumidor→servicio→interfaz | MIT-BIH #125 → #141→servicio→UI y capturas/CSV con parser/consumidor/abstención; matrices CPU/Chrome y controles visibles | ACREDITADO dentro del alcance; no clasificación ADC ni diagnóstico de capturas |
+| Matriz E2E y control temporal/asíncrono | Pausa, seek, velocidades, lotes, fuente/modelo, respuestas tardías, EOF, colas/backpressure y revisión de UI, con procedencias de §§19/21/22 | ACREDITADO; no repetir comprobaciones manuales ya comunicadas |
+| C: equivalencia documentada con mismas entradas y tolerancias previas | 4/4 parejas reales PASS, 8/8 consumos, identidades/tensores/outputs iguales y tolerancias 0 | ACREDITADO; resultado aceptado expresamente como integración informática |
+| Anotaciones separadas, X sin fuga, estados de error/indisponibilidad | Sidecar y expected=null en capturas; fixtures negativos de gap/reloj/perfil/caducidad/STOP/errores y evidencia adversa real conservada | ACREDITADO; sin presentar N como ausencia implícita de resultado |
+| I/O/caché conserva permisos, identidad e integridad | Regresiones de E/S/caché/denegaciones y revalidaciones; exclusión y estado irreversible verificados | ACREDITADO; no ampliar permisos o cupo por cierre/publicación |
+| Fuentes/tests, contrato, versiones, registros, demo y límites | Informe histórico, inventarios/hashes, logs CPU/Chrome, evidencia real C y controles accesibles en la App | ACREDITADO con límites expresos; sin test, eficacia clínica o benchmark nuevo |
+| Revisión de cabecera al 200 % | Comunicación actual del autor | PASS_AUTHOR_ATTESTED; no se atribuyen condiciones adicionales ni nueva prueba a Codex |
+| Publicación sin datos privados/artefactos pesados | Inventario completo de 62 paths de software/pruebas/documento; permisos/estado/pesos/ECG privados ignorados | PREPARADA y verificada localmente; revisión del contenido final antes del commit |
+| Revisión/aceptación final antes de Done | El autor acepta C y solicita revisar esta propuesta de cierre | **PENDIENTE revisión final de la entrega/DoD**; no se acepta ni cierra en su nombre |
+
+**Dictamen: READY_FOR_AUTHOR_FINAL_REVIEW.** No se identifica un requisito técnico material de la DoD original sin evidencia. No procede conservar PARTIAL por una fase C ausente o por una revisión al 200 % que el autor ya ha comunicado. Esta preparación tampoco declara administrativamente cerrada #142 o integrada su PR. Pendientes exactos: revisión/aceptación final de la entrega y, con encargo posterior, commit/publicación/PR, revisión e integración/cierre administrativos. No se crean gates por recomendaciones opcionales.
+
+Las cuestiones científicas quedan separadas, sin reinterpretación: **D02 PENDING_ACADEMIC_SCOPE_RESOLUTION; #139 FREEZE_BLOCKED; #122 NOT_PERFORMED/BLOCKED; hipótesis incremental R-R pendiente.** No se afirma aceptación del tutor, suficiencia de la aportación propia, resolución de RF-G1G2 ni FCN definitiva. Estas investigaciones no se reabren ni se convierten de nuevo en bloqueos de la equivalencia técnica ya autorizada y aceptada.
+
+### 23.4 Pruebas reutilizadas y revisión del diff
+
+No se ejecutan pruebas, navegador, modelos, inferencias, benchmarks o CUDA en esta intervención. Se verifican archivos/logs e identidades existentes, conservando la procedencia histórica:
+
+| Evidencia sobre fuentes conservadas | Resultado histórico, no nueva ejecución |
+| --- | --- |
+| Frontend completo; lint/build | 295 PASS; lint/build PASS de §19, fuentes actuales coincidentes por SHA |
+| Verificación final de ingeniería Node/Python de autoridad/ejecutor/entradas | 300 PASS reportados de §21: 131 executor Node, 49 worker Python, 61 paridad, 11 coordinador, 1 HTTP, 35 servicio y 12 entradas |
+| Adaptador/puentes y demás regresiones | Resultados históricos identificados en §19; no se suman a rondas anteriores como nuevos tests |
+| Chrome con fixtures | 68 escenarios históricos de §19: 50 recorridos/regresiones y 18 geometría aproximada; no son prueba nativa al 200 % de Codex |
+| Chrome real de C | 6 controles positivos de §22, 4 peticiones web reales; 8 forwards totales ya consumidos |
+| Revisión manual 200 % / lista / modos | Atestiguada por el autor; no se presenta como automatización nueva |
+
+El diff completo se revisa contra `develop` local `9679a6a3fd82bfe1e117fe2b4078b09147d19140`, incluyendo cuatro commits ya existentes y cambios pendientes/sin rastrear; HEAD conserva `c6f875767cdbcd0db8b0f0c98677fed3b93b9506`. No hay fetch, consulta remota, certificación de sincronización ni comprobación de conflictos/CI remoto. Se mantienen #141 y la corrección de scrollbar; no difieren de develop los núcleos ecgIngestion/analyticalConsumer/analyticalIdentity ni se rediseña la interfaz ahora.
+
+**Inventario de la propuesta completa: 62 rutas —14 backend, 41 frontend, 6 ML y este informe—; 52 diferencias rastreadas respecto a develop y 10 archivos nuevos.** No debe confundirse con `git status`, que mantiene 31 paths pendientes respecto a HEAD: 21 modificados y 10 nuevos. Los cuatro commits anteriores de #142 ya forman parte de la futura comparación; los cambios pendientes todavía no están confirmados. Índice vacío, sin staging.
+
+Inventario exacto de software/pruebas/documentación propuesto para la futura PR:
+
+```text
+backend/src/config/env.js
+backend/src/research/artifactRegistry.js
+backend/src/research/equivalenceCoordinator.js
+backend/src/research/fcnExecutor.js
+backend/src/research/replayAuthorization.js
+backend/src/research/researchRouter.js
+backend/src/research/researchService.js
+backend/src/server.js
+backend/test/equivalenceCoordinator.test.js
+backend/test/equivalenceHttp.test.js
+backend/test/fcnExecutor.test.js
+backend/test/replayAuthorization.test.js
+backend/test/research.test.js
+backend/test/technicalAuthorityParity.test.js
+docs/architecture/issue_142_inferencia_replay_dos_fuentes.md
+frontend/scripts/checkIssue142Browser.mjs
+frontend/scripts/checkIssue142DevelopmentBrowser.mjs
+frontend/scripts/checkIssue142DevelopmentRead.mjs
+frontend/scripts/checkIssue142EquivalenceBrowser.mjs
+frontend/scripts/checkIssue142HeaderLayoutBrowser.mjs
+frontend/scripts/checkIssue142HierarchyBrowser.mjs
+frontend/scripts/checkIssue142StatusRaceBrowser.mjs
+frontend/scripts/checkIssue142UxBrowser.mjs
+frontend/src/App.jsx
+frontend/src/components/AppDialog.jsx
+frontend/src/components/AppHeader.jsx
+frontend/src/components/DataSourceControls.jsx
+frontend/src/components/EcgMonitor.jsx
+frontend/src/components/EcgToolbar.jsx
+frontend/src/components/InferencePanel.jsx
+frontend/src/components/InferenceTechnicalDetails.jsx
+frontend/src/components/LiveSourceBar.jsx
+frontend/src/components/ReplaySourceControls.jsx
+frontend/src/components/StatusPanel.jsx
+frontend/src/components/TechnicalPanel.jsx
+frontend/src/hooks/useEcgCapture.js
+frontend/src/hooks/useEcgReplay.js
+frontend/src/hooks/useEcgWebSocket.js
+frontend/src/hooks/useInferenceService.js
+frontend/src/hooks/useReferenceReplay.js
+frontend/src/lib/apiConfig.js
+frontend/src/lib/ecgCaptureSelection.test.js
+frontend/src/lib/inferenceClient.js
+frontend/src/lib/inferenceClient.test.js
+frontend/src/lib/inferencePresentation.js
+frontend/src/lib/inferencePresentation.test.js
+frontend/src/lib/inferenceServiceStatus.test.js
+frontend/src/lib/issue142Mode.test.js
+frontend/src/lib/monitorPresentation.js
+frontend/src/lib/monitorPresentation.test.js
+frontend/src/lib/referenceReplay.js
+frontend/src/lib/referenceReplayClock.test.js
+frontend/src/lib/replaySourceControls.test.js
+frontend/src/lib/runTests.js
+frontend/src/lib/signalHierarchy.test.js
+frontend/src/styles/app.css
+ml/src/rhythm/web_fcn_inputs.py
+ml/src/rhythm/web_fcn_worker.py
+ml/src/rhythm/web_replay_bridge.py
+ml/tests/test_web_fcn_inputs.py
+ml/tests/test_web_fcn_worker.py
+ml/tests/test_web_replay_bridge.py
+```
+
+No se proponen archivos de `private/`, `ml/data/`, `ml/models/`, `ml/reports/`, `.env`, credenciales, pesos, arrays, capturas o artefactos operativos. Los 62 archivos son texto UTF-8; se revisan diff, archivos nuevos y patrones habituales de secretos, sin candidatos detectados. Esto no se presenta como garantía absoluta de ausencia de secretos. El modelo/receta/dataset/ledger y los permisos históricos no cambian. Ningún dato, peso, autorización o evidencia sensible ha sido añadido al índice ni publicado por esta intervención.
+
+La configuración de desarrollo y los guiones versionados solo contienen referencias a ubicaciones privadas, no sus contenidos. La cadena histórica `capabilities.phase_c` es metadata estática; el resultado real de la campaña se consulta en `campaign`. Se conserva esa diferencia documentada, sin alterar el runtime congelado durante el cierre ni repetir C.
+
+### 23.5 Propuesta de PR y operaciones pendientes
+
+Recomendada **PR normal / Ready for review** hacia `develop`, compare `feat/issue-142-inferencia-replay-dos-fuentes`. La justificación se limita a la DoD: no queda una fase técnica ausente, una corrección material demostrada ni una comprobación manual requerida sin acreditar; queda la revisión final de la entrega y el proceso administrativo propio de una PR. Estas actuaciones no exigen por sí mismas Draft. Si la revisión descubre un incumplimiento material de la DoD, se deberá reflejar antes de publicar; no se inventa ese incumplimiento ahora.
+
+Título propuesto: **`feat(web): integrar inferencia y Replay con equivalencia FCN verificada (#142)`**. Descripción completa preparada para revisión, con implementación, procedencias de pruebas, C real, resultado adverso, límites y cuestiones científicas separadas. Referencia `Refs #142`, sin cierre automático mientras no se ordene el cierre. La PR no existe por esta preparación y no se declaran checks ni ausencia de conflictos remotos.
+
+Solo se actualiza la cabecera y se añade esta sección 23; las secciones 1–22 se conservan literalmente como cronología. Se preservan todos los cambios anteriores y las evidencias reales. Inventario, diff incremental y propuesta completa privados: `private/issue142/closure-proposal-20261027/`, ignorados. Sin staging, commit, push, PR remota, merge, cierre o cambios en Projects. Horas previstas 10 h y reales NO_REPORTADAS; sin ampliación retroactiva de Sprint 10 ni traslado automático de carga.

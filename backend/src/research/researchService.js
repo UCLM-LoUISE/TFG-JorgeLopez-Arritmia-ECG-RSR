@@ -3,6 +3,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { readReplayAuthority } = require('./replayAuthorization');
 const { createFcnExecutor } = require('./fcnExecutor');
+const { createEquivalenceCoordinator } = require('./equivalenceCoordinator');
 const { CONTRACT, TEMPORAL_POLICY, FIXTURE_MODEL, FCN_MODEL, canonical, sha256, predictFixture } = require('./artifactRegistry');
 
 const EXAMPLES = Object.freeze([
@@ -75,9 +76,11 @@ function runBridge(repoRoot, request, { timeoutMs = 20000, signal } = {}) {
 
 function createResearchService({ repoRoot, isolated = false, now = Date.now,
   bridge = (request, options) => runBridge(repoRoot, request, options), fixtureEngine = predictFixture,
-  fcnExecutor = null } = {}) {
+  fcnExecutor = null, equivalenceOptions = {} } = {}) {
   if (!repoRoot) throw new TypeError('repoRoot required');
   const executor = fcnExecutor || createFcnExecutor({ repoRoot, fixtureOnly: isolated });
+  const comparison = createEquivalenceCoordinator({ repoRoot, realExecutor: executor,
+    developmentSource: (...args) => development(...args), now, ...equivalenceOptions });
   const cache = new Map();
   let pending = null;
   const counters = { bridge_calls: 0, cache_hits: 0 };
@@ -150,7 +153,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
   }
   function capabilities() {
     return { contract_version: CONTRACT, service_version: 'issue142/1.0.0', status: 'operational', isolated,
-      models: [FIXTURE_MODEL, { ...FCN_MODEL, ...executor.capabilities(), kind: 'real' }], examples_available: true,
+      models: [FIXTURE_MODEL, { ...FCN_MODEL, ...executor.capabilities(), kind: 'real' }, ...comparison.models()], examples_available: true,
       replay_read_review: process.env.ECG_REPLAY_READ_REVIEW === 'true',
       reference_adapter: { environment_available: fs.existsSync(path.join(repoRoot, '.venv-ritmos/bin/python')),
         requirement: 'Entorno .venv-ritmos con NumPy; no carga modelos al arrancar.' },
@@ -159,14 +162,19 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
         cache_ttl_ms: 60000, fixture_bridge_timeout_ms: 20000, max_parallel_bridge: 1 } };
   }
   async function loadModel(request, { signal } = {}) {
-    if (!request || Object.keys(request).length !== 1 || request.model_id !== FCN_MODEL.id) throw problem('invalid_model_load_request', 400);
-    if (!executor.capabilities().authorized) throw problem('model_not_authorized', 403);
-    return executor.load({ signal });
+    if (!request || Object.keys(request).length !== 1) throw problem('invalid_model_load_request', 400);
+    const selected = comparison.executorFor(request.model_id);
+    if (!selected?.capabilities().authorized) throw problem('model_not_authorized', 403);
+    comparison.requireActive(request.model_id);
+    await selected.load({ signal });
+    return comparison.snapshot();
   }
   async function infer(request, options = {}) {
     try { return await inferWindow(request, options); }
     catch (error) {
-      if (request?.model_id === FCN_MODEL.id && PROTOCOL_FAILURES.has(error.code)) executor.stopForProtocolError?.(error.code);
+      const selected = comparison.executorFor(request?.model_id);
+      if (selected && PROTOCOL_FAILURES.has(error.code) && selected.capabilities().campaign_status !== 'BUSY')
+        selected.stopForProtocolError?.(error.code);
       throw error;
     }
   }
@@ -174,7 +182,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     if (signal?.aborted) throw problem('inference_cancelled', 499);
     if (!request || typeof request.request_id !== 'string' || !request.request_id || request.request_id.length > 256
         || !Number.isSafeInteger(request.generation) || request.generation < 0) throw problem('invalid_request_identity');
-    const model = [FIXTURE_MODEL, FCN_MODEL].find(item => item.id === request.model_id);
+    const model = [FIXTURE_MODEL, FCN_MODEL, ...comparison.models()].find(item => item.id === request.model_id);
     if (!model) throw problem('unknown_model', 404);
     const w = request.window;
     if (!w || w.contract_version !== CONTRACT || BINDING.some(key => w[key] == null)
@@ -209,7 +217,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     }
     if (w.channel.name !== 'MLII' || w.channel.unit !== 'mV' || w.channel.lead !== 'MLII'
         || w.identity.source_type !== 'annotated_reference') return response('unavailable', 'incompatible_input', 'adc_profile_not_authorized');
-    if (w.start_tick < 0 || w.start_tick % 3600 !== 0 || w.end_tick - w.start_tick !== 3600 || w.end_tick > (model.kind === 'real' ? 7200 : 9000)
+    if (w.start_tick < 0 || w.start_tick % 3600 !== 0 || w.end_tick - w.start_tick !== 3600 || w.end_tick > (model.kind !== 'fixture' ? 7200 : 9000)
         || w.timebase.ticks_per_second !== 360 || w.timebase.grid_origin_tick !== 0 || w.timebase.uniform_period_ticks !== 1
         || w.timebase.resolution_ticks !== 1 || w.timebase.timestamp_origin !== 'uniform_source_reconstructed'
         || w.decision_time !== w.end_tick || w.raw_sample_count !== 3600 || w.prepared_sample_count !== 3600
@@ -221,10 +229,10 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
         || w.technical_quality?.status !== 'pass' || w.continuity_events?.length !== 0
         || !Array.isArray(w.X) || w.X.length !== 3600 || !Array.isArray(w.samples?.values)
         || w.samples.values.length !== 3600 || w.samples.time_ticks?.length !== 3600
-        || w.samples.source_indices?.length !== 3600) throw problem(model.kind === 'real' ? 'invalid_model_window' : 'invalid_fixture_window');
-    if (model.kind === 'real') {
-      const capabilities = executor.capabilities();
-      if (!capabilities.authorized) return response('unavailable', 'inference_error', 'model_not_authorized');
+        || w.samples.source_indices?.length !== 3600) throw problem(model.kind !== 'fixture' ? 'invalid_model_window' : 'invalid_fixture_window');
+    if (model.kind !== 'fixture') {
+      const capabilities = comparison.executorFor(model.id)?.capabilities();
+      if (!capabilities?.authorized) return response('unavailable', 'inference_error', 'model_not_authorized');
       for (let i = 0; i < 3600; i += 1) {
         if (!Number.isFinite(w.X[i]) || w.X[i] !== w.samples.values[i]
             || w.samples.time_ticks[i] !== w.start_tick + i || w.samples.source_indices[i] !== w.start_tick + i) throw problem('model_samples_mismatch', 403);
@@ -238,19 +246,21 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
       if (w.window_id !== `window:${canonical([contextKey, w.start_tick, w.end_tick, TEMPORAL_POLICY])}`) throw problem('model_provenance_mismatch', 403);
       // Loading is deliberately separate: Replay, catalogs and this endpoint
       // cannot deserialize weights as a side effect of viewing a source.
-      const output = await executor.execute({ route: 'web', signal, window: {
+      const output = await comparison.executeWeb({ model_id: model.id,
         profile: { channel: w.channel.name, unit: w.channel.unit, fs_hz: w.timebase.ticks_per_second,
           shape: [1,3600,1], class_order: ['N','AFIB'] }, window_id: w.window_id, record_id: w.identity.record_id,
         split: ({ '100': 'train', '203': 'validation' })[w.identity.record_id], source_ref: w.source_ref, clock_id: w.clock_id,
-        signal_epoch_id: w.signal_epoch_id, start_tick: w.start_tick, end_tick: w.end_tick, X: w.X
-      } });
+        signal_epoch_id: w.signal_epoch_id, start_tick: w.start_tick, end_tick: w.end_tick, X: w.X,
+        time_ticks: w.samples.time_ticks, source_indices: w.samples.source_indices
+      }, { signal });
       const envelope = response('available', null, output.reused ? 'conserved_comparison_result' : 'authorized_bounded_comparison', output.predicted_class);
       envelope.result.scores = output.scores;
       envelope.result.display_notice = output.reused ? 'Resultado conservado de la comprobación' : null;
-      envelope.result.preparation_ref = `train_global_zscore_v1/sha256:${FCN_MODEL.transform_sha256}`;
+      envelope.result.preparation_ref = `train_global_zscore_v1/sha256:${model.transform_sha256}`;
       envelope.result.representation_ref = 'sequence/MLII/mV/360Hz/3600/float32';
       envelope.result.technical_label = null;
       envelope.result.execution_evidence = output;
+      envelope.result.result_kind = model.kind === 'fixture_fcn' ? 'artificial_fcn' : 'model';
       return envelope;
     }
     if (!model.authorized) return response('unavailable', 'inference_error', 'model_not_authorized');
@@ -284,7 +294,9 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     return response('available', null, 'artificial_rule_without_clinical_meaning', label);
   }
   return { capabilities, example, infer, developmentCatalog, development,
-    loadModel, close: () => executor.close(),
+    loadModel, comparisonStatus: comparison.snapshot, startComparison: comparison.start,
+    runOfflineComparison: comparison.offline, stopComparison: comparison.stop,
+    close: () => { executor.close(); comparison.close(); },
     examples: () => ({ examples: EXAMPLES }), diagnostics: () => ({ ...counters, cache_entries: cache.size }),
     clearCache: () => cache.clear() };
 }

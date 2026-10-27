@@ -23,7 +23,10 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
     expiryHandledRef.current = true;
     requestIdRef.current += 1; loadControllerRef.current?.abort();
     setStream(controllerRef.current.expire());
-    callbacks.current.onExample?.(null); callbacks.current.onExpired?.();
+    // Retained sources expire even when hidden. Only the current owner may
+    // update the shared client; onExpired only retires this source in App.
+    if (enabledRef.current) callbacks.current.onExample?.(null);
+    callbacks.current.onExpired?.();
     setReplayState(previous => ({ ...INITIAL_REPLAY, speed: previous.speed, status: "error",
       error: "Permiso de lectura caducado. La señal se ha retirado; se necesita una nueva autorización del responsable." }));
   }, []);
@@ -60,6 +63,10 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
   // every call. This path is never executed by the artificial example controls.
   const loadDevelopment = useCallback((record) => loadSource((options) => fetchDevelopment(record, options),
     `MIT-BIH de desarrollo · ${record.record_id}`), [loadSource]);
+  // The same verified controller/consumer owns comparison deliveries. The
+  // response is supplied by the campaign endpoint; this never invokes a model.
+  const loadPreparedSource = useCallback((payload) => loadSource(() => Promise.resolve(payload),
+    payload.manifest?.label || "Referencia de comparación"), [loadSource]);
   const pause = useCallback(() => setReplayState((previous) => ({ ...previous,
     status: previous.status === "playing" ? "paused" : previous.status })), []);
   const restart = useCallback(() => {
@@ -131,6 +138,6 @@ export function useReferenceReplay({ enabled = false, onWindow, onReset, onExamp
   }, []);
   const connection = useMemo(() => ({ websocketConnected: false, mqttConnected: false, mqttTopic: null,
     lastMqttMessageAt: null, lastMqttError: null, error: null, replayConnected: replayState.loadedCount > 0 }), [replayState.loadedCount]);
-  return { ...stream, sampleBufferRef, connection, replayState, loadExample, loadDevelopment, cancelPendingLoad,
+  return { ...stream, sampleBufferRef, connection, replayState, loadExample, loadDevelopment, loadPreparedSource, cancelPendingLoad,
     play, pause, restart, setSpeed, seekToPercent, skipByMs, clearSamples };
 }

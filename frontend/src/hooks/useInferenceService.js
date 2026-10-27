@@ -7,40 +7,125 @@ export function useInferenceService() {
   const [serviceState, setServiceState] = useState({ status: "loading", capabilities: null, error: null });
   const [modelId, setModelIdState] = useState("fixture-v1");
   const [state, setState] = useState({ results: [], pending: 0, inFlight: 0, dropped: 0, discardedHistory: 0 });
-  const clientRef = useRef(null), refreshRef = useRef(0), mountedRef = useRef(true);
+  const [comparison, setComparison] = useState({ descriptor: null, campaign: { status: "NOT_PREPARED" }, activated: false, sources: [], model: null });
+  const [comparisonOperation, setComparisonOperation] = useState({ busy: false, error: null, action: null });
+  const clientRef = useRef(null), refreshRef = useRef(0), mountedRef = useRef(true), operationRef = useRef(null);
+  const comparisonContextRef = useRef(0), comparisonQueryRef = useRef(0);
+  // A newer GET supersedes older GETs. An action/effect lifetime supersedes all
+  // earlier observations, including transports which ignore cancellation.
+  const invalidateComparison = useCallback(() => {
+    comparisonQueryRef.current += 1;
+    refreshRef.current += 1;
+    return ++comparisonContextRef.current;
+  }, []);
+  const comparisonCallbacks = useRef({});
   if (!clientRef.current) clientRef.current = createInferenceClient({ onChange: (next) => {
     if (mountedRef.current) setState(next);
   }, onServiceError: (error) => {
     if (mountedRef.current) setServiceState((previous) => ({ ...previous, status: error.code, error: error.message }));
-  } });
+  }, onProtocolError: reason => comparisonCallbacks.current.stop?.(reason),
+    onCampaignChange: () => comparisonCallbacks.current.refresh?.() });
+  const refreshComparison = useCallback(async () => {
+    if (!mountedRef.current) return null;
+    const context = comparisonContextRef.current, query = ++comparisonQueryRef.current;
+    const current = () => mountedRef.current && context === comparisonContextRef.current && query === comparisonQueryRef.current;
+    try {
+      const result = await requestResearchJson("/api/inference/equivalence/status");
+      if (!current()) return null;
+      setComparison(previous => ({ ...result,
+        sources: result.sources?.length ? result.sources : result.activated && result.descriptor?.authorization_sha256 && result.descriptor?.manifest_sha256 &&
+          result.descriptor.authorization_sha256 === previous.descriptor?.authorization_sha256 && result.descriptor.manifest_sha256 === previous.descriptor?.manifest_sha256
+          ? previous.sources : [] }));
+      return result;
+    } catch (error) {
+      if (current()) setComparisonOperation(previous => ({ ...previous, error: error.message }));
+      return null;
+    }
+  }, []);
+  const stopComparison = useCallback(async (reason = "author_stop") => {
+    if (!mountedRef.current) return null;
+    const context = invalidateComparison();
+    operationRef.current?.abort();
+    setComparisonOperation({ busy: true, error: null, action: "stop" });
+    try {
+      await requestResearchJson("/api/inference/equivalence/stop", { method: "POST", body: JSON.stringify({ reason }) });
+    } catch (error) {
+      if (mountedRef.current && context === comparisonContextRef.current)
+        setComparisonOperation({ busy: false, error: error.message, action: "stop" });
+      throw error;
+    } finally {
+      if (mountedRef.current && context === comparisonContextRef.current) {
+        const nextContext = invalidateComparison();
+        await refreshComparison();
+        if (mountedRef.current && nextContext === comparisonContextRef.current)
+          setComparisonOperation(previous => ({ ...previous, busy: false }));
+      }
+    }
+  }, [refreshComparison, invalidateComparison]);
+  comparisonCallbacks.current = { stop: stopComparison, refresh: refreshComparison };
   const refresh = useCallback(async () => {
-    const id = ++refreshRef.current;
+    if (!mountedRef.current) return;
+    const id = ++refreshRef.current, context = comparisonContextRef.current;
     setServiceState((previous) => ({ ...previous, status: "loading", error: null }));
     try {
       const capabilities = await requestResearchJson("/api/inference/capabilities");
-      if (!mountedRef.current || id !== refreshRef.current) return;
+      if (!mountedRef.current || id !== refreshRef.current || context !== comparisonContextRef.current) return;
       if (capabilities.contract_version !== ANALYTICAL_CONTRACT_VERSION || capabilities.service_version !== "issue142/1.0.0" ||
         capabilities.status !== "operational" || !Array.isArray(capabilities.models) || capabilities.models.some((model) =>
-        !model.id || !model.version || !/^[a-f0-9]{64}$/.test(model.hash))) {
+        !model.id || !model.version || !["fixture", "real", "fixture_fcn"].includes(model.kind) || !/^[a-f0-9]{64}$/.test(model.hash))) {
         throw Object.assign(new Error("Versión del servicio incompatible. Reinicia el backend actualizado."), { code: "incompatible_service" });
       }
       setServiceState({ status: "ready", capabilities, error: null });
+      await refreshComparison();
     } catch (error) {
-      if (mountedRef.current && id === refreshRef.current) setServiceState({ status: error.code || "service_error", capabilities: null, error: error.message });
+      if (mountedRef.current && id === refreshRef.current && context === comparisonContextRef.current)
+        setServiceState({ status: error.code || "service_error", capabilities: null, error: error.message });
     }
-  }, []);
+  }, [refreshComparison]);
   useEffect(() => {
     mountedRef.current = true;
     void refresh();
-    return () => { mountedRef.current = false; refreshRef.current += 1; clientRef.current.reset("unmount", { clearExample: true }); };
-  }, [refresh]);
+    return () => { mountedRef.current = false; invalidateComparison(); operationRef.current?.abort(); clientRef.current.reset("unmount", { clearExample: true }); };
+  }, [refresh, invalidateComparison]);
   useEffect(() => {
     const model = serviceState.capabilities?.models.find((item) => item.id === modelId) ?? null;
     clientRef.current.configure(model, serviceState.status === "ready");
-  }, [modelId, serviceState]);
+    clientRef.current.setCampaign(comparison);
+  }, [modelId, serviceState, comparison]);
   const reset = useCallback((reason, options) => clientRef.current.reset(reason, options), []);
   const submitWindow = useCallback((window, context) => clientRef.current.submitWindow(window, context), []);
   const setExample = useCallback((example) => clientRef.current.setExample(example), []);
   const setModelId = useCallback((id) => { clientRef.current.reset("model_changed"); setModelIdState(id); }, []);
-  return { serviceState, modelId, setModelId, refresh, state, submitWindow, reset, setExample };
+  async function comparisonAction(action, path, body, timeoutMs = 8000) {
+    if (!mountedRef.current || operationRef.current) return null;
+    const controller = new AbortController(); operationRef.current = controller;
+    let context = invalidateComparison();
+    const current = () => mountedRef.current && context === comparisonContextRef.current && !controller.signal.aborted;
+    setComparisonOperation({ busy: true, error: null, action });
+    try {
+      const response = await requestResearchJson(path, { method: "POST", body: JSON.stringify(body), signal: controller.signal, timeoutMs });
+      if (!current()) return null;
+      context = invalidateComparison();
+      if (action === "prepare") {
+        setComparison(response);
+        if (response.model?.id) setModelIdState(response.model.id);
+      }
+      await refresh();
+      return response;
+    } catch (error) {
+      if (current()) {
+        setComparisonOperation({ busy: false, error: error.message, action });
+        await refreshComparison();
+      }
+      return null;
+    } finally {
+      if (operationRef.current === controller) operationRef.current = null;
+      if (current()) setComparisonOperation(previous => ({ ...previous, busy: false }));
+    }
+  }
+  const prepareComparison = mode => comparisonAction("prepare", "/api/inference/equivalence/start", { mode }, 60000);
+  const loadComparisonModel = () => comparison?.model?.id && comparisonAction("load", "/api/inference/model/load", { model_id: comparison.model.id }, 60000);
+  const runOfflineComparison = () => comparisonAction("offline", "/api/inference/equivalence/offline", {}, 180000);
+  return { serviceState, modelId, setModelId, refresh, state, submitWindow, reset, setExample,
+    comparison, comparisonOperation, prepareComparison, loadComparisonModel, runOfflineComparison, stopComparison, refreshComparison };
 }

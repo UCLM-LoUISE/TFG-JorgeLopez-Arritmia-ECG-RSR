@@ -69,7 +69,7 @@ export function servicePresentation(serviceState) {
 
 export function modelPresentation(model) {
   const permission = model?.authorized === true ? "enabled" : model?.authorized === false ? "blocked" : "unchecked";
-  const kind = model?.kind === "fixture" ? "simulator" : model?.kind === "real" ? "model" : "unknown";
+  const kind = model?.kind === "fixture" ? "simulator" : ["real", "fixture_fcn"].includes(model?.kind) ? "model" : "unknown";
   const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang" }[model?.id];
   const name = knownName || (kind === "simulator" ? "Simulador de integración" : model?.label || "Análisis sin identificar");
   return { kind, permission, name, permissionLabel: { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
@@ -166,14 +166,16 @@ export function intervalPresentation(entry, { example, analyticalState, models =
   const validTime = formatOriginalInterval(window) !== "Tiempo original no verificable";
   const fixtureOutput = result.status === "available" && model?.kind === "fixture" &&
     ["FIXTURE_A", "FIXTURE_B"].includes(result.technical_label);
-  const realOutput = result.status === "available" && model?.kind === "real" && CLASSES[result.predicted_class];
+  const realOutput = result.status === "available" && ["real", "fixture_fcn"].includes(model?.kind) && CLASSES[result.predicted_class];
   let heading = fixtureOutput ? "Resultado de prueba" : realOutput ? "Resultado experimental" : "Sin clasificación";
+  if (realOutput && model?.kind === "fixture_fcn") heading = "Resultado con pesos fabricados";
   if (realOutput && result.detail_code === "conserved_comparison_result") heading = "Resultado conservado de la comprobación";
   let output = fixtureOutput ? `Resultado de prueba ${result.technical_label === "FIXTURE_A" ? "A" : "B"}` :
     realOutput || DETAILS[result.detail_code] || REASONS[result.reason_code] || "Resultado no disponible";
   if (result.reason_code === "insufficient_data") { heading = "Intervalo incompleto"; output = REASONS.insufficient_data; }
   if (result.reason_code === "gap") { heading = "Intervalo no clasificable"; output = REASONS.gap; }
   if (!validTime) { heading = "Tiempo no verificable"; output = "No se puede verificar el tiempo original"; }
+  if (realOutput && model?.kind === "fixture_fcn") output = `${result.predicted_class} · salida artificial, sin interpretación clínica`;
   const eof = result.reason_code === "insufficient_data" ? originalEofNote(window, analyticalState) : null;
   return { interval: formatOriginalInterval(window), heading, output, expected, eof,
     outputLabel: fixtureOutput ? "Salida del simulador" : realOutput ? "Resultado del modelo" : "Disponibilidad",

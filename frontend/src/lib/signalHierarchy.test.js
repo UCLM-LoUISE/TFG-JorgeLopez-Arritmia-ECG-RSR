@@ -266,3 +266,19 @@ test("bounded reference transport and technical metadata distinguish visible fra
   assert.match(text(technical), /MIT-BIH original de desarrollo/); assert.match(text(technical), /0–20 s/);
   assert.match(text(technical), /Tick 7200; no se dibuja ni se incluye en X/); assert.match(text(technical), /no es EOF/);
 });
+
+
+for (const mode of ["live", "replay"]) test(`technical ${mode} never displays retained inactive reference metadata`, () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ mode, referenceProfile: false,
+    example: { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] },
+    replayState: replay({ visibleScope: { start_tick: 0, end_tick: 7200 }, auxiliaryScope: { start_tick: 7200, end_tick: 7201 }, fragmentLimited: true }),
+    lastSample: { value: 500, source: "A0", time_ms: 6000 }, analyticalState: { clock_id: "active-ADC-clock", signal_epoch_id: "active-ADC-epoch" } }));
+  assert.doesNotMatch(text(tree), /Fragmento visible autorizado|0–20 s|Tick 7200|MIT-BIH original|validation|Registro|203/);
+  assert.match(text(tree), /active-ADC-clock/); assert.match(text(tree), /active-ADC-epoch/);
+});
+for (const status of ["loading", "error", "idle"]) test(`technical reference ${status} does not present unauthoritative retained fragment fields`, () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ referenceProfile: true,
+    replayState: replay({ status, visibleScope: { start_tick: 0, end_tick: 7200 }, auxiliaryScope: { start_tick: 7200, end_tick: 7201 }, fragmentLimited: true }),
+    example: { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] } }));
+  assert.doesNotMatch(text(tree), /0–20 s|Tick 7200|MIT-BIH original|validation|203/);
+});
