@@ -3,6 +3,7 @@ import { Icon } from "./Icons";
 
 export function AppDialog({ open, title, eyebrow, onClose, className = "", children }) {
   const dialogRef = useRef(null);
+  const openerRef = useRef(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -12,11 +13,28 @@ export function AppDialog({ open, title, eyebrow, onClose, className = "", child
     }
 
     if (open && !dialog.open) {
+      openerRef.current = document.activeElement;
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
+      if (openerRef.current?.isConnected) openerRef.current.focus();
     }
   }, [open]);
+
+  function keepFocusInDialog(event) {
+    if (event.key !== "Tab") return;
+    const dialog = dialogRef.current;
+    const controls = [...dialog.querySelectorAll(
+      'button, a[href], input, select, textarea, summary, [tabindex]'
+    )].filter(element => !element.disabled && element.tabIndex >= 0 && element.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (!first) { event.preventDefault(); dialog.focus(); return; }
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault(); first.focus();
+    }
+  }
 
   function handleBackdropClick(event) {
     if (event.target === dialogRef.current) {
@@ -29,6 +47,7 @@ export function AppDialog({ open, title, eyebrow, onClose, className = "", child
       ref={dialogRef}
       className={`app-dialog ${className}`}
       aria-labelledby={`${className || "app"}-dialog-title`}
+      onKeyDown={keepFocusInDialog}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

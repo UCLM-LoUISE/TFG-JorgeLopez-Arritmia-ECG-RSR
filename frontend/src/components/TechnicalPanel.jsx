@@ -1,171 +1,196 @@
+import { useEffect, useRef } from "react";
 import { AppDialog } from "./AppDialog";
+import { InferenceTechnicalDetails } from "./InferenceTechnicalDetails";
+import { LIVE_PLAYOUT_DELAY_MS } from "../lib/ecgStream";
 
 function formatTimestamp(value) {
-  if (!value) {
-    return "Sin datos";
-  }
-
+  if (!value) return null;
   const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "Sin datos";
-  }
-
-  return date.toLocaleString("es-ES", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    day: "2-digit",
-    month: "short"
-  });
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit", day: "2-digit", month: "short" });
 }
 
-function TechnicalValue({ label, value, code = false }) {
-  return (
-    <div className="technical-value">
-      <dt>{label}</dt>
-      <dd className={code ? "technical-code" : undefined}>{value ?? "Sin datos"}</dd>
-    </div>
-  );
+function TechnicalValues({ rows, empty = "No se han recibido estos datos." }) {
+  const present = rows.filter(row => row.value !== undefined && row.value !== null && row.value !== "");
+  return present.length ? <dl className="technical-grid">
+    {present.map(row => <div className="technical-value" key={row.label}>
+      <dt>{row.label}</dt><dd className={row.code ? "technical-code" : undefined}>{row.value}</dd>
+    </div>)}
+  </dl> : <p className="technical-section-note">{empty}</p>;
 }
+const measurement = (value, unit) => Number.isFinite(value) ? `${value} ${unit}` : null;
 
 export function TechnicalPanel({
-  open,
-  onClose,
-  mode,
-  runtimeState,
-  connection,
-  monitorStats,
-  analyticalState,
-  lastSample,
-  replayState,
-  wsUrl,
-  apiUrl
+  open, onClose, mode, runtimeState, connection, monitorStats, analyticalState, lastSample,
+  replayState, wsUrl, apiUrl, referenceProfile = false, example = null, sourceKind = "capture",
+  sampleCount = 0, inference, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null
 }) {
   const isReplay = mode === "replay";
+  referenceProfile = isReplay && referenceProfile;
+  const imported = isReplay && replayState.loadedCount > 0 && ["ready", "playing", "paused", "finished"].includes(replayState.status);
+  const referenceMetadata = referenceProfile && imported;
+  const referenceExample = referenceMetadata ? example : null;
+  const activeExample = isReplay && (referenceProfile ? imported : example?.kind === "capture") ? example : null;
+  const contextSample = isReplay ? imported ? lastSample || replayState.previewSample : null : lastSample;
+  const field = name => !isReplay || replayState.recognizedFields?.includes(name) ? contextSample?.[name] : null;
+  const originalTimeMs = Number.isFinite(contextSample?.source_time_ms) ? contextSample.source_time_ms
+    : (referenceProfile || contextSample?.time_source === "recorded") && Number.isFinite(contextSample?.time_ms)
+      ? contextSample.time_ms : null;
+  const timeProvenance = contextSample?.time_source === "recorded" ? "Registrado en el archivo"
+    : contextSample?.time_source === "generated" ? "Generado para visualización; sin marca original"
+      : contextSample?.time_source === "adjusted" ? "Ajustado para visualización; la marca original se conserva por separado si existe"
+        : referenceProfile && contextSample ? "Reloj original de la referencia"
+          : !isReplay && Number.isFinite(contextSample?.time_ms) ? "Marca declarada por el dispositivo"
+            : "No acreditada";
+  const publicationFieldIncluded = replayState.recognizedFields?.includes("publish_interval_ms");
+  const publicationInterval = field("publish_interval_ms") ?? monitorStats.publishIntervalMs;
+  const publicationLabel = !isReplay ? "Publicación declarada"
+    : publicationFieldIncluded ? "Intervalo de publicación (campo del CSV)" : "Intervalo derivado por el parser";
+  const importHeadingRef = useRef(null);
+  useEffect(() => {
+    if (!open || initialSection !== "import") return;
+    const frame = requestAnimationFrame(() => {
+      importHeadingRef.current?.focus({ preventScroll: true });
+      importHeadingRef.current?.scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, initialSection]);
 
   return (
-    <AppDialog
-      className="technical-dialog"
-      eyebrow="Inspección del sistema"
-      open={open}
-      title="Información técnica"
-      onClose={onClose}
-    >
+    <AppDialog className="technical-dialog" eyebrow="Inspección del sistema" open={open}
+      title="Información técnica" onClose={onClose}>
       <section className="technical-summary" aria-label="Resumen técnico">
         <span className={`status-dot ${runtimeState.tone}`} aria-hidden="true" />
-        <div>
-          <strong>{runtimeState.label}</strong>
-          <p>{runtimeState.description}</p>
-        </div>
+        <div><strong>{runtimeState.label}</strong><p>{runtimeState.description}</p></div>
       </section>
 
-      <section className="technical-section" aria-labelledby="technical-route-title">
-        <div className="section-heading compact">
-          <div>
-            <span className="section-eyebrow">Ruta de datos</span>
-            <h3 id="technical-route-title">
-              {isReplay ? "CSV original → analítica y visualización independientes" : "Dispositivo → MQTT/TLS → backend → WebSocket → analítica y visualización"}
-            </h3>
-          </div>
-        </div>
-
-        <dl className="technical-grid">
-          <TechnicalValue label="Modo" value={isReplay ? "Replay CSV" : "Directo"} />
-          <TechnicalValue label="Fuente" value={lastSample?.source || "A0"} />
-          <TechnicalValue
-            label="Derivación"
-            value={lastSample?.lead && lastSample.lead !== "unknown" ? lastSample.lead : "No confirmada"}
-          />
-          <TechnicalValue label="Protocolo" value={lastSample?.protocol} />
-        </dl>
+      <section className="technical-section" aria-labelledby="technical-source-title">
+        <h3 id="technical-source-title">Fuente, sesión y perfil</h3>
+        <TechnicalValues rows={[
+          { label: "Origen del registro", value: referenceExample?.manifest?.artificial === false ? "MIT-BIH original de desarrollo" : null },
+          { label: "Registro", value: referenceExample?.manifest?.artificial === false ? referenceExample.fragments?.[0]?.signal?.identity?.record_id : null },
+          { label: "Partición", value: referenceExample?.manifest?.split },
+          { label: "Fragmento visible autorizado", value: referenceMetadata && replayState.visibleScope ? `${replayState.visibleScope.start_tick / 360}–${replayState.visibleScope.end_tick / 360} s` : null },
+          { label: "Contexto causal separado", value: referenceMetadata && replayState.auxiliaryScope ? `Tick ${replayState.auxiliaryScope.start_tick}; no se dibuja ni se incluye en X` : null },
+          { label: "Límite de reproducción", value: referenceMetadata && replayState.fragmentLimited ? "Fragmento autorizado; no es EOF del registro" : null },
+          { label: "Modo", value: isReplay ? referenceProfile ? "Replay de referencia" : "Replay CSV" : "Directo" },
+          { label: "Fuente", value: referenceProfile ? "MLII" : contextSample?.source || "A0" },
+          { label: "Derivación", value: referenceProfile ? "MLII" : contextSample?.lead && contextSample.lead !== "unknown" ? contextSample.lead : "No confirmada" },
+          { label: "Unidades", value: referenceProfile ? "mV" : "ADC crudo · sin calibrar" },
+          { label: "Dispositivo", value: field("device_id"), code: true },
+          { label: "Sesión", value: field("session_id"), code: true },
+          { label: "Sujeto declarado", value: field("subject_id"), code: true },
+          { label: "Protocolo", value: field("protocol") }
+        ]} />
+        {!contextSample && <p className="technical-section-note">Identidad de sesión aún no disponible. Seleccionar un archivo no acredita sus metadatos hasta validarlo.</p>}
       </section>
 
-      {isReplay ? (
-        <>
-          <section className="technical-section" aria-labelledby="technical-replay-title">
-            <h3 id="technical-replay-title">Motor de replay</h3>
-            <dl className="technical-grid">
-              <TechnicalValue label="Archivo" value={replayState.fileName} code />
-              <TechnicalValue label="Estado" value={replayState.status} />
-              <TechnicalValue label="Muestras válidas" value={replayState.loadedCount} />
-              <TechnicalValue label="Filas ignoradas" value={replayState.ignoredRows} />
-              <TechnicalValue label="Velocidad" value={`${replayState.speed}x`} />
-              <TechnicalValue label="Buffer" value={`${monitorStats.bufferCount} muestras`} />
-            </dl>
-          </section>
-          <section className="technical-section" aria-labelledby="technical-live-config-title">
-            <h3 id="technical-live-config-title">Configuración del modo directo</h3>
-            <dl className="technical-grid">
-              <TechnicalValue label="URL WebSocket" value={wsUrl} code />
-              <TechnicalValue label="API de capturas" value={apiUrl} code />
-            </dl>
-            <p className="technical-section-note">
-              Estas conexiones no son necesarias para reproducir un CSV local.
-            </p>
-          </section>
-        </>
-      ) : (
-        <section className="technical-section" aria-labelledby="technical-connections-title">
-          <h3 id="technical-connections-title">Conexiones</h3>
-          <dl className="technical-grid">
-            <TechnicalValue label="WebSocket" value={connection.websocketConnected ? "Conectado" : "No conectado"} />
-            <TechnicalValue label="Fase WS" value={connection.websocketPhase || "Sin datos"} />
-            <TechnicalValue label="MQTT" value={connection.mqttConnected ? "Conectado" : "No conectado"} />
-            <TechnicalValue label="Último MQTT" value={formatTimestamp(connection.lastMqttMessageAt)} />
-            <TechnicalValue label="URL WebSocket" value={wsUrl} code />
-            <TechnicalValue label="API de capturas" value={apiUrl} code />
-            <TechnicalValue label="Topic MQTT" value={connection.mqttTopic} code />
-            <TechnicalValue label="Reintentos WS" value={connection.reconnectAttempt || 0} />
-          </dl>
-        </section>
-      )}
+      {isReplay && <section className="technical-section" aria-labelledby="technical-import-title">
+        <h3 id="technical-import-title" ref={importHeadingRef} tabIndex={-1}>Archivo e importación</h3>
+        <TechnicalValues rows={[
+          { label: "Archivo", value: replayState.fileName, code: true },
+          { label: "Estado de Replay", value: replayState.status },
+          { label: "Tamaño del archivo", value: measurement(replayState.fileSize, "bytes") },
+          { label: "Filas", value: replayState.totalRows },
+          { label: "Muestras válidas", value: replayState.loadedCount },
+          { label: "Filas ignoradas", value: replayState.ignoredRows },
+          { label: "Muestras reproducidas", value: replayState.playedCount },
+          { label: "Frecuencia temporal detectada en el archivo", value: measurement(replayState.detectedSamplingRateHz, "Hz") },
+          { label: "Campos reconocidos", value: replayState.recognizedFields?.join(", "), code: true },
+          { label: "Columnas originales", value: replayState.headers?.join(", "), code: true },
+          { label: "Velocidad de reproducción", value: measurement(replayState.speed, "×") },
+          { label: "Tiempo transcurrido de reproducción", value: measurement(replayState.currentTimeMs, "ms") },
+          { label: "Duración de reproducción", value: measurement(replayState.durationMs, "ms") }
+        ]} />
+        <p className="technical-section-note">La frecuencia detectada describe los tiempos del archivo; no es una medición de recepción ni acredita continuidad. El tiempo transcurrido de Replay no sustituye el reloj original.</p>
+        {replayState.error && <p className="replay-error" role="alert">{replayState.error}</p>}
+        {replayState.warnings?.length > 0 && <div className="technical-import-warnings">
+          <h4>Advertencias de importación</h4>
+          <ul>{replayState.warnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}</ul>
+        </div>}
+        {!(replayState.warnings?.length > 0) && !replayState.error && imported && <p className="technical-section-note">El parser no emitió advertencias. Esto no acredita calidad clínica ni compatibilidad con un modelo.</p>}
+      </section>}
 
       <section className="technical-section" aria-labelledby="technical-buffer-title">
-        <h3 id="technical-buffer-title">Adquisición y buffer</h3>
-        <dl className="technical-grid">
-          <TechnicalValue label="Muestras recibidas" value={monitorStats.receivedCount} />
-          <TechnicalValue label="Muestras en buffer" value={monitorStats.bufferCount} />
-          <TechnicalValue label="Descartadas por límite" value={monitorStats.droppedCount} />
-          <TechnicalValue label="Última recepción" value={formatTimestamp(monitorStats.lastReceivedAt)} />
-          <TechnicalValue
-            label="Adquisición declarada"
-            value={Number.isFinite(monitorStats.acquisitionSamplingRateHz) ? `${monitorStats.acquisitionSamplingRateHz} Hz` : "Sin datos"}
-          />
-          <TechnicalValue
-            label="Publicación declarada"
-            value={Number.isFinite(monitorStats.publishIntervalMs) ? `${monitorStats.publishIntervalMs} ms` : "Sin datos"}
-          />
-        </dl>
+        <h3 id="technical-buffer-title">Adquisición y continuidad</h3>
+        <TechnicalValues rows={[
+          { label: isReplay ? "Muestras entregadas al visor" : "Muestras recibidas", value: monitorStats.receivedCount },
+          { label: "Muestras en buffer visual", value: monitorStats.bufferCount },
+          { label: "Retiradas del visor por límite", value: monitorStats.droppedCount },
+          { label: isReplay ? "Última entrega al visor" : "Última recepción", value: formatTimestamp(monitorStats.lastReceivedAt) },
+          { label: "Adquisición nominal declarada", value: measurement(field("acquisition_sampling_rate_hz") ?? monitorStats.acquisitionSamplingRateHz, "Hz") },
+          { label: "Cadencia del buffer según marcas de muestra", value: Number.isFinite(monitorStats.effectiveSamplingRateHz) ? `${monitorStats.effectiveSamplingRateHz.toFixed(1)} Hz` : null },
+          { label: "Discontinuidades recientes", value: monitorStats.gapCount },
+          { label: "Mayor dt reciente", value: measurement(monitorStats.maxGapMs, "ms") },
+          { label: "Mayor dt dispositivo", value: measurement(contextSample?.max_sample_gap_ms, "ms") },
+          { label: "Índice de muestra en el visor", value: contextSample?.sample_index },
+          { label: "Tiempo original de la muestra", value: measurement(originalTimeMs, "ms") },
+          { label: isReplay ? "Tiempo de visualización de la muestra" : "Marca temporal declarada por dispositivo", value: measurement(contextSample?.time_ms, "ms") },
+          { label: "Procedencia del tiempo de la muestra", value: timeProvenance },
+          { label: "Reloj analítico", value: analyticalState?.clock_id, code: true },
+          { label: "Época analítica", value: analyticalState?.signal_epoch_id, code: true }
+        ]} />
+        <p className="technical-section-note">La cadencia del buffer se calcula con marcas de muestra; no mide frecuencia de recepción por reloj de pared ni demuestra adquisición uniforme. La frecuencia nominal es declarada. Los descartes del buffer visual no indican por sí mismos pérdida de entrada analítica. Las magnitudes ausentes no se han medido o no fueron declaradas.</p>
+      </section>
+
+      <section className="technical-section" aria-labelledby="technical-connections-title">
+        <h3 id="technical-connections-title">Transporte y conexiones</h3>
+        <p className="technical-section-note">{isReplay ? referenceProfile
+          ? "Adaptador de referencia → consumidor analítico → servicio y visualización."
+          : "CSV original → analítica y visualización independientes. MQTT y WebSocket no intervienen en el Replay local."
+          : "Dispositivo → MQTT/TLS → backend → WebSocket → analítica y visualización."}</p>
+        <TechnicalValues rows={[
+          { label: "URL WebSocket configurada", value: wsUrl, code: true },
+          { label: "API de capturas y análisis", value: apiUrl, code: true },
+          ...(!isReplay ? [
+            { label: "WebSocket", value: connection.websocketConnected ? "Conectado" : "No conectado" },
+            { label: "Fase WS", value: connection.websocketPhase },
+            { label: "MQTT", value: connection.mqttConnected ? "Conectado" : "No conectado" },
+            { label: "Último MQTT", value: formatTimestamp(connection.lastMqttMessageAt) },
+            { label: "Topic MQTT", value: connection.mqttTopic, code: true },
+            { label: "Reintentos WS", value: connection.reconnectAttempt }
+          ] : []),
+          { label: publicationLabel, value: measurement(publicationInterval, "ms") },
+          { label: "Overflow acumulado dispositivo", value: monitorStats.deviceDroppedSamples },
+          { label: "Máximo envío local dispositivo", value: measurement(contextSample?.max_publish_duration_ms, "ms") }
+        ]} />
+        {isReplay && Number.isFinite(publicationInterval) && <p className="technical-section-note">{publicationFieldIncluded
+          ? "El CSV incluye el campo de publicación; si una fila lo omite, el parser deriva el valor del intervalo entre muestras. Esta metadata no permite distinguir ambas procedencias por fila."
+          : "El CSV no incluye un campo de publicación: este valor procede del intervalo entre muestras calculado por el parser."} No es una medición del transporte ni acredita la cadencia real de publicación del dispositivo.</p>}
+        {(connection.error || connection.lastMqttError) && !isReplay && <div className="technical-error" role="status">
+          <strong>Error técnico reciente</strong><p>{connection.error || connection.lastMqttError}</p>
+        </div>}
+      </section>
+
+      <section className="technical-section" aria-labelledby="technical-visualization-title">
+        <h3 id="technical-visualization-title">Visualización</h3>
+        <TechnicalValues rows={[
+          { label: "Escala visual", value: scaleMode === "auto" ? "Automática" : scaleMode === "full" ? referenceProfile ? "Referencia ±2 mV" : "ADC completa 0–1023" : null },
+          { label: "Ventana visible", value: measurement(windowSeconds, "s") },
+          { label: "Trazado", value: !isReplay && visualizationPaused ? "Congelado: instantánea visual" : "Sin congelación visual" },
+          { label: "Retardo visual objetivo (Directo)", value: `${LIVE_PLAYOUT_DELAY_MS} ms` }
+        ]} />
+        <p className="technical-section-note">El retardo objetivo es configuración del visor en Directo, no latencia extremo a extremo medida. Escala y ventana visible no alteran las muestras ni los intervalos analíticos de 10 s. La cuadrícula no tiene calibración clínica.</p>
       </section>
 
       <section className="technical-section" aria-labelledby="technical-analysis-title">
         <h3 id="technical-analysis-title">Ventanas analíticas</h3>
-        <dl className="technical-grid">
-          <TechnicalValue label="Intervalos emitidos" value={analyticalState?.windows_emitted ?? 0} />
-          <TechnicalValue label="Muestras analíticas retenidas" value={analyticalState?.retained_samples ?? 0} />
-          <TechnicalValue label="Estado actual" value={analyticalState?.reason_code || "Sin datos"} code />
-          <TechnicalValue label="Última ventana" value={analyticalState?.last_window
-            ? analyticalState.last_window.availability === "ready" ? "Lista para el siguiente componente" : "No disponible"
-            : "Pendiente"} />
-          <TechnicalValue label="Motivo de la última ventana" value={analyticalState?.last_window?.reason_code || "—"} code />
-          <TechnicalValue label="Incidencias actuales" value={analyticalState?.flags?.join(", ") || "—"} code />
-        </dl>
-        <p className="technical-section-note">
-          Estos estados describen la construcción de ventanas sobre datos originales. No son predicciones N/AFIB ni confirman compatibilidad con un modelo.
-        </p>
+        <TechnicalValues rows={[
+          { label: "Intervalos emitidos", value: analyticalState?.windows_emitted },
+          { label: "Muestras analíticas retenidas", value: analyticalState?.retained_samples },
+          { label: "Estado actual", value: analyticalState?.reason_code, code: true },
+          { label: "Última ventana", value: analyticalState?.last_window ? analyticalState.last_window.availability === "ready" ? "Lista para el siguiente componente" : "No disponible" : "Pendiente" },
+          { label: "Motivo de la última ventana", value: analyticalState?.last_window?.reason_code, code: true },
+          { label: "Incidencias actuales", value: analyticalState?.flags?.join(", "), code: true }
+        ]} />
+        <p className="technical-section-note">Estos estados describen la construcción de ventanas sobre datos originales. No son predicciones N/AFIB ni confirman compatibilidad con un modelo.</p>
       </section>
-
-      {(connection.error || connection.lastMqttError) && !isReplay && (
-        <section className="technical-error" role="status">
-          <strong>Error técnico reciente</strong>
-          <p>{connection.error || connection.lastMqttError}</p>
-        </section>
-      )}
-
-      <p className="technical-caveat">
-        Prototipo académico sin finalidad diagnóstica: la señal se representa en ADC crudo y no está calibrada clínicamente en mV. El clasificador de ritmos mediante aprendizaje automático todavía no está integrado; la estimación de pulso y los marcadores R? no son una predicción de ritmo. Tampoco se muestra latencia extremo a extremo, porque el dispositivo aporta tiempo relativo desde su arranque y no una marca temporal absoluta sincronizada.
-      </p>
+      {inference && <InferenceTechnicalDetails inference={inference} mode={mode} sourceKind={sourceKind}
+        referenceProfile={referenceProfile} example={activeExample} analyticalState={analyticalState}
+        replayState={replayState} sampleCount={sampleCount} />}
+      <p className="technical-caveat">Prototipo académico sin finalidad diagnóstica. {referenceProfile
+        ? "La referencia usa MLII/mV y el reloj del registro; los ejemplos artificiales no son ECG clínicos."
+        : "La señal ADC es cruda y no está calibrada clínicamente en mV. El pulso y los marcadores R? son experimentales."} No se mide latencia de adquisición extremo a extremo ni se atribuye validez clínica al servicio técnico.</p>
     </AppDialog>
   );
 }

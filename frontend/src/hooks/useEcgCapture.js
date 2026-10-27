@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const DEFAULT_API_URL = "http://localhost:4000";
+import { getApiUrl } from "../lib/apiConfig.js";
 
 const INITIAL_CAPTURE_STATE = {
   loading: false,
@@ -55,7 +55,7 @@ function flattenSessions(subjects) {
 }
 
 export function useEcgCapture() {
-  const apiUrl = import.meta.env.VITE_ECG_API_URL || DEFAULT_API_URL;
+  const apiUrl = getApiUrl();
   const [captureState, setCaptureState] = useState(INITIAL_CAPTURE_STATE);
   const mountedRef = useRef(true);
   const sessionLoadIdRef = useRef(0);

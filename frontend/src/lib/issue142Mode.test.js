@@ -1,0 +1,769 @@
+import assert from "node:assert/strict";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { transformSync } from "rolldown/utils";
+
+// Execute production App, AppHeader, Replay and inference with an artificial
+// CPU scheduler and controlled HTTP. This is not React DOM/browser evidence.
+// No real ECG, model or network is used.
+const KEY = "__issue142ModeFixture";
+const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
+  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
+
+async function productionUrl(relativePath, { jsx = false, bindings = {}, sourceText } = {}) {
+  const url = new URL(relativePath, import.meta.url);
+  let source = sourceText ?? await readFile(url, "utf8");
+  source = source.replace(/^import\s+["'][^"']+\.css["'];?\s*$/gm, "");
+  if (jsx) {
+    const transformed = transformSync(url.pathname, source, {
+      lang: "jsx", jsx: { runtime: "classic", pragma: "fixtureJsx" }
+    });
+    assert.deepEqual(transformed.errors, []);
+    source = `const fixtureJsx = (...args) => globalThis.${KEY}.current.jsx(...args);\n${transformed.code}`;
+  }
+  source = source.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
+    if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
+    if (bindings[specifier]) return `from ${JSON.stringify(bindings[specifier])}`;
+    if (specifier.startsWith(".")) {
+      if (specifier.startsWith("./components/")) {
+        const name = specifier.split("/").at(-1);
+        return `from ${JSON.stringify(dataModule(`export function ${name}(){}; ${name}.fixtureName=${JSON.stringify(name)};`))}`;
+      }
+      return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
+    }
+    throw new Error(`Unexpected production import in capture fixture: ${specifier}`);
+  });
+  return dataModule(`import.meta.env = {};\n${source}\n//# sourceURL=${url.href}?artificial-capture-fixture`);
+}
+
+const captureUrl = await productionUrl("../hooks/useEcgCapture.js");
+const replayUrl = await productionUrl("../hooks/useEcgReplay.js");
+const referenceUrl = await productionUrl("../hooks/useReferenceReplay.js");
+const inferenceUrl = await productionUrl("../hooks/useInferenceService.js");
+const webSocketUrl = dataModule(`export const useEcgWebSocket = (options) => { globalThis.${KEY}.liveOptions = options; return globalThis.${KEY}.stream; };`);
+const headerUrl = await productionUrl("../components/AppHeader.jsx", { jsx: true, bindings: {
+  "./BrandMark": dataModule("export function BrandMark() {}"),
+  "./Icons": dataModule("export function Icon() {}")
+} });
+const { AppHeader } = await import(headerUrl);
+AppHeader.fixtureName = "AppHeader";
+const appBindings = {
+  "./components/AppHeader": headerUrl,
+  "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
+  "./hooks/useEcgWebSocket": webSocketUrl,
+  "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl
+};
+const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: appBindings });
+const { default: App } = await import(appUrl);
+const equalDeps = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+  a.every((value, index) => Object.is(value, b[index]));
+
+function hookHarness(component) {
+  const slots = [];
+  let cursor = 0, dirty = false, pendingEffects = [], pendingLayoutEffects = [], mounted = true;
+  const instance = {
+    value: null, updatesAfterUnmount: 0,
+    useRef(initial) { const index = cursor++; slots[index] ||= { current: initial }; return slots[index]; },
+    useState(initial) {
+      const index = cursor++;
+      if (!slots[index]) {
+        const slot = { value: typeof initial === "function" ? initial() : initial };
+        slot.set = (next) => {
+          if (!mounted) { instance.updatesAfterUnmount += 1; return; }
+          const value = typeof next === "function" ? next(slot.value) : next;
+          if (!Object.is(slot.value, value)) { slot.value = value; dirty = true; }
+        };
+        slots[index] = slot;
+      }
+      return [slots[index].value, slots[index].set];
+    },
+    useMemo(factory, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) slots[index] = { value: factory(), deps: deps?.slice() };
+      return slots[index].value;
+    },
+    useCallback(callback, deps) { return instance.useMemo(() => callback, deps); },
+    useEffect(effect, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) {
+        const cleanup = slots[index]?.cleanup, slot = { deps: deps?.slice(), cleanup: null };
+        slots[index] = slot;
+        pendingEffects.push(() => { cleanup?.(); slot.cleanup = effect(); });
+      }
+    },
+    useLayoutEffect(effect, deps) {
+      const index = cursor++;
+      if (!slots[index] || !equalDeps(slots[index].deps, deps)) {
+        const cleanup = slots[index]?.cleanup, slot = { deps: deps?.slice(), cleanup: null };
+        slots[index] = slot;
+        pendingLayoutEffects.push(() => { cleanup?.(); slot.cleanup = effect(); });
+      }
+    },
+    jsx(type, attributes, ...children) { return { type, attributes, children }; },
+    flush() {
+      let renders = 0;
+      do {
+        assert.ok(renders++ < 30, "capture fixture state must settle");
+        cursor = 0; dirty = false; pendingEffects = []; pendingLayoutEffects = [];
+        globalThis[KEY].current = instance;
+        try { instance.value = component(); } finally { globalThis[KEY].current = null; }
+        for (const effect of pendingLayoutEffects) effect();
+        for (const effect of pendingEffects) effect();
+      } while (dirty);
+      return instance.value;
+    },
+    props(name) {
+      const visit = (node) => {
+        if (Array.isArray(node)) return node.flatMap(visit);
+        if (!node || typeof node !== "object") return [];
+        return [...(node.type?.fixtureName === name ? [node.attributes] : []), ...visit(node.children)];
+      };
+      const found = visit(instance.value);
+      assert.equal(found.length, 1, `${name} is rendered exactly once`);
+      return found[0];
+    },
+    clickMode(name) {
+      globalThis[KEY].current = instance;
+      let header;
+      try { header = AppHeader(instance.props("AppHeader")); } finally { globalThis[KEY].current = null; }
+      const visit = (node) => {
+        if (Array.isArray(node)) return node.flatMap(visit);
+        if (!node || typeof node !== "object") return [];
+        return [...(node.type === "button" && node.children.includes(name === "replay" ? "Replay" : "Directo") ? [node] : []), ...visit(node.children)];
+      };
+      const buttons = visit(header);
+      assert.equal(buttons.length, 1, "click the actual AppHeader mode button");
+      buttons[0].attributes.onClick(); instance.flush();
+    },
+    unmount() {
+      for (const slot of slots) slot?.cleanup?.();
+      mounted = false;
+    }
+  };
+  instance.flush();
+  return instance;
+}
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+const response = (text, { ok = true } = {}) => ({ ok,
+  text: async () => text, json: async () => ({ subjects: [], active_capture: null }) });
+
+const fixtureModel = { id: "fixture-v1", version: "1.0.0", hash: "a".repeat(64), kind: "fixture" };
+function referencePayload() {
+  const source = "issue142-mode-artificial:201", total = 9000;
+  const signal = { contract_version: "ecg_signal_inference/1.0.0", fragment_id: `${source}:whole`,
+    identity: { source_type: "annotated_reference", source_id: source, capture_id: null, device_session_id: null,
+      record_id: "201", subject_id: null, group_id: "fixture-only", device_id: null, firmware_build_id: null },
+    signal_epoch_id: `${source}:epoch`, channel: { channel_id: "MLII", name: "MLII", lead: "MLII", unit: "mV", calibration_ref: "artificial" },
+    nominal_sampling_rate_hz: 360, timebase: { clock_id: `${source}:clock`, ticks_per_second: 360,
+      timestamp_origin: "uniform_source_reconstructed", resolution_ticks: 1, grid_origin_tick: 0, uniform_period_ticks: 1 },
+    representation: "raw", processing_ref: null, raw_ref: `${source}:raw`,
+    continuity: { policy_ref: "reference_uniform_v1", status: "continuous", events: [] },
+    provenance: { adapter_ref: "cpu-artificial-fixture", origin_ref: source, dataset_id: "fixture-only", dataset_version: "1", artifact_hashes: {}, identity_mapping: {} },
+    samples: { values: Array.from({ length: total }, (_, i) => (i % 17) / 17 - 0.5),
+      time_ticks: Array.from({ length: total }, (_, i) => i), source_indices: Array.from({ length: total }, (_, i) => i) } };
+  return { kind: "reference", manifest: { artificial: true, clinical_data: false, label: "Mode regression artificial" },
+    fragments: [{ signal, reader_state: { data_complete_until_tick: total, end_of_source: true } }],
+    annotations: { source_id: source, record_id: "201", signal_epoch_id: signal.signal_epoch_id,
+      clock_id: signal.timebase.clock_id, annotation_type: "rhythm", annotation_set_id: `${source}:labels`,
+      intervals: [{ start_tick: 0, end_tick: 3600, label: "N" }, { start_tick: 3600, end_tick: total, label: "AFIB" }] } };
+}
+
+function inferenceResponse(request) {
+  const window = request.window;
+  const fields = ["execution_id", "window_id", "source_ref", "signal_epoch_id", "clock_id", "channel_ref", "start_tick", "end_tick", "window_policy_ref", "temporal_policy_ref"];
+  const ready = window.availability === "ready";
+  return { request_id: request.request_id, generation: request.generation, model_id: fixtureModel.id,
+    model_version: fixtureModel.version, model_hash: fixtureModel.hash,
+    binding: Object.fromEntries(fields.map((key) => [key, window[key]])),
+    result: { contract_version: "ecg_signal_inference/1.0.0", result_id: `fixture:${request.request_id}`,
+      execution_id: window.execution_id, window_ref: window.window_id, source_ref: window.source_ref,
+      signal_epoch_id: window.signal_epoch_id, clock_id: window.clock_id,
+      interval: { start_tick: window.start_tick, end_tick: window.end_tick }, decision_time: window.decision_time,
+      model_ref: `${fixtureModel.id}/${fixtureModel.version}/sha256:${fixtureModel.hash}`,
+      status: ready ? "available" : "unavailable", reason_code: window.reason_code,
+      predicted_class: ready ? "FIXTURE_A" : null, technical_label: ready ? "FIXTURE_A" : null, scores: null } };
+}
+
+function platform({ holdInference = false, holdExample = false, fixedClock = false, developmentPayload = null, holdDevelopment = false, controlledTimers = false, capturePayload = null, comparisonFixture = null } = {}) {
+  const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [], developmentRequests = [];
+  let timer = 0, now = 0;
+  const timers = new Map(), comparisonRequests = [];
+  let comparisonActive = false, comparisonLoaded = false;
+  const set = (name, value) => {
+    saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+  };
+  set("performance", { now: () => now });
+  if (fixedClock) {
+    const OriginalDate = Date;
+    set("Date", class extends OriginalDate {
+      constructor(...args) { super(...(args.length ? args : [1800000000000 + now])); }
+      static now() { return 1800000000000 + now; }
+    });
+  }
+  if (controlledTimers) {
+    set("setTimeout", (callback, delay) => { const id = ++timer; timers.set(id, { callback, due: now + delay }); return id; });
+    set("clearTimeout", id => timers.delete(id));
+  }
+  set("window", { setInterval: () => ++timer, clearInterval() {}, setTimeout, clearTimeout,
+    requestAnimationFrame(callback) { const id = ++timer; rafs.set(id, callback); return id; },
+    cancelAnimationFrame(id) { rafs.delete(id); }, addEventListener() {}, removeEventListener() {} });
+  set("document", { documentElement: { classList: { toggle() {}, remove() {} } },
+    querySelector: () => null, addEventListener() {}, removeEventListener() {}, fullscreenElement: null });
+  const json = (value) => ({ ok: true, status: 200, json: async () => value });
+  const waitForResponse = (pending, signal) => {
+    signal?.addEventListener("abort", () => pending.reject(Object.assign(new Error("Artificial request aborted"), { name: "AbortError" })), { once: true });
+    return pending.promise;
+  };
+  set("fetch", (url, options = {}) => {
+    if (url.endsWith("/api/inference/capabilities")) return Promise.resolve(json({ contract_version: "ecg_signal_inference/1.0.0",
+      service_version: "issue142/1.0.0", status: "operational", models: [fixtureModel, ...(comparisonActive ? [{ ...comparisonFixture.model, loaded: comparisonLoaded, available: comparisonLoaded }] : [])] }));
+    if (url.endsWith("/api/inference/equivalence/status")) return Promise.resolve(json(comparisonActive
+      ? { ...comparisonFixture, sources: [], activated: true } : { activated: false, descriptor: null, campaign: { status: "NOT_PREPARED" }, sources: [] }));
+    if (comparisonFixture && url.endsWith("/api/inference/equivalence/start")) {
+      comparisonActive = true; comparisonRequests.push({ path: url, body: JSON.parse(options.body) });
+      return Promise.resolve(json({ ...comparisonFixture, activated: true }));
+    }
+    if (comparisonFixture && url.endsWith("/api/inference/model/load")) {
+      comparisonLoaded = true; comparisonRequests.push({ path: url, body: JSON.parse(options.body) });
+      return Promise.resolve(json({ ...comparisonFixture, activated: true }));
+    }
+    if (url.endsWith("/api/captures")) return Promise.resolve(response(""));
+    if (url.includes("/api/replay/examples/")) {
+      if (!holdExample) return Promise.resolve(json(capturePayload && url.endsWith("/artificial-capture") ? capturePayload : referencePayload()));
+      const pending = deferred(); exampleRequests.push({ ...pending, signal: options.signal }); return waitForResponse(pending, options.signal);
+    }
+    if (url.includes("/api/replay/development/")) {
+      const record = url.split("/").at(-1);
+      if (!holdDevelopment) return Promise.resolve(json(developmentPayload(record)));
+      const pending = deferred(); developmentRequests.push({ ...pending, record, signal: options.signal });
+      return waitForResponse(pending, options.signal);
+    }
+    if (url.endsWith("/api/inference/windows")) {
+      const request = JSON.parse(options.body), pending = deferred();
+      const item = { ...pending, request, signal: options.signal }; requests.push(item);
+      if (!holdInference) pending.resolve(json(inferenceResponse(request)));
+      return waitForResponse(pending, options.signal);
+    }
+    assert.match(url, /\/api\/captures\/subjects\//);
+    const pending = deferred(); captureRequests.push({ ...pending, signal: options.signal }); return waitForResponse(pending, options.signal);
+  });
+  set(KEY, { current: null, liveOptions: null, stream: { sampleBufferRef: { current: [] }, sampleCount: 2,
+    lastSample: null, analyticalState: {}, monitorStats: { receivedCount: 2, lastReceivedAt: null }, connection: {}, clearSamples() {} } });
+  return { requests, exampleRequests, captureRequests, developmentRequests, comparisonRequests, json, timers,
+    expire() { for (const [id, item] of [...timers]) if (item.due <= now) { timers.delete(id); item.callback(); } },
+    frame(milliseconds) { now += milliseconds; const callbacks = [...rafs.values()]; rafs.clear(); for (const callback of callbacks) callback(now); },
+    restore() { for (const [name, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
+    } }
+  };
+}
+
+async function settle(app) {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  app.flush();
+}
+const inference = (app) => app.props("InferencePanel").inference;
+const transport = (app) => app.props("DataSourceControls");
+async function readyReference(app) {
+  await settle(app); app.clickMode("replay");
+  app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+  await app.props("ReplaySourceControls").onLoadExample("reference-mode-fixture"); await settle(app);
+  assert.equal(transport(app).replayState.status, "ready");
+}
+function advance(fake, app, milliseconds) { fake.frame(milliseconds); app.flush(); }
+
+for (const state of ["playing", "paused", "finished"]) {
+  test(`#142 App/Header keeps replay ${state} results, generation and transport on active-mode click`, async () => {
+    const fake = platform(), app = hookHarness(App);
+    try {
+      await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, state === "finished" ? 25000 : 12000);
+      await settle(app);
+      if (state === "paused") { transport(app).onPause(); app.flush(); }
+      const before = { replay: transport(app).replayState, inference: inference(app).state };
+      assert.ok(before.inference.results.length >= 1);
+      app.clickMode("replay");
+      assert.deepEqual(inference(app).state, before.inference);
+      assert.deepEqual(transport(app).replayState, before.replay);
+      advance(fake, app, 16); await settle(app);
+      assert.equal(transport(app).replayState.currentTimeMs, state === "playing" ? 12016 : before.replay.currentTimeMs);
+      assert.equal(inference(app).state.generation, before.inference.generation);
+    } finally { app.unmount(); fake.restore(); }
+  });
+}
+
+test("#142 App/Header preserves a pending prediction and its original binding on active Replay click", async () => {
+  const fake = platform({ holdInference: true }), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
+    assert.equal(fake.requests.length, 1); assert.equal(inference(app).state.inFlight, 1);
+    const before = inference(app).state, pending = fake.requests[0];
+    app.clickMode("replay");
+    assert.equal(pending.signal.aborted, false); assert.deepEqual(inference(app).state, before);
+    pending.resolve(fake.json(inferenceResponse(pending.request))); await settle(app);
+    assert.equal(inference(app).state.results.length, 1);
+    assert.equal(inference(app).state.results[0].result.execution_id, pending.request.window.execution_id);
+    assert.equal(inference(app).state.generation, before.generation);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header active Replay click preserves a pending artificial example load", async () => {
+  const fake = platform({ holdExample: true }), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay");
+    app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    const loading = app.props("ReplaySourceControls").onLoadExample("reference-mode-fixture"); app.flush();
+    assert.equal(app.props("ReplaySourceControls").loading, true);
+    app.clickMode("replay");
+    assert.equal(fake.exampleRequests[0].signal.aborted, false);
+    assert.equal(app.props("ReplaySourceControls").loading, true);
+    fake.exampleRequests[0].resolve(fake.json(referencePayload())); await loading; await settle(app);
+    assert.equal(transport(app).replayState.status, "ready");
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header active Directo click retains results, generation and visual pause", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app);
+    // An ordinary live source remains locally unavailable, through the actual client.
+    const { createAnalyticalConsumer } = await import("./analyticalConsumer.js");
+    const windows = [], consumer = createAnalyticalConsumer({ onWindow: (window) => windows.push(window) });
+    consumer.ingest(referencePayload().fragments[0]);
+    globalThis[KEY].liveOptions.onWindow(windows[0]); app.flush();
+    app.props("EcgToolbar").onToggleVisualization(); app.flush();
+    const before = inference(app).state;
+    assert.equal(before.results.length, 1); assert.equal(app.props("EcgToolbar").visualizationPaused, true);
+    app.clickMode("live");
+    assert.deepEqual(inference(app).state, before);
+    assert.equal(app.props("EcgToolbar").visualizationPaused, true);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header a real mode change invalidates pending inference and pauses Replay", async () => {
+  const fake = platform({ holdInference: true }), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
+    const pending = fake.requests[0], generation = inference(app).state.generation;
+    app.clickMode("live");
+    assert.equal(pending.signal.aborted, true); assert.ok(inference(app).state.generation > generation);
+    assert.equal(inference(app).state.results.length, 0);
+    pending.resolve(fake.json(inferenceResponse(pending.request))); await settle(app);
+    assert.equal(inference(app).state.results.length, 0);
+    advance(fake, app, 1000); app.clickMode("replay");
+    assert.equal(transport(app).replayState.status, "paused");
+    assert.equal(transport(app).replayState.currentTimeMs, 12000);
+    assert.equal(inference(app).state.results.some((result) => result.result?.execution_id === pending.request.window.execution_id), false);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 App/Header active Replay click preserves a pending saved-capture CSV load", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay");
+    const loading = app.props("CaptureControls").onLoadSavedCapture({ subjectId: "ARTIFICIAL", sessionId: "mode-only" }); app.flush();
+    const pending = fake.captureRequests[0];
+    assert.equal(app.props("CaptureControls").captureState.loading, true);
+    app.clickMode("replay");
+    assert.equal(app.props("CaptureControls").captureState.loading, true);
+    pending.resolve(response("value,time_ms,sample_index,source,lead,acquisition_sampling_rate_hz\n400,0,0,A0,unknown,200\n401,5,1,A0,unknown,200\n402,10,2,A0,unknown,200"));
+    await loading; await settle(app);
+    assert.equal(transport(app).replayState.status, "ready");
+    assert.equal(transport(app).replayState.fileName, "ARTIFICIAL_mode-only_samples.csv");
+    assert.match(app.props("CaptureControls").captureState.lastAction, /mode-only$/);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 explicit Restart remains destructive while an active Replay click does not reset", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    const before = inference(app).state;
+    app.clickMode("replay");
+    assert.deepEqual(inference(app).state, before);
+    transport(app).onRestart(); app.flush();
+    assert.equal(transport(app).replayState.currentTimeMs, 0);
+    assert.equal(transport(app).replayState.status, "ready");
+    assert.equal(inference(app).state.results.length, 0);
+    assert.ok(inference(app).state.generation > before.generation);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test("#142 presentation controls and clear-view preserve numerical input, bindings and results", async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    transport(app).onPause(); app.flush();
+    const original = structuredClone({ request: fake.requests[0].request, state: inference(app).state,
+      analytical: app.props("InferencePanel").analyticalState, replay: transport(app).replayState });
+    assert.equal(fake.requests.length, 1);
+    for (const seconds of [5, 8, 10, 20]) { app.props("EcgToolbar").onWindowChange(seconds); app.flush(); }
+    for (const scale of ["full", "auto"]) { app.props("EcgToolbar").onScaleModeChange(scale); app.flush(); }
+    app.props("EcgToolbar").onToggleGrid(); app.flush();
+    app.props("AppHeader").onToggleColorMode(); app.flush();
+    app.props("AppHeader").onOpenTechnical(); app.flush();
+    app.props("TechnicalPanel").onClose(); app.flush();
+    assert.deepEqual(fake.requests[0].request, original.request);
+    assert.deepEqual(inference(app).state, original.state);
+    assert.deepEqual(app.props("InferencePanel").analyticalState, original.analytical);
+    assert.deepEqual(transport(app).replayState, original.replay);
+    app.props("EcgToolbar").onClear(); app.flush();
+    assert.equal(app.props("EcgMonitor").sampleBufferRef.current.length, 0);
+    assert.deepEqual(inference(app).state, original.state);
+    assert.deepEqual(app.props("InferencePanel").analyticalState, original.analytical);
+    assert.deepEqual(transport(app).replayState, original.replay);
+    assert.equal(fake.requests.length, 1, "presentation must not resubmit a window");
+    // The next analytical interval still contains exactly the original values.
+    transport(app).onPlay(); app.flush(); advance(fake, app, 1000); await settle(app);
+    assert.deepEqual(fake.requests[0].request, original.request);
+    assert.equal(inference(app).state.generation, original.state.generation);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+async function numericalReplayTrace(Component) {
+  const fake = platform({ fixedClock: true }), app = hookHarness(Component);
+  try {
+    await readyReference(app);
+    transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    transport(app).onPause(); app.flush();
+    const beforeDecoration = structuredClone({ requests: fake.requests.map(item => item.request),
+      state: inference(app).state, analytical: app.props("InferencePanel").analyticalState, replay: transport(app).replayState });
+    for (const seconds of [5, 8, 10, 20]) { app.props("EcgToolbar").onWindowChange(seconds); app.flush(); }
+    for (const scale of ["full", "auto"]) { app.props("EcgToolbar").onScaleModeChange(scale); app.flush(); }
+    app.props("EcgToolbar").onToggleGrid(); app.flush();
+    app.props("AppHeader").onToggleColorMode(); app.flush();
+    await app.props("AppHeader").onTogglePresentation(); app.flush();
+    await app.props("AppHeader").onTogglePresentation(); app.flush();
+    app.props("AppHeader").onOpenTechnical(); app.flush();
+    app.props("TechnicalPanel").onClose(); app.flush();
+    app.props("EcgToolbar").onClear(); app.flush();
+    assert.equal(app.props("EcgMonitor").sampleBufferRef.current.length, 0);
+    assert.deepEqual({ requests: fake.requests.map(item => item.request), state: inference(app).state,
+      analytical: app.props("InferencePanel").analyticalState, replay: transport(app).replayState }, beforeDecoration);
+    transport(app).onPlay(); app.flush(); advance(fake, app, 13000); await settle(app);
+    const atEof = structuredClone({ state: inference(app).state, analytical: app.props("InferencePanel").analyticalState });
+    assert.equal(transport(app).replayState.status, "finished");
+    assert.equal(atEof.state.results.length, 3);
+    transport(app).onSeek(50); app.flush(); await settle(app);
+    const afterSeek = structuredClone({ state: inference(app).state, analytical: app.props("InferencePanel").analyticalState });
+    app.clickMode("replay");
+    assert.deepEqual(inference(app).state, afterSeek.state);
+    transport(app).onSeek(100); app.flush(); await settle(app);
+    return structuredClone({ beforeDecoration, atEof, afterSeek, finalState: inference(app).state,
+      finalAnalytical: app.props("InferencePanel").analyticalState, requests: fake.requests.map(item => item.request) });
+  } finally { app.unmount(); fake.restore(); }
+}
+
+test("#142 hierarchy visual changes preserve exact original X ticks indices IDs and availability through EOF and seek", async () => {
+  const trace = await numericalReplayTrace(App);
+  assert.ok(trace.requests.length > 4);
+  for (const { window } of trace.requests) {
+    assert.equal(window.source_ref, "issue142-mode-artificial:201");
+    assert.equal(window.start_tick % 3600, 0);
+    assert.equal(window.end_tick - window.start_tick, 3600);
+    assert.deepEqual(window.samples.time_ticks, window.samples.source_indices);
+    if (window.availability === "ready") {
+      assert.equal(window.X.length, 3600);
+      assert.deepEqual(window.X, window.samples.values);
+      window.X.forEach((value, index) => assert.equal(value, ((window.start_tick + index) % 17) / 17 - 0.5));
+    } else {
+      assert.equal(window.reason_code, "insufficient_data");
+      assert.equal(window.X, null);
+      assert.equal(window.end_tick, 10800);
+    }
+  }
+});
+
+test("#142 hierarchy Directo visual freeze preserves incoming ADC and analytical progression at a nonzero clock origin", async () => {
+  const fake = platform({ fixedClock: true }), app = hookHarness(App);
+  const { createEcgIngestion } = await import("./ecgIngestion.js");
+  let ingress;
+  try {
+    await settle(app);
+    const stream = globalThis[KEY].stream, windows = [];
+    stream.sampleBufferRef.current = [];
+    ingress = createEcgIngestion({ sourceId: "artificial-live-hierarchy", bufferRef: stream.sampleBufferRef,
+      onWindow(window) { windows.push(window); globalThis[KEY].liveOptions.onWindow(window); } });
+    let received = 0;
+    function feed(start, end) {
+      const samples = Array.from({ length: end - start }, (_, offset) => {
+        const index = start + offset;
+        return { type: "ecg_sample", value: 450 + index % 17, sample_index: index, time_ms: 27000 + index * 5,
+          source: "A0", lead: "unknown", acquisition_sampling_rate_hz: 200 };
+      });
+      const result = ingress.ingestMessage({ type: "ecg_batch", device_id: "ARTIFICIAL-HIERARCHY", session_id: "artificial-nonzero-origin", samples });
+      received += samples.length;
+      stream.sampleCount = received;
+      stream.lastSample = stream.sampleBufferRef.current.at(-1);
+      stream.analyticalState = result.analysis;
+      stream.monitorStats = { receivedCount: received, bufferCount: stream.sampleBufferRef.current.length, lastReceivedAt: Date.now() };
+      stream.connection = { websocketConnected: true, mqttConnected: true };
+      app.flush();
+    }
+    feed(0, 1001);
+    const before = structuredClone({ visible: app.props("StatusPanel").lastSample,
+      pulse: app.props("StatusPanel").pulseEstimate, generation: inference(app).state.generation });
+    app.props("EcgToolbar").onToggleVisualization(); app.flush();
+    assert.equal(app.props("EcgMonitor").visualizationPaused, true);
+    feed(1001, 4201);
+    assert.equal(app.props("EcgMonitor").sampleBufferRef.current.length, 4201);
+    assert.deepEqual(app.props("StatusPanel").lastSample, before.visible);
+    assert.deepEqual(app.props("StatusPanel").pulseEstimate, before.pulse);
+    assert.equal(app.props("InferencePanel").analyticalState.total_samples_received, 4201);
+    assert.equal(inference(app).state.generation, before.generation);
+    assert.equal(windows.length, 2); assert.equal(inference(app).state.results.length, 2);
+    assert.equal(fake.requests.length, 0, "live ADC is not sent to a model");
+    for (const [ordinal, window] of windows.entries()) {
+      assert.equal(window.start_tick, 27000 + ordinal * 10000);
+      assert.equal(window.end_tick, 37000 + ordinal * 10000);
+      assert.equal(window.availability, "ready"); assert.equal(window.expected, null);
+      assert.deepEqual(window.samples.time_ticks, Array.from({ length: 2000 }, (_, index) => window.start_tick + index * 5));
+      assert.deepEqual(window.samples.source_indices, Array.from({ length: 2000 }, (_, index) => ordinal * 2000 + index));
+      assert.deepEqual(window.X, Array.from({ length: 2000 }, (_, index) => 450 + (ordinal * 2000 + index) % 17));
+    }
+    app.props("EcgToolbar").onToggleVisualization(); app.flush();
+    assert.equal(app.props("EcgMonitor").visualizationPaused, false);
+    assert.equal(app.props("StatusPanel").lastSample.time_ms, 48000);
+    assert.equal(inference(app).state.generation, before.generation);
+    assert.equal(fake.requests.length, 0);
+  } finally { ingress?.dispose(); app.unmount(); fake.restore(); }
+});
+
+// Optional reproducible baseline comparison: normal tests need neither Git
+// history nor an evidence output directory. Running this file with the explicit
+// ref below executes both App sources in memory against identical producers.
+// ISSUE142_BASELINE_REF=3433d21559c6b012482744877923f8e0191e6ad6 node frontend/src/lib/issue142Mode.test.js
+if (process.env.ISSUE142_BASELINE_REF) {
+  test("#142 hierarchy baseline App versus working App have byte-identical numerical requests and analytical states", async () => {
+    const baselineRef = process.env.ISSUE142_BASELINE_REF;
+    assert.match(baselineRef, /^[a-f0-9]{40}$/);
+    const root = new URL("../../..", import.meta.url).pathname;
+    const gitSource = relative => execFileSync("git", ["show", `${baselineRef}:${relative}`], { cwd: root, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 });
+    const digest = value => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
+    const producers = ["hooks/useEcgCapture.js", "hooks/useEcgReplay.js", "hooks/useReferenceReplay.js", "hooks/useInferenceService.js",
+      "lib/referenceReplay.js", "lib/ecgIngestion.js", "lib/analyticalConsumer.js", "lib/inferenceClient.js", "lib/ecgCsv.js", "lib/ecgPulse.js"];
+    const producerHashes = {};
+    for (const file of producers) {
+      const relative = `frontend/src/${file}`, current = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+      assert.equal(current, gitSource(relative), `${relative}: this comparison assumes unchanged producers`);
+      producerHashes[relative] = digest(current);
+    }
+    const baselineSource = gitSource("frontend/src/App.jsx");
+    const baselineUrl = await productionUrl("../App.jsx", { jsx: true, bindings: appBindings, sourceText: baselineSource });
+    const { default: BaselineApp } = await import(baselineUrl);
+    const before = await numericalReplayTrace(BaselineApp), after = await numericalReplayTrace(App);
+    assert.deepEqual(after, before);
+    const path = "/tmp/issue142-hierarchy-review/numerical-before-after.json";
+    await mkdir("/tmp/issue142-hierarchy-review", { recursive: true });
+    const report = { baseline_ref: baselineRef, evidence: "Artificial CPU App/hook harness; HTTP replies and scheduler simulated; not browser or real inference",
+      result: "PASS", before_app_sha256: digest(baselineSource), after_app_sha256: digest(await readFile(new URL("../App.jsx", import.meta.url), "utf8")),
+      unchanged_producer_hashes: producerHashes, fixed_epoch_ms: 1800000000000, fixture: "issue142-mode-artificial:201",
+      compared: ["full requests", "X", "ticks", "source indices", "window IDs", "availability", "results", "analytical states", "Replay state"],
+      request_count: after.requests.length, before_trace_sha256: digest(before), after_trace_sha256: digest(after),
+      windows: after.requests.map(request => ({ request_id: request.request_id, execution_id: request.window.execution_id,
+        window_id_sha256: digest(request.window.window_id), start_tick: request.window.start_tick, end_tick: request.window.end_tick,
+        availability: request.window.availability, reason_code: request.window.reason_code, samples: request.window.samples.values.length,
+        X_sha256: digest(request.window.X), ticks_sha256: digest(request.window.samples.time_ticks), indices_sha256: digest(request.window.samples.source_indices) })) };
+    await writeFile(path, `${JSON.stringify(report, null, 2)}\n`);
+  });
+}
+
+
+function developmentFixture(record = "100") {
+  const payload = referencePayload();
+  const source = `ARTIFICIAL-DEVELOPMENT-CONTRACT:${record}`;
+  const signal = payload.fragments[0].signal;
+  signal.identity = { ...signal.identity, source_id: source, record_id: record };
+  signal.signal_epoch_id = `${source}:epoch`; signal.timebase.clock_id = `${source}:clock`;
+  signal.samples = Object.fromEntries(Object.entries(signal.samples).map(([key, values]) => [key, values.slice(0, 7201)]));
+  payload.fragments[0].reader_state = { data_complete_until_tick: 7201, source_end_tick: 650000, end_of_source: false };
+  payload.annotations = { ...payload.annotations, source_id: source, record_id: record,
+    signal_epoch_id: signal.signal_epoch_id, clock_id: signal.timebase.clock_id };
+  payload.manifest = { artificial: false, clinical_data: true, expires_at: "2100-01-01T00:00:00Z", split: record === "100" ? "train" : "validation", label: `Contract fixture ${record}` };
+  payload.visible_scope = { start_tick: 0, end_tick: 7200, ticks_per_second: 360 };
+  payload.auxiliary_scope = { start_tick: 7200, end_tick: 7201, purpose: "causal_boundary" };
+  return payload;
+}
+const developmentRecord = record_id => ({ record_id, split: record_id === "100" ? "train" : "validation", start_tick: 0, end_tick: 7200 });
+
+test("#142 App retains real-source metadata, replaces 100 with 203, and never submits a real source to the selected simulator", async () => {
+  const fake = platform({ developmentPayload: developmentFixture }), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    for (const record of ["100", "203"]) {
+      await app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord(record)); await settle(app);
+      assert.equal(app.props("ReplaySourceControls").example.manifest.artificial, false);
+      assert.equal(app.props("ReplaySourceControls").example.fragments[0].signal.identity.record_id, record);
+      assert.equal(inference(app).state.results.length, 0);
+      assert.equal(inference(app).modelId, fixtureModel.id, "loading must not change selected engine");
+      transport(app).onPlay(); app.flush(); advance(fake, app, 20000); await settle(app);
+      assert.equal(transport(app).replayState.durationMs, 20000);
+      assert.equal(transport(app).replayState.playedCount, 7200);
+      assert.equal(transport(app).replayState.fragmentLimited, true);
+      assert.equal(inference(app).state.results.length, 2);
+      assert.ok(inference(app).state.results.every(entry => entry.binding.source_ref.endsWith(record)));
+      assert.ok(inference(app).state.results.every(entry => entry.result.predicted_class === null));
+      assert.equal(fake.requests.length, 0);
+      assert.match(app.props("TechnicalPanel").runtimeState.label, /Fragmento autorizado finalizado/);
+    }
+  } finally { app.unmount(); fake.restore(); }
+});
+
+for (const change of ["new-record", "mode", "unmount"]) test(`#142 stale real load is discarded after ${change} without relabelling or fallback`, async () => {
+  const fake = platform({ holdDevelopment: true }), app = hookHarness(App);
+  let unmounted = false;
+  try {
+    await settle(app); app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    const first = app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord("100")); app.flush();
+    let second;
+    if (change === "new-record") { second = app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord("203")); app.flush(); }
+    if (change === "mode") app.clickMode("live");
+    if (change === "unmount") { app.unmount(); unmounted = true; }
+    assert.equal(fake.developmentRequests[0].signal.aborted, true);
+    fake.developmentRequests[0].resolve(fake.json(developmentFixture("100")));
+    assert.equal((await first).status, "stale");
+    if (second) {
+      fake.developmentRequests[1].resolve(fake.json(developmentFixture("203")));
+      assert.equal((await second).status, "loaded"); await settle(app);
+      assert.equal(app.props("ReplaySourceControls").example.fragments[0].signal.identity.record_id, "203");
+    }
+    assert.equal(fake.exampleRequests.length, 0); assert.equal(fake.requests.length, 0);
+  } finally { if (!unmounted) app.unmount(); fake.restore(); }
+});
+
+test("#142 malformed HTTP200 real payload yields error without successful load, sample fallback or retained old metadata", async () => {
+  const fake = platform({ developmentPayload: () => ({ kind: "reference", fragments: [] }) }), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    const outcome = await app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord("100")); await settle(app);
+    assert.equal(outcome.status, "error"); assert.equal(transport(app).replayState.status, "error");
+    assert.equal(transport(app).replayState.loadedCount, 0); assert.equal(app.props("ReplaySourceControls").example, null);
+    assert.equal(fake.requests.length, 0); assert.equal(fake.exampleRequests.length, 0);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+
+// Adversarial lifecycle regression: original source/grant metadata below are
+// fabricated. This executes App, both Replay hooks and the shared client.
+const artificialCapture = () => ({ kind: "capture", manifest: { artificial: true, clinical_data: false, label: "Artificial capture" },
+  csv: "value,time_ms,sample_index,source,lead,acquisition_sampling_rate_hz\n" +
+    Array.from({ length: 4401 }, (_, i) => `${400 + i % 100},${i * 5},${i},A0,unknown,200`).join("\n") });
+function expiringDevelopment(record) {
+  const value = developmentFixture(record);
+  value.manifest.expires_at = new Date(1800000015000).toISOString();
+  return value;
+}
+async function readyDevelopment(app) {
+  await settle(app); app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+  await app.props("ReplaySourceControls").onLoadDevelopment(developmentRecord("100")); await settle(app);
+}
+for (const active of ["capture", "live"]) test(`#142 inactive reference expiry preserves ${active} source, pending request and retained results`, async () => {
+  const fake = platform({ fixedClock: true, controlledTimers: true, developmentPayload: expiringDevelopment,
+    capturePayload: artificialCapture(), holdInference: true }), app = hookHarness(App);
+  try {
+    await readyDevelopment(app);
+    if (active === "capture") {
+      app.props("ReplaySourceControls").onSourceChange("capture"); app.flush();
+      await app.props("ReplaySourceControls").onLoadExample("artificial-capture"); await settle(app);
+      transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+      assert.equal(fake.requests.length, 1);
+    } else { app.clickMode("live"); advance(fake, app, 12000); }
+    const before = structuredClone(inference(app).state);
+    const source = app.props("InferencePanel").example;
+    advance(fake, app, 3000); fake.expire(); await settle(app);
+    assert.deepEqual(inference(app).state, before, "hidden reference does not reset or relabel current client");
+    assert.deepEqual(app.props("InferencePanel").example, source);
+    if (active === "capture") {
+      assert.equal(fake.requests[0].signal.aborted, false);
+      fake.requests[0].resolve(fake.json(inferenceResponse(fake.requests[0].request))); await settle(app);
+      assert.equal(inference(app).state.results.length, 1);
+      advance(fake, app, 6000); await settle(app);
+      assert.equal(fake.requests.length, 2, "second artificial capture interval retains its registered source proof");
+      assert.equal(inference(app).state.results[0].result.status, "available");
+    } else assert.equal(fake.requests.length, 0);
+    app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    assert.equal(transport(app).replayState.loadedCount, 0);
+    assert.equal(app.props("ReplaySourceControls").example, null);
+    assert.match(transport(app).replayState.error, /caducado/);
+  } finally { app.unmount(); fake.restore(); }
+});
+for (const status of ["playing", "paused"]) test(`#142 active ${status} reference expiry removes source context and cancels work exactly once`, async () => {
+  const fake = platform({ fixedClock: true, controlledTimers: true, developmentPayload: expiringDevelopment }), app = hookHarness(App);
+  try {
+    await readyDevelopment(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    if (status === "paused") { transport(app).onPause(); app.flush(); }
+    const before = inference(app).state.generation;
+    advance(fake, app, 3000); fake.expire(); await settle(app);
+    assert.equal(transport(app).replayState.loadedCount, 0); assert.equal(app.props("InferencePanel").example, null);
+    assert.equal(inference(app).state.results.length, 0); assert.ok(inference(app).state.generation > before);
+    assert.equal(fake.requests.length, 0);
+    const after = inference(app).state.generation;
+    fake.expire(); await settle(app); assert.equal(inference(app).state.generation, after);
+    transport(app).onPlay(); app.flush(); assert.equal(transport(app).replayState.status, "error");
+  } finally { app.unmount(); fake.restore(); }
+});
+test("#142 expiry timer is retired on replacement download and unmount", async () => {
+  const fake = platform({ fixedClock: true, controlledTimers: true, developmentPayload: expiringDevelopment, holdExample: true }), app = hookHarness(App);
+  let unmounted = false;
+  try {
+    await readyDevelopment(app); advance(fake, app, 14000);
+    const load = app.props("ReplaySourceControls").onLoadExample("reference-mode-fixture"); app.flush();
+    assert.equal([...fake.timers.values()].some(item => item.due === 15000), false);
+    advance(fake, app, 1000); fake.expire(); await settle(app);
+    assert.equal(fake.exampleRequests[0].signal.aborted, false, "old grant does not cancel replacement load");
+    assert.equal(app.props("ReplaySourceControls").loading, true);
+    app.unmount(); unmounted = true;
+    fake.exampleRequests[0].resolve(fake.json(referencePayload())); assert.equal((await load).status, "stale");
+    fake.expire(); assert.equal(app.updatesAfterUnmount, 0); assert.equal(fake.requests.length, 0);
+  } finally { if (!unmounted) app.unmount(); fake.restore(); }
+});
+for (const target of ["live", "capture"]) test(`#142 App supplies only active metadata after reference -> ${target} and preserves valid reference on return`, async () => {
+  const fake = platform({ developmentPayload: developmentFixture }), app = hookHarness(App);
+  try {
+    await readyDevelopment(app); transport(app).onPlay(); app.flush(); advance(fake, app, 11000); await settle(app);
+    const original = structuredClone(transport(app).replayState);
+    if (target === "live") app.clickMode("live");
+    else { app.props("ReplaySourceControls").onSourceChange("capture"); app.flush(); }
+    for (const name of ["TechnicalPanel", "InferencePanel"]) {
+      const props = app.props(name);
+      assert.equal(props.example, null); assert.equal(props.referenceProfile, false);
+      assert.equal(props.replayState.visibleScope, undefined); assert.equal(props.replayState.auxiliaryScope, undefined);
+      assert.equal(props.replayState.fragmentLimited, undefined);
+    }
+    app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    assert.equal(transport(app).replayState.loadedCount, original.loadedCount);
+    assert.equal(transport(app).replayState.currentTimeMs, original.currentTimeMs);
+    assert.deepEqual(app.props("TechnicalPanel").replayState.visibleScope, original.visibleScope);
+    assert.equal(app.props("TechnicalPanel").example.fragments[0].signal.identity.record_id, "100");
+  } finally { app.unmount(); fake.restore(); }
+});
+
+
+test("#142 App comparison preparation and explicit load never forward; campaign sources survive observational status refresh", async () => {
+  const fixture = { descriptor: { schema: "issue142_campaign_descriptor/1.0.0", kind: "fixture", authorization_sha256: "9".repeat(64), manifest_sha256: "7".repeat(64) },
+    model: { id: "manufactured-fcn", version: "fixture-only", hash: "8".repeat(64), kind: "fixture_fcn", authorized: true },
+    campaign: { status: "PENDING", forwards_reserved: 0 }, sources: [referencePayload()] };
+  const fake = platform({ comparisonFixture: fixture }), app = hookHarness(App);
+  try {
+    await settle(app); assert.equal(fake.comparisonRequests.length, 0); assert.equal(fake.requests.length, 0);
+    app.clickMode("replay"); app.props("ReplaySourceControls").onSourceChange("reference"); app.flush();
+    await inference(app).prepareComparison("artificial"); await settle(app);
+    assert.equal(fake.comparisonRequests.length, 1); assert.deepEqual(fake.comparisonRequests[0].body, { mode: "artificial" });
+    assert.equal(inference(app).modelId, fixture.model.id); assert.equal(inference(app).comparison.sources.length, 1);
+    await inference(app).refresh(); await settle(app); assert.equal(inference(app).comparison.sources.length, 1);
+    const outcome = await app.props("InferencePanel").onLoadComparisonSource(inference(app).comparison.sources[0]); await settle(app);
+    assert.equal(outcome.status, "loaded"); assert.equal(transport(app).replayState.loadedCount, 9000);
+    assert.equal(fake.requests.length, 0); assert.equal(fake.comparisonRequests.length, 1, "opening source does not load weights");
+    await inference(app).loadComparisonModel(); await settle(app);
+    assert.equal(fake.comparisonRequests.length, 2); assert.deepEqual(fake.comparisonRequests[1].body, { model_id: fixture.model.id });
+    assert.equal(fake.requests.length, 0); assert.equal(inference(app).comparison.sources.length, 1);
+  } finally { app.unmount(); fake.restore(); }
+});

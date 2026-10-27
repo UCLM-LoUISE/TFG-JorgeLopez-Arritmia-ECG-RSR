@@ -1,4 +1,12 @@
+import "./inferencePresentation.test.js";
+import "./signalHierarchy.test.js";
+import "./monitorPresentation.test.js";
+import "./replaySourceControls.test.js";
 import "./analyticalIdentity.test.js";
+import "./inferenceClient.test.js";
+import "./inferenceServiceStatus.test.js";
+import "./referenceReplayClock.test.js";
+import "./issue142Mode.test.js";
 import "./analyticalConsumer.test.js";
 import "./ecgIngestion.test.js";
 import "./ecgAnalyticalPipeline.test.js";

@@ -1,0 +1,284 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { transformSync } from "rolldown/utils";
+import { INITIAL_MONITOR_STATS, LIVE_PLAYOUT_DELAY_MS } from "./ecgStream.js";
+import { parseEcgCsv } from "./ecgCsv.js";
+
+// Productive JSX/pure presentation, artificial hook/platform doubles. Browser
+// geometry/focus evidence is collected separately by the Chrome checks.
+const KEY = "__issue142SignalHierarchy";
+const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
+const reactUrl = moduleUrl(`
+export const useId=()=>"hierarchy-fixture-file";
+export const useState=initial=>[initial,()=>{}];
+export const useRef=initial=>({current:initial});
+export const useEffect=effect=>globalThis.${KEY}.effects.push(effect);
+`);
+const elementModule = moduleUrl(`export function AppDialog(props){return {type:"dialog",attributes:props,children:props.children};}
+export function InferenceTechnicalDetails(){return {type:"section",attributes:{className:"inference-technical-details"},children:["Inference metadata preserved"]};}
+export function Icon(){return null;}`);
+async function component(name) {
+  const url = new URL(`../components/${name}.jsx`, import.meta.url);
+  const result = transformSync(url.pathname, await readFile(url, "utf8"), {
+    lang: "jsx", jsx: { runtime: "classic", pragma: "fixtureJsx", pragmaFrag: "fixtureFragment" }
+  });
+  assert.deepEqual(result.errors, []);
+  const source = result.code.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
+    if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
+    if (["./AppDialog", "./InferenceTechnicalDetails", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
+    return `from ${JSON.stringify(new URL(`${specifier}.js`, url).href)}`;
+  });
+  return (await import(moduleUrl(`const fixtureFragment="fragment"; const fixtureJsx=(...args)=>globalThis.${KEY}.jsx(...args);\n${source}`)))[name];
+}
+const StatusPanel = await component("StatusPanel");
+const DataSourceControls = await component("DataSourceControls");
+const TechnicalPanel = await component("TechnicalPanel");
+const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : tree && typeof tree === "object" ? [tree, ...nodes(tree.children)] : [];
+const text = tree => Array.isArray(tree) ? tree.map(text).join(" ") : tree && typeof tree === "object" ? text(tree.children)
+  : typeof tree === "string" || typeof tree === "number" ? String(tree) : "";
+const visibleText = tree => Array.isArray(tree) ? tree.map(visibleText).join(" ") : tree && typeof tree === "object"
+  ? tree.type === "details" && !tree.attributes.open ? visibleText(tree.children.filter(child => child?.type === "summary")) : visibleText(tree.children)
+  : typeof tree === "string" || typeof tree === "number" ? String(tree) : "";
+const byClass = (tree, name) => nodes(tree).filter(node => node.attributes?.className?.split(" ").includes(name));
+const replay = overrides => ({ status: "ready", loadedCount: 4000, playedCount: 0, totalRows: 4001, ignoredRows: 1,
+  currentTimeMs: 0, durationMs: 20000, speed: 1, loading: false, fileName: "ARTIFICIAL_LONG_CAPTURE_NAME_1234567890.csv",
+  fileSize: 123456, headers: ["sample_index", "time_ms", "value", "session_id"], recognizedFields: ["sample_index", "time_ms", "value", "session_id"],
+  warnings: ["1 filas se ignoraron porque value no era numérico."], previewSample: { session_id: "ARTIFICIAL_SESSION", sample_index: 0, time_ms: 9000, time_source: "recorded", value: 500 }, ...overrides });
+const stats = overrides => ({ ...INITIAL_MONITOR_STATS, ...overrides });
+const connection = { websocketConnected: true, mqttConnected: true, reconnectAttempt: 0, error: null };
+const inferenceChild = { type: "section", attributes: { className: "test-inference" }, children: ["Interval inference"] };
+function render(Component, props) {
+  const fixture = { effects: [], focus: [], jsx(type, attributes = {}, ...children) {
+    const actual = { ...(attributes || {}), children };
+    if (typeof type === "function") return type(actual);
+    if (actual.ref && typeof actual.ref === "object") actual.ref.current = {
+      focus: options => fixture.focus.push({ action: "focus", id: actual.id, options }),
+      scrollIntoView: options => fixture.focus.push({ action: "scroll", id: actual.id, options })
+    };
+    return { type, attributes: actual, children };
+  } };
+  globalThis[KEY] = fixture;
+  const tree = Component(props);
+  delete globalThis[KEY];
+  return { tree, ...fixture };
+}
+const statusProps = overrides => ({ dataSourceMode: "live", connection, monitorStats: stats(), lastSample: null,
+  pulseEstimate: null, replayState: replay(), now: 10000, children: inferenceChild, ...overrides });
+const technicalProps = overrides => ({ open: true, mode: "replay", runtimeState: { tone: "standby", label: "Preparado", description: "Artificial fixture" },
+  connection, monitorStats: stats(), replayState: replay(), analyticalState: { windows_emitted: 0, retained_samples: 0 },
+  scaleMode: "full", windowSeconds: 10, visualizationPaused: false, wsUrl: "ws://localhost:4000/ws/ecg", apiUrl: "http://localhost:4000", ...overrides });
+
+for (const mode of ["live", "replay"]) test(`hierarchy ${mode}: pulse then RR/ADC then compact peaks precede inference in DOM`, () => {
+  const { tree } = render(StatusPanel, statusProps({ dataSourceMode: mode }));
+  const sections = nodes(tree).filter(node => node.type === "section").map(node => node.attributes.className);
+  assert.deepEqual(sections, ["pulse-metric is-empty", "paired-metrics", "estimation-detail compact-estimation", "test-inference"]);
+  assert.equal(byClass(tree, "session-context").length, 0);
+  assert.equal(byClass(tree, "inline-technical").length, 0);
+  assert.equal(byClass(tree, "peak-details")[0].attributes.open, undefined);
+  assert.match(visibleText(tree), /Picos e intervalos/);
+  assert.doesNotMatch(visibleText(tree), /Candidatos de pico|Rango ADC reciente/);
+  assert.doesNotMatch(text(tree), /0\s*bpm/);
+});
+
+test("MLII has no ADC pulse/RR readings even if old ADC values are supplied", () => {
+  const { tree } = render(StatusPanel, statusProps({ referenceProfile: true,
+    lastSample: { value: 777 }, monitorStats: stats({ bufferCount: 2000, lastReceivedAt: 10000 }),
+    pulseEstimate: { pulseBpm: 72, latestRrMs: 833, peakCount: 5, intervalsUsed: 4 } }));
+  assert.equal(byClass(tree, "pulse-metric").length, 0); assert.equal(byClass(tree, "paired-metrics").length, 0);
+  assert.doesNotMatch(text(tree), /777|833|72|bpm/);
+  assert.match(text(tree), /no se aplican a esta referencia MLII/);
+  assert.equal(nodes(tree).filter(node => node.type === "section")[0].attributes.className, "test-inference");
+});
+
+test("stale estimate and active technical incident remain visible outside collapsed peak details", () => {
+  const { tree } = render(StatusPanel, statusProps({ monitorStats: stats({ bufferCount: 4000, lastReceivedAt: 1 }),
+    lastSample: { value: 510 }, pulseEstimate: { pulseBpm: 72, latestRrMs: 833, peakCount: 6, intervalsUsed: 5 },
+    connection: { ...connection, error: "Recepción artificial interrumpida" }, now: 10000 }));
+  assert.match(visibleText(tree), /Recepción artificial interrumpida/);
+  assert.match(visibleText(tree), /ha caducado/); assert.match(visibleText(tree), /Estimación caducada/);
+  assert.doesNotMatch(visibleText(tree), /72|833|0\s*bpm/);
+  assert.equal(nodes(tree).find(node => node.type === "section").attributes.role, "alert");
+});
+
+test("insufficient pulse quality is explained without opening the peak counts", () => {
+  const { tree } = render(StatusPanel, statusProps({ dataSourceMode: "replay", monitorStats: stats({ bufferCount: 2000 }),
+    lastSample: { value: 510 }, pulseEstimate: { pulseBpm: null, latestRrMs: null, peakCount: 1, intervalsUsed: 0,
+      quality: { sufficient: false, reason: "Discontinuidad artificial en la ventana." } } }));
+  assert.match(visibleText(tree), /Discontinuidad artificial/); assert.match(visibleText(tree), /Señal insuficiente/);
+  assert.equal(byClass(tree, "peak-details")[0].attributes.open, undefined);
+});
+
+test("replay pulse empty states do not imply live reception or running analysis", () => {
+  for (const [status, message] of [["ready", /Captura preparada/], ["paused", /Reproducción pausada/],
+    ["finished", /Reproducción finalizada/], ["loading", /Preparando la captura/], ["error", /Captura no disponible/]]) {
+    const { tree } = render(StatusPanel, statusProps({ dataSourceMode: "replay", replayState: replay({ status }) }));
+    assert.match(visibleText(tree), message); assert.doesNotMatch(visibleText(tree), /Esperando señal del dispositivo/);
+  }
+});
+
+test("Replay footer keeps full name accessible but moves parser statistics to technical information", () => {
+  const state = replay(), before = structuredClone(state);
+  const { tree } = render(DataSourceControls, { replayState: state });
+  assert.doesNotMatch(text(tree), /4000|4001|123456 bytes|Campos reconocidos|Frecuencia temporal|time_ms|sample_index/);
+  assert.equal(byClass(tree, "replay-file-details").length, 0);
+  const identity = byClass(tree, "replay-file-identity")[0];
+  assert.equal(identity.attributes.open, undefined);
+  assert.match(nodes(identity).find(node => node.type === "summary").attributes["aria-label"], /ARTIFICIAL_LONG_CAPTURE_NAME_1234567890.csv/);
+  assert.match(text(identity), /Nombre completo:/);
+  assert.deepEqual(state, before);
+});
+
+test("Replay import error/warnings remain visible and only warnings expose their contextual action", () => {
+  let opened = 0;
+  const { tree } = render(DataSourceControls, { replayState: replay({ error: "CSV artificial inválido." }), onOpenImportDetails: () => { opened += 1; } });
+  assert.match(visibleText(tree), /CSV artificial inválido/);
+  assert.match(visibleText(tree), /se ignoraron/);
+  const button = nodes(tree).find(node => node.type === "button" && text(node) === "Ver advertencias");
+  button.attributes.onClick(); assert.equal(opened, 1);
+  const clean = render(DataSourceControls, { replayState: replay({ warnings: [], ignoredRows: 0 }), onOpenImportDetails: () => {} }).tree;
+  assert.doesNotMatch(text(clean), /Ver advertencias/);
+});
+
+test("CSV drop/input and transport delegate exactly the existing actions", () => {
+  const calls = [], input = { name: "ARTIFICIAL.csv" };
+  const { tree } = render(DataSourceControls, { replayState: replay({ status: "playing" }),
+    onLoadCsv: file => calls.push(["load", file]), onPause: () => calls.push(["pause"]), onPlay: () => calls.push(["play"]),
+    onSkip: value => calls.push(["skip", value]), onSeek: value => calls.push(["seek", value]),
+    onRestart: () => calls.push(["restart"]), onSpeedChange: value => calls.push(["speed", value]) });
+  const file = nodes(tree).find(node => node.type === "input" && node.attributes.type === "file");
+  const change = { target: { files: [input], value: "selected" } };
+  file.attributes.onChange(change); assert.equal(change.target.value, "");
+  byClass(tree, "csv-dropzone")[0].attributes.onDrop({ preventDefault() {}, dataTransfer: { files: [input] } });
+  const button = label => nodes(tree).find(node => node.type === "button" && node.attributes["aria-label"] === label);
+  button("Pausar reproducción").attributes.onClick(); button("Retroceder 5 segundos").attributes.onClick();
+  button("Avanzar 5 segundos").attributes.onClick(); button("Reiniciar replay desde el principio").attributes.onClick();
+  nodes(tree).find(node => node.type === "input" && node.attributes.type === "range").attributes.onChange({ target: { value: "25" } });
+  nodes(tree).find(node => node.type === "button" && text(node) === "2 ×").attributes.onClick();
+  assert.deepEqual(calls, [["load", input], ["load", input], ["pause"], ["skip", -5000], ["skip", 5000], ["restart"], ["seek", 25], ["speed", 2]]);
+});
+
+test("technical information retains import/acquisition/transport fields and existing visualization delay", () => {
+  const props = technicalProps({ monitorStats: stats({ receivedCount: 20, bufferCount: 20, droppedCount: 3, gapCount: 2,
+    maxGapMs: 50, effectiveSamplingRateHz: 198.5, deviceDroppedSamples: 7, acquisitionSamplingRateHz: 200, publishIntervalMs: 100 }),
+    lastSample: { time_ms: 9050, sample_index: 10, time_source: "recorded", session_id: "ARTIFICIAL_SESSION",
+      max_sample_gap_ms: 55, max_publish_duration_ms: 8 }, replayState: replay({ currentTimeMs: 50 }), inference: {} });
+  const before = structuredClone(props), { tree } = render(TechnicalPanel, props), printed = text(tree);
+  for (const expected of ["Archivo e importación", "4001", "4000", "123456 bytes", "Columnas originales", "sample_index, time_ms, value, session_id",
+    "Adquisición nominal declarada", "198.5 Hz", "Mayor dt dispositivo", "55 ms", "Overflow acumulado dispositivo", "Máximo envío local dispositivo",
+    "8 ms", "ADC completa 0–1023", "10 s", `${LIVE_PLAYOUT_DELAY_MS} ms`, "no latencia extremo a extremo", "Inference metadata preserved"]) assert.ok(printed.includes(expected), expected);
+  assert.deepEqual(props, before);
+});
+
+test("capture nonzero original clock and elapsed Replay time remain separate", () => {
+  const state = replay({ currentTimeMs: 50, warnings: [], ignoredRows: 0 });
+  const { tree } = render(TechnicalPanel, technicalProps({ replayState: state,
+    lastSample: { time_ms: 9050, time_source: "recorded", sample_index: 10 } }));
+  const pairs = nodes(tree).filter(node => node.attributes?.className === "technical-value");
+  const value = label => text(pairs.find(node => node.children.some(child => child.type === "dt" && text(child) === label)));
+  assert.match(value("Tiempo original de la muestra"), /9050 ms/);
+  assert.match(value("Tiempo transcurrido de reproducción"), /50 ms/);
+  assert.match(text(render(DataSourceControls, { replayState: state }).tree), /00:00.1/);
+  assert.equal(state.currentTimeMs, 50);
+});
+
+test("rejected/loading Replay never presents unvalidated preview session metadata", () => {
+  for (const status of ["loading", "error", "idle"]) {
+    const { tree } = render(TechnicalPanel, technicalProps({ replayState: replay({ status }) }));
+    assert.doesNotMatch(text(tree), /ARTIFICIAL_SESSION/);
+    assert.match(text(tree), /no acredita sus metadatos hasta validarlo/);
+  }
+});
+
+test("generated and adjusted CSV clocks do not masquerade as their original timestamps", () => {
+  for (const [time_source, source_time_ms, expected] of [["generated", null, null], ["adjusted", 8950, 8950]]) {
+    const { tree } = render(TechnicalPanel, technicalProps({ lastSample: { time_ms: 9050, source_time_ms, time_source, sample_index: 10 } }));
+    const pairs = nodes(tree).filter(node => node.attributes?.className === "technical-value");
+    const original = pairs.find(node => node.children.some(child => child.type === "dt" && text(child) === "Tiempo original de la muestra"));
+    if (expected === null) assert.equal(original, undefined);
+    else { assert.match(text(original), /8950 ms/); assert.doesNotMatch(text(original), /9050/); }
+    assert.match(text(tree), /9050 ms/);
+    assert.match(text(tree), time_source === "generated" ? /Generado para visualización; sin marca original/ : /Ajustado para visualización/);
+    assert.match(text(tree), /no mide frecuencia de recepción por reloj de pared/);
+  }
+});
+
+test("reference clock metadata remains original without borrowing ADC parser flags", () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ referenceProfile: true,
+    lastSample: { time_ms: 10000, source_time_ms: 10000, sample_index: 3600 } }));
+  assert.match(text(tree), /Tiempo original de la muestra/);
+  assert.match(text(tree), /Reloj original de la referencia/);
+});
+
+for (const [name, csv, expected, fieldIncluded] of [
+  ["declared publication column", "time_ms,value,publish_interval_ms\n9000,500,100\n9005,501,100\n", 100, true],
+  ["publication absent from CSV", "time_ms,value\n9000,500\n9005,501\n", 5, false],
+  ["publication column with empty cells", "time_ms,value,publish_interval_ms\n9000,500,\n9005,501,\n", 5, true]
+]) test(`publication provenance: ${name} preserves values without claiming a transport measurement`, () => {
+  const parsed = parseEcgCsv(csv), sample = parsed.samples.at(-1);
+  const state = replay({ headers: parsed.headers, recognizedFields: parsed.recognizedFields,
+    previewSample: parsed.samples[0], warnings: parsed.warnings });
+  const { tree } = render(TechnicalPanel, technicalProps({ replayState: state, lastSample: sample,
+    monitorStats: stats({ publishIntervalMs: sample.publish_interval_ms }) }));
+  const pairs = nodes(tree).filter(node => node.attributes?.className === "technical-value");
+  const label = fieldIncluded ? "Intervalo de publicación (campo del CSV)" : "Intervalo derivado por el parser";
+  const publication = pairs.find(node => node.children.some(child => child.type === "dt" && text(child) === label));
+  assert.ok(publication); assert.match(text(publication), new RegExp(`${expected} ms`));
+  assert.doesNotMatch(text(tree), /Publicación declarada/);
+  assert.match(text(tree), /No es una medición del transporte/);
+  assert.match(text(tree), fieldIncluded ? /no permite distinguir ambas procedencias por fila/ : /CSV no incluye un campo de publicación/);
+  assert.equal(sample.publish_interval_ms, expected);
+});
+
+test("contextual warning access targets the import heading without changing data or invoking analysis", () => {
+  const previousRequest = globalThis.requestAnimationFrame, previousCancel = globalThis.cancelAnimationFrame;
+  const callbacks = [];
+  globalThis.requestAnimationFrame = callback => { callbacks.push(callback); return callbacks.length; };
+  globalThis.cancelAnimationFrame = () => {};
+  try {
+    const props = technicalProps({ initialSection: "import" }), before = structuredClone(props);
+    const fixture = render(TechnicalPanel, props);
+    const cleanups = fixture.effects.map(effect => effect());
+    callbacks.forEach(callback => callback());
+    assert.deepEqual(fixture.focus.map(entry => [entry.action, entry.id]), [["focus", "technical-import-title"], ["scroll", "technical-import-title"]]);
+    assert.deepEqual(props, before); cleanups.forEach(cleanup => cleanup?.());
+  } finally {
+    globalThis.requestAnimationFrame = previousRequest; globalThis.cancelAnimationFrame = previousCancel;
+  }
+});
+
+test("reference technical metadata reads current clock and epoch from consumer state, never stale last-window fields", () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ referenceProfile: true,
+    analyticalState: { clock_id: "clock-current-203", signal_epoch_id: "epoch-current-203", last_window: {
+      clock_id: "clock-stale-100", signal_epoch_id: "epoch-stale-100" } } }));
+  assert.match(text(tree), /clock-current-203/); assert.match(text(tree), /epoch-current-203/);
+  assert.doesNotMatch(text(tree), /clock-stale-100|epoch-stale-100/);
+});
+
+test("bounded reference transport and technical metadata distinguish visible fragment from auxiliary context and original EOF", () => {
+  const replayState = replay({ status: "finished", fragmentLimited: true,
+    visibleScope: { start_tick: 0, end_tick: 7200, ticks_per_second: 360 },
+    auxiliaryScope: { start_tick: 7200, end_tick: 7201, purpose: "causal_boundary" } });
+  const transport = render(DataSourceControls, { sourceKind: "reference", replayState }).tree;
+  assert.match(text(transport), /Fin del fragmento autorizado · el registro continúa/);
+  const technical = render(TechnicalPanel, technicalProps({ referenceProfile: true, replayState,
+    example: { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] } })).tree;
+  assert.match(text(technical), /MIT-BIH original de desarrollo/); assert.match(text(technical), /0–20 s/);
+  assert.match(text(technical), /Tick 7200; no se dibuja ni se incluye en X/); assert.match(text(technical), /no es EOF/);
+});
+
+
+for (const mode of ["live", "replay"]) test(`technical ${mode} never displays retained inactive reference metadata`, () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ mode, referenceProfile: false,
+    example: { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] },
+    replayState: replay({ visibleScope: { start_tick: 0, end_tick: 7200 }, auxiliaryScope: { start_tick: 7200, end_tick: 7201 }, fragmentLimited: true }),
+    lastSample: { value: 500, source: "A0", time_ms: 6000 }, analyticalState: { clock_id: "active-ADC-clock", signal_epoch_id: "active-ADC-epoch" } }));
+  assert.doesNotMatch(text(tree), /Fragmento visible autorizado|0–20 s|Tick 7200|MIT-BIH original|validation|Registro|203/);
+  assert.match(text(tree), /active-ADC-clock/); assert.match(text(tree), /active-ADC-epoch/);
+});
+for (const status of ["loading", "error", "idle"]) test(`technical reference ${status} does not present unauthoritative retained fragment fields`, () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ referenceProfile: true,
+    replayState: replay({ status, visibleScope: { start_tick: 0, end_tick: 7200 }, auxiliaryScope: { start_tick: 7200, end_tick: 7201 }, fragmentLimited: true }),
+    example: { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] } }));
+  assert.doesNotMatch(text(tree), /0–20 s|Tick 7200|MIT-BIH original|validation|203/);
+});
