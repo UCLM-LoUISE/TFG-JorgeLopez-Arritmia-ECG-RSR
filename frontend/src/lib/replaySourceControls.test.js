@@ -15,6 +15,7 @@ const transformed = transformSync(url.pathname, await readFile(url, "utf8"), {
 });
 assert.deepEqual(transformed.errors, []);
 let source = transformed.code.replace(/from ["']react["']/g, `from ${JSON.stringify(reactModule)}`)
+  .replace(/from ["']\.\/MitbihLibrarySelector["']/g, `from ${JSON.stringify(dataModule("export function MitbihLibrarySelector() {}"))}`)
   .replace(/from ["']\.\/AppDialog["']/g, `from ${JSON.stringify(dataModule("export function AppDialog() {}"))}`)
   .replace(/from ["']\.\.\/lib\/heartRatePresentation.js["']/g, `from ${JSON.stringify(new URL("./heartRatePresentation.js", import.meta.url).href)}`)
   .replace(/from ["']\.\.\/lib\/apiConfig["']/g, `from ${JSON.stringify(new URL("./apiConfig.js", import.meta.url).href)}`);

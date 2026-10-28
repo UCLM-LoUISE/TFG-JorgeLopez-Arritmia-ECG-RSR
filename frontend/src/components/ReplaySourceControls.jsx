@@ -1,4 +1,5 @@
 import { heartRatePresentation } from "../lib/heartRatePresentation.js";
+import { MitbihLibrarySelector } from './MitbihLibrarySelector';
 import { useEffect, useRef, useState } from "react";
 import { AppDialog } from "./AppDialog";
 import { fetchExamples, fetchDevelopmentCatalog } from "../lib/apiConfig";
@@ -49,7 +50,7 @@ function catalogError(error, development = false) {
 
 // Only metadata is requested here. Reading samples is always an explicit action
 // delegated to App, whose generation/cancellation guards remain authoritative.
-export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample, onLoadDevelopment,
+export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample, onLoadDevelopment, onLoadLibrary,
   onCancelPendingLoad, example, loading }) {
   const [open, setOpen] = useState(false);
   const [previewFc, setPreviewFc] = useState(null);
@@ -189,8 +190,7 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
             aria-pressed={sourceKind === "reference"} onClick={() => changeSource("reference")}>MIT-BIH</button>
         </div>
 
-        {sourceKind === "reference" && <button className="tool-button replay-real-action" type="button"
-          onClick={() => { setDialogKind("development"); setOpen(true); }}>Registros reales de desarrollo</button>}
+        {sourceKind === "reference" && <MitbihLibrarySelector onLoad={onLoadLibrary} onCancel={onCancelPendingLoad} />}
         <button className="tool-button replay-example-action" type="button" onClick={() => { setDialogKind("examples"); setOpen(true); }}>
           Probar con datos de ejemplo
         </button>
@@ -207,6 +207,7 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
         eyebrow={dialogKind === "development" ? "Replay de desarrollo" : "Pruebas de integración"}
         title={dialogKind === "development" ? "Registros reales de desarrollo" : "Datos de ejemplo"}>
         {dialogKind === "examples" && <><p className="dialog-introduction">Señales artificiales para probar la aplicación. No son ECG clínicos ni se guardan en tus capturas. Cargar un ejemplo conserva el análisis seleccionado.</p>
+        {sourceKind === 'reference' && <details><summary>Recorrido histórico delimitado de #142</summary><p>Permiso independiente para los primeros 20 segundos de 100 y 203. No habilita la biblioteca completa.</p><button className="tool-button" onClick={() => { setDialogKind('development'); setOpen(true); }}>Registros reales de desarrollo</button></details>}
         <details className="color-preview"><summary>Prueba de colores</summary>
           <p>Valores fabricados. Esta previsualización no representa la FC observada ni cambia la fuente.</p>
           <div className="example-actions">{[null, 45, 72, 120, 20, 210].map(value => <button className="tool-button" key={value ?? "absent"} onClick={() => setPreviewFc(value)}>{value ?? "Ausencia"}</button>)}</div>

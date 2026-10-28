@@ -6,6 +6,8 @@ import { InferencePanel } from "./components/InferencePanel";
 import { ReplaySourceControls } from "./components/ReplaySourceControls";
 import { useInferenceService } from "./hooks/useInferenceService";
 import { useReferenceReplay } from "./hooks/useReferenceReplay";
+import { useMitbihLibrary } from './hooks/useMitbihLibrary';
+import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
 import { fetchExample } from "./lib/apiConfig";
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
@@ -29,6 +31,7 @@ function App() {
   const mountedRef = useRef(true);
   const [dataSourceMode, setDataSourceMode] = useState("live");
   const [replaySource, setReplaySource] = useState("capture");
+  const [referenceOrigin, setReferenceOrigin] = useState('examples');
   const [loadedExamples, setLoadedExamples] = useState({ capture: null, reference: null });
   const [exampleLoading, setExampleLoading] = useState(false);
   const exampleAbortRef = useRef(null);
@@ -49,8 +52,10 @@ function App() {
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
   const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "capture") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
-  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference") inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
-  const activeReplay = replaySource === "reference" ? referenceStream : replayStream;
+  const libraryActive = dataSourceMode === 'replay' && replaySource === 'reference' && referenceOrigin === 'library';
+  const libraryStream = useMitbihLibrary({ enabled: libraryActive });
+  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library', onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
+  const activeReplay = replaySource === "reference" ? referenceOrigin === 'library' ? libraryStream : referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
   const activeReplayState = dataSourceMode === "replay" ? activeReplay.replayState : {};
   const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
@@ -131,7 +136,7 @@ function App() {
       return { ...state, shortLabel: activeReplay.replayState.status === "ready" ? "LISTO" : activeReplay.replayState.status === "idle" ? "SIN FUENTE" : state.shortLabel,
         label: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited ? "Fragmento autorizado finalizado" : activeReplay.replayState.status === "ready" ? "Referencia preparada" : state.label.replace(/captura CSV|captura/g, "referencia"),
         description: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited
-          ? "Se han reproducido los 20 s autorizados. El registro original continúa; no se ha alcanzado su final."
+          ? "Se ha alcanzado el fin del alcance autorizado. El registro original continúa; no se ha alcanzado su final."
           : state.description.replace(/archivo CSV o una captura local/g, "un registro autorizado o un ejemplo de referencia").replace(/CSV/g, "registro").replace(/captura/g, "referencia") };
     },
     [
@@ -178,6 +183,7 @@ function App() {
     capture.invalidateSessionLoad();
     replayStream.invalidatePendingLoad();
     referenceStream.cancelPendingLoad();
+    libraryStream.cancelPendingLoad();
     exampleAbortRef.current?.abort();
     setExampleLoading(false);
     return selectionRequestIdRef.current;
@@ -227,6 +233,7 @@ function App() {
     const requestId = invalidatePendingSelection();
     const isCurrent = () => mountedRef.current && requestId === selectionRequestIdRef.current;
     inference.reset("source_changed", { clearExample: true });
+    setReferenceOrigin('examples');
     setLoadedExamples(previous => ({ ...previous, [replaySource]: null }));
     setExampleLoading(true);
     try {
@@ -256,6 +263,7 @@ function App() {
   async function handleLoadDevelopment(record) {
     const requestId = invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
+    setReferenceOrigin('examples');
     setLoadedExamples(previous => ({ ...previous, reference: null }));
     setExampleLoading(true);
     try {
@@ -272,6 +280,7 @@ function App() {
     if (dataSourceMode !== "replay" || replaySource !== "reference") return { status: "inactive" };
     const requestId = invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
+    setReferenceOrigin('examples');
     setLoadedExamples(previous => ({ ...previous, reference: null }));
     setExampleLoading(true);
     try {
@@ -280,6 +289,18 @@ function App() {
       if (outcome.status === "loaded") setLoadedExamples(previous => ({ ...previous, reference: outcome.payload }));
       return outcome;
     } finally { if (mountedRef.current && requestId === selectionRequestIdRef.current) setExampleLoading(false); }
+  }
+
+  async function handleLoadLibrary(record, channel) {
+    const requestId = invalidatePendingSelection();
+    referenceStream.pause();
+    inference.reset('source_changed', { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, reference: null }));
+    setReferenceOrigin('library');
+    setVisualizationPaused(false);
+    setVisualFilter(false);
+    const outcome = await libraryStream.load(record, channel);
+    return mountedRef.current && requestId === selectionRequestIdRef.current ? outcome : { status: 'stale' };
   }
 
   async function togglePresentationMode() {
@@ -326,7 +347,7 @@ function App() {
 
   const modeContextLabel = dataSourceMode === "live"
     ? "Directo · adquisición"
-    : referenceProfile ? "Replay · referencia MLII" : "Replay · revisión de captura";
+    : libraryActive ? "Replay · MIT-BIH original" : referenceProfile ? "Replay · referencia MLII" : "Replay · revisión de captura";
   const leadLabel = activeStream.lastSample?.lead && activeStream.lastSample.lead !== "unknown"
     ? activeStream.lastSample.lead
     : "Derivación no confirmada";
@@ -365,13 +386,14 @@ function App() {
             </div>
             <div className="signal-context" aria-label="Contexto de la señal">
               <span className="context-caution">Uso experimental · no diagnóstico</span>
-              <span>{referenceProfile ? "MLII · mV · 360 Hz" : "ADC crudo · 0–1023 · sin calibrar"}</span>
+              <span>{referenceProfile ? `${libraryActive ? libraryStream.record?.channels[libraryStream.channel]?.name || 'Sin canal' : 'MLII'} · mV · 360 Hz` : "ADC crudo · 0–1023 · sin calibrar"}</span>
               <span>{referenceProfile ? "Reloj del registro" : leadLabel}</span>
             </div>
           </header>
 
           {dataSourceMode === "replay" && <ReplaySourceControls sourceKind={replaySource} onSourceChange={handleReplaySourceChange}
-            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection} />}
+            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} onLoadLibrary={handleLoadLibrary} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection} />}
+          {libraryActive && <p className="library-source-notice">{libraryStream.record ? `Señal de referencia real (base pública) · Registro ${libraryStream.record.record_id} · ${libraryStream.record.channels[libraryStream.channel].name} · ${libraryStream.record.split}` : 'Biblioteca MIT-BIH · vista no autorizada o sin registro cargado'}</p>}
 
           <EcgToolbar
             visualFilter={visualFilter}
@@ -446,9 +468,9 @@ function App() {
           pulseEstimate={pulseEstimate}
           replayState={activeReplay.replayState}
         >
-          <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
+          {libraryActive ? <LibraryRhythmPanel stream={libraryStream} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
-            replayState={activeReplayState} sampleCount={activeStream.sampleCount} />
+            replayState={activeReplayState} sampleCount={activeStream.sampleCount} />}
         </StatusPanel>
       </main>
 
@@ -475,6 +497,7 @@ function App() {
       </AppDialog>
 
       <TechnicalPanel
+        library={libraryActive ? libraryStream : null}
         pulseEstimate={pulseEstimate}
         observation={observation}
         visualFilter={visualFilter}

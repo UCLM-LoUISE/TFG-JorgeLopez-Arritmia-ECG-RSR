@@ -1126,6 +1126,7 @@ dd {
 }
 
 .app-dialog {
+  overflow: hidden;
   width: min(850px, calc(100vw - 28px));
   max-height: min(820px, calc(100dvh - 28px));
   border: 1px solid var(--color-border-strong);
@@ -1144,7 +1145,7 @@ dd {
 .dialog-surface {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 30px);
+  max-height: min(818px, calc(100dvh - 30px));
 }
 
 .technical-dialog {
@@ -1176,6 +1177,7 @@ dd {
   min-height: 0;
   padding: 16px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .dialog-introduction {
@@ -2068,3 +2070,27 @@ dd {
   .app-header-runtime span { white-space:normal; overflow:visible; }
   .app-header-actions { grid-row:4; }
 }
+.library-dialog { width: min(950px, calc(100vw - 24px)); }
+.library-search { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin: 12px 0; }
+.library-search label, .library-selection label { display: grid; gap: 6px; }
+.library-search input, .library-selection select { min-height: 44px; max-width: 100%; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: 6px; padding: 8px; }
+.library-table { display: grid; gap: 4px; }
+.library-row { display: grid; grid-template-columns: 24px 48px 96px 140px minmax(0, 1fr); align-items: center; min-height: 44px; gap: 8px; border: 1px solid var(--color-border); padding: 8px; border-radius: 6px; cursor: pointer; }
+.library-row.is-selected { border-color: var(--color-info); }
+.library-row input { width: 18px; height: 18px; }
+.library-row span { overflow-wrap: anywhere; }
+.library-selection { margin-top: 16px; display: grid; gap: 8px; }
+.library-source-notice { margin: 0; padding: 4px 12px; font-size: .8rem; }
+.library-reference { display: grid; gap: 8px; margin: 12px 0; }
+.library-reference dt { color: var(--color-text-muted); font-size: .8rem; }
+.library-reference dd { margin: 3px 0 0; font-weight: 600; }
+@media (max-width: 650px) {
+  .library-row { grid-template-columns: 24px 48px minmax(0, 1fr); }
+  .library-row span:nth-last-child(-n+2) { grid-column: 2 / -1; }
+  .library-search input { width: 100%; }
+}
+
+.library-demo-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.library-history { padding-left: 22px; }
+.library-history li { padding: 10px 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.library-history-dialog p { margin-block: 12px; }

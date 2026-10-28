@@ -2,7 +2,7 @@
  * Recipe fixed in docs/architecture/issue_143_filtro_visual_fc_perfiles.md §1. */
 export const VISUAL_RECIPE = Object.freeze({ id: 'visual_observed_exp/1.0.0', tauMs: 5, warmupMs: 25 });
 const finite = x => typeof x === 'number' && Number.isFinite(x);
-export function createSignalObservation() {
+export function createSignalObservation({ referenceLeads = ['MLII'] } = {}) {
   const pulseBufferRef = { current: [] }, filteredBufferRef = { current: [] };
   let key = null, profileKey = null, last = null, start = null, filtered = null, reason = 'Esperando señal', revision = 0, lastReceivedAt = null;
   function reset() {
@@ -18,7 +18,7 @@ export function createSignalObservation() {
     const nextKey = JSON.stringify([nextProfile, signal.signal_epoch_id, timebase]);
     if (nextKey !== key) { reset(); key = nextKey; profileKey = identity.source_type !== "live" || identity.device_id && identity.device_session_id ? nextProfile : null; }
     const adc = channel.name === 'A0' && channel.unit === 'ADC_count' && signal.nominal_sampling_rate_hz === 200;
-    const mlii = channel.name === 'MLII' && channel.unit === 'mV' && timebase.ticks_per_second === 360 && timebase.uniform_period_ticks === 1;
+    const mlii = referenceLeads.includes(channel.name) && channel.unit === 'mV' && timebase.ticks_per_second === 360 && timebase.uniform_period_ticks === 1;
     const clock = typeof timebase.clock_id === 'string' && finite(timebase.ticks_per_second) && timebase.ticks_per_second > 0;
     for (let i = 0; i < samples.values.length; i++) {
       const tick = samples.time_ticks?.[i];
