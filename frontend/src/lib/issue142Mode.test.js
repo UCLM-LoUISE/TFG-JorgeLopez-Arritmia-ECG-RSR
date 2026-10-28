@@ -515,7 +515,8 @@ test("#142 hierarchy Directo visual freeze preserves incoming ADC and analytical
     assert.equal(app.props("EcgMonitor").visualizationPaused, true);
     feed(1001, 4201);
     assert.equal(app.props("EcgMonitor").sampleBufferRef.current.length, 4201);
-    assert.deepEqual(app.props("StatusPanel").lastSample, before.visible);
+    assert.equal(app.props("StatusPanel").lastSample.sample_index, 4200, "auxiliary ADC remains current while the trace is frozen");
+    assert.notDeepEqual(app.props("StatusPanel").lastSample, before.visible);
     assert.deepEqual(app.props("StatusPanel").pulseEstimate, before.pulse);
     assert.equal(app.props("InferencePanel").analyticalState.total_samples_received, 4201);
     assert.equal(inference(app).state.generation, before.generation);
@@ -766,4 +767,71 @@ test("#142 App comparison preparation and explicit load never forward; campaign 
     assert.equal(fake.comparisonRequests.length, 2); assert.deepEqual(fake.comparisonRequests[1].body, { model_id: fixture.model.id });
     assert.equal(fake.requests.length, 0); assert.equal(inference(app).comparison.sources.length, 1);
   } finally { app.unmount(); fake.restore(); }
+});
+
+test('#143 F01/F03/V02/V03: productive App controls preserve original FC, RR and analytical identity', async () => {
+  const csv = 'value,time_ms,sample_index,source,lead,acquisition_sampling_rate_hz\n' +
+    Array.from({ length: 5000 }, (_, i) => `${500+200*Math.exp(-(((i%160-60)/4)**2))},${i*5},${i},A0,unknown,200`).join('\n');
+  const fake = platform({ fixedClock: true, capturePayload: { ...artificialCapture(), csv } }), app = hookHarness(App);
+  try {
+    await settle(app); app.clickMode('replay');
+    await app.props('ReplaySourceControls').onLoadExample('artificial-capture'); await settle(app);
+    transport(app).onPlay(); app.flush(); advance(fake, app, 12000); await settle(app);
+    transport(app).onPause(); app.flush();
+    const reading = () => app.props('StatusPanel').pulseEstimate;
+    assert.equal(reading().pulseBpm,75); assert.equal(reading().latestRrMs,800);
+    const state = JSON.stringify(inference(app).state), requests = fake.requests.length;
+    const raw = app.props('EcgMonitor').sampleBufferRef.current;
+    for(const seconds of [5,8,10,20]) {
+      app.props('EcgToolbar').onWindowChange(seconds); app.flush();
+      app.props('EcgToolbar').onScaleModeChange('full'); app.flush();
+      app.props('AppHeader').onToggleColorMode(); app.flush();
+      app.props('EcgToolbar').onToggleFilter(); app.flush();
+      assert.equal(reading().pulseBpm,75); assert.equal(reading().latestRrMs,800);
+      assert.equal(JSON.stringify(inference(app).state),state); assert.equal(fake.requests.length,requests);
+    }
+    assert.equal(app.props('EcgMonitor').sampleBufferRef.current,raw, 'OFF returns identical RAW array');
+    app.props('EcgToolbar').onClear(); app.flush(); assert.equal(reading().pulseBpm,75);
+    app.props('EcgToolbar').onToggleFilter(); app.flush(); assert.equal(app.props('EcgMonitor').sampleBufferRef.current.length,0);
+    assert.equal(reading().pulseBpm,75);assert.equal(JSON.stringify(inference(app).state),state);
+    for(const speed of [.5,1,2]) {transport(app).onSpeedChange(speed); app.flush();assert.equal(reading().pulseBpm,75);}
+    transport(app).onSeek(60); await settle(app); assert.equal(reading().pulseBpm,75);
+    transport(app).onSeek(10); await settle(app); assert.equal(reading().pulseBpm,null);
+    transport(app).onSeek(100); await settle(app); assert.equal(reading().pulseBpm,75);
+    transport(app).onRestart(); app.flush(); assert.equal(reading().pulseBpm,null);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('#143 F02: productive Directo FC remains current while only the trace is frozen', async () => {
+  const fake = platform({ fixedClock: true }), app = hookHarness(App);
+  const { createEcgIngestion } = await import('./ecgIngestion.js');
+  let ingress;
+  try {
+    await settle(app);
+    const stream = globalThis[KEY].stream;
+    ingress = createEcgIngestion({ sourceId: 'artificial-freeze-fc', bufferRef: stream.sampleBufferRef });
+    stream.analyticalIngestionRef = { current: ingress };
+    function feed(start, end, period) {
+      for (let k=start;k<end;k+=100) {
+        const samples=Array.from({length:Math.min(100,end-k)},(_,j)=>{
+          const i=k+j;return {source:'A0',lead:'unknown',acquisition_sampling_rate_hz:200,
+            sample_index:i,time_ms:i*5,value:500+200*Math.exp(-(((i%period-60)/4)**2))};
+        });
+        ingress.ingestMessage({type:'ecg_batch',device_id:'ARTIFICIAL-FC',session_id:'same-session',samples});
+      }
+      stream.sampleCount=end;stream.lastSample=stream.sampleBufferRef.current.at(-1);
+      stream.monitorStats={receivedCount:end,lastReceivedAt:Date.now()};
+      stream.connection={websocketConnected:true,mqttConnected:true};app.flush();
+    }
+    feed(0,2400,160);
+    assert.equal(app.props('StatusPanel').pulseEstimate.pulseBpm,75);
+    app.props('EcgToolbar').onToggleVisualization();app.flush();
+    assert.equal(app.props('EcgMonitor').visualizationPaused,true);
+    feed(2400,5000,200);
+    assert.equal(app.props('EcgMonitor').visualizationPaused,true);
+    assert.equal(app.props('StatusPanel').pulseEstimate.pulseBpm,60);
+    assert.equal(app.props('StatusPanel').pulseEstimate.latestRrMs,1000);
+    assert.equal(app.props('StatusPanel').lastSample.sample_index,4999);
+    assert.equal(fake.requests.length,0);
+  } finally { ingress?.dispose();app.unmount();fake.restore(); }
 });

@@ -1,4 +1,5 @@
-import { memo } from "react";
+import { AppDialog } from "./AppDialog";
+import { memo, useState } from "react";
 import { analysisPresentation, intervalPresentation, modelPresentation } from "../lib/inferencePresentation.js";
 
 function IntervalResult({ entry, example, analyticalState, models }) {
@@ -29,6 +30,7 @@ const RetainedHistory = memo(function RetainedHistory({ results, example, models
 
 export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example,
   analyticalState, replayState, sampleCount, onLoadComparisonSource }) {
+  const [dialog, setDialog] = useState(null);
   const { serviceState, state, modelId, setModelId, refresh } = inference;
   const models = serviceState.capabilities?.models || [];
   const results = state.results || [];
@@ -45,19 +47,26 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
   const showSummary = !latest || state.pending > 0 || state.inFlight > 0 ||
     ["invalid_data", "gap"].includes(analyticalState?.reason_code) ||
     mode === "replay" && (replayState?.error || ["loading", "paused", "finished", "error"].includes(replayState?.status));
+  const view = latest ? intervalPresentation(latest, { example, analyticalState, models }) : null;
+  const incompatible = !referenceProfile;
   return <section className="inference-panel" aria-labelledby="inference-title">
-    <div className="metric-section-heading"><div><span className="section-eyebrow">Intervalos de 10 segundos</span><h2 id="inference-title">Resultados por intervalo</h2></div></div>
-    <div className="inference-model-summary">
-      <span className="inference-model-label">Análisis seleccionado</span>
-      <strong className="inference-model-name">{presentation.model.name}</strong>
-      <span className="inference-model-permission">{presentation.model.permissionLabel}</span>
-    </div>
-    <p className={`inference-service-state ${presentation.service.retry ? "has-error" : ""}`} role="status">{presentation.service.label}</p>
-    {presentation.service.retry && <button className="tool-button" type="button" onClick={refresh}>Reintentar conexión</button>}
-    <p className="inference-source-summary">{presentation.source.label}</p>
-    <p className="inference-analysis-note">{presentation.note}</p>
-    <details className="inference-configuration">
-      <summary>Configurar análisis</summary>
+    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Ventanas de 10 s</span></div>
+    <strong className="inference-model-name">{presentation.model.name}</strong>
+    <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
+    {presentation.service.retry && <p className="inference-service-state has-error" role="status">{presentation.service.label} <button className="tool-button" onClick={refresh}>Reintentar conexión</button></p>}
+    {showSummary && <p className="rhythm-support">{presentation.interval}</p>}
+    {view && !incompatible && <div className="rhythm-result" data-window-id={latest.window.window_id}>
+      <p className="rhythm-support">Último recibido: <strong>{view.interval}</strong> · {view.heading}</p>
+      <dl><div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>
+        <div><dt>{view.outputLabel}</dt><dd>{view.output}</dd></div></dl>
+      {view.eof && <p className="rhythm-support">{view.eof}</p>}
+    </div>}
+    {state.dropped > 0 && <p role="status" className="replay-error">Cola llena: {state.dropped} intervalos no procesados.</p>}
+    <div className="rhythm-actions"><button className="tool-button" onClick={() => setDialog("configuration")}>Configurar análisis</button>
+      <button className="tool-button" onClick={() => setDialog("history")}>Historial</button></div>
+    <AppDialog open={dialog === "configuration"} title="Configurar análisis" onClose={() => setDialog(null)} className="analysis-dialog">
+      <p className="inference-service-state">{presentation.service.label}</p>
+      <p>{presentation.note}</p>
       <label className="inference-model-select">Análisis seleccionado
         <select aria-label="Análisis seleccionado" value={modelId || ""} disabled={!models.length} onChange={event => setModelId(event.target.value)}>
           {!models.length && <option value="">Pendiente del servicio</option>}
@@ -92,21 +101,17 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         <p className="inference-analysis-note">Cambiar al simulador habilita una prueba de integración con salidas A/B, sin clasificación clínica.</p>
         <button type="button" className="tool-button" onClick={() => setModelId(presentation.simulatorId)}>Usar simulador con este ejemplo</button>
       </>}
-    </details>
-    {showSummary && <p className="inference-empty">{presentation.interval}</p>}
-    {latest ? <>
-      <p className="inference-order-note">Último intervalo recibido, por orden de llegada. Conserva su tiempo original.</p>
-      <ol className="interval-results inference-latest"><IntervalResult entry={latest} example={example} analyticalState={analyticalState} models={models} /></ol>
-      {results.length > 1 && <details className="inference-history">
-        <summary>Historial de intervalos ({results.length - 1})</summary>
-        <p className="inference-order-note">Intervalos anteriores retenidos, del último al primero.</p>
-        <RetainedHistory results={results} example={example} models={models}
-          eofSource={eof ? analyticalState.source_ref : null} eofEpoch={eof ? analyticalState.signal_epoch_id : null}
-          eofClock={eof ? analyticalState.clock_id : null} eofExecution={eof ? analyticalState.execution_id : null}
-          eofTick={eof ? analyticalState.data_complete_until_tick : null} eofScale={eof ? analyticalState.window_policy?.ticks_per_second : null} />
-      </details>}
-    </> : null}
-    {state.dropped > 0 && <p role="status" className="replay-error">Cola llena: {state.dropped} intervalos no procesados.</p>}
-    {state.discardedHistory > 0 && <p className="inference-order-note">El historial está acotado. {state.discardedHistory} intervalos antiguos retirados de esta vista.</p>}
+    </AppDialog>
+    <AppDialog open={dialog === "history"} title="Historial de intervalos" onClose={() => setDialog(null)} className="history-dialog">
+      <p>Por orden de llegada, conservando el tiempo original. Intervalos anteriores no representan el estado actual.</p>
+      {latest && <p>Último intervalo recibido</p>}
+      {latest && <ol className="interval-results"><IntervalResult entry={latest} example={example} analyticalState={analyticalState} models={models} /></ol>}
+      <p>Intervalos anteriores retenidos</p>
+      <RetainedHistory results={results} example={example} models={models}
+        eofSource={eof ? analyticalState.source_ref : null} eofEpoch={eof ? analyticalState.signal_epoch_id : null}
+        eofClock={eof ? analyticalState.clock_id : null} eofExecution={eof ? analyticalState.execution_id : null}
+        eofTick={eof ? analyticalState.data_complete_until_tick : null} eofScale={eof ? analyticalState.window_policy?.ticks_per_second : null} />
+      {state.discardedHistory > 0 && <p>Historial acotado: {state.discardedHistory} intervalos anteriores retirados.</p>}
+    </AppDialog>
   </section>;
 }

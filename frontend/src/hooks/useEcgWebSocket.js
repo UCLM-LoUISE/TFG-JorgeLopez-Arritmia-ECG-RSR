@@ -275,6 +275,7 @@ export function useEcgWebSocket({ enabled = true, onWindow, onReset } = {}) {
   }, [enabled, wsUrl]);
 
   const clearSamples = useCallback(() => {
+    ingestionRef.current.observation.clearVisual();
     sampleBufferRef.current = [];
     receivedCountRef.current = 0;
     droppedCountRef.current = 0;

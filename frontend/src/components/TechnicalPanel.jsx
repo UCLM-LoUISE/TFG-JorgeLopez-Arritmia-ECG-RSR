@@ -21,6 +21,7 @@ function TechnicalValues({ rows, empty = "No se han recibido estos datos." }) {
 const measurement = (value, unit) => Number.isFinite(value) ? `${value} ${unit}` : null;
 
 export function TechnicalPanel({
+  pulseEstimate, observation, visualFilter = false,
   open, onClose, mode, runtimeState, connection, monitorStats, analyticalState, lastSample,
   replayState, wsUrl, apiUrl, referenceProfile = false, example = null, sourceKind = "capture",
   sampleCount = 0, inference, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null
@@ -184,6 +185,21 @@ export function TechnicalPanel({
           { label: "Incidencias actuales", value: analyticalState?.flags?.join(", "), code: true }
         ]} />
         <p className="technical-section-note">Estos estados describen la construcción de ventanas sobre datos originales. No son predicciones N/AFIB ni confirman compatibilidad con un modelo.</p>
+      </section>
+      <section className="technical-section" aria-labelledby="technical-fc-title">
+        <h3 id="technical-fc-title">FC experimental y filtro visual</h3>
+        <p className="technical-section-note">FC sobre RAW original y contexto causal de 10 s, independiente del canvas. Tres intervalos aceptados, R-R 300–2200 ms (27,27–200 lpm). La FC agrega intervalos; no tiene por qué ser recíproca del último R-R. No es detección QRS clínica.</p>
+        <TechnicalValues rows={[
+          { label: "Candidatos de pico", value: pulseEstimate?.peakCount },
+          { label: "Intervalos aceptados", value: pulseEstimate?.intervalsUsed },
+          { label: "Calidad experimental", value: pulseEstimate?.quality?.reason },
+          { label: "Retención FC original", value: observation?.retainedPulse },
+          { label: "Representación", value: visualFilter ? "Derivado visual" : "RAW" },
+          { label: "Filtro", value: "visual_observed_exp/1.0.0 · tau 5 ms · warmup 25 ms" },
+          { label: "Estado del derivado", value: observation?.filterReason || "Disponible" }
+        ]} />
+        <p className="technical-section-note">y += (1−exp(−dt/5))·(x−y), dt original en ms. Deforma amplitud y desplaza máximos sin compensar timestamps; sin calibración ni garantía morfológica. Gaps, cambio de reloj/época e invalidez reinician calentamiento. No alimenta FC ni IA.</p>
+        <p className="technical-section-note">Adulto en reposo: referencia contextual 60–100 lpm (AHA). Consignas de proyecto &lt;25 y &gt;200, sin escala clínica validada; el detector no cubre esos extremos. Verde no excluye AFIB. Sin perfil, valor neutro. Directo caduca tras 2200 ms sin recepción o pérdida WS/MQTT; Replay conserva su soporte original y no caduca por pausa.</p>
       </section>
       {inference && <InferenceTechnicalDetails inference={inference} mode={mode} sourceKind={sourceKind}
         referenceProfile={referenceProfile} example={activeExample} analyticalState={analyticalState}

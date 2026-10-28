@@ -1,0 +1,86 @@
+import fs from 'node:fs/promises';
+const dir=process.env.ISSUE143_EVIDENCE_DIR; if(!dir)throw Error('Explicit evidence directory required'); const tag=process.argv[2] || 'browser';
+const tabs=await(await fetch('http://127.0.0.1:9493/json')).json();const ws=new WebSocket(tabs.find(t=>t.type==='page').webSocketDebuggerUrl);
+await new Promise(r=>ws.addEventListener('open',r,{once:true}));let id=0;const pending=new Map();
+ws.addEventListener('message',({data})=>{const m=JSON.parse(data);if(!m.id)return;const p=pending.get(m.id);pending.delete(m.id);if(!p)return;if(m.error)p.reject(m.error);else p.resolve(m.result)});
+const send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;const timer=setTimeout(()=>{pending.delete(n);reject(Error('CDP timeout '+method));},15000);pending.set(n,{resolve:r=>{clearTimeout(timer);resolve(r)},reject:e=>{clearTimeout(timer);reject(e)}});ws.send(JSON.stringify({id:n,method,params}));});
+const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(x){for(let i=0;i<200;i++){if(await ev(`Boolean(${x})`))return;await sleep(50)}throw Error(x)}
+async function click(text){const p=await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.textContent.trim()===${JSON.stringify(text)}||b.getAttribute('aria-label')===${JSON.stringify(text)})&&b.getClientRects().length);if(!b||b.disabled)throw Error(${JSON.stringify(text)});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...p});await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...p});await sleep(60);}
+const cases=[], errors=[];let windowRequests=0, realOperations=0;
+ws.addEventListener('message',({data})=>{const m=JSON.parse(data);if(m.method==='Runtime.exceptionThrown'&&errors.length<10)errors.push(m.params.exceptionDetails.text);if(m.method==='Network.requestWillBeSent'){const p=new URL(m.params.request.url).pathname;if(p==='/api/inference/windows')windowRequests++;if(/\/model\/load|\/equivalence\/(start|offline)|\/development\/\d/.test(p))realOperations++;}});
+async function key(key,code,modifiers=0){await send('Input.dispatchKeyEvent',{type:'keyDown',key,windowsVirtualKeyCode:code,modifiers});await send('Input.dispatchKeyEvent',{type:'keyUp',key,windowsVirtualKeyCode:code,modifiers});await sleep(30)}
+async function select(selector,value){await ev(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);await sleep(30)}
+async function seek(percent){await ev(`(()=>{const e=document.querySelector('.replay-timeline input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(percent))});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));})()`);await sleep(120)}
+async function load(id){await click('Probar con datos de ejemplo');await until(`document.querySelector('.example-selector select option[value="${id}"]')`);await select('.example-selector select',id);await click('Cargar ejemplo');await until("!document.querySelector('.examples-dialog')?.open");}
+async function shot(name){const s=await send('Page.captureScreenshot',{format:'png'});await fs.writeFile(`${dir}/${tag}-${name}.png`,Buffer.from(s.data,'base64'))}
+const viewport=(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+async function geometry(name,desktop=true){await sleep(60);const g=await ev(`(()=>{
+ const errors=[];const rect=s=>document.querySelector(s)?.getBoundingClientRect().toJSON()??null;
+ const visible=e=>{const r=e.getBoundingClientRect();if(r.width===0||r.height===0)return false;if(r.left<0||r.right>innerWidth+1||r.top<0||r.bottom>innerHeight+1)return false;
+ for(let a=e.parentElement;a;a=a.parentElement){const st=getComputedStyle(a),p=a.getBoundingClientRect();if(['auto','scroll','hidden','clip'].includes(st.overflowY)&&(r.top<p.top-1||r.bottom>p.bottom+1))return false;if(a===document.fullscreenElement)break;}return true;};
+ const fc=rect('.pulse-metric'),rhythm=rect('.inference-panel'),canvas=rect('canvas'),footer=rect('.replay-workbench');
+ if(${desktop}){for(const e of document.querySelectorAll('.pulse-metric,.inference-panel,.inference-model-name,.rhythm-state,.rhythm-result,.rhythm-support,.rhythm-actions'))if(!visible(e))errors.push('clipped '+e.className);
+ if(canvas.height-40<295)errors.push('plot too small '+(canvas.height-40));
+ if(footer&&!visible(document.querySelector('.replay-transport')))errors.push('transport clipped');}
+ const name=document.querySelector('.inference-model-name');if(name.scrollWidth>name.clientWidth+1)errors.push('model truncated');
+ if(document.documentElement.scrollWidth>document.documentElement.clientWidth+1)errors.push('horizontal page');
+ const buttons=[...document.querySelectorAll('.app-header button,.ecg-toolbar button,.replay-transport button,.app-header-runtime')].filter(e=>e.getClientRects().length);
+ for(const e of buttons){const r=e.getBoundingClientRect();if(r.left < -1 || r.right > document.documentElement.clientWidth+1)errors.push('horizontal control '+(e.getAttribute('aria-label')||e.className));}
+ for(let i=0;i<buttons.length;i++)for(let j=i+1;j<buttons.length;j++){const a=buttons[i].getBoundingClientRect(),b=buttons[j].getBoundingClientRect();if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)errors.push('buttons overlap');}
+ return {viewport:[innerWidth,innerHeight],contentWidth:document.documentElement.clientWidth,scrollX:window.scrollX,viewportOffset:visualViewport.offsetLeft,fc,rhythm,canvas,plotHeight:canvas.height-40,footer,errors,fcText:document.querySelector('.pulse-metric').innerText,rhythmText:document.querySelector('.inference-panel').innerText.split('Configurar análisis')[0]};})()`);cases.push({name,...g});await shot(name);if(g.errors.length)throw Error(name+': '+g.errors.join('; '));}
+async function matrix(state){for(const theme of ['dark','light']){if(await ev(`document.querySelector('.research-monitor').classList.contains('${theme==='light'?'dark':'light'}-theme')`))await click(theme==='light'?'Modo claro':'Modo oscuro');for(const [w,h]of[[1649,928],[1366,768],[1366,660],[1280,720]]){await viewport(w,h);await geometry(`${state}-${theme}-${w}x${h}`);}}}
+async function modal(label,selector){const before=await ev("({fc:document.querySelector('.pulse-metric').getBoundingClientRect().height,scroll:document.querySelector('.metrics-panel').scrollTop})");await click(label);await until(`document.querySelector('${selector}')?.open`);if(!await ev(`document.querySelector('${selector}').contains(document.activeElement)`))throw Error('focus outside');for(let i=0;i<12;i++){await key('Tab',9,i%2?1:0);if(!await ev(`document.querySelector('${selector}').contains(document.activeElement)`))throw Error('focus escaped')}
+const m=await ev(`(()=>{const d=document.querySelector('${selector}');return {open:document.querySelectorAll('dialog[open]').length,scrolls:[d,...d.querySelectorAll('*')].filter(e=>['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight+1).length};})()`);if(m.open!==1||m.scrolls>1)throw Error('modal nesting');await key('Escape',27);await until(`!document.querySelector('${selector}')?.open`);const after=await ev("({fc:document.querySelector('.pulse-metric').getBoundingClientRect().height,scroll:document.querySelector('.metrics-panel').scrollTop})");if(JSON.stringify(before)!==JSON.stringify(after))throw Error('modal moved layout');if(!await ev(`document.activeElement.textContent.trim()===${JSON.stringify(label)}`))throw Error('focus not returned');}
+async function contrast(theme) {
+ await sleep(220); // Measure settled authored colors, after the existing 140 ms transition.
+ const result=await ev(`(()=>{
+ const rgba=s=>{const a=s.match(/[\\d.]+/g)?.map(Number)||[0,0,0];return [a[0],a[1],a[2],a[3]??1]};
+ const over=(a,b)=>a.slice(0,3).map((v,i)=>a[3]*v+(1-a[3])*b[i]);
+ const bg=e=>{const chain=[];for(let p=e;p;p=p.parentElement)chain.unshift(p);return chain.reduce((c,p)=>over(rgba(getComputedStyle(p).backgroundColor),c),[255,255,255])};
+ const luminance=c=>c.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+ const ratio=(a,b)=>{a=luminance(a);b=luminance(b);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+ const text=[];for(const e of document.querySelectorAll('.fc-reading,.fc-state,.fc-context>span,.rhythm-state,.inference-model-name,.rhythm-support,.rhythm-result dt,.rhythm-result dd,.tool-button,.transport-button,.app-header-action')){
+ if(!e.getClientRects().length||e.disabled)continue;const st=getComputedStyle(e),b=bg(e),large=parseFloat(st.fontSize)>=24||parseFloat(st.fontSize)>=18.6667&&parseInt(st.fontWeight)>=700;
+ text.push({element:e.className,label:e.textContent.trim().slice(0,50),ratio:ratio(over(rgba(st.color),b),b),minimum:large?3:4.5});}
+ const controls=[];for(const e of document.querySelectorAll('.tool-button,.transport-button,.file-button,select,.app-header-action')){if(!e.getClientRects().length||e.disabled)continue;const st=getComputedStyle(e),b=bg(e.parentElement);controls.push({element:e.className,ratio:ratio(over(rgba(st.borderTopColor),b),b),minimum:3,width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height});}
+ const palette=[];for(const tone of ['neutral','cyan','green','orange','red']){const e=document.createElement('span');e.className='fc-preview fc-'+tone;document.querySelector('.pulse-metric').append(e);const b=bg(e);palette.push({tone,ratio:ratio(over(rgba(getComputedStyle(e).color),b),b),minimum:4.5});e.remove();}
+ return {text,controls,palette};})()`);
+ contrastResults.push({theme,...result});
+ const failed=[...result.text,...result.controls,...result.palette].filter(r=>r.ratio<r.minimum);
+ if(failed.length)throw Error('contrast '+theme+': '+JSON.stringify(failed));
+ if(result.controls.some(r=>r.width<44||r.height<44))throw Error('control below 44px target');
+}
+const contrastResults=[];
+try{
+const cap=await(await fetch('http://127.0.0.1:4143/api/inference/capabilities')).json();if(cap.isolated!==true)throw Error('isolated backend required');
+await fs.mkdir(dir,{recursive:true});await send('Page.enable');await send('Runtime.enable');await send('Network.enable');await viewport(1649,928);await send('Page.navigate',{url:'http://127.0.0.1:5193'});
+await until("document.querySelector('.inference-service-state')?.textContent.includes('disponible')");await matrix('live-empty');await click('Replay');await matrix('replay-empty');await click('Modo oscuro');
+await click('Probar con datos de ejemplo');await until(`document.querySelector('.example-selector select option[value="adc-clean"]')`);await select('.example-selector select','adc-clean');
+await send('Network.emulateNetworkConditions',{offline:false,latency:700,downloadThroughput:-1,uploadThroughput:-1});await click('Cargar ejemplo');
+await until("document.querySelector('.examples-dialog')?.open");await geometry('loading-with-dialog',false);
+if(!await ev("document.querySelector('.examples-dialog').contains(document.activeElement)"))throw Error('loading focus escaped');
+await until("!document.querySelector('.examples-dialog')?.open");await send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+// Same approved artificial fixture, mode, cursor, theme and viewport as BEFORE.
+for(const [w,h]of[[1649,928],[1366,660]]){await viewport(w,h);await geometry(`base-comparable-${w}x${h}`)}
+await viewport(1649,928);await load('adc-pulse');await seek(60);await until("document.querySelector('.fc-reading strong')?.textContent==='75'");
+await matrix('pulse-no-profile');await click('Modo oscuro');await viewport(1649,928);await modal('Ajustar FC','.fc-dialog');await click('Ajustar FC');await select('.fc-dialog select','adult-rest');await click('Aplicar');await until("document.querySelector('.fc-green')");
+const n=windowRequests;
+for(const label of ['5 s','8 s','10 s','20 s','Filtro visual: OFF','Filtro visual: ON','Modo claro','Modo oscuro']){await click(label);if(!await ev("document.querySelector('.fc-reading strong').textContent==='75'"))throw Error('FC changed '+label)}
+if(windowRequests!==n)throw Error('UI re-inference');await click('8 s');await matrix('pulse-green');await contrast('light');await click('Modo oscuro');await contrast('dark');
+await viewport(1649,928);await modal('Configurar análisis','.analysis-dialog');await modal('Historial','.history-dialog');
+await click('Probar con datos de ejemplo');await until("document.querySelector('.examples-dialog').open");await ev("document.querySelector('.color-preview').open=true");const saved=await ev("document.querySelector('.pulse-metric').innerText");for(const value of ['45','72','120','20','210','Ausencia']){await click(value);if(await ev("document.querySelector('.pulse-metric').innerText")!==saved)throw Error('demo leaked FC')}
+await key('Escape',27);if(windowRequests!==n)throw Error('demo inference');
+await click('Limpiar vista');if(!await ev("document.querySelector('.fc-reading strong').textContent==='75'"))throw Error('clear resets FC');await seek(50);if(!await ev("Boolean(document.querySelector('.fc-green'))"))throw Error('seek retires profile');await seek(10);await until("document.querySelector('.fc-reading strong').textContent==='—'");await seek(100);await until("document.querySelector('.fc-reading strong').textContent==='75'");
+await load('adc-gap');await seek(40.8);await until("document.querySelector('.fc-reading strong').textContent==='—'");if(await ev("Boolean(document.querySelector('.fc-green'))"))throw Error('profile inherited');await matrix('gap');
+await viewport(1649,928);await load('adc-no-clock');await seek(60);await click('Filtro visual: OFF');await until("document.querySelector('.signal-plot-caption').innerText.includes('no disponible')");await matrix('unverified-clock');await viewport(1366,660);
+const warningLabel=await ev("document.querySelector('.replay-import-notice button').getAttribute('aria-label')");await click(warningLabel);await until("document.querySelector('.technical-dialog').open");if(await ev("[document.querySelector('.technical-dialog'),...document.querySelectorAll('.technical-dialog *')].filter(e=>['auto','scroll'].includes(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight+1).length")>1)throw Error("technical dialog double scrollbar");await key('Escape',27);await geometry('warning-detail-return');await viewport(1649,928);await click('Filtro visual: ON');
+await click('MIT-BIH');await load('reference-202');await seek(80);await until("document.querySelector('.rhythm-result')?.textContent.includes('Resultado de prueba')");await matrix('reference-result');
+await viewport(1649,928);await seek(100);await until("document.querySelector('.inference-panel')?.innerText.includes('incompleto')");await matrix('reference-tail');await viewport(1649,928);await modal('Historial','.history-dialog');
+await click('Configurar análisis');await select('.analysis-dialog select','fcn-wang-seed42');await key('Escape',27);await matrix('model-blocked');
+for(const theme of ['dark','light']){if(await ev(`document.querySelector('.research-monitor').classList.contains('${theme==='light'?'dark':'light'}-theme')`))await click(theme==='light'?'Modo claro':'Modo oscuro');for(const [w,h]of[[1024,768],[390,844],[320,568]]){await viewport(w,h);await ev('window.scrollTo(0,0)');await geometry(`reflow-${theme}-${w}x${h}`,false);}}
+await viewport(1649,928);await ev('window.scrollTo(0,0)');await click('Pantalla completa');if(!await ev('Boolean(document.fullscreenElement)'))throw Error('fullscreen not enabled');await geometry('fullscreen');await modal('Configurar análisis','.analysis-dialog');await click('Salir de pantalla completa');
+const before=await ev('({width:innerWidth,dpr:devicePixelRatio})');for(let i=0;i<5;i++)await key('+',187,2);const after=await ev('({width:innerWidth,dpr:devicePixelRatio})');await key('0',48,2);
+await fs.writeFile(`${dir}/${tag}-checks.json`,JSON.stringify({cases,windowRequests,realOperations,errors,contrastResults,nativeZoom:{before,after,status:JSON.stringify(before)===JSON.stringify(after)?'NOT_ACTUATED_MANUAL_PENDING':'CHANGED_REQUIRES_VERIFICATION'}},null,2));if(realOperations||errors.length)throw Error('unexpected real operation or browser error');console.log('PASS',cases.length,'geometry states; artificial requests',windowRequests);
+}catch(error){await shot('failure').catch(()=>{});await fs.writeFile(`${dir}/${tag}-partial.json`,JSON.stringify({cases,windowRequests,realOperations,errors,contrastResults,error:String(error)},null,2));throw error}finally{ws.close()}

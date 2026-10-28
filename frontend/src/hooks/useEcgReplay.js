@@ -120,6 +120,7 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
   }, []);
 
   const clearSamples = useCallback(() => {
+    ingestionRef.current.observation.clearVisual();
     resetBufferRefs();
     setStreamState((previous) => ({
       ...previous,

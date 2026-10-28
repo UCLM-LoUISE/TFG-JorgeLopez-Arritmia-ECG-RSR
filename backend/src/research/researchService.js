@@ -9,6 +9,7 @@ const { CONTRACT, TEMPORAL_POLICY, FIXTURE_MODEL, FCN_MODEL, canonical, sha256, 
 const EXAMPLES = Object.freeze([
   { id: 'reference-201', label: 'Referencia artificial A · MLII/mV', description: '25 s: dos ventanas completas y una cola incompleta. Referencias ficticias separadas del resultado técnico.', kind: 'reference', profile: 'MLII/mV/360 Hz', record_id: '201' },
   { id: 'reference-202', label: 'Referencia artificial B · reloj independiente', description: '25 s: otro origen y reloj; permite comprobar que los resultados no se mezclan entre registros.', kind: 'reference', profile: 'MLII/mV/360 Hz', record_id: '202' },
+  { id: 'adc-pulse', label: 'Captura artificial · picos periódicos', description: '25 s de picos gaussianos fabricados cada 800 ms; permite probar FC experimental sin ECG clínico.', kind: 'capture', profile: 'A0/ADC_count' },
   { id: 'adc-clean', label: 'Captura artificial · ADC', description: '25 s de cuentas ADC con reloj original. Reproducción visual y abstención de clasificación.', kind: 'capture', profile: 'A0/ADC_count' },
   { id: 'adc-gap', label: 'Captura artificial · hueco temporal', description: 'Faltan diez muestras desde el segundo 10. El hueco se conserva, sin interpolación.', kind: 'capture', profile: 'A0/ADC_count' },
   { id: 'adc-no-clock', label: 'Captura artificial · sin reloj acreditado', description: 'CSV sin marcas originales: se puede visualizar, pero no acredita ventanas analíticas.', kind: 'capture', profile: 'A0/ADC_count' }
@@ -32,13 +33,14 @@ function adcExample(id) {
   const rows = [];
   for (let i = 0; i < 5000; i += 1) {
     if (id === 'adc-gap' && i >= 2000 && i < 2010) continue;
-    rows.push(`ARTIFICIAL_DEVICE,ARTIFICIAL_CAPTURE,,artificial-v1,A0,unknown,${i},${id === 'adc-no-clock' ? '' : i * 5},200,${512 + (i % 80) - 40}`);
+    const value = id === 'adc-pulse' ? 500 + 200 * Math.exp(-(((i % 160 - 60) / 4) ** 2)) : 512 + (i % 80) - 40;
+    rows.push(`ARTIFICIAL_DEVICE,ARTIFICIAL_CAPTURE,,artificial-v1,A0,unknown,${i},${id === 'adc-no-clock' ? '' : i * 5},200,${value}`);
   }
   const csv = `${header}\n${rows.join('\n')}\n`;
   return { kind: 'capture', csv, manifest: { id, label: EXAMPLES.find(example => example.id === id)?.label,
     dataset: 'issue142-artificial-capture-v1',
     version: '1.0.0', artificial: true, clinical_data: false, sample_count: rows.length,
-    csv_sha256: sha256(csv), generation: 'value=512+(i%80)-40; original clock=i*5ms (unless missing/gap fixture)',
+    csv_sha256: sha256(csv), generation: id === 'adc-pulse' ? 'value=500+200*exp(-((i%160-60)/4)^2); clock=i*5ms; fabricated 800ms periods' : 'value=512+(i%80)-40; original clock=i*5ms (unless missing/gap fixture)',
     annotation_notice: 'Sin referencia clínica ni clasificación ADC habilitada.' } };
 }
 

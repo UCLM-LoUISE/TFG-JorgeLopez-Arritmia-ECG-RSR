@@ -1977,3 +1977,94 @@ dd {
   .signal-heading > div:first-child { width: 100%; }
   .signal-source-label { max-width: none; }
 }
+
+/* #143: observation stays compact; configuration and history use existing dialogs. */
+.metrics-panel { gap: 10px; padding: 10px; }
+.metrics-panel > section { padding: 12px; }
+.fc-tag { color: var(--color-text-soft); font-size: .875rem; line-height: 1.4; }
+.fc-reading { display: flex; align-items: baseline; gap: 8px; margin: 3px 0; font-variant-numeric: tabular-nums; }
+.fc-reading strong { font-size: 2.5rem; line-height: 1.15; font-weight: 720; }
+.fc-state { font-size: 1rem; line-height: 1.35; }
+.fc-context { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; }
+.fc-context > span { font-size:.875rem; line-height:1.35; color:var(--color-text-soft); }
+.fc-context button { flex-shrink:0; }
+.fc-incident { color:var(--color-error); font-size:.875rem; }
+.inference-panel { line-height:1.35; }
+.inference-model-name { display:block; margin:7px 0 3px; white-space:normal; overflow:visible; text-overflow:clip; }
+.rhythm-state { font-size:.875rem; color:var(--color-text-soft); }
+.rhythm-support { font-size:.875rem; line-height:1.35; margin-top:5px; color:var(--color-text-soft); }
+.rhythm-result dl { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px; }
+.rhythm-result dt { font-size:.875rem; color:var(--color-text-soft); }
+.rhythm-result dd { font-size:1rem; overflow-wrap:anywhere; }
+.rhythm-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:9px; }
+.fc-dialog p { font-size:1rem; line-height:1.5; }
+.tool-button { min-height:44px; }
+@media(min-width:1081px) {
+  .monitor-workspace, .presentation-mode .monitor-workspace { grid-template-columns:minmax(0,1fr) 340px; }
+  .paired-metrics { margin:0; }
+}
+@media(max-width:1080px) {
+  .metrics-panel { display:flex; }
+  .research-monitor { min-height:100dvh; height:auto; overflow:visible; }
+  body { overflow:auto; }
+}
+
+@media(min-width:1081px) {
+  .signal-heading { min-height:46px; padding:4px 12px; gap:8px; }
+  .replay-source-controls { padding:3px 12px; gap:6px; flex-wrap:nowrap; }
+  .artificial-source-notice { flex-basis:auto; font-size:.875rem; }
+  .replay-example-action { margin-left:auto; order:3; }
+  .ecg-toolbar { padding:3px 12px; min-height:50px; gap:8px; flex-wrap:nowrap; }
+  .toolbar-actions { margin-left:auto; gap:6px; flex-wrap:nowrap; }
+  .toolbar-label, .toolbar-select > span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  .toolbar-actions button[aria-label="Cuadrícula"], .toolbar-actions button[aria-label="Marcadores R?"], .toolbar-actions button[aria-label="Limpiar vista"] { width:44px; padding:0; justify-content:center; }
+  .toolbar-actions button:is([aria-label="Cuadrícula"],[aria-label="Marcadores R?"],[aria-label="Limpiar vista"]) span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  .ecg-monitor { padding:6px 10px; }
+  .signal-plot-caption { font-size:.875rem; margin-top:4px; }
+  .replay-workbench { grid-template-columns:minmax(170px,.7fr) minmax(0,3fr); gap:8px; padding:5px 10px; }
+  .csv-dropzone, .csv-dropzone.has-file { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:3px 5px; gap:5px; min-height:50px; }
+  .csv-dropzone > .icon { display:none; }
+  .csv-dropzone .file-button { padding:0 5px; }
+  .replay-transport { grid-template-columns:auto minmax(100px,1fr) auto; gap:6px; }
+  .transport-buttons { gap:3px; }
+  .transport-button { padding:0 6px; }
+  .transport-button[aria-label="Reiniciar replay desde el principio"] span { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  .replay-timeline { grid-template-columns:auto minmax(40px,1fr) auto; gap:4px; }
+}
+@media(min-width:1081px) { .ecg-monitor { padding:2px 10px; gap:2px; } .signal-plot-caption { margin-top:0; } }
+.fc-neutral { --fc-accent: var(--color-text-soft); }
+.fc-cyan { --fc-accent: var(--color-info); }
+.fc-green { --fc-accent: var(--color-signal); }
+.fc-orange { --fc-accent: #ffb36b; }
+.fc-red { --fc-accent: var(--color-error); }
+.light-theme .fc-orange { --fc-accent: #874000; }
+.pulse-metric { border-left:3px solid var(--fc-accent) !important; }
+.fc-reading, .fc-state, .fc-preview { color:var(--fc-accent); }
+.color-preview { padding:10px 0; border-block:1px solid var(--color-border-strong); margin:12px 0; }
+.color-preview summary { cursor:pointer; min-height:44px; display:flex; align-items:center; font-weight:700; }
+.color-preview p { margin-top:10px; }
+.fc-preview { font-size:1.25rem; font-weight:700; }
+@media(min-width:1081px) { .toolbar-actions { width:auto; } .toolbar-select select { max-width:150px; } }
+@media(min-width:1081px) and (max-width:1366px) { .signal-source-label { max-width:20ch; } }
+@media(min-width:1081px) { .reference-file-summary { padding:3px; gap:3px; } }
+/* Essential input boundaries remain distinguishable in both themes. */
+.research-monitor :is(.tool-button,.transport-button,.file-button,select,input[type="range"],.app-header-action,.app-header-source,.segmented-control) { border-color: #718a94; }
+.light-theme :is(.tool-button,.transport-button,.file-button,select,input[type="range"],.app-header-action,.app-header-source,.segmented-control) { border-color: #617b86; }
+.import-notice-short { display:none; }
+@media(min-width:1081px) {
+  .replay-workbench.has-compact-warning { grid-template-columns:minmax(170px,.7fr) minmax(0,3fr) 105px; }
+  .has-compact-warning .replay-import-notice { grid-column:auto; }
+  .has-compact-warning .replay-warning-summary { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+  .has-compact-warning .import-notice-full { display:none; }
+  .has-compact-warning .import-notice-short { display:inline; }
+  .has-compact-warning .replay-import-notice button { color:var(--color-warning); white-space:normal; padding:2px 7px; width:105px; }
+}
+.file-button { min-width:44px; justify-content:center; }
+/* Vertical scrollbar consumes viewport width at narrow sizes; do not force 320px of content into 305px. */
+@media(max-width:1080px) { html, body, #root { min-width:0; } }
+@media(max-width:380px) {
+  .app-header-source { grid-column:1 / -1; }
+  .app-header-runtime { grid-column:1 / -1; grid-row:3; max-width:none; justify-self:start; }
+  .app-header-runtime span { white-space:normal; overflow:visible; }
+  .app-header-actions { grid-row:4; }
+}

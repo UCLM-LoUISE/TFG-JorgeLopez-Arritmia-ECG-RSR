@@ -12,7 +12,7 @@ function ToggleButton({ active, disabled = false, icon, label, onClick, title })
       aria-label={label}
       aria-pressed={active}
       onClick={onClick}
-      title={title}
+      title={title || label}
     >
       <Icon name={icon} size={17} />
       <span>{label}</span>
@@ -23,6 +23,7 @@ function ToggleButton({ active, disabled = false, icon, label, onClick, title })
 export function EcgToolbar({
   dataSourceMode = "live",
   referenceProfile = false,
+  visualFilter = false, onToggleFilter,
   windowSeconds,
   onWindowChange,
   scaleMode,
@@ -70,6 +71,9 @@ export function EcgToolbar({
       </label>
 
       <div className="toolbar-actions" role="group" aria-label="Opciones del trazado">
+        <button className="tool-button" type="button" aria-pressed={visualFilter} disabled={visualizationPaused}
+          title={visualizationPaused ? "Reanuda el trazado para cambiar de representación" : "Solo modifica el dibujo"}
+          onClick={onToggleFilter}>Filtro visual: {visualFilter ? "ON" : "OFF"}</button>
         <ToggleButton
           active={showGrid}
           icon="grid"
@@ -78,10 +82,10 @@ export function EcgToolbar({
         />
         <ToggleButton
           active={showPeakMarkers}
-          disabled={referenceProfile}
+          disabled={referenceProfile || visualFilter}
           icon="peak"
           label="Marcadores R?"
-          title={referenceProfile ? "Estimador ADC no validado para este perfil MLII" : undefined}
+          title={visualFilter ? "Marcadores RAW ocultos sobre el derivado" : referenceProfile ? "Estimador ADC no validado para este perfil MLII" : undefined}
           onClick={onTogglePeakMarkers}
         />
         {showFreezeControl && (

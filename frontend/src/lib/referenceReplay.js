@@ -15,7 +15,7 @@ export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, o
   const ingestion = createEcgIngestion({ bufferRef, sourceType: "annotated_reference", visualCapacity,
     onWindow: (window) => onWindow?.({ ...window, annotations: payload?.annotations ?? window.annotations }) });
   function state() {
-    return { analyticalState: ingestion.getState(), sampleCount: bufferRef.current.length,
+    return { observation: ingestion.observation.getState(), analyticalState: ingestion.getState(), sampleCount: bufferRef.current.length,
       lastSample: bufferRef.current.at(-1) ?? null,
       monitorStats: total ? { ...buildMonitorStats(bufferRef.current, visibleCount, dropped), mode: "replay" } : { ...INITIAL_MONITOR_STATS, mode: "replay" },
       loadedCount: total, playedCount: visibleCount, durationMs: duration, currentTimeMs: time, example: payload,
@@ -109,7 +109,7 @@ export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, o
           events.some((event) => event.kind !== "epoch_boundary") ? "discontinuous" : "continuous" }
       }, reader_state: { ...original.reader_state, delivered_end_tick: complete,
         data_complete_until_tick: complete, end_of_source: eof } };
-      ingestion.ingestMessage(delivery, { annotations: payload.annotations });
+      ingestion.ingestMessage(delivery, { annotations: payload.annotations, visibleEndTick: visibleEnd });
       const visual = delivery.signal.samples.values.map((value, i) => ({
         type: "ecg_sample", mode: "replay", value,
         time_ms: delivery.signal.samples.time_ticks[i] * 1000 / 360,
@@ -141,7 +141,7 @@ export function createReferenceReplay({ bufferRef = { current: [] }, onWindow, o
   function expire() { unload(); authorizationExpired = true; return state(); }
   return { load, advanceTo, seek, reset, getState: state, getConsumer: ingestion.getConsumer,
     unload, expire,
-    clearVisual() { bufferRef.current = []; return state(); },
+    clearVisual() { ingestion.observation.clearVisual(); bufferRef.current = []; return state(); },
     suspend() { onReset("reset"); ingestion.beginExecution({ reason: "source_changed", reconstruction: "unverified" }); return state(); },
     resume() { return payload ? seek(time) : state(); } };
 }

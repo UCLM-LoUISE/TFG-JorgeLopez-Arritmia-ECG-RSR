@@ -1,3 +1,4 @@
+import { createSignalObservation } from "./signalObservation.js";
 import { createAnalyticalConsumer } from "./analyticalConsumer.js";
 import { MAX_BUFFER_SIZE, samplesFromMessage } from "./ecgStream.js";
 
@@ -27,6 +28,7 @@ export function createEcgIngestion({
   sourceType = "live", sourceId = null, onWindow, consumerOptions = {}
 } = {}) {
   if (!Number.isSafeInteger(visualCapacity) || visualCapacity < 1) throw new TypeError("Invalid visual capacity");
+  const observation = createSignalObservation();
   const ingressId = `local-ingestion-${++nextLocalIngressId}`;
   const consumer = createAnalyticalConsumer({ ...consumerOptions, onWindow });
   let context = { sourceType, sourceId: sourceId || ingressId };
@@ -41,6 +43,7 @@ export function createEcgIngestion({
   let loadOrdinal = 0;
 
   function beginExecution(options = {}) {
+    observation.reset();
     segment = null;
     // A transport reset is not evidence of a new original epoch or origin.
     // Local observed segment names remain unique over reconnects; explicit
@@ -189,6 +192,7 @@ export function createEcgIngestion({
       }
       const result = consumer.ingest(delivery, { annotations: options.annotations });
       windows.push(...result.windows);
+      observation.ingest(delivery.signal, { originalRow: row });
     }
     return { windows, analysis: consumer.getState() };
   }
@@ -202,6 +206,7 @@ export function createEcgIngestion({
     if (message?.signal) {
       // Contractual adapter deliveries (#125), not a reinterpretation of CSV.
       analytical = consumer.ingest(message, options);
+      observation.ingest(message.signal, { visibleEndTick: options.visibleEndTick });
       analytical = { windows: analytical.windows, analysis: analytical.state };
     } else {
       const rows = message?.type === "ecg_batch" && Array.isArray(message.samples)
@@ -264,6 +269,6 @@ export function createEcgIngestion({
   }
 
   return { ingestMessage, ingestRows, loadReplay, deliverReplayThrough, rebuildReplay,
-    finishReplay, beginExecution, getState: () => consumer.getState(),
+    finishReplay, beginExecution, observation, getState: () => consumer.getState(),
     getConsumer: () => consumer, dispose: () => consumer.dispose(), bufferRef };
 }

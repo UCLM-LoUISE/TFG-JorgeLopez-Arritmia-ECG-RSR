@@ -38,7 +38,7 @@ function App() {
   const [showGrid, setShowGrid] = useState(true);
   const [showPeakMarkers, setShowPeakMarkers] = useState(true);
   const [visualizationPaused, setVisualizationPaused] = useState(false);
-  const [frozenAnalysisSnapshot, setFrozenAnalysisSnapshot] = useState(null);
+  const [visualFilter, setVisualFilter] = useState(false);
   const [presentationMode, setPresentationMode] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
@@ -146,20 +146,13 @@ function App() {
     ]
   );
 
-  const pulseEstimate = useMemo(
-    () => referenceProfile ? { pulseBpm: null, peaks: [], quality: { sufficient: false, reason: "No aplicable al perfil MLII" } } : estimateExperimentalPulse(activeStream.sampleBufferRef.current, {
-      lookbackMs: Math.max(windowSeconds, 10) * 1000
-    }),
-    // El buffer se muta in situ; ambos contadores invalidan este análisis de forma intencionada.
+  const observation = activeStream.analyticalIngestionRef?.current?.observation.getState() || activeStream.observation;
+  const pulseEstimate = useMemo(() => referenceProfile
+    ? { pulseBpm: null, peaks: [], quality: { sufficient: false, reason: "FC no disponible para este perfil" } }
+    : estimateExperimentalPulse(observation?.pulseBufferRef.current || []),
+    // Observation revision advances only on original ingestion/reset, not canvas controls.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [
-      referenceProfile,
-      activeStream.monitorStats.receivedCount,
-      activeStream.sampleBufferRef,
-      activeStream.sampleCount,
-      windowSeconds
-    ]
-  );
+    [referenceProfile, observation?.sourceKey, observation?.revision]);
 
   function handleDataSourceModeChange(nextMode) {
     if (nextMode === dataSourceMode) return;
@@ -176,7 +169,6 @@ function App() {
     }
 
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
     inference.reset("source_changed");
     setDataSourceMode(nextMode);
   }
@@ -216,7 +208,6 @@ function App() {
     if (!isCurrent()) return;
     if (!capture.completeSessionLoad(loadedCapture.requestId, outcome)) return;
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
     setReplaySource("capture");
     setDataSourceMode("replay");
     setCaptureDialogOpen(false);
@@ -230,7 +221,6 @@ function App() {
     inference.reset("source_changed", { clearExample: true });
     setReplaySource(source);
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
   }
 
   async function handleLoadExample(id) {
@@ -319,7 +309,6 @@ function App() {
 
     if (visualizationPaused) {
       setVisualizationPaused(false);
-      setFrozenAnalysisSnapshot(null);
       return;
     }
 
@@ -327,18 +316,11 @@ function App() {
       return;
     }
 
-    setFrozenAnalysisSnapshot({
-      lastSample: activeStream.lastSample,
-      monitorStats: { ...activeStream.monitorStats },
-      pulseEstimate,
-      now
-    });
     setVisualizationPaused(true);
   }
 
   function handleClearSignal() {
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
     activeStream.clearSamples();
   }
 
@@ -348,7 +330,7 @@ function App() {
   const leadLabel = activeStream.lastSample?.lead && activeStream.lastSample.lead !== "unknown"
     ? activeStream.lastSample.lead
     : "Derivación no confirmada";
-  const frozenStatus = visualizationPaused ? frozenAnalysisSnapshot : null;
+  const profileSource = observation?.profileKey || null;
   const sourceIdentityLabel = dataSourceMode === "replay"
     ? activeReplay.replayState.fileName || "Sin archivo seleccionado"
     : activeStream.lastSample?.session_id
@@ -392,12 +374,14 @@ function App() {
             onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection} />}
 
           <EcgToolbar
+            visualFilter={visualFilter}
+            onToggleFilter={() => setVisualFilter(value => !value)}
             referenceProfile={referenceProfile}
             dataSourceMode={dataSourceMode}
             freezeAvailable={activeStream.sampleCount > 1}
             scaleMode={scaleMode}
             showGrid={showGrid}
-            showPeakMarkers={!referenceProfile && showPeakMarkers}
+            showPeakMarkers={!referenceProfile && !visualFilter && showPeakMarkers}
             visualizationPaused={visualizationPaused}
             windowSeconds={windowSeconds}
             onClear={handleClearSignal}
@@ -409,6 +393,8 @@ function App() {
           />
 
           <EcgMonitor
+            visualFilter={visualFilter}
+            filterReason={observation?.filterReason}
             referenceProfile={referenceProfile}
             colorMode={colorMode}
             dataSourceMode={dataSourceMode}
@@ -416,11 +402,11 @@ function App() {
             peaks={pulseEstimate.peaks}
             replayState={activeReplay.replayState}
             runtimeState={runtimeState}
-            sampleBufferRef={activeStream.sampleBufferRef}
+            sampleBufferRef={visualFilter && observation ? observation.filteredBufferRef : activeStream.sampleBufferRef}
             sampleCount={activeStream.sampleCount}
             scaleMode={scaleMode}
             showGrid={showGrid}
-            showPeakMarkers={!referenceProfile && showPeakMarkers}
+            showPeakMarkers={!referenceProfile && !visualFilter && showPeakMarkers}
             visualizationPaused={dataSourceMode === "live" && visualizationPaused}
             windowSeconds={windowSeconds}
           />
@@ -448,14 +434,16 @@ function App() {
         </section>
 
         <StatusPanel
+          key={`${dataSourceMode}:${profileSource}`}
+          sourceKey={profileSource}
           referenceProfile={referenceProfile}
           sourceLabel={activeReplayState.fileName}
           connection={activeStream.connection}
           dataSourceMode={dataSourceMode}
-          lastSample={frozenStatus?.lastSample ?? activeStream.lastSample}
-          monitorStats={frozenStatus?.monitorStats ?? activeStream.monitorStats}
-          now={frozenStatus?.now ?? now}
-          pulseEstimate={frozenStatus?.pulseEstimate ?? pulseEstimate}
+          lastSample={observation?.lastSample ?? activeStream.lastSample}
+          monitorStats={{ ...activeStream.monitorStats, lastReceivedAt: observation?.lastReceivedAt ?? activeStream.monitorStats.lastReceivedAt }}
+          now={now}
+          pulseEstimate={pulseEstimate}
           replayState={activeReplay.replayState}
         >
           <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
@@ -487,6 +475,9 @@ function App() {
       </AppDialog>
 
       <TechnicalPanel
+        pulseEstimate={pulseEstimate}
+        observation={observation}
+        visualFilter={visualFilter}
         initialSection={technicalSection}
         scaleMode={scaleMode}
         windowSeconds={windowSeconds}

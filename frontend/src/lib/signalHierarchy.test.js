@@ -11,7 +11,7 @@ const KEY = "__issue142SignalHierarchy";
 const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 const reactUrl = moduleUrl(`
 export const useId=()=>"hierarchy-fixture-file";
-export const useState=initial=>[initial,()=>{}];
+export const useState=initial=>[globalThis.${KEY}.initialStates?.length ? globalThis.${KEY}.initialStates.shift() : initial,()=>{}];
 export const useRef=initial=>({current:initial});
 export const useEffect=effect=>globalThis.${KEY}.effects.push(effect);
 `);
@@ -48,8 +48,8 @@ const replay = overrides => ({ status: "ready", loadedCount: 4000, playedCount: 
 const stats = overrides => ({ ...INITIAL_MONITOR_STATS, ...overrides });
 const connection = { websocketConnected: true, mqttConnected: true, reconnectAttempt: 0, error: null };
 const inferenceChild = { type: "section", attributes: { className: "test-inference" }, children: ["Interval inference"] };
-function render(Component, props) {
-  const fixture = { effects: [], focus: [], jsx(type, attributes = {}, ...children) {
+function render(Component, props, initialStates = []) {
+  const fixture = { effects: [], focus: [], initialStates: [...initialStates], jsx(type, attributes = {}, ...children) {
     const actual = { ...(attributes || {}), children };
     if (typeof type === "function") return type(actual);
     if (actual.ref && typeof actual.ref === "object") actual.ref.current = {
@@ -69,14 +69,14 @@ const technicalProps = overrides => ({ open: true, mode: "replay", runtimeState:
   connection, monitorStats: stats(), replayState: replay(), analyticalState: { windows_emitted: 0, retained_samples: 0 },
   scaleMode: "full", windowSeconds: 10, visualizationPaused: false, wsUrl: "ws://localhost:4000/ws/ecg", apiUrl: "http://localhost:4000", ...overrides });
 
-for (const mode of ["live", "replay"]) test(`hierarchy ${mode}: pulse then RR/ADC then compact peaks precede inference in DOM`, () => {
+for (const mode of ["live", "replay"]) test(`hierarchy ${mode}: FC and rhythm precede auxiliaries; peaks move to technical information`, () => {
   const { tree } = render(StatusPanel, statusProps({ dataSourceMode: mode }));
   const sections = nodes(tree).filter(node => node.type === "section").map(node => node.attributes.className);
-  assert.deepEqual(sections, ["pulse-metric is-empty", "paired-metrics", "estimation-detail compact-estimation", "test-inference"]);
+  assert.deepEqual(sections, ["pulse-metric fc-neutral", "test-inference", "paired-metrics"]);
   assert.equal(byClass(tree, "session-context").length, 0);
   assert.equal(byClass(tree, "inline-technical").length, 0);
-  assert.equal(byClass(tree, "peak-details")[0].attributes.open, undefined);
-  assert.match(visibleText(tree), /Picos e intervalos/);
+  assert.equal(byClass(tree, "peak-details").length, 0);
+  assert.match(visibleText(tree), /FC estimada/);
   assert.doesNotMatch(visibleText(tree), /Candidatos de pico|Rango ADC reciente/);
   assert.doesNotMatch(text(tree), /0\s*bpm/);
 });
@@ -85,10 +85,10 @@ test("MLII has no ADC pulse/RR readings even if old ADC values are supplied", ()
   const { tree } = render(StatusPanel, statusProps({ referenceProfile: true,
     lastSample: { value: 777 }, monitorStats: stats({ bufferCount: 2000, lastReceivedAt: 10000 }),
     pulseEstimate: { pulseBpm: 72, latestRrMs: 833, peakCount: 5, intervalsUsed: 4 } }));
-  assert.equal(byClass(tree, "pulse-metric").length, 0); assert.equal(byClass(tree, "paired-metrics").length, 0);
+  assert.equal(byClass(tree, "pulse-metric").length, 1); assert.equal(byClass(tree, "paired-metrics").length, 0);
   assert.doesNotMatch(text(tree), /777|833|72|bpm/);
-  assert.match(text(tree), /no se aplican a esta referencia MLII/);
-  assert.equal(nodes(tree).filter(node => node.type === "section")[0].attributes.className, "test-inference");
+  assert.match(text(tree), /FC no disponible para este perfil/);
+  assert.equal(nodes(tree).filter(node => node.type === "section")[1].attributes.className, "test-inference");
 });
 
 test("stale estimate and active technical incident remain visible outside collapsed peak details", () => {
@@ -96,17 +96,17 @@ test("stale estimate and active technical incident remain visible outside collap
     lastSample: { value: 510 }, pulseEstimate: { pulseBpm: 72, latestRrMs: 833, peakCount: 6, intervalsUsed: 5 },
     connection: { ...connection, error: "Recepción artificial interrumpida" }, now: 10000 }));
   assert.match(visibleText(tree), /Recepción artificial interrumpida/);
-  assert.match(visibleText(tree), /ha caducado/); assert.match(visibleText(tree), /Estimación caducada/);
+  assert.match(visibleText(tree), /Lectura no reciente/);
   assert.doesNotMatch(visibleText(tree), /72|833|0\s*bpm/);
-  assert.equal(nodes(tree).find(node => node.type === "section").attributes.role, "alert");
+  assert.equal(nodes(tree).find(node => node.attributes?.role === "alert").attributes.role, "alert");
 });
 
 test("insufficient pulse quality is explained without opening the peak counts", () => {
   const { tree } = render(StatusPanel, statusProps({ dataSourceMode: "replay", monitorStats: stats({ bufferCount: 2000 }),
     lastSample: { value: 510 }, pulseEstimate: { pulseBpm: null, latestRrMs: null, peakCount: 1, intervalsUsed: 0,
       quality: { sufficient: false, reason: "Discontinuidad artificial en la ventana." } } }));
-  assert.match(visibleText(tree), /Discontinuidad artificial/); assert.match(visibleText(tree), /Señal insuficiente/);
-  assert.equal(byClass(tree, "peak-details")[0].attributes.open, undefined);
+  assert.match(visibleText(tree), /Discontinuidad artificial/);
+  assert.equal(byClass(tree, "peak-details").length, 0);
 });
 
 test("replay pulse empty states do not imply live reception or running analysis", () => {
@@ -134,7 +134,8 @@ test("Replay import error/warnings remain visible and only warnings expose their
   const { tree } = render(DataSourceControls, { replayState: replay({ error: "CSV artificial inválido." }), onOpenImportDetails: () => { opened += 1; } });
   assert.match(visibleText(tree), /CSV artificial inválido/);
   assert.match(visibleText(tree), /se ignoraron/);
-  const button = nodes(tree).find(node => node.type === "button" && text(node) === "Ver advertencias");
+  const button = nodes(tree).find(node => node.type === "button" && node.attributes["aria-label"]?.startsWith("Ver advertencias:"));
+  assert.match(button.attributes["aria-label"], /se ignoraron/);
   button.attributes.onClick(); assert.equal(opened, 1);
   const clean = render(DataSourceControls, { replayState: replay({ warnings: [], ignoredRows: 0 }), onOpenImportDetails: () => {} }).tree;
   assert.doesNotMatch(text(clean), /Ver advertencias/);
@@ -281,4 +282,30 @@ for (const status of ["loading", "error", "idle"]) test(`technical reference ${s
     replayState: replay({ status, visibleScope: { start_tick: 0, end_tick: 7200 }, auxiliaryScope: { start_tick: 7200, end_tick: 7201 }, fragmentLimited: true }),
     example: { manifest: { artificial: false, split: "validation" }, fragments: [{ signal: { identity: { record_id: "203" } } }] } }));
   assert.doesNotMatch(text(tree), /0–20 s|Tick 7200|MIT-BIH original|validation|203/);
+});
+
+
+test("#143 U06: contextual green FC and fabricated AFIB remain distinct and simultaneous", () => {
+  const child = { type: "section", attributes: { className: "fabricated-rhythm" }, children: ["AFIB · fabricada, sin inferencia"] };
+  const { tree } = render(StatusPanel, statusProps({ dataSourceMode: "replay", sourceKey: "artificial-source", children: child,
+    pulseEstimate: { pulseBpm: 72, latestRrMs: 800, quality: { sufficient: true } } }), [{ sourceKey: "artificial-source", value: "adult-rest", revision: 1 }, null]);
+  assert.equal(byClass(tree,"fc-green").length,1);assert.match(visibleText(tree),/72/);assert.match(visibleText(tree),/AFIB/);
+});
+test("#143 C04: confirmation and pending dialog from a different source cannot colour/apply", () => {
+  const { tree } = render(StatusPanel, statusProps({ dataSourceMode: "replay", sourceKey: "new-source",
+    pulseEstimate: { pulseBpm: 72, quality: { sufficient: true } } }), [{ sourceKey: "old", value: "adult-rest" }, { sourceKey: "old", value: "adult-rest" }]);
+  assert.equal(byClass(tree,"fc-green").length,0);assert.equal(byClass(tree,"fc-neutral").length,1);
+  assert.equal(nodes(tree).find(n=>n.type==='button'&&text(n)==='Aplicar').attributes.disabled,true);
+});
+test("#143 F02: disconnected MQTT/WS and stale receipt retire a valid FC and its green colour", () => {
+  for (const [connected, received] of [[false,new Date(10000).toISOString()],[true,new Date(0).toISOString()]]) {
+    const { tree } = render(StatusPanel, statusProps({sourceKey:'a',connection:{websocketConnected:connected,mqttConnected:connected},now:10000,
+      monitorStats:stats({lastReceivedAt:received}),pulseEstimate:{pulseBpm:72,latestRrMs:800,quality:{sufficient:true}}}),[{sourceKey:'a',value:'adult-rest'},null]);
+    assert.equal(byClass(tree,'fc-green').length,0);assert.doesNotMatch(visibleText(tree),/72|800/);
+  }
+});
+test('#143 C02: an explicitly unverified original clock cannot retain a valid colour or RR',()=>{
+ const {tree}=render(StatusPanel,statusProps({dataSourceMode:'replay',sourceKey:'a',lastSample:{value:500,time_ms:null,time_source:'unverified'},
+   pulseEstimate:{pulseBpm:72,latestRrMs:800,quality:{sufficient:true}}}),[{sourceKey:'a',value:'adult-rest'},null]);
+ assert.equal(byClass(tree,'fc-green').length,0);assert.match(visibleText(tree),/Tiempo no verificable/);assert.doesNotMatch(visibleText(tree),/72|800/);
 });
