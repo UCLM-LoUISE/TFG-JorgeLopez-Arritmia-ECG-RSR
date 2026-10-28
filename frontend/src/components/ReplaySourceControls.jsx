@@ -1,3 +1,5 @@
+import { heartRatePresentation } from "../lib/heartRatePresentation.js";
+import { MitbihLibrarySelector } from './MitbihLibrarySelector';
 import { useEffect, useRef, useState } from "react";
 import { AppDialog } from "./AppDialog";
 import { fetchExamples, fetchDevelopmentCatalog } from "../lib/apiConfig";
@@ -48,9 +50,10 @@ function catalogError(error, development = false) {
 
 // Only metadata is requested here. Reading samples is always an explicit action
 // delegated to App, whose generation/cancellation guards remain authoritative.
-export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample, onLoadDevelopment,
+export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample, onLoadDevelopment, onLoadLibrary,
   onCancelPendingLoad, example, loading }) {
   const [open, setOpen] = useState(false);
+  const [previewFc, setPreviewFc] = useState(null);
   const [dialogKind, setDialogKind] = useState("examples");
   const [catalog, setCatalog] = useState({ status: "unqueried", items: [], error: null });
   const [development, setDevelopment] = useState({ status: "unqueried", data: null, error: null });
@@ -186,15 +189,14 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
           <button type="button" className={sourceKind === "reference" ? "is-active" : ""}
             aria-pressed={sourceKind === "reference"} onClick={() => changeSource("reference")}>MIT-BIH</button>
         </div>
-        <span className="replay-profile">{sourceKind === "reference" ? "Referencia MLII · mV · 360 Hz" : "Capturas A0 · ADC crudo"}</span>
-        {sourceKind === "reference" && <button className="tool-button replay-real-action" type="button"
-          onClick={() => { setDialogKind("development"); setOpen(true); }}>Registros reales de desarrollo</button>}
+
+        {sourceKind === "reference" && <MitbihLibrarySelector onLoad={onLoadLibrary} onCancel={onCancelPendingLoad} />}
         <button className="tool-button replay-example-action" type="button" onClick={() => { setDialogKind("examples"); setOpen(true); }}>
           Probar con datos de ejemplo
         </button>
         {example?.manifest?.artificial === true && <p className="artificial-source-notice" role="status">
-          <strong>Datos artificiales · prueba de integración</strong>
-          <span>{example.manifest?.label || example.label || "Ejemplo reproducible"}</span>
+          <strong>Datos artificiales</strong>
+
         </p>}
         {example?.manifest?.artificial === false && <p className="artificial-source-notice real-source-notice" role="status">
           <strong>MIT-BIH original · {example.fragments?.[0]?.signal?.identity?.record_id} · {example.manifest.split}</strong>
@@ -205,6 +207,14 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
         eyebrow={dialogKind === "development" ? "Replay de desarrollo" : "Pruebas de integración"}
         title={dialogKind === "development" ? "Registros reales de desarrollo" : "Datos de ejemplo"}>
         {dialogKind === "examples" && <><p className="dialog-introduction">Señales artificiales para probar la aplicación. No son ECG clínicos ni se guardan en tus capturas. Cargar un ejemplo conserva el análisis seleccionado.</p>
+        {sourceKind === 'reference' && <details><summary>Recorrido histórico delimitado de #142</summary><p>Permiso independiente para los primeros 20 segundos de 100 y 203. No habilita la biblioteca completa.</p><button className="tool-button" onClick={() => { setDialogKind('development'); setOpen(true); }}>Registros reales de desarrollo</button></details>}
+        <details className="color-preview"><summary>Prueba de colores</summary>
+          <p>Valores fabricados. Esta previsualización no representa la FC observada ni cambia la fuente.</p>
+          <div className="example-actions">{[null, 45, 72, 120, 20, 210].map(value => <button className="tool-button" key={value ?? "absent"} onClick={() => setPreviewFc(value)}>{value ?? "Ausencia"}</button>)}</div>
+          <p className={`fc-preview fc-${heartRatePresentation(previewFc, { profile: true }).tone}`}>
+            {heartRatePresentation(previewFc, { profile: true }).value} lpm · {heartRatePresentation(previewFc, { profile: true }).label} · Artificial
+          </p>
+        </details>
         <section aria-label="Ejemplos artificiales">
           <p className="catalog-status" role="status">{catalog.status === "loading" ? "Consultando la lista de ejemplos…"
             : catalog.status === "ready" ? `${examples.length} ejemplos disponibles para esta fuente.` : ""}</p>
@@ -220,7 +230,8 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
           <p className="example-description">{examples.find(item => item.id === selected.id)?.description}</p>
           {catalog.error && <p className="replay-error" role="alert">{catalog.error}</p>}
           <div className="example-actions">
-            <button type="button" className="transport-button primary" disabled={!selected.id || busy || catalog.status !== "ready"} onClick={() => load("example")}>
+            <button type="button" className="transport-button primary" aria-disabled={busy} aria-busy={loadState === "example"}
+              disabled={!selected.id || busy && loadState !== "example" || catalog.status !== "ready"} onClick={() => load("example")}>
               {loadState === "example" ? "Cargando ejemplo…" : "Cargar ejemplo"}
             </button>
             <button type="button" className="tool-button" disabled={busy || querying} onClick={() => setRevision(n => n + 1)}>
@@ -249,7 +260,8 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
             <p>Origen MIT-BIH · MLII · mV · 360 Hz</p>
             <p><strong>Fragmento autorizado: {chosenRecord ? `${chosenRecord.start_tick / 360}–${chosenRecord.end_tick / 360} s` : "selecciona un registro"}</strong></p>
             <p>El final del fragmento no es el final del registro. La carga no habilita el modelo ni permite acceder al conjunto reservado.</p>
-            <button type="button" className="tool-button" disabled={busy || !recordSelection.id} onClick={() => load("development")}>
+            <button type="button" className="tool-button" aria-disabled={busy} aria-busy={loadState === "development"}
+              disabled={busy && loadState !== "development" || !recordSelection.id} onClick={() => load("development")}>
               {loadState === "development" ? "Cargando registro…" : "Cargar registro"}
             </button>
           </>}

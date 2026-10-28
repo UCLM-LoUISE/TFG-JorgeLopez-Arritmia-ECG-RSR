@@ -1,9 +1,20 @@
 import { useEffect, useRef } from "react";
 import { Icon } from "./Icons";
 
+let scrollLocks = 0, previousOverflow;
+
 export function AppDialog({ open, title, eyebrow, onClose, className = "", children }) {
   const dialogRef = useRef(null);
   const openerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    if (scrollLocks++ === 0) {
+      previousOverflow = document.documentElement.style.overflow;
+      document.documentElement.style.overflow = 'hidden';
+    }
+    return () => { if (--scrollLocks === 0) document.documentElement.style.overflow = previousOverflow; };
+  }, [open]);
 
   useEffect(() => {
     const dialog = dialogRef.current;

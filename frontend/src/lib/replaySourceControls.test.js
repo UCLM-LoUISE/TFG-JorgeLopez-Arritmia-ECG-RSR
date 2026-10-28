@@ -15,7 +15,9 @@ const transformed = transformSync(url.pathname, await readFile(url, "utf8"), {
 });
 assert.deepEqual(transformed.errors, []);
 let source = transformed.code.replace(/from ["']react["']/g, `from ${JSON.stringify(reactModule)}`)
+  .replace(/from ["']\.\/MitbihLibrarySelector["']/g, `from ${JSON.stringify(dataModule("export function MitbihLibrarySelector() {}"))}`)
   .replace(/from ["']\.\/AppDialog["']/g, `from ${JSON.stringify(dataModule("export function AppDialog() {}"))}`)
+  .replace(/from ["']\.\.\/lib\/heartRatePresentation.js["']/g, `from ${JSON.stringify(new URL("./heartRatePresentation.js", import.meta.url).href)}`)
   .replace(/from ["']\.\.\/lib\/apiConfig["']/g, `from ${JSON.stringify(new URL("./apiConfig.js", import.meta.url).href)}`);
 source = `const fixtureFragment="fragment"; const fixtureJsx=(type,attributes,...children)=>({type,attributes:attributes||{},children});\n${source}`;
 const { ReplaySourceControls } = await import(dataModule(source));
@@ -241,6 +243,8 @@ for (const action of ["close", "source", "unmount"]) test(`pending example load 
     const callback = h.button("Cargar ejemplo").attributes.onClick;
     const first = callback(); callback(); h.flush();
     assert.deepEqual(h.loads, ["a"]);
+    assert.equal(h.button("Cargando ejemplo…").attributes.disabled, false, "loading keeps its focusable activator");
+    assert.equal(h.button("Cargando ejemplo…").attributes["aria-disabled"], true, "duplicate action is semantically disabled and guarded");
     if (action === "close") { h.close(); h.click("Probar con datos de ejemplo"); await settle(h); }
     if (action === "source") { h.props.sourceKind = "capture"; h.flush(); await settle(h); }
     if (action === "unmount") h.unmount();

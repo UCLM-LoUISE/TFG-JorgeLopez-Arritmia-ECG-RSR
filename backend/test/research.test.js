@@ -222,7 +222,7 @@ test('cache value returned to caller cannot poison next request', async () => {
   assert.notEqual((await service.example('reference-201')).fragments[0].signal.samples.values[0], 999);
 });
 test('ADC examples deterministic with missing clocks/gaps preserved', () => {
-  for (const id of ['adc-clean', 'adc-gap', 'adc-no-clock']) {
+  for (const id of ['adc-clean', 'adc-gap', 'adc-no-clock', 'adc-pulse']) {
     assert.deepEqual(adcExample(id), adcExample(id));
     assert.equal(sha256(adcExample(id).csv), adcExample(id).manifest.csv_sha256);
   }
@@ -335,7 +335,8 @@ test('ordinary router HTTP covers capabilities, examples, authentic adapter and 
   const url = `http://127.0.0.1:${server.address().port}`;
   try {
     assert.equal((await (await fetch(url + '/api/inference/capabilities')).json()).models[0].hash, FIXTURE_MODEL.hash);
-    assert.equal((await (await fetch(url + '/api/replay/examples')).json()).examples.length, 5);
+    assert.deepEqual((await (await fetch(url + '/api/replay/examples')).json()).examples.map(x => x.id),
+      ['reference-201', 'reference-202', 'adc-pulse', 'adc-clean', 'adc-gap', 'adc-no-clock']);
     const loaded = await (await fetch(url + '/api/replay/examples/reference-201')).json();
     const c = consumerFactory(); const w = c.ingest(loaded.fragments[0]).windows[0];
     const response = await fetch(url + '/api/inference/windows', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request(w)) });

@@ -6,6 +6,8 @@ import { InferencePanel } from "./components/InferencePanel";
 import { ReplaySourceControls } from "./components/ReplaySourceControls";
 import { useInferenceService } from "./hooks/useInferenceService";
 import { useReferenceReplay } from "./hooks/useReferenceReplay";
+import { useMitbihLibrary } from './hooks/useMitbihLibrary';
+import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
 import { fetchExample } from "./lib/apiConfig";
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
@@ -29,6 +31,7 @@ function App() {
   const mountedRef = useRef(true);
   const [dataSourceMode, setDataSourceMode] = useState("live");
   const [replaySource, setReplaySource] = useState("capture");
+  const [referenceOrigin, setReferenceOrigin] = useState('examples');
   const [loadedExamples, setLoadedExamples] = useState({ capture: null, reference: null });
   const [exampleLoading, setExampleLoading] = useState(false);
   const exampleAbortRef = useRef(null);
@@ -38,7 +41,7 @@ function App() {
   const [showGrid, setShowGrid] = useState(true);
   const [showPeakMarkers, setShowPeakMarkers] = useState(true);
   const [visualizationPaused, setVisualizationPaused] = useState(false);
-  const [frozenAnalysisSnapshot, setFrozenAnalysisSnapshot] = useState(null);
+  const [visualFilter, setVisualFilter] = useState(false);
   const [presentationMode, setPresentationMode] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
@@ -49,8 +52,10 @@ function App() {
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
   const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "capture") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
-  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference") inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
-  const activeReplay = replaySource === "reference" ? referenceStream : replayStream;
+  const libraryActive = dataSourceMode === 'replay' && replaySource === 'reference' && referenceOrigin === 'library';
+  const libraryStream = useMitbihLibrary({ enabled: libraryActive });
+  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library', onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
+  const activeReplay = replaySource === "reference" ? referenceOrigin === 'library' ? libraryStream : referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
   const activeReplayState = dataSourceMode === "replay" ? activeReplay.replayState : {};
   const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
@@ -131,7 +136,7 @@ function App() {
       return { ...state, shortLabel: activeReplay.replayState.status === "ready" ? "LISTO" : activeReplay.replayState.status === "idle" ? "SIN FUENTE" : state.shortLabel,
         label: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited ? "Fragmento autorizado finalizado" : activeReplay.replayState.status === "ready" ? "Referencia preparada" : state.label.replace(/captura CSV|captura/g, "referencia"),
         description: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited
-          ? "Se han reproducido los 20 s autorizados. El registro original continúa; no se ha alcanzado su final."
+          ? "Se ha alcanzado el fin del alcance autorizado. El registro original continúa; no se ha alcanzado su final."
           : state.description.replace(/archivo CSV o una captura local/g, "un registro autorizado o un ejemplo de referencia").replace(/CSV/g, "registro").replace(/captura/g, "referencia") };
     },
     [
@@ -146,20 +151,13 @@ function App() {
     ]
   );
 
-  const pulseEstimate = useMemo(
-    () => referenceProfile ? { pulseBpm: null, peaks: [], quality: { sufficient: false, reason: "No aplicable al perfil MLII" } } : estimateExperimentalPulse(activeStream.sampleBufferRef.current, {
-      lookbackMs: Math.max(windowSeconds, 10) * 1000
-    }),
-    // El buffer se muta in situ; ambos contadores invalidan este análisis de forma intencionada.
+  const observation = activeStream.analyticalIngestionRef?.current?.observation.getState() || activeStream.observation;
+  const pulseEstimate = useMemo(() => referenceProfile
+    ? { pulseBpm: null, peaks: [], quality: { sufficient: false, reason: "FC no disponible para este perfil" } }
+    : estimateExperimentalPulse(observation?.pulseBufferRef.current || []),
+    // Observation revision advances only on original ingestion/reset, not canvas controls.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [
-      referenceProfile,
-      activeStream.monitorStats.receivedCount,
-      activeStream.sampleBufferRef,
-      activeStream.sampleCount,
-      windowSeconds
-    ]
-  );
+    [referenceProfile, observation?.sourceKey, observation?.revision]);
 
   function handleDataSourceModeChange(nextMode) {
     if (nextMode === dataSourceMode) return;
@@ -176,7 +174,6 @@ function App() {
     }
 
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
     inference.reset("source_changed");
     setDataSourceMode(nextMode);
   }
@@ -186,6 +183,7 @@ function App() {
     capture.invalidateSessionLoad();
     replayStream.invalidatePendingLoad();
     referenceStream.cancelPendingLoad();
+    libraryStream.cancelPendingLoad();
     exampleAbortRef.current?.abort();
     setExampleLoading(false);
     return selectionRequestIdRef.current;
@@ -216,7 +214,6 @@ function App() {
     if (!isCurrent()) return;
     if (!capture.completeSessionLoad(loadedCapture.requestId, outcome)) return;
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
     setReplaySource("capture");
     setDataSourceMode("replay");
     setCaptureDialogOpen(false);
@@ -230,13 +227,13 @@ function App() {
     inference.reset("source_changed", { clearExample: true });
     setReplaySource(source);
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
   }
 
   async function handleLoadExample(id) {
     const requestId = invalidatePendingSelection();
     const isCurrent = () => mountedRef.current && requestId === selectionRequestIdRef.current;
     inference.reset("source_changed", { clearExample: true });
+    setReferenceOrigin('examples');
     setLoadedExamples(previous => ({ ...previous, [replaySource]: null }));
     setExampleLoading(true);
     try {
@@ -266,6 +263,7 @@ function App() {
   async function handleLoadDevelopment(record) {
     const requestId = invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
+    setReferenceOrigin('examples');
     setLoadedExamples(previous => ({ ...previous, reference: null }));
     setExampleLoading(true);
     try {
@@ -282,6 +280,7 @@ function App() {
     if (dataSourceMode !== "replay" || replaySource !== "reference") return { status: "inactive" };
     const requestId = invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
+    setReferenceOrigin('examples');
     setLoadedExamples(previous => ({ ...previous, reference: null }));
     setExampleLoading(true);
     try {
@@ -290,6 +289,18 @@ function App() {
       if (outcome.status === "loaded") setLoadedExamples(previous => ({ ...previous, reference: outcome.payload }));
       return outcome;
     } finally { if (mountedRef.current && requestId === selectionRequestIdRef.current) setExampleLoading(false); }
+  }
+
+  async function handleLoadLibrary(record, channel) {
+    const requestId = invalidatePendingSelection();
+    referenceStream.pause();
+    inference.reset('source_changed', { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, reference: null }));
+    setReferenceOrigin('library');
+    setVisualizationPaused(false);
+    setVisualFilter(false);
+    const outcome = await libraryStream.load(record, channel);
+    return mountedRef.current && requestId === selectionRequestIdRef.current ? outcome : { status: 'stale' };
   }
 
   async function togglePresentationMode() {
@@ -319,7 +330,6 @@ function App() {
 
     if (visualizationPaused) {
       setVisualizationPaused(false);
-      setFrozenAnalysisSnapshot(null);
       return;
     }
 
@@ -327,28 +337,21 @@ function App() {
       return;
     }
 
-    setFrozenAnalysisSnapshot({
-      lastSample: activeStream.lastSample,
-      monitorStats: { ...activeStream.monitorStats },
-      pulseEstimate,
-      now
-    });
     setVisualizationPaused(true);
   }
 
   function handleClearSignal() {
     setVisualizationPaused(false);
-    setFrozenAnalysisSnapshot(null);
     activeStream.clearSamples();
   }
 
   const modeContextLabel = dataSourceMode === "live"
     ? "Directo · adquisición"
-    : referenceProfile ? "Replay · referencia MLII" : "Replay · revisión de captura";
+    : libraryActive ? "Replay · MIT-BIH original" : referenceProfile ? "Replay · referencia MLII" : "Replay · revisión de captura";
   const leadLabel = activeStream.lastSample?.lead && activeStream.lastSample.lead !== "unknown"
     ? activeStream.lastSample.lead
     : "Derivación no confirmada";
-  const frozenStatus = visualizationPaused ? frozenAnalysisSnapshot : null;
+  const profileSource = observation?.profileKey || null;
   const sourceIdentityLabel = dataSourceMode === "replay"
     ? activeReplay.replayState.fileName || "Sin archivo seleccionado"
     : activeStream.lastSample?.session_id
@@ -383,21 +386,24 @@ function App() {
             </div>
             <div className="signal-context" aria-label="Contexto de la señal">
               <span className="context-caution">Uso experimental · no diagnóstico</span>
-              <span>{referenceProfile ? "MLII · mV · 360 Hz" : "ADC crudo · 0–1023 · sin calibrar"}</span>
+              <span>{referenceProfile ? `${libraryActive ? libraryStream.record?.channels[libraryStream.channel]?.name || 'Sin canal' : 'MLII'} · mV · 360 Hz` : "ADC crudo · 0–1023 · sin calibrar"}</span>
               <span>{referenceProfile ? "Reloj del registro" : leadLabel}</span>
             </div>
           </header>
 
           {dataSourceMode === "replay" && <ReplaySourceControls sourceKind={replaySource} onSourceChange={handleReplaySourceChange}
-            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection} />}
+            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} onLoadLibrary={handleLoadLibrary} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection} />}
+          {libraryActive && <p className="library-source-notice">{libraryStream.record ? `Señal de referencia real (base pública) · Registro ${libraryStream.record.record_id} · ${libraryStream.record.channels[libraryStream.channel].name} · ${libraryStream.record.split}` : 'Biblioteca MIT-BIH · vista no autorizada o sin registro cargado'}</p>}
 
           <EcgToolbar
+            visualFilter={visualFilter}
+            onToggleFilter={() => setVisualFilter(value => !value)}
             referenceProfile={referenceProfile}
             dataSourceMode={dataSourceMode}
             freezeAvailable={activeStream.sampleCount > 1}
             scaleMode={scaleMode}
             showGrid={showGrid}
-            showPeakMarkers={!referenceProfile && showPeakMarkers}
+            showPeakMarkers={!referenceProfile && !visualFilter && showPeakMarkers}
             visualizationPaused={visualizationPaused}
             windowSeconds={windowSeconds}
             onClear={handleClearSignal}
@@ -409,6 +415,8 @@ function App() {
           />
 
           <EcgMonitor
+            visualFilter={visualFilter}
+            filterReason={observation?.filterReason}
             referenceProfile={referenceProfile}
             colorMode={colorMode}
             dataSourceMode={dataSourceMode}
@@ -416,11 +424,11 @@ function App() {
             peaks={pulseEstimate.peaks}
             replayState={activeReplay.replayState}
             runtimeState={runtimeState}
-            sampleBufferRef={activeStream.sampleBufferRef}
+            sampleBufferRef={visualFilter && observation ? observation.filteredBufferRef : activeStream.sampleBufferRef}
             sampleCount={activeStream.sampleCount}
             scaleMode={scaleMode}
             showGrid={showGrid}
-            showPeakMarkers={!referenceProfile && showPeakMarkers}
+            showPeakMarkers={!referenceProfile && !visualFilter && showPeakMarkers}
             visualizationPaused={dataSourceMode === "live" && visualizationPaused}
             windowSeconds={windowSeconds}
           />
@@ -448,19 +456,21 @@ function App() {
         </section>
 
         <StatusPanel
+          key={`${dataSourceMode}:${profileSource}`}
+          sourceKey={profileSource}
           referenceProfile={referenceProfile}
           sourceLabel={activeReplayState.fileName}
           connection={activeStream.connection}
           dataSourceMode={dataSourceMode}
-          lastSample={frozenStatus?.lastSample ?? activeStream.lastSample}
-          monitorStats={frozenStatus?.monitorStats ?? activeStream.monitorStats}
-          now={frozenStatus?.now ?? now}
-          pulseEstimate={frozenStatus?.pulseEstimate ?? pulseEstimate}
+          lastSample={observation?.lastSample ?? activeStream.lastSample}
+          monitorStats={{ ...activeStream.monitorStats, lastReceivedAt: observation?.lastReceivedAt ?? activeStream.monitorStats.lastReceivedAt }}
+          now={now}
+          pulseEstimate={pulseEstimate}
           replayState={activeReplay.replayState}
         >
-          <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
+          {libraryActive ? <LibraryRhythmPanel stream={libraryStream} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
-            replayState={activeReplayState} sampleCount={activeStream.sampleCount} />
+            replayState={activeReplayState} sampleCount={activeStream.sampleCount} />}
         </StatusPanel>
       </main>
 
@@ -487,6 +497,10 @@ function App() {
       </AppDialog>
 
       <TechnicalPanel
+        library={libraryActive ? libraryStream : null}
+        pulseEstimate={pulseEstimate}
+        observation={observation}
+        visualFilter={visualFilter}
         initialSection={technicalSection}
         scaleMode={scaleMode}
         windowSeconds={windowSeconds}

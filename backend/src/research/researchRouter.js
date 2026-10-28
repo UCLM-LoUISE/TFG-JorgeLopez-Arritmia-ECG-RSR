@@ -1,5 +1,8 @@
 const express = require('express');
 const { createResearchService } = require('./researchService');
+const { createMitbihLibrary, LABELS: LIBRARY_MESSAGES } = require('./mitbihLibrary');
+const { createDemo } = require('./mitbihDemo');
+const { localDevelopment } = require('./localDevelopment');
 const MESSAGES = {
   python_environment_unavailable: 'Falta el entorno .venv-ritmos en la raíz del repositorio; restaura el entorno existente para cargar las referencias artificiales.',
   replay_timeout: 'La referencia tardó demasiado. Puedes volver a solicitar el registro autorizado.',
@@ -17,6 +20,13 @@ const MESSAGES = {
   unknown_example: 'El ejemplo solicitado no existe en este catálogo.'
 };
 Object.assign(MESSAGES, {
+  EXPLICIT_ACTIVATION_REQUIRED: 'Pulsa Activar clasificación después de aprobar el GO local.',
+  WINDOW_ALREADY_CONSUMED: 'Esta ventana ya consumió su operación; no se repite. Consulta el historial.',
+  BUDGET_EXHAUSTED: 'El cupo de demostración está agotado. No se reinicia automáticamente.',
+  CAMPAIGN_STOPPED: 'La campaña está detenida o tiene una operación interrumpida. Conserva sus evidencias para revisión.',
+  GO_EXPIRED_OR_NOT_YET_VALID: 'El GO de demostración no está vigente.',
+  REFERENCE_NOT_ELIGIBLE: 'La referencia de esta ventana es desconocida, mixta o de otro ritmo; no se evalúa.',
+  DEMO_BUSY: 'Hay una operación de clasificación en curso.',
   comparison_not_authorized: 'La comparación real sigue bloqueada por sus decisiones y permisos científicos. No se ejecutó el modelo.',
   comparison_activation_required: 'Prepara explícitamente la comparación antes de cargar o ejecutar el modelo.',
   artificial_preparation_incomplete_no_reset: 'La preparación artificial anterior está incompleta. Se conserva para revisión; no se reinicia su cupo.',
@@ -27,7 +37,18 @@ Object.assign(MESSAGES, {
 
 function createResearchRouter(options) {
   const router = express.Router();
+  router.use('/replay/library', localDevelopment);
+  router.use('/inference/demo', localDevelopment);
   const service = createResearchService(options);
+  let library;
+  const demo = createDemo(options);
+  const getLibrary = () => (library ||= createMitbihLibrary(options));
+  let reading = false;
+  const singleReader = operation => async (req, signal) => {
+    if (reading) throw Object.assign(new Error('replay_busy'), { code: 'replay_busy', statusCode: 429 });
+    reading = true;
+    try { return await operation(req, signal); } finally { reading = false; }
+  };
   const action = operation => async (req, res) => {
     const controller = new AbortController();
     const abort = () => { if (!res.writableEnded) controller.abort(); };
@@ -36,7 +57,7 @@ function createResearchRouter(options) {
     catch (error) {
       const code = error.code || 'research_service_error';
       res.status(error.statusCode || 500).json({ code,
-        error: MESSAGES[code] || 'La petición no supera los controles del servicio. Revisa la fuente y sus permisos.' });
+        error: MESSAGES[code] || LIBRARY_MESSAGES[code] || 'La petición no supera los controles del servicio. Revisa la fuente y sus permisos.' });
     }
     finally { res.removeListener('close', abort); }
   };
@@ -47,11 +68,17 @@ function createResearchRouter(options) {
   router.post('/inference/equivalence/offline', action((req, signal) => service.runOfflineComparison(req.body, { signal })));
   router.post('/inference/equivalence/stop', action(req => service.stopComparison(req.body)));
   router.get('/replay/examples', action(() => service.examples()));
-  router.get('/replay/examples/:id', action(req => service.example(req.params.id)));
+  router.get('/inference/demo/capabilities', action(() => demo.capabilities()));
+  router.post('/inference/demo/activate', action((req, signal) => demo.load({signal})));
+  router.post('/inference/demo/windows', action((req, signal) => demo.predict(req.body, {signal})));
+  router.post('/inference/demo/deactivate', action(async () => { await demo.stop(); return {loaded:false}; }));
+  router.get('/replay/library/catalog', action(() => getLibrary().catalog()));
+  router.post('/replay/library/page', action(singleReader((req, signal) => getLibrary().page(req.body, { signal }))));
+  router.get('/replay/examples/:id', action(singleReader(req => service.example(req.params.id))));
   router.get('/replay/development/catalog', action(() => service.developmentCatalog()));
-  router.post('/replay/development/:recordId', action((req, signal) => service.development(req.params.recordId, req.body, { signal })));
+  router.post('/replay/development/:recordId', action(singleReader((req, signal) => service.development(req.params.recordId, req.body, { signal }))));
   router.post('/inference/windows', action((req, signal) => service.infer(req.body, { signal })));
-  router.close = service.close;
+  router.close = () => { service.close(); void demo.close(); };
   return router;
 }
 module.exports = { createResearchRouter };

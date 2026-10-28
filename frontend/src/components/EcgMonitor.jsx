@@ -102,6 +102,7 @@ function getEmptyState(dataSourceMode, replayState, runtimeState, referenceProfi
 }
 
 export function EcgMonitor({
+  visualFilter = false, filterReason = null,
   sampleBufferRef,
   sampleCount,
   lastSample,
@@ -287,14 +288,14 @@ export function EcgMonitor({
     : "—";
   const emptyState = getEmptyState(dataSourceMode, replayState, displayedRuntimeState, referenceProfile);
   const ariaLabel = displayedSampleCount > 1
-    ? `Trazado de señal ECG a partir de un buffer de ${displayedSampleCount} muestras. Valor mostrado ${currentValue} ${referenceProfile ? "mV" : "ADC crudo"}.${freezeActive ? " Trazado y análisis congelados; la adquisición continúa." : ""}`
+    ? `Trazado de señal ECG ${visualFilter ? filterReason || "filtrado visual, derivado" : "RAW"}. Buffer de ${displayedSampleCount} muestras originales. Último valor original ${currentValue} ${referenceProfile ? "mV" : "ADC crudo"}.${freezeActive ? " Trazado congelado; indicadores actuales." : ""}`
     : `${emptyState.title}. ${emptyState.detail}`;
 
   return (
     <div className="ecg-monitor">
       {freezeActive && (
         <div className="visual-pause-badge" role="status">
-          Trazado y análisis congelados · la adquisición continúa
+          Trazado congelado · indicadores actuales
         </div>
       )}
       <div className="ecg-monitor-surface">
@@ -317,6 +318,7 @@ export function EcgMonitor({
         )}
       </div>
       <div className="signal-plot-caption">
+        <span>{visualFilter ? filterReason || "Filtrado visual · derivado" : "RAW"}</span>
         <span>{traceClockLabel({ dataSourceMode, referenceProfile,
           sample: displayedSample || replayState?.previewSample })}</span>
         <span className="grid-calibration-note">
@@ -349,9 +351,9 @@ function drawMonitor(ctx, width, height, samples, options) {
 
   const plot = {
     x: width < 520 ? 42 : 56,
-    y: 18,
+    y: 10,
     width: Math.max(80, width - (width < 520 ? 58 : 76)),
-    height: Math.max(100, height - 58)
+    height: Math.max(100, height - 40)
   };
 
   if (options.showGrid) {
@@ -359,7 +361,6 @@ function drawMonitor(ctx, width, height, samples, options) {
   }
 
   if (samples.length < 2) {
-    drawIdleBaseline(ctx, plot, palette);
     return;
   }
 
@@ -413,14 +414,6 @@ function drawGrid(ctx, plot, palette) {
   ctx.restore();
 }
 
-function drawIdleBaseline(ctx, plot, palette) {
-  ctx.save();
-  ctx.strokeStyle = palette.baseline;
-  ctx.lineWidth = 1;
-  ctx.setLineDash([6, 8]);
-  drawLine(ctx, plot.x, plot.y + plot.height / 2, plot.x + plot.width, plot.y + plot.height / 2);
-  ctx.restore();
-}
 
 function referenceProfileRange(referenceProfile) {
   return referenceProfile ? { min: -2, max: 2 } : { min: ADC_MIN, max: ADC_MAX };

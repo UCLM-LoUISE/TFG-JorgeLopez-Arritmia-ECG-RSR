@@ -21,11 +21,13 @@ function TechnicalValues({ rows, empty = "No se han recibido estos datos." }) {
 const measurement = (value, unit) => Number.isFinite(value) ? `${value} ${unit}` : null;
 
 export function TechnicalPanel({
+  pulseEstimate, observation, visualFilter = false, library = null,
   open, onClose, mode, runtimeState, connection, monitorStats, analyticalState, lastSample,
   replayState, wsUrl, apiUrl, referenceProfile = false, example = null, sourceKind = "capture",
   sampleCount = 0, inference, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null
 }) {
   const isReplay = mode === "replay";
+  const libraryLead = library?.record?.channels[library.channel]?.name;
   referenceProfile = isReplay && referenceProfile;
   const imported = isReplay && replayState.loadedCount > 0 && ["ready", "playing", "paused", "finished"].includes(replayState.status);
   const referenceMetadata = referenceProfile && imported;
@@ -64,6 +66,24 @@ export function TechnicalPanel({
         <div><strong>{runtimeState.label}</strong><p>{runtimeState.description}</p></div>
       </section>
 
+      {library && <section className="technical-section" aria-labelledby="technical-library-title">
+        <h3 id="technical-library-title">Biblioteca MIT-BIH · lectura por páginas</h3>
+        <TechnicalValues rows={[
+          { label: "Registro", value: library.record?.record_id },
+          { label: "Partición", value: library.record?.split },
+          { label: "Grupo", value: library.record?.group_id },
+          { label: "Canal original", value: libraryLead },
+          { label: "Política visual", value: "Desarrollo local · sin caducidad diaria" },
+          { label: "Soporte autorizado (ticks)", value: library.record ? `[${library.record.scope.start_tick}, ${library.record.scope.end_tick})` : null },
+          { label: "Referencia", value: library.record?.annotations_authorized ? "Autorizada, separada de X" : "Sin permiso" },
+          { label: "Peticiones de página", value: library.diagnostics.requests },
+          { label: "Páginas en caché (máximo 2)", value: library.diagnostics.cachePages },
+          { label: "Muestras retenidas (máximo 7200)", value: library.diagnostics.retained },
+          { label: "Inferencia", value: library.demo?.status || "GO de demostración pendiente" }
+        ]} />
+        <p className="technical-section-note">Reloj e índices del registro original, origen cero. Lectura WFDB del rango solicitado y comprobación de integridad del archivo: no es streaming físico exclusivo de ese rango. El número de muestras del alcance no significa que todas estén cargadas.</p>
+      </section>}
+
       <section className="technical-section" aria-labelledby="technical-source-title">
         <h3 id="technical-source-title">Fuente, sesión y perfil</h3>
         <TechnicalValues rows={[
@@ -74,8 +94,8 @@ export function TechnicalPanel({
           { label: "Contexto causal separado", value: referenceMetadata && replayState.auxiliaryScope ? `Tick ${replayState.auxiliaryScope.start_tick}; no se dibuja ni se incluye en X` : null },
           { label: "Límite de reproducción", value: referenceMetadata && replayState.fragmentLimited ? "Fragmento autorizado; no es EOF del registro" : null },
           { label: "Modo", value: isReplay ? referenceProfile ? "Replay de referencia" : "Replay CSV" : "Directo" },
-          { label: "Fuente", value: referenceProfile ? "MLII" : contextSample?.source || "A0" },
-          { label: "Derivación", value: referenceProfile ? "MLII" : contextSample?.lead && contextSample.lead !== "unknown" ? contextSample.lead : "No confirmada" },
+          { label: "Fuente", value: library ? libraryLead || "Sin canal" : referenceProfile ? "MLII" : contextSample?.source || "A0" },
+          { label: "Derivación", value: library ? libraryLead || "Sin canal" : referenceProfile ? "MLII" : contextSample?.lead && contextSample.lead !== "unknown" ? contextSample.lead : "No confirmada" },
           { label: "Unidades", value: referenceProfile ? "mV" : "ADC crudo · sin calibrar" },
           { label: "Dispositivo", value: field("device_id"), code: true },
           { label: "Sesión", value: field("session_id"), code: true },
@@ -92,7 +112,7 @@ export function TechnicalPanel({
           { label: "Estado de Replay", value: replayState.status },
           { label: "Tamaño del archivo", value: measurement(replayState.fileSize, "bytes") },
           { label: "Filas", value: replayState.totalRows },
-          { label: "Muestras válidas", value: replayState.loadedCount },
+          { label: library ? "Muestras del alcance autorizado" : "Muestras válidas", value: replayState.loadedCount },
           { label: "Filas ignoradas", value: replayState.ignoredRows },
           { label: "Muestras reproducidas", value: replayState.playedCount },
           { label: "Frecuencia temporal detectada en el archivo", value: measurement(replayState.detectedSamplingRateHz, "Hz") },
@@ -108,7 +128,7 @@ export function TechnicalPanel({
           <h4>Advertencias de importación</h4>
           <ul>{replayState.warnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}</ul>
         </div>}
-        {!(replayState.warnings?.length > 0) && !replayState.error && imported && <p className="technical-section-note">El parser no emitió advertencias. Esto no acredita calidad clínica ni compatibilidad con un modelo.</p>}
+        {!library && !(replayState.warnings?.length > 0) && !replayState.error && imported && <p className="technical-section-note">El parser no emitió advertencias. Esto no acredita calidad clínica ni compatibilidad con un modelo.</p>}
       </section>}
 
       <section className="technical-section" aria-labelledby="technical-buffer-title">
@@ -135,7 +155,7 @@ export function TechnicalPanel({
 
       <section className="technical-section" aria-labelledby="technical-connections-title">
         <h3 id="technical-connections-title">Transporte y conexiones</h3>
-        <p className="technical-section-note">{isReplay ? referenceProfile
+        <p className="technical-section-note">{library ? "WFDB local → páginas originales → visor y ventanas; FCN requiere GO de demostración y activación. Referencias separadas de X." : isReplay ? referenceProfile
           ? "Adaptador de referencia → consumidor analítico → servicio y visualización."
           : "CSV original → analítica y visualización independientes. MQTT y WebSocket no intervienen en el Replay local."
           : "Dispositivo → MQTT/TLS → backend → WebSocket → analítica y visualización."}</p>
@@ -185,11 +205,26 @@ export function TechnicalPanel({
         ]} />
         <p className="technical-section-note">Estos estados describen la construcción de ventanas sobre datos originales. No son predicciones N/AFIB ni confirman compatibilidad con un modelo.</p>
       </section>
-      {inference && <InferenceTechnicalDetails inference={inference} mode={mode} sourceKind={sourceKind}
+      <section className="technical-section" aria-labelledby="technical-fc-title">
+        <h3 id="technical-fc-title">FC experimental y filtro visual</h3>
+        <p className="technical-section-note">FC sobre RAW original y contexto causal de 10 s, independiente del canvas. Tres intervalos aceptados, R-R 300–2200 ms (27,27–200 lpm). La FC agrega intervalos; no tiene por qué ser recíproca del último R-R. No es detección QRS clínica.</p>
+        <TechnicalValues rows={[
+          { label: "Candidatos de pico", value: pulseEstimate?.peakCount },
+          { label: "Intervalos aceptados", value: pulseEstimate?.intervalsUsed },
+          { label: "Calidad experimental", value: pulseEstimate?.quality?.reason },
+          { label: "Retención FC original", value: observation?.retainedPulse },
+          { label: "Representación", value: visualFilter ? "Derivado visual" : "RAW" },
+          { label: "Filtro", value: "visual_observed_exp/1.0.0 · tau 5 ms · warmup 25 ms" },
+          { label: "Estado del derivado", value: observation?.filterReason || "Disponible" }
+        ]} />
+        <p className="technical-section-note">y += (1−exp(−dt/5))·(x−y), dt original en ms. Deforma amplitud y desplaza máximos sin compensar timestamps; sin calibración ni garantía morfológica. Gaps, cambio de reloj/época e invalidez reinician calentamiento. No alimenta FC ni IA.</p>
+        <p className="technical-section-note">Adulto en reposo: referencia contextual 60–100 lpm (AHA). Consignas de proyecto &lt;25 y &gt;200, sin escala clínica validada; el detector no cubre esos extremos. Verde no excluye AFIB. Sin perfil, valor neutro. Directo caduca tras 2200 ms sin recepción o pérdida WS/MQTT; Replay conserva su soporte original y no caduca por pausa.</p>
+      </section>
+      {inference && !library && <InferenceTechnicalDetails inference={inference} mode={mode} sourceKind={sourceKind}
         referenceProfile={referenceProfile} example={activeExample} analyticalState={analyticalState}
         replayState={replayState} sampleCount={sampleCount} />}
       <p className="technical-caveat">Prototipo académico sin finalidad diagnóstica. {referenceProfile
-        ? "La referencia usa MLII/mV y el reloj del registro; los ejemplos artificiales no son ECG clínicos."
+        ? "La referencia usa el canal declarado en mV y el reloj del registro; los ejemplos artificiales no son ECG clínicos."
         : "La señal ADC es cruda y no está calibrada clínicamente en mV. El pulso y los marcadores R? son experimentales."} No se mide latencia de adquisición extremo a extremo ni se atribuye validez clínica al servicio técnico.</p>
     </AppDialog>
   );

@@ -33,15 +33,18 @@ function freeze(value) {
   if (value && typeof value === "object") { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;
 }
-async function component(relativePath) {
+async function componentUrl(relativePath) {
   const url = new URL(relativePath, import.meta.url);
+  const dialogUrl = relativePath.endsWith("InferencePanel.jsx") ? await componentUrl("../components/AppDialog.jsx") : null;
+  const iconsUrl = relativePath.endsWith("AppDialog.jsx") ? await componentUrl("../components/Icons.jsx") : null;
   let code = (await readFile(url, "utf8")).replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) =>
-    `from ${JSON.stringify(specifier === "react" ? new URL("../../node_modules/react/index.js", import.meta.url).href : new URL(specifier, url).href)}`);
+    `from ${JSON.stringify(specifier === "react" ? new URL("../../node_modules/react/index.js", import.meta.url).href : specifier === "./AppDialog" ? dialogUrl : specifier === "./Icons" ? iconsUrl : new URL(specifier, url).href)}`);
   const transformed = transformSync(url.pathname, code, { lang: "jsx", jsx: { runtime: "classic", pragma: "React.createElement", pragmaFrag: "React.Fragment" } });
   assert.deepEqual(transformed.errors, []);
   code = `import React from ${JSON.stringify(new URL("../../node_modules/react/index.js", import.meta.url).href)};\n${transformed.code}`;
-  return import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  return `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 }
+const component = async path => import(await componentUrl(path));
 const { InferencePanel } = await component("../components/InferencePanel.jsx");
 const { InferenceTechnicalDetails } = await component("../components/InferenceTechnicalDetails.jsx");
 
@@ -214,18 +217,20 @@ test("#142 UX production panel shows one last arrival and keeps every previous r
   ctx.inference.state.results = Array.from({ length: 5 }, (_, i) => entry({ window: { ...window, window_id: `window-${i}`, start_tick: i * 3600, end_tick: (i + 1) * 3600 } }));
   const before = JSON.stringify(ctx); freeze(ctx);
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-  const [visible, history] = html.split('<details class="inference-history">');
-  assert.equal((visible.match(/class="interval-result"/g) || []).length, 1);
-  assert.equal((history.match(/class="interval-result"/g) || []).length, 4);
+  const [visible, history] = [html.split('<dialog')[0], html.split('<dialog class="app-dialog history-dialog"')[1]];
+  assert.equal((visible.match(/class="rhythm-result"/g) || []).length, 1);
+  assert.equal((history.match(/class="interval-result"/g) || []).length, 5);
   assert.match(visible, /data-window-id="window-4"/);
-  assert.match(history, /Historial de intervalos \(4\)/);
-  assert.match(html, /por orden de llegada/); assert.equal(JSON.stringify(ctx), before);
+  assert.match(history, /Historial de intervalos/);
+  assert.match(html, /Por orden de llegada/); assert.equal(JSON.stringify(ctx), before);
 });
 
 test("#142 UX selecting explicit simulator invokes model change once; rendering invokes nothing", () => {
   const ctx = context(); ctx.inference.modelId = models[1].id;
   const calls = []; ctx.inference.setModelId = value => calls.push(value); ctx.inference.refresh = () => calls.push("refresh");
-  const tree = InferencePanel(ctx);
+  let tree;
+  function Capture() { tree = InferencePanel(ctx); return null; }
+  renderToStaticMarkup(React.createElement(Capture));
   function visit(node) { if (!node || typeof node !== "object") return null;
     if (node.type === "button" && node.props.children === "Usar simulador con este ejemplo") return node;
     for (const child of React.Children.toArray(node.props?.children)) { const found = visit(child); if (found) return found; }
@@ -317,13 +322,13 @@ test("#142 hierarchy old results remain visible with a current invalid clock or 
 test("#142 hierarchy selected name and permission stay outside closed configuration and option text", () => {
   const ctx = context(); ctx.inference.modelId = models[1].id;
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-  const [main, configuration] = html.split('<details class="inference-configuration">');
+  const [main, configuration] = html.split('<dialog class="app-dialog analysis-dialog"');
   assert.match(main, /class="inference-model-name">FCN-Wang/);
-  assert.match(main, /class="inference-model-permission">Pendiente de habilitación/);
-  assert.match(configuration, /<summary>Configurar análisis<\/summary>/);
+  assert.match(main, /class="rhythm-state">Pendiente de habilitación/);
+  assert.match(configuration, /Configurar análisis/);
   const options = [...configuration.matchAll(/<option[^>]*>(.*?)<\/option>/g)].map(match => match[1]);
   assert.deepEqual(options, ["Simulador de integración", "FCN-Wang"]);
-  assert.doesNotMatch(html, /<details[^>]*\bopen(?:>|=| )/);
+  assert.doesNotMatch(html, /<dialog[^>]*\bopen(?:>|=| )/);
   const before = JSON.stringify(ctx); freeze(ctx);
   renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   assert.equal(JSON.stringify(ctx), before);
@@ -349,7 +354,7 @@ test("#142 hierarchy latest means arrival, all previous reasons bindings and non
   }));
   const before = JSON.stringify(ctx); freeze(ctx);
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-  const [latest, history] = html.split('<details class="inference-history">');
+  const [latest, history] = [html.split('<dialog')[0], html.split('<dialog class="app-dialog history-dialog"')[1]];
   assert.match(latest, /30,00–40,00 s/); assert.match(latest, /original-2/);
   assert.doesNotMatch(latest, /original-0|original-1/);
   assert.match(history, /40,00–50,00 s/); assert.match(history, /50,00–60,00 s/);
@@ -363,7 +368,7 @@ test("#142 hierarchy long unknown model name remains complete outside the select
   const ctx = context(); ctx.inference.modelId = "long-model";
   ctx.inference.serviceState.capabilities = { models: [{ id: "long-model", kind: "real", authorized: false, label }] };
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-  const [main] = html.split('<details class="inference-configuration">');
+  const [main] = html.split('<dialog class="app-dialog analysis-dialog"');
   assert.ok(main.includes(label)); assert.match(main, /Pendiente de habilitación/);
   assert.doesNotMatch(main, /long-model/);
 });

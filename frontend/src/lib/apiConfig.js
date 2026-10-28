@@ -13,7 +13,7 @@ export class ApiRequestError extends Error {
 }
 
 export async function requestResearchJson(path, { apiUrl = getApiUrl(), fetchImpl = fetch,
-  signal, timeoutMs = 8000, ...options } = {}) {
+  signal, timeoutMs = 8000, maxResponseBytes = null, ...options } = {}) {
   const controller = new AbortController();
   let timedOut = false;
   const cancel = () => controller.abort();
@@ -30,8 +30,24 @@ export async function requestResearchJson(path, { apiUrl = getApiUrl(), fetchImp
     if (response.status === 404) throw new ApiRequestError("route_unavailable",
       "Las rutas de investigación no están disponibles. Reinicia el backend actualizado.", 404);
     let payload;
-    try { payload = await response.json(); }
+    try {
+      if (maxResponseBytes != null) {
+        const reader = response.body.getReader(), chunks = []; let total = 0;
+        try {
+          while (true) {
+            const { value, done } = await reader.read(); if (done) break;
+            total += value.byteLength;
+            if (total > maxResponseBytes) { await reader.cancel(); throw new ApiRequestError('response_limit', 'La página supera el límite de transporte.'); }
+            chunks.push(value);
+          }
+        } finally { reader.releaseLock(); }
+        const bytes = new Uint8Array(total); let offset = 0;
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+        payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      } else payload = await response.json();
+    }
     catch (error) {
+      if (error instanceof ApiRequestError) throw error;
       if (timedOut || signal?.aborted) throw error;
       throw new ApiRequestError("invalid_response", "El backend no ha devuelto JSON válido.", response.status);
     }

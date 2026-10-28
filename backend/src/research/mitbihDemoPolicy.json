@@ -1,0 +1,91 @@
+{
+  "schema": "mitbih_fcn_demo/1.0.0",
+  "campaign_id": "mitbih-demo-fcn42-epoch14-v1",
+  "purpose": "local_software_demonstration_only",
+  "scientific_promotion": false,
+  "temporal_policy": "rhythm_nonoverlap_10s/1.0.0/sha256:00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731",
+  "max_forwards": 60,
+  "device": "cpu",
+  "precision": "float32",
+  "threads": 4,
+  "batch": 1,
+  "max_rss_bytes": 1073741824,
+  "operation_timeout_seconds": 30,
+  "records": [
+    "100",
+    "103",
+    "106",
+    "108",
+    "109",
+    "112",
+    "113",
+    "115",
+    "116",
+    "117",
+    "118",
+    "119",
+    "121",
+    "122",
+    "123",
+    "124",
+    "200",
+    "201",
+    "202",
+    "203",
+    "205",
+    "207",
+    "208",
+    "209",
+    "210",
+    "212",
+    "214",
+    "215",
+    "217",
+    "220",
+    "222",
+    "223",
+    "228",
+    "230",
+    "233",
+    "234"
+  ],
+  "start_tick": 0,
+  "end_tick": 648000,
+  "checkpoint_epoch": 14,
+  "artifacts": {
+    "checkpoint": {
+      "path": "ml/models/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/checkpoint.pt",
+      "sha256": "ec14c35675bf5ebd5200d21bdc93820a1e3b1f28b2a557a86f867bdd431cfff5"
+    },
+    "transform": {
+      "path": "ml/models/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/transform.json",
+      "sha256": "57fb8b4f120fe290ddb1f3198dd875ed2960c7d9862780c2d8cb2c2b710fb4d4"
+    },
+    "executed_config": {
+      "path": "ml/models/rhythm_v1/issue123_fcn_v1/issue123_fcn_screening_01/executed_config.json",
+      "sha256": "860668abf62374acaf857366ee8658decdb2193c390f9841cdb7e61a0de91ef2"
+    },
+    "recipe": {
+      "path": "ml/configs/rhythm_v1/fcn_inicial_v1.json",
+      "sha256": "e52b2db1ac22d59203ba50a2ea3da7287870d2f0a80c668a4c2550dc0325d241"
+    }
+  },
+  "runtime_files": [
+    "backend/src/research/mitbihDemo.js",
+    "backend/src/research/localDevelopment.js",
+    "backend/src/research/researchRouter.js",
+    "backend/src/research/libraryAuthority.js",
+    "backend/src/research/mitbihLibrary.js",
+    "backend/src/research/mitbihCatalog.json",
+    "ml/src/rhythm/mitbih_library.py",
+    "ml/src/rhythm/mitbih_replay.py",
+    "ml/src/data/audit_mitbih_original.py",
+    "ml/src/rhythm/mitbih_demo.py",
+    "ml/src/rhythm/fcn_model.py",
+    "ml/src/rhythm/web_fcn_inputs.py",
+    "frontend/src/lib/mitbihLibrary.js",
+    "frontend/src/lib/mitbihDemo.js",
+    "frontend/src/hooks/useMitbihLibrary.js",
+    "frontend/src/components/LibraryRhythmPanel.jsx"
+  ]
+}

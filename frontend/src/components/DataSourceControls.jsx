@@ -48,6 +48,7 @@ export function DataSourceControls({
   const warnings = replayState.warnings || [];
   const hasWarnings = warnings.length > 0 || replayState.ignoredRows > 0;
   const warningSummary = warnings[0] || (replayState.ignoredRows > 0 ? "Hay filas ignoradas durante la importación." : null);
+  const shortWarning = /tiempo|temporal|reloj/i.test(warningSummary || "") ? "Tiempo no acreditado" : "Revisar importación";
   const identity = replayState.fileName || (sourceKind === "reference" ? "Referencia MIT-BIH" : "Abrir una captura CSV");
   const fileIdentity = replayState.fileName ? (
     <details className="replay-file-identity">
@@ -83,7 +84,7 @@ export function DataSourceControls({
 
   return (
     <section
-      className="source-workbench replay-workbench"
+      className={`source-workbench replay-workbench${hasWarnings && !replayState.error && onOpenImportDetails ? " has-compact-warning" : ""}`}
       aria-busy={replayState.loading}
       aria-labelledby="replay-workbench-title"
     >
@@ -113,8 +114,8 @@ export function DataSourceControls({
             ? formatReplayStatus(replayState.status)
             : "Arrastra o selecciona un CSV"}</p>
         </div>
-        <label className="file-button" htmlFor={inputId}>
-          Seleccionar CSV
+        <label className="file-button" htmlFor={inputId} aria-label="Seleccionar CSV" title="Seleccionar CSV">
+          CSV
           <input
             className="visually-hidden"
             id={inputId}
@@ -211,7 +212,10 @@ export function DataSourceControls({
         {hasWarnings && <p className="replay-warning-summary" role="status">{warningSummary}
           {warnings.length > 1 && <span> Hay {warnings.length - 1} avisos adicionales.</span>}
         </p>}
-        {hasWarnings && onOpenImportDetails && <button type="button" className="tool-button" onClick={onOpenImportDetails}>Ver advertencias</button>}
+        {hasWarnings && onOpenImportDetails && <button type="button" className="tool-button" title={warningSummary}
+          aria-label={`Ver advertencias: ${warningSummary}`} onClick={onOpenImportDetails}>
+          <span className="import-notice-short">{shortWarning}</span><span className="import-notice-full">Ver advertencias</span>
+        </button>}
       </div>}
     </section>
   );
