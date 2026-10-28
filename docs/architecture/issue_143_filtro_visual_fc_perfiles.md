@@ -1,8 +1,8 @@
 # #143 — Señal, FC y ritmo: implementación nueva
 
-Fecha de trabajo: 27/10/2026. Estado de entrega: READY_FOR_AUTHOR_REVIEW; aceptación del autor pendiente.
+Fecha de trabajo inicial: 27/10/2026. Actualización de cierre: 28/10/2026 (§13). Estado: READY_FOR_PR_REVIEW; revisión visual y aceptación final del autor pendientes.
 Base local limpia `4ae744260ff8bd811dfe79e14754401378d46506`, rama `feat/issue-143-filtro-visual-fc-perfiles`.
-No se ha verificado sincronización remota. Se conservan #141/#142 y el diálogo con un único scroll.
+No se ha verificado sincronización remota. Se conservan #141/#142 y el diálogo con un único scroll. Los §§1–12 conservan las observaciones de la entrega inicial del 27/10, anteriores a su versionado; §13 actualiza alcance, Git y cierre.
 Horas humanas reales: NO_REPORTADAS. La reserva de 3 h del 20–25/10 era histórica; no se amplía retrospectivamente.
 
 ## 1. Receta visual fijada antes de ensayar
@@ -240,3 +240,54 @@ Después: revisión/aceptación del autor, decisión sobre deuda documentada de 
 - [FDA — Human Factors Considerations](https://www.fda.gov/medical-devices/human-factors-and-medical-devices/human-factors-considerations): usuarios, contexto e interfaz como fuentes de errores de uso; no aprobación de esta aplicación.
 - W3C/WAI WCAG2.2: [color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html), [contraste de texto](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html), [contraste no textual](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html), [ampliación](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html), [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [tamaño mínimo](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html), [foco no oculto](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html) y [patrón modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/). Umbrales concretos, no declaración de conformidad integral; objetivo44 distinto del mínimo24 y sus excepciones.
 - [cgroup v2, kernel](https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html) y [gestión de grupos, systemd](https://systemd.io/CONTROL_GROUP_INTERFACE/), junto a `systemd.resource-control(5)` local y valores efectivos del grupo. [CLI Node22](https://nodejs.org/docs/latest-v22.x/api/cli.html) no pudo consultarse mediante la herramienta web; versión/ejecución y límite V8 verificados localmente. No se confunde old space con memoria total.
+
+
+## 13. Cierre controlado de rama y alcance — 28/10/2026
+
+Decisión expresa del autor en la conversación: finalizar esta rama y preparar su PR hacia `develop` sin nuevas inferencias reales, entrenamientos ni mejoras de precisión. La biblioteca local y el recorrido FCN experimental pueden integrarse con pruebas y bloqueo efectivo sin GO. La comprobación real propuesta anteriormente se difiere y deja de ser una condición de cierre de #143. No se solicita otro GO ni se implementa persistencia adicional de historial.
+
+### 13.1. Procedencia de la DoD y contraste final
+
+La consulta del cuerpo remoto de #143 mediante el conector GitHub devuelve 404; no se afirma haberlo verificado en vivo. Se contrasta el alcance original conservado en los prompts aportados por el autor —«Issue143_Completo_Filtro_FC_5_Colores», §10, y su sustituto «Issue143_Reinicio_UX_Senal_FC_Ritmo», §§1.1, 13 y 17— con las evidencias de este informe y la decisión actual. Son fuentes de encargo del autor; la matriz siguiente es un desglose operativo, no una transcripción literal del cuerpo remoto.
+
+| Obligación de #143 | Evidencia vigente | Estado técnico y límite |
+| --- | --- | --- |
+| Filtro visual realmente operativo y aislado | Receta §1; `signalObservation`, conexión App/ingestión y regresiones OFF/ON/RAW en §§8–9 | PASS de ingeniería; FC, X y detector histórico conservados. No afirma limpieza diagnóstica |
+| FC independiente del canvas y cinco colores | Contexto RAW previo a descartes, estados de vigencia, perfil explícito, fronteras y demostración artificial (§§2/4/8) | PASS de ingeniería. Rango del detector ~27,27–200 lpm; rojo extremo no acredita detección fuera del rango |
+| Dictamen de compatibilidad de señal propia | Diez dimensiones documentales contrastadas en §5 | PASS del estudio; A0/ADC incompatible con FCN MLII/mV/360 Hz, clasificación propia no habilitada |
+| Procedimiento y estado de episodios | Agrupación, identidad, censura, métricas y asociación propuestas en §6 | Procedimiento documentado; DESIGNED / NOT_IMPLEMENTED / NOT_PERFORMED. No se presenta como evaluador o campaña realizados |
+| Funciones investigadas y diferidas | FC máxima/FN y zonas deportivas, transferencia a señal propia, QRS/R-R y episodios identificados | No implementadas o no verificadas según §§4–6; continuarán mediante futuras decisiones e issues independientes, sin asignar fechas o GO |
+| Interfaz, pruebas y fuentes | §§8–12; biblioteca y revisión de seguridad enlazadas abajo | Automatización verificada. Revisión visual del autor y zoom nativo 200 % pendientes |
+| Aceptación y cierre | Solicitud actual autoriza preparar commit/publicación/PR, conserva revisión previa al merge | Aceptación final y cierre administrativo pendientes; no se marca Done |
+
+La lectura local de los 36 registros train/validation queda acreditada por las 39 comprobaciones originales y por la conservación de lector, catálogo y split. Los ocho registros test y cuatro excluidos continúan bloqueados; no se usa test como ejemplo ni se cambia su split. Véase [biblioteca y demostración local](mitbih_demostracion_fcn_local.md), §§2–5 y 10–11. Las evidencias de apertura originales se reutilizan con su procedencia; la batería de cierre no vuelve a leer amplitudes reales.
+
+RAW y filtro siguen en buffers distintos; FC consume RAW acotado y las solicitudes de análisis no reciben el derivado. La FCN nueva requiere un GO privado válido y activación expresa; sin ese archivo no carga pesos ni crea una campaña. La revisión anterior corrigió la dependencia de referencia y dos defectos del diario, con pruebas artificiales. No se crea GO en este cierre. El historial existente de la nueva FCN sigue acotado a la sesión; no se añade historial persistente.
+
+La eliminación de la doble scrollbar se conserva: diálogo con overflow oculto, superficie limitada a su caja y un único `dialog-body` desplazable. Evidencia Chrome de biblioteca y §8; los archivos de geometría/CSS se conservan. Una sola scrollbar no sustituye la comprobación humana del zoom nativo.
+
+D02 sigue PENDING_ACADEMIC_SCOPE_RESOLUTION, #139 FREEZE_BLOCKED y #122 NOT_PERFORMED/BLOCKED. Son pendientes científicos independientes de esta DoD; no se consideran resueltos ni nuevos bloqueos de #143. C142 mantiene 4/4 parejas equivalentes, 8/8 operaciones consumidas y cuatro salidas N, incluido AFIB→N de 203/10–20 s. No se modifican ni reejecutan checkpoint, normalizador, split, ledger o resultados.
+
+### 13.2. Verificaciones finales efectivamente ejecutadas
+
+Batería secuencial final: **508 tests PASS**, sin fallos ni omisiones: 325 frontend en 21 archivos separados, 139 backend seleccionados, 21 del diario/GO de demostración, ocho del lector con fixtures, seis del puente #125/#141 y nueve del puente web #142. Lint sin errores/advertencias y build PASS. No se ejecuta el executor real, ninguna campaña, carga de pesos o forward.
+
+Chrome sobre la aplicación actual y backend aislado: **83 escenarios de #143 PASS** más **27 de biblioteca PASS**, ejecutados en grupos sucesivos con respuestas artificiales. Ambos temas, escritorio/reflow, filtro/FC, configuración e historial, teclado/foco, fullscreen y scrollbar única. La biblioteca intercepta sus páginas con fixtures identificados; no se presentan como lecturas reales ni inferencias. Zoom nativo 200 % continúa MANUAL_PENDING.
+
+Cada grupo incluye sus descendientes bajo MemoryMax=1.536 MiB, MemorySwapMax=0 y TasksMax=512. Antes de las pruebas había más de 6,35 GB de MemAvailable, dejando más de 4 GiB fuera del presupuesto. Picos agregados: batería CPU 1.023.909.888 bytes; Chrome #143 737.533.952 bytes; Chrome biblioteca 576.913.408 bytes. Todos terminaron con exit code 0, sin OOM; no se finalizaron procesos del autor.
+
+`metadata-safety.json` acredita sin abrir DAT/ATR: 36 fuentes train/validation permitidas con archivos locales legibles; ocho test y cuatro excluidas rechazadas por el contrato. Lector/catálogo/split se conservan frente a las evidencias originales. Autorización FCN y directorio de campaña nuevos ausentes. `integrity-final.json` conserva los nueve objetos históricos protegidos ajenos a los dos informes actualizados. El hash runtime Node/Python sigue `cbe2db1f6109d6022a9d99cf4b5af53b180a8a4f39eae73385b13c9861792c21`.
+
+Evidencias privadas nuevas: `checks-summary.json`, `test-counts.json`, `final-run.log`, `browser-143-final-checks.json`, `browser-library-final-checks.json`, capturas artificiales y archivos `*-resources.json` en el directorio de cierre. Se diferencian de las pruebas históricas de §§8–9 y no se suman repeticiones como cobertura nueva. `git diff --check`, enlaces relativos e inventario apto para publicación revisados; los 54 archivos de rama se limitan a código, pruebas, metadatos de catálogo y documentación.
+
+### 13.3. Git, publicación y revisión pendiente
+
+Rama verificada `feat/issue-143-filtro-visual-fc-perfiles`; HEAD inicial de este cierre `fff9bf5f1f78422c77707e037d8d5059f13a5029`. Se conservan los commits previos `ba761608dee6442ecf685b91e1cc82057ebf7f5f` y `fff9bf5f1f78422c77707e037d8d5059f13a5029`. Al iniciar había exactamente ocho archivos de la revisión focalizada modificados, coincidentes con su inventario; el índice estaba vacío. Este cierre añade únicamente documentación a ese alcance. No se recupera trabajo descartado ni se reescribe historia.
+
+`origin/develop` almacenado localmente: `4ae744260ff8bd811dfe79e14754401378d46506`, ancestro de la rama; sobre esa referencia el diff completo contiene 54 archivos de código, pruebas y documentación. No existen conflictos con esa referencia almacenada. `git fetch origin develop` falla por autenticación HTTPS («could not read Username»), por lo que no se acredita sincronización ni mergeabilidad con el remoto vigente. El conector de GitHub también devuelve 404. No se requiere ni se ejecuta rebase/merge/force-push para preparar el commit local.
+
+Los datos, modelos, autorizaciones, diarios, capturas, logs, resultados privados y temporales quedan fuera del conjunto versionable y se conservan localmente. Evidencia de cierre: `private/issue143/closure-20261028/`, ignorada por Git, con inventario, diff íntegro y verificaciones. Las observaciones anteriores describen el estado previo al commit/publicación; el SHA final y el resultado de esas operaciones se entregan por separado.
+
+Revisión humana mínima antes de merge: comprobar en la app habitual filtro OFF/ON con el ejemplo artificial de picos, FC y paleta contextual; abrir Información técnica/biblioteca con una sola scrollbar y cierre accesible; en Chrome al 200 % nativo comprobar cabecera, controles y diálogos sin solapamiento ni pérdida de acceso. Los recorridos automatizados previos se conservan; no se atribuye al autor esta revisión pendiente. No hace falta ejecutar FCN para completarla.
+
+**Dictamen de alcance: READY_FOR_PR_REVIEW.** Las obligaciones de estudio e ingeniería son verificables; la aceptación final queda pendiente de revisión visual del autor. Publicación/PR y estado remoto se comunicarán según su resultado real. Sin merge ni cierre automático. Este registro ayuda al cierre técnico posterior de Sprint 10, pero no declara completada #145 ni ninguna aceptación académica pendiente.

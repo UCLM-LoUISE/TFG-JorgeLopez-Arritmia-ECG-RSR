@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AppDialog } from './AppDialog';
+import { demoComparison } from '../lib/mitbihDemo';
 const interval = row => `${row.record_id} · ${row.start_tick/360}–${row.end_tick/360} s`;
 export function LibraryRhythmPanel({ stream }) {
   const [open,setOpen]=useState(false);
@@ -12,7 +13,7 @@ export function LibraryRhythmPanel({ stream }) {
     <p className="rhythm-state">{compatible?(demo?.status||'Modelo no ejecutado'):'Derivación no compatible con FCN-Wang'}</p>
     <dl className="library-reference"><div><dt>Referencia MIT-BIH · {referenceInterval.map(v=>(v/360).toFixed(0)).join('–')} s</dt><dd>{reference.label}</dd></div>
       <div><dt>Última predicción {latest?.result?`· ${interval(latest)}`:''}</dt><dd>{latest?.result?.predicted_class||'Sin predicción disponible'}</dd></div></dl>
-    {latest?.result&&<p>{latest.result.predicted_class===latest.reference.label?'Coincide con la referencia':'Discrepancia con la referencia'} · resultado conservado de esa ventana.</p>}
+    {latest?.result&&<p>{demoComparison(latest.result,latest.reference)} · resultado conservado de esa ventana.</p>}
     <p className="catalog-help">{demo?.busy?'Una operación en curso. ':''}{demo?.queued?`${demo.queued} ventanas en cola.`:''} FC en rango no descarta AFIB.</p>
     <div className="library-demo-actions"><button className="tool-button" disabled={!compatible||!demo?.capabilities?.available||demo?.busy} onClick={demo?.active?stream.deactivateDemo:stream.activateDemo}>{demo?.active?'Desactivar clasificación':'Activar clasificación'}</button>
       {!demo?.capabilities?.available&&<button className="tool-button" onClick={stream.refreshDemo}>Comprobar GO</button>}
@@ -21,7 +22,7 @@ export function LibraryRhythmPanel({ stream }) {
     <AppDialog open={open} onClose={()=>setOpen(false)} title="Historial de ventanas y procedencia" className="library-history-dialog">
       <p>Referencia y predicción son independientes. Los resultados conservan su intervalo; seek y cambios de fuente desactivan el análisis. Máximo 60 entradas visibles. No se identifican episodios clínicos.</p>
       {rows.length===0&&<p>No se ha ejecutado el modelo en esta sesión.</p>}
-      <ol className="library-history">{[...rows].reverse().map(row=><li key={row.key}><strong>MIT-BIH {interval(row)}</strong><br/>Referencia: {row.reference.label} · Predicción: {row.result?.predicted_class||'No evaluable'}<br/>{row.result?(row.result.predicted_class===row.reference.label?'Coincidencia':'Discrepancia'):row.reason}</li>)}</ol>
+      <ol className="library-history">{[...rows].reverse().map(row=><li key={row.key}><strong>MIT-BIH {interval(row)}</strong><br/>Referencia: {row.reference.label} · Predicción: {row.result?.predicted_class||'No evaluable'}<br/>{row.result?demoComparison(row.result,row.reference):row.reason}</li>)}</ol>
       <p>Notas de ritmo originales, no símbolos de latido. Las ventanas mixtas, desconocidas o de otros ritmos no entran en la comparación binaria. El modelo solo recibe amplitudes originales normalizadas con su transformación congelada.</p>
       <p>Campaña histórica C142: 4/4 parejas equivalentes, 8/8 operaciones consumidas. Sus cuatro salidas fueron N; en 203, 10–20 s, la referencia AFIB se clasificó N. Este antecedente no es una inferencia nueva.</p>
       <p>D02 sigue pendiente, #139 FREEZE_BLOCKED y #122 NOT_PERFORMED/BLOCKED. Uso experimental sin eficacia clínica acreditada.</p>

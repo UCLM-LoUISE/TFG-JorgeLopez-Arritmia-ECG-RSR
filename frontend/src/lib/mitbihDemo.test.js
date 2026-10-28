@@ -1,14 +1,31 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createDemoWindows,createDemoController} from './mitbihDemo.js';
+import {createDemoWindows,createDemoController,demoComparison} from './mitbihDemo.js';
 const signal=(start=0,count=3600)=>({identity:{record_id:'100'},channel:{index:0,name:'MLII',unit:'mV'},timebase:{grid_origin_tick:0,ticks_per_second:360},samples:{values:Array.from({length:count},(_,i)=>i%17/10),time_ticks:Array.from({length:count},(_,i)=>start+i),source_indices:Array.from({length:count},(_,i)=>start+i)}});
 const ref=()=>({label:'AFIB',eligible:true});const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 test('complete original windows independent of chunking; partial seek never shifts grid',()=>{
  for(const batch of [1,10,32,3600,7200]){const rows=[],b=createDemoWindows(w=>rows.push(w));b.reset();const s=signal(0,7200);for(let i=0;i<7200;i+=batch)b.feed(s,i,Math.min(i+batch,7200),ref);assert.deepEqual(rows.map(w=>[w.start_tick,w.end_tick,w.X.length]),[[0,3600,3600],[3600,7200,3600]]);assert.equal(b.retained(),0);}
  const rows=[],b=createDemoWindows(w=>rows.push(w));b.reset(1800);b.feed(signal(0,7200),0,7200,ref);assert.equal(rows.length,1);assert.equal(rows[0].start_tick,3600);
 });
-test('invalid/null/constant/channel/mixed/unknown never evaluable',()=>{
+test('invalid/null/constant/channel never technically eligible',()=>{
  for(const change of [s=>s.samples.values[1]=null,s=>s.samples.values.fill(0),s=>s.channel.name='V1']){const rows=[],b=createDemoWindows(w=>rows.push(w)),s=signal();change(s);b.feed(s,0,3600,ref);assert.equal(rows[0].eligible,false);assert.equal(rows[0].X,null);}
- const rows=[],b=createDemoWindows(w=>rows.push(w));b.feed(signal(),0,3600,()=>({label:'Ventana mixta',eligible:false}));assert.equal(rows[0].eligible,false);
+});
+test('same X executes identically for binary, absent, unknown, mixed and other references',async()=>{
+ const requests=[], predictions=[];
+ const references=[{label:'N',eligible:true},{label:'AFIB',eligible:true},{label:'Referencia no disponible',eligible:false},
+   {label:'Referencia desconocida',eligible:false},{label:'Ventana mixta',eligible:false},{label:'Ritmo distinto de N/AFIB · (AFL',eligible:false}];
+ for(const reference of references){
+   const c=createDemoController({executionId:'same-artificial-input',call:async(route,o)=>{
+     if(route!=='/windows')return {};
+     const q=JSON.parse(o.body),binding={...q};delete binding.X;requests.push(q);
+     return {status:'COMPLETED',artificial:false,predicted_class:'N',binding,consumed:1,max_forwards:4};
+   }});
+   await c.activate();let w;createDemoWindows(row=>w=row).feed(signal(),0,3600,()=>reference);
+   assert.equal(w.eligible,true);assert.equal(w.reason,null);assert.equal(w.reference,reference);
+   c.window(w);await flush();const row=c.getState().rows[0];assert.equal(row.result.predicted_class,'N');
+   predictions.push(demoComparison(row.result,row.reference));
+ }
+ assert.equal(requests.length,6);for(const q of requests)assert.deepEqual(q,requests[0]);
+ assert.deepEqual(predictions,['Coincidencia','Discrepancia',...Array(4).fill('Sin comparación binaria')]);
 });
 test('explicit activation, projected X only, adverse result and stale cancellation',async()=>{
  const requests=[];let resolve;const c=createDemoController({executionId:'fixture',call:async(route,o)=>{if(route==='/activate')return {};if(route==='/windows'){requests.push(JSON.parse(o.body));return new Promise(r=>resolve=r);}return {};}});

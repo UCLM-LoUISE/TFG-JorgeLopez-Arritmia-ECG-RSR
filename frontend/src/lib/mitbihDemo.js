@@ -19,14 +19,20 @@ export function createDemoWindows(onWindow) {
           const compatible=signal.channel.name==='MLII' && signal.channel.unit==='mV' && signal.timebase.grid_origin_tick===0 && signal.timebase.ticks_per_second===360;
           const valid=compatible && values.every(v=>typeof v==='number'&&Number.isFinite(v)) && values.some(v=>v!==values[0]);
           onWindow({record_id:signal.identity.record_id,channel:signal.channel.index,start_tick:start,end_tick:start+3600,generation,
-            X:valid?values.slice():null,reference,eligible:valid&&reference.eligible,
-            reason:!compatible?'Derivación incompatible':!valid?'Datos incompletos o no válidos':!reference.eligible?reference.label:null});
+            X:valid?values.slice():null,reference,eligible:valid,
+            reason:!compatible?'Derivación incompatible':!valid?'Datos incompletos o no válidos':null});
           values=[];next=start+3600;start=null;
         }
       }
     },
     retained:()=>values.length
   };
+}
+
+// Reference eligibility is only an evaluation rule, never an execution gate.
+export function demoComparison(result, reference) {
+  if (!reference?.eligible || !['N','AFIB'].includes(reference.label)) return 'Sin comparación binaria';
+  return result.predicted_class === reference.label ? 'Coincidencia' : 'Discrepancia';
 }
 
 export function createDemoController({call,onChange=()=>{},executionId=null}) {
