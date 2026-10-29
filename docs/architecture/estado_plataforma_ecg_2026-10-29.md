@@ -1,5 +1,7 @@
 # Estado de la plataforma ECG y pendientes — 29/10/2026
 
+> **Continuidad posterior al merge #155, cierre #145 — 29/10/2026.** La base local `develop`, `4bfbc2bef9d86bea2218de37257194490d1bd716`, ya integra `6a00a9f` y `71e8883`. Las referencias inferiores a corrección «fuera de develop» o integración pendiente describen el corte anterior al merge y quedan superadas por este hecho Git, sin certificar checks o cierres remotos. El [cierre técnico de Sprint 10](../sprint/cierreSprint10.md) y el [inventario C7](../sprint/inventarioSprint10_C7.md) consolidan las deudas con alcance parcial para revisión del autor. No se declara otra campaña, revisión visual o aprobación científica.
+
 Este documento consolida evidencia local para la tutoría anunciada por el autor para el 29/10, aproximadamente a las 16:00 (Europe/Madrid). La reunión no se declara celebrada y no se atribuye ninguna aprobación al tutor. La revisión es documental: no se ejecutaron modelos, nuevas pruebas, lecturas de amplitudes o ensayos humanos. Los informes fechados se conservan como fuentes históricas; esta síntesis distingue lo integrado de lo pendiente y no modifica el protocolo experimental.
 
 ## 1. Estado verificable y procedencia Git

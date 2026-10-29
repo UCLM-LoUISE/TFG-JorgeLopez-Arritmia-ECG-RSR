@@ -2,6 +2,8 @@
 
 **Lectura actualizada al 29/10/2026.** Para los resultados y decisiones vigentes, comenzar por [estado de IA y consulta para la tutoría](estado_ia_ritmos_2026-10-29.md) y por [estado de la plataforma ECG](../architecture/estado_plataforma_ecg_2026-10-29.md). El [índice de actualización documental](actualizacion_documental_2026-10-29.md) identifica los informes históricos que se conservan íntegros por sus hashes. Esta actualización no ejecuta experimentos ni modifica el protocolo, los artefactos o las autorizaciones.
 
+**Consolidación posterior para #145:** [cierre técnico de Sprint 10](../sprint/cierreSprint10.md) e [inventario de evidencia para C7](../sprint/inventarioSprint10_C7.md). Registran la integración de PR #155 en `develop` local y el alcance parcial del cierre, con aceptación final del autor pendiente.
+
 ## Alcance
 
 La primera línea experimental de Machine Learning, completada y congelada en #85, estudia la **clasificación multiclase de latidos ECG ya segmentados** en las clases `N`, `S`, `V`, `F` y `Q` mediante el `ECG Heartbeat Categorization Dataset` disponible en Kaggle y derivado de la MIT-BIH Arrhythmia Database.
