@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { AppDialog } from "./AppDialog";
 import { InferenceTechnicalDetails } from "./InferenceTechnicalDetails";
 import { LIVE_PLAYOUT_DELAY_MS } from "../lib/ecgStream";
+import { eventTimeLabel } from "../lib/eventPresentation.js";
 
 function formatTimestamp(value) {
   if (!value) return null;
@@ -207,16 +208,38 @@ export function TechnicalPanel({
       </section>
       <section className="technical-section" aria-labelledby="technical-fc-title">
         <h3 id="technical-fc-title">FC experimental y filtro visual</h3>
-        <p className="technical-section-note">FC sobre RAW original y contexto causal de 10 s, independiente del canvas. Tres intervalos aceptados, R-R 300–2200 ms (27,27–200 lpm). La FC agrega intervalos; no tiene por qué ser recíproca del último R-R. No es detección QRS clínica.</p>
+        <p className="technical-section-note">FC sobre RAW original, independiente del canvas. FC agregada = 60 000 / media de los tres últimos intervalos consecutivos aceptados; requiere cuatro eventos. FC instantánea = 60 000 / último intervalo. Son operaciones distintas. El alcance técnico histórico es 300–2200 ms (27,27–200 lpm), no un criterio universal de validez fisiológica.</p>
+        <p className="technical-section-note">Estimador histórico de máximos positivos: puede omitir complejos invertidos y contar dos veces ondas adicionales. Recalcula los últimos 10 s; sus eventos son provisionales y pueden cambiar entre revisiones. Los marcadores E y los corchetes enlazan los mismos eventos utilizados por la tarjeta. No identifican R anatómica ni acreditan QRS, R-R clínico o pulso mecánico.</p>
+        <p className="technical-section-note">E1, E2… numeran los eventos de la revisión visible. La identidad completa de cada extremo se consulta en «Cómo se calcula la FC». Al congelar, el trazado y sus eventos permanecen históricos; la tarjeta conserva la estimación actual de Directo.</p>
         <TechnicalValues rows={[
-          { label: "Candidatos de pico", value: pulseEstimate?.peakCount },
-          { label: "Intervalos aceptados", value: pulseEstimate?.intervalsUsed },
+          { label: "Algoritmo", value: pulseEstimate?.algorithmVersion, code: true },
+          { label: "Revisión de eventos", value: pulseEstimate?.revision },
+          { label: "Eventos seleccionados", value: pulseEstimate?.peakCount },
+          { label: "Intervalos usados en la FC", value: pulseEstimate?.intervalsUsed },
           { label: "Calidad experimental", value: pulseEstimate?.quality?.reason },
           { label: "Retención FC original", value: observation?.retainedPulse },
           { label: "Representación", value: visualFilter ? "Derivado visual" : "RAW" },
           { label: "Filtro", value: "visual_observed_exp/1.0.0 · tau 5 ms · warmup 25 ms" },
           { label: "Estado del derivado", value: observation?.filterReason || "Disponible" }
         ]} />
+        {pulseEstimate?.diagnostics && <details className="event-diagnostics">
+          <summary>Diagnóstico de eventos y revisiones</summary>
+          <p className="technical-section-note">Aceptado significa seleccionado por el algoritmo, no confirmado clínicamente. Los rechazos no aparecen como eventos válidos en el trazado. Se muestra un extracto acotado del estado.</p>
+          {pulseEstimate.diagnostics.scope && <p className="technical-section-note">{pulseEstimate.diagnostics.scope}</p>}
+          <TechnicalValues rows={Object.entries(pulseEstimate.diagnostics.counters || {}).slice(0, 12)
+            .map(([label, value]) => ({ label, value }))} />
+          {pulseEstimate.diagnostics.last_reset_reason && <p className="technical-section-note">Último reinicio: {pulseEstimate.diagnostics.last_reset_reason}</p>}
+          <ol className="event-diagnostic-list" aria-label="Últimos eventos diagnosticados">
+            {(pulseEstimate.diagnostics.events || []).slice(-8).map((event, index) => <li key={`${event.event_id || 'candidate'}-${index}`}>
+              <strong>{event.status || event.state || 'candidato'}</strong> · {eventTimeLabel(event.t_event ?? event.time_ms)}
+              <small>{event.event_id || 'Sin evento aceptado'} · muestra {event.sample_index ?? '—'}</small>
+              <span>{event.quality_reason || event.reason || 'Sin motivo registrado'}</span>
+            </li>)}
+          </ol>
+          <details><summary>Últimas revisiones registradas</summary>
+            <pre className="event-diagnostic-json">{JSON.stringify((pulseEstimate.diagnostics.revisions || []).slice(-4), null, 2)}</pre>
+          </details>
+        </details>}
         <p className="technical-section-note">y += (1−exp(−dt/5))·(x−y), dt original en ms. Deforma amplitud y desplaza máximos sin compensar timestamps; sin calibración ni garantía morfológica. Gaps, cambio de reloj/época e invalidez reinician calentamiento. No alimenta FC ni IA.</p>
         <p className="technical-section-note">Adulto en reposo: referencia contextual 60–100 lpm (AHA). Consignas de proyecto &lt;25 y &gt;200, sin escala clínica validada; el detector no cubre esos extremos. Verde no excluye AFIB. Sin perfil, valor neutro. Directo caduca tras 2200 ms sin recepción o pérdida WS/MQTT; Replay conserva su soporte original y no caduca por pausa.</p>
       </section>
@@ -225,7 +248,7 @@ export function TechnicalPanel({
         replayState={replayState} sampleCount={sampleCount} />}
       <p className="technical-caveat">Prototipo académico sin finalidad diagnóstica. {referenceProfile
         ? "La referencia usa el canal declarado en mV y el reloj del registro; los ejemplos artificiales no son ECG clínicos."
-        : "La señal ADC es cruda y no está calibrada clínicamente en mV. El pulso y los marcadores R? son experimentales."} No se mide latencia de adquisición extremo a extremo ni se atribuye validez clínica al servicio técnico.</p>
+        : "La señal ADC es cruda y no está calibrada clínicamente en mV. La FC y los eventos estimados son experimentales."} No se mide latencia de adquisición extremo a extremo ni se atribuye validez clínica al servicio técnico.</p>
     </AppDialog>
   );
 }

@@ -206,7 +206,7 @@ async function runReplay({ speed, frameMs, discard = false }) {
 
 test("actual replay hook preserves analytical windows across playback speeds, RAF groups and visual discards", async () => {
   const original = await runReplay({ speed: 1, frameMs: 100 });
-  for (const variant of [{ speed: 0.5, frameMs: 333 }, { speed: 4, frameMs: 17 },
+  for (const variant of [{ speed: 0.5, frameMs: 333 }, { speed: 2, frameMs: 100 }, { speed: 4, frameMs: 17 },
     { speed: 8, frameMs: 5000, discard: true }]) {
     assert.deepEqual(await runReplay(variant), original);
   }
@@ -445,4 +445,126 @@ test("actual monitor draw path leaves analytical windows unchanged across viewpo
     assert.ok(canvas.width > canvas.parentElement.clientWidth);
     assert.deepEqual(windows, await runReplay({ speed: 1, frameMs: 100 }));
   } finally { monitor?.unmount(); replay?.unmount(); platform.restore(); }
+});
+
+
+test("fidelity: canvas never fabricates an X coordinate for missing original timestamps", () => {
+  const platform = makePlatform(); let monitor;
+  try {
+    const input = [{ value: 500, time_ms: 0 }, { value: 700, time_ms: null }, { value: 501, time_ms: 10 }];
+    const canvas = makeCanvas(900, 380);
+    monitor = makeHookHarness(EcgMonitor, { sampleBufferRef: { current: input }, sampleCount: 3,
+      lastSample: input.at(-1), dataSourceMode: "replay", scaleMode: "full", showGrid: false }, { canvas });
+    platform.frame(16);
+    // With no grid, the 2x2 rectangles are isolated signal samples, never the background.
+    const points = canvas.calls.filter(([name, , , w, h]) => name === "fillRect" && w === 2 && h === 2);
+    assert.equal(points.length, 2, "only the two original clocked points may be drawn");
+  } finally { monitor?.unmount(); platform.restore(); }
+});
+
+test("fidelity: canvas cuts gaps, NaN, missing clocks, indices and epochs instead of joining them", () => {
+  for (const kind of ['gap', 'NaN', 'clock', 'index', 'epoch', 'duplicate', 'regression']) {
+    const platform = makePlatform(); let monitor;
+    try {
+      const input = rows(4).map(r => ({ ...r, device_id: 'fixture', session_id: 'one' }));
+      if (kind === 'gap') { input[2].time_ms = 100; input[3].time_ms = 105; }
+      if (kind === 'NaN') input[2].value = NaN;
+      if (kind === 'clock') input[2].time_ms = null;
+      if (kind === 'index') { input[2].sample_index = 8; input[3].sample_index = 9; }
+      if (kind === 'epoch') { input[2].session_id = 'two'; input[3].session_id = 'two'; }
+      if (kind === 'duplicate') input[2].time_ms = 5;
+      if (kind === 'regression') input[2].time_ms = 0;
+      const saved = structuredClone(input), canvas = makeCanvas(900, 380);
+      monitor = makeHookHarness(EcgMonitor, { sampleBufferRef: { current: input }, sampleCount: 4,
+        lastSample: input.at(-1), dataSourceMode: 'replay', scaleMode: 'full', showGrid: false }, { canvas });
+      platform.frame(16);
+      // One line is the horizontal grid baseline. At most two are legitimate sample segments.
+      const lines = canvas.calls.filter(([name]) => name === 'lineTo');
+      assert.ok(lines.length <= 3, kind);
+      assert.deepEqual(input, saved);
+    } finally { monitor?.unmount(); platform.restore(); }
+  }
+});
+
+test("fidelity: original extrema survive autoscale; missing clock cannot drive its range", () => {
+  const platform = makePlatform(); let monitor;
+  try {
+    const input = rows(20).map((r,i) => ({...r, value: i===5 ? 0 : i===10 ? 1023 : 500}));
+    const canvas = makeCanvas(900, 380);
+    monitor = makeHookHarness(EcgMonitor, { sampleBufferRef: {current:input}, sampleCount:20,
+      lastSample:input.at(-1), dataSourceMode:'replay', showGrid:false }, {canvas});
+    platform.frame(16);
+    const path = canvas.calls.filter(([name])=>name==='lineTo');
+    assert.ok(path.some(([, , y])=>y===10), 'ADC 1023 remains visible');
+    assert.ok(path.some(([, , y])=>y===350), 'ADC 0 remains visible');
+    const before=structuredClone(canvas.calls); canvas.calls.length=0;
+    input.push({value:1e9,time_ms:null});
+    monitor.setProps({sampleCount:21,lastSample:input.at(-1)});platform.frame(16);
+    assert.deepEqual(canvas.calls,before,'unclocked point neither drawn nor used for scale');
+  } finally { monitor?.unmount(); platform.restore(); }
+});
+
+test("fidelity: RAW/derived and 5/8/10/20 seconds leave original X, FC/RR and analytical windows exact", async () => {
+  const platform=makePlatform(); let replay,monitor;
+  try {
+    replay=makeHookHarness(useEcgReplay);const windows=observeWindows(replay.value.analyticalIngestionRef.current);
+    await replay.value.loadCsvText(csv(rows()),'fidelity-artificial.csv');replay.flush();
+    replay.value.seekToPercent(100);replay.flush();
+    const ingress=replay.value.analyticalIngestionRef.current, raw=replay.value.sampleBufferRef;
+    const original=structuredClone({raw:raw.current,windows,state:ingress.getState(),pulse:ingress.observation.pulseBufferRef.current});
+    const canvas=makeCanvas(900,380);
+    monitor=makeHookHarness(EcgMonitor,{sampleBufferRef:raw,sampleCount:raw.current.length,lastSample:raw.current.at(-1),dataSourceMode:'replay'}, {canvas});
+    for(const visualFilter of [false,true,false])for(const windowSeconds of [5,8,10,20]){
+      monitor.setProps({visualFilter,windowSeconds,sampleBufferRef:visualFilter?ingress.observation.filteredBufferRef:raw});platform.frame(16);
+      assert.deepEqual({raw:raw.current,windows,state:ingress.getState(),pulse:ingress.observation.pulseBufferRef.current},original);
+    }
+  }finally{monitor?.unmount();replay?.unmount();platform.restore();}
+});
+
+test("fidelity: frozen live trace does not follow arriving samples; unfreeze uses current data", () => {
+  const platform=makePlatform();let monitor;
+  try{
+    const ref={current:rows(50)}, canvas=makeCanvas(900,380);
+    monitor=makeHookHarness(EcgMonitor,{sampleBufferRef:ref,sampleCount:50,lastSample:ref.current.at(-1),dataSourceMode:'live',visualizationPaused:true,showGrid:false},{canvas});platform.frame(16);
+    const frozen=structuredClone(canvas.calls);canvas.calls.length=0;
+    ref.current.push(...rows(10).map((r,i)=>({...r,time_ms:250+i*5,sample_index:50+i,value:900})));
+    monitor.setProps({sampleCount:60,lastSample:ref.current.at(-1)});platform.frame(16);
+    assert.equal(canvas.calls.length,0, 'arrivals do not redraw frozen view');
+    monitor.setProps({windowSeconds:10});platform.frame(16);assert.equal(ref.current.length,60);
+    canvas.calls.length=0;monitor.setProps({visualizationPaused:false});platform.frame(16);
+    assert.notDeepEqual(canvas.calls,frozen);
+  }finally{monitor?.unmount();platform.restore();}
+});
+
+test("fidelity: an unclocked future point cannot expose future values to autoscale", () => {
+  const platform=makePlatform();let monitor;
+  try {
+    const input=rows(201);input[180].value=1023; // t=900, beyond initial live cursor t=850.
+    const canvas=makeCanvas(900,380);
+    const props={sampleBufferRef:{current:input},sampleCount:201,lastSample:input.at(-1),dataSourceMode:'live',showGrid:false};
+    monitor=makeHookHarness(EcgMonitor,props,{canvas});platform.frame(16);
+    const expected=structuredClone(canvas.calls);monitor.unmount();canvas.calls.length=0;
+    const withUnknown=input.map(r=>({...r}));withUnknown[190].time_ms=null;
+    monitor=makeHookHarness(EcgMonitor,{...props,sampleBufferRef:{current:withUnknown}},{canvas});platform.frame(16);
+    assert.deepEqual(canvas.calls,expected,'neither the future outlier nor its neighbouring missing clock may affect the current view');
+  } finally {monitor?.unmount();platform.restore();}
+});
+
+test('retained transport warning cannot populate live buffers or refresh pulse; normal input recovers', () => {
+  const platform = makePlatform(); let harness;
+  try {
+    harness = makeHookHarness(useEcgWebSocket);
+    const ws = platform.sockets[0]; ws.open(); harness.flush();
+    const before = structuredClone(harness.value.monitorStats);
+    ws.message({ type: 'mqtt_status', mqtt_connected: true, error_code: 'MQTT_RETAINED_IGNORED',
+      error: 'Mensaje MQTT retenido ignorado: no acredita adquisición en directo.' }); harness.flush();
+    assert.match(harness.value.connection.lastMqttError, /retenido ignorado/);
+    assert.equal(harness.value.connection.mqttConnected, true);
+    assert.deepEqual(harness.value.monitorStats, before);
+    assert.equal(harness.value.sampleBufferRef.current.length, 0);
+    assert.equal(harness.value.analyticalIngestionRef.current.observation.getState().retainedPulse, 0);
+    ws.message(batch(rows(10))); harness.flush();
+    assert.equal(harness.value.connection.lastMqttError, null);
+    assert.equal(harness.value.monitorStats.receivedCount, 10);
+  } finally { harness?.unmount(); platform.restore(); }
 });

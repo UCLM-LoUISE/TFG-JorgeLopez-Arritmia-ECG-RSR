@@ -84,8 +84,8 @@ export function EcgToolbar({
           active={showPeakMarkers}
           disabled={referenceProfile || visualFilter}
           icon="peak"
-          label="Marcadores R?"
-          title={visualFilter ? "Marcadores RAW ocultos sobre el derivado" : referenceProfile ? "Estimador ADC no validado para este perfil MLII" : undefined}
+          label="Eventos estimados"
+          title={visualFilter ? "Eventos RAW ocultos: el filtro visual no acredita alineación de máximos" : referenceProfile ? "Estimador ADC no validado para este perfil MLII" : "Eventos e intervalos provisionales del detector; no identifica R anatómica"}
           onClick={onTogglePeakMarkers}
         />
         {showFreezeControl && (

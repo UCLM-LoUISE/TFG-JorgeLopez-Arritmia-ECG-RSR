@@ -27,7 +27,7 @@ async function component(name) {
   const source = result.code.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
     if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
     if (["./AppDialog", "./InferenceTechnicalDetails", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
-    return `from ${JSON.stringify(new URL(`${specifier}.js`, url).href)}`;
+    return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
   });
   return (await import(moduleUrl(`const fixtureFragment="fragment"; const fixtureJsx=(...args)=>globalThis.${KEY}.jsx(...args);\n${source}`)))[name];
 }

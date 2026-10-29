@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { transformSync } from 'rolldown/utils';
+import { resolveEventOverlay, resolveFcSupport } from './eventPresentation.js';
+
+// Independently specified event times. These fixtures test presentation and
+// identity linkage, not the physiological accuracy of a detector.
+function fixture(period = 800, revision = 1) {
+  const peaks = Array.from({ length: 4 }, (_, index) => ({ event_id: `fixture-e${index}`,
+    source_key: 'artificial-only', segment_id: 'one', revision, status: 'algorithm_accepted',
+    finality: 'provisional', fiducial_kind: 'historical_positive_maximum',
+    sample_index: (300 + index * period) / 5, t_event: 300 + index * period,
+    time_ms: 300 + index * period, value: 700 }));
+  const rrIntervals = peaks.slice(1).map((end, index) => ({ interval_id: `fixture-i${index}`,
+    start_event_id: peaks[index].event_id, end_event_id: end.event_id,
+    source_key: end.source_key, segment_id: end.segment_id, revision,
+    start_time_ms: peaks[index].time_ms, end_time_ms: end.time_ms, interval_ms: period,
+    accepted: true, state: 'accepted' }));
+  return { peaks, rrIntervals, revision, quality: { sufficient: true },
+    pulseBpm: 60000 / period, latestIntervalMs: period, instantaneousBpm: 60000 / period,
+    fcSupport: { revision, interval_ids: rrIntervals.map(i => i.interval_id),
+      event_ids: peaks.map(e => e.event_id), start_time_ms: peaks[0].time_ms,
+      end_time_ms: peaks.at(-1).time_ms, mean_rr_ms: period } };
+}
+
+test('event presentation: four exact identities support three 800 ms intervals and 75 lpm', () => {
+  const p = fixture(), original = structuredClone(p);
+  const overlay = resolveEventOverlay(p.peaks, p.rrIntervals, p.revision);
+  assert.equal(overlay.events.length, 4); assert.equal(overlay.intervals.length, 3);
+  assert.ok(overlay.intervals.every(i => i.usable && i.provisional && i.interval_ms === 800));
+  assert.deepEqual(resolveFcSupport(p).interval_ids, ['fixture-i0', 'fixture-i1', 'fixture-i2']);
+  assert.deepEqual(p, original);
+});
+
+test('event presentation: missing, ambiguous, cross-source, cross-segment, stale and false-time links never draw', () => {
+  const p = fixture();
+  for (const patch of [{ start_event_id: 'missing' }, { source_key: 'another' }, { segment_id: 'another' },
+    { revision: 0 }, { start_time_ms: 0 }, { end_time_ms: 1000 }, { interval_ms: 801 },
+    { state: 'invalid_gap', accepted: false }]) {
+    const result = resolveEventOverlay(p.peaks, [{ ...p.rrIntervals[0], ...patch }], 1);
+    assert.equal(result.intervals.length, 0, JSON.stringify(patch));
+  }
+  assert.equal(resolveEventOverlay([...p.peaks, p.peaks[0]], [p.rrIntervals[0]], 1).intervals.length, 0);
+  assert.equal(resolveEventOverlay(p.peaks, p.rrIntervals, 2).events.length, 0);
+  const skipped = { ...p.rrIntervals[0], end_event_id: p.peaks[2].event_id,
+    end_time_ms: p.peaks[2].time_ms, interval_ms: 1600 };
+  assert.equal(resolveEventOverlay(p.peaks, [skipped], 1).intervals.length, 0);
+});
+
+test('event presentation: an out-of-scope interval remains explicit, never FC support', () => {
+  const p = fixture(2300);
+  p.rrIntervals = p.rrIntervals.map(i => ({ ...i, accepted: false, state: 'out_of_scope' }));
+  const overlay = resolveEventOverlay(p.peaks, p.rrIntervals, 1);
+  assert.equal(overlay.intervals.length, 3); assert.ok(overlay.intervals.every(i => !i.usable));
+  assert.equal(resolveFcSupport(p), null);
+});
+
+test('FC support rejects altered identities, nonconsecutive intervals and mismatched arithmetic', () => {
+  for (const patch of [{ mean_rr_ms: 801 }, { event_ids: ['wrong'] }, { interval_ids: ['fixture-i0', 'fixture-i0', 'fixture-i1'] },
+    { start_time_ms: 301 }, { end_time_ms: 2701 }, { revision: 2 }]) {
+    const p = fixture(); p.fcSupport = { ...p.fcSupport, ...patch };
+    assert.equal(resolveFcSupport(p), null, JSON.stringify(patch));
+  }
+  const p = fixture(); p.pulseBpm = 150; assert.equal(resolveFcSupport(p), null);
+});
+
+// Minimal CPU lifecycle/canvas adapter, not browser evidence. It executes the
+// production component bodies. Only the unrelated settings dialog is stubbed.
+const KEY = '__ecgEventPresentationFixture';
+const data = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
+const react = data(['useRef', 'useState', 'useEffect'].map(name =>
+  `export const ${name}=(...args)=>globalThis.${KEY}.${name}(...args);`).join('\n'));
+async function loadComponent(relative) {
+  const url = new URL(relative, import.meta.url);
+  let source = await readFile(url, 'utf8');
+  source = source.replace(/import \{ AppDialog \} from [^;]+;/, 'const AppDialog = () => null;');
+  source = transformSync(url.pathname, source, { lang: 'jsx', jsx: { runtime: 'classic', pragma: 'fixtureJsx', pragmaFrag: 'fixtureFragment' } }).code;
+  source = source.replace(/from\s+(["'])([^"']+)\1/g, (_, quote, specifier) =>
+    `from ${JSON.stringify(specifier === 'react' ? react : new URL(specifier.endsWith('.js') ? specifier : `${specifier}.js`, url).href)}`);
+  return import(data(`const fixtureFragment='fragment'; const fixtureJsx=(...args)=>globalThis.${KEY}.jsx(...args);\n${source}`));
+}
+const { EcgMonitor } = await loadComponent('../components/EcgMonitor.jsx');
+const { StatusPanel } = await loadComponent('../components/StatusPanel.jsx');
+
+function environment() {
+  const descriptors = new Map(); let next = 1; const frames = new Map();
+  const set = (key, value) => { descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value }); };
+  set(KEY, null);
+  set('window', { devicePixelRatio: 1, requestAnimationFrame(callback) { const id = next++; frames.set(id, callback); return id; },
+    cancelAnimationFrame(id) { frames.delete(id); }, addEventListener() {}, removeEventListener() {},
+    getComputedStyle: () => ({ getPropertyValue: () => '' }) });
+  set('ResizeObserver', class { observe() {} disconnect() {} });
+  return { frame() { const current = [...frames.values()]; frames.clear(); current.forEach(cb => cb(0)); },
+    restore() { for (const [key, descriptor] of descriptors) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } } };
+}
+function harness(Component, initial, canvas = null) {
+  let props = initial, cursor = 0, dirty = false, effects = []; const slots = [];
+  const instance = {
+    useRef(value) { const i = cursor++; return slots[i] ||= { current: value }; },
+    useState(value) { const i = cursor++; if (!slots[i]) slots[i] = { value };
+      return [slots[i].value, next => { const value = typeof next === 'function' ? next(slots[i].value) : next;
+        if (value !== slots[i].value) { slots[i].value = value; dirty = true; } }]; },
+    useEffect(effect, deps) { const i = cursor++, previous = slots[i];
+      if (!previous || deps.some((dep, index) => dep !== previous.deps[index])) {
+        slots[i] = { deps, cleanup: previous?.cleanup }; effects.push(() => { slots[i].cleanup?.(); slots[i].cleanup = effect(); });
+      } },
+    jsx(type, attributes, ...children) { if (type === 'canvas') attributes.ref.current = canvas; return { type, attributes, children }; },
+    render(next = {}) { props = { ...props, ...next }; let guard = 0;
+      do { assert.ok(guard++ < 20); cursor = 0; dirty = false; effects = []; globalThis[KEY] = instance;
+        instance.value = Component(props); effects.forEach(effect => effect()); } while (dirty);
+      return instance.value; },
+    unmount() { slots.forEach(slot => slot?.cleanup?.()); }
+  };
+  instance.render(); return instance;
+}
+function canvasFixture() {
+  const calls = [];
+  const context = new Proxy({}, { get(target, key) { return target[key] ||= (...args) => { calls.push([key, ...args]); }; } });
+  return { calls, width: 0, height: 0, style: {}, parentElement: { clientWidth: 900, clientHeight: 380 }, getContext: () => context };
+}
+const textOf = node => node === null || node === undefined || typeof node === 'boolean' ? '' : Array.isArray(node)
+  ? node.map(textOf).join(' ') : typeof node === 'object' ? textOf(node.children) : String(node);
+const nodesOf = (node, predicate) => !node || typeof node !== 'object' ? [] : Array.isArray(node)
+  ? node.flatMap(child => nodesOf(child, predicate)) : [...(predicate(node) ? [node] : []), ...nodesOf(node.children, predicate)];
+
+test('production canvas draws 800 ms brackets at the exact linked event times', () => {
+  const env = environment(), p = fixture(), canvas = canvasFixture(); let ui;
+  const samples = Array.from({ length: 601 }, (_, i) => ({ time_ms: i * 5, sample_index: i, value: 500 }));
+  try {
+    ui = harness(EcgMonitor, { sampleBufferRef: { current: samples }, sampleCount: samples.length, lastSample: samples.at(-1),
+      dataSourceMode: 'replay', scaleMode: 'full', showGrid: false, windowSeconds: 5,
+      peaks: p.peaks, intervals: p.rrIntervals, eventRevision: 1 }, canvas);
+    env.frame();
+    const durations = canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '800 ms');
+    assert.equal(durations.length, 3);
+    const expectedMidpoint = 56 + ((300 + 1100) / 2 - (3000 - 5000)) / 5000 * 824;
+    assert.equal(durations[0][2], expectedMidpoint);
+    assert.ok(canvas.calls.some(call => call[0] === 'fillText' && call[1] === 'E1'));
+    assert.match(textOf(ui.value), /provisionales/);
+    canvas.calls.length = 0;
+    ui.render({ intervals: [{ ...p.rrIntervals[0], start_event_id: 'absent' }] }); env.frame();
+    assert.equal(canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '800 ms').length, 0);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+test('production frozen canvas retains historical intervals while new event snapshots arrive', () => {
+  const env = environment(), p = fixture(), canvas = canvasFixture(); let ui;
+  const ref = { current: Array.from({ length: 601 }, (_, i) => ({ time_ms: i * 5, sample_index: i, value: 500 })) };
+  try {
+    ui = harness(EcgMonitor, { sampleBufferRef: ref, sampleCount: 601, lastSample: ref.current.at(-1), dataSourceMode: 'live',
+      visualizationPaused: true, scaleMode: 'full', showGrid: false, windowSeconds: 5,
+      peaks: p.peaks, intervals: p.rrIntervals, eventRevision: 1 }, canvas);
+    env.frame(); canvas.calls.length = 0;
+    const newer = fixture(600, 2);
+    ui.render({ peaks: newer.peaks, intervals: newer.rrIntervals, eventRevision: 2 }); env.frame();
+    assert.equal(canvas.calls.length, 0);
+    ui.render({ colorMode: 'light' }); env.frame();
+    assert.equal(canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '800 ms').length, 3);
+    assert.equal(canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '600 ms').length, 0);
+    assert.match(textOf(ui.value), /históricos/);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+test('production canvas labels out-of-scope brackets and hides all overlays when disabled', () => {
+  const env = environment(), p = fixture(2300), canvas = canvasFixture(); let ui;
+  const samples = Array.from({ length: 1601 }, (_, i) => ({ time_ms: i * 5, sample_index: i, value: 500 }));
+  p.rrIntervals = p.rrIntervals.map(interval => ({ ...interval, accepted: false, state: 'out_of_scope' }));
+  const original = structuredClone(p);
+  try {
+    ui = harness(EcgMonitor, { sampleBufferRef: { current: samples }, sampleCount: samples.length, lastSample: samples.at(-1),
+      dataSourceMode: 'replay', scaleMode: 'full', showGrid: false, windowSeconds: 8,
+      peaks: p.peaks, intervals: p.rrIntervals, eventRevision: 1 }, canvas);
+    env.frame();
+    assert.equal(canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '2300 ms · fuera de alcance').length, 3);
+    assert.ok(canvas.calls.some(call => call[0] === 'setLineDash' && JSON.stringify(call[1]) === '[4,4]'));
+    canvas.calls.length = 0; ui.render({ showPeakMarkers: false }); env.frame();
+    assert.equal(canvas.calls.filter(call => call[0] === 'fillText' && /^(E\d+|2300 ms)/.test(call[1])).length, 0);
+    assert.deepEqual(p, original);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+test('production card exposes the exact IDs used by 75 lpm and distinguishes instantaneous FC', () => {
+  const env = environment(); let ui;
+  try {
+    const p = fixture();
+    ui = harness(StatusPanel, { pulseEstimate: p, connection: { websocketConnected: true, mqttConnected: true },
+      monitorStats: { lastReceivedAt: '2026-10-28T12:00:00Z' }, now: Date.parse('2026-10-28T12:00:00Z'),
+      lastSample: { value: 500, time_source: 'recorded' } });
+    const linked = nodesOf(ui.value, node => node.attributes?.['data-interval-id']);
+    assert.deepEqual(linked.map(node => node.attributes['data-interval-id']), p.fcSupport.interval_ids);
+    assert.deepEqual(linked.map(node => node.attributes['data-start-event-id']), p.peaks.slice(0, 3).map(e => e.event_id));
+    assert.match(textOf(ui.value), /FC instantánea correspondiente:.*75/);
+    assert.match(textOf(ui.value), /R no identificada/);
+    ui.render({ pulseEstimate: { ...p, pulseBpm: null, fcSupport: null, latestIntervalMs: 800, instantaneousBpm: 75 } });
+    assert.match(textOf(ui.value), /Aún no hay tres intervalos/);
+    assert.match(textOf(ui.value), /Último intervalo:.*800/);
+    assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 0);
+    ui.render({ pulseEstimate: { ...p, pulseBpm: null, latestIntervalMs: null, instantaneousBpm: null,
+      fcSupport: null, availability: { state: 'no_recent_event', reason: 'Último evento no reciente' } } });
+    assert.match(textOf(ui.value), /Último evento no reciente/);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+test('production card hides stale/current disconnected evidence but labels Replay as historical', () => {
+  const env = environment(); let ui;
+  try {
+    const props = { pulseEstimate: fixture(), connection: { websocketConnected: true, mqttConnected: true },
+      monitorStats: { lastReceivedAt: '2026-10-28T12:00:00Z' }, now: Date.parse('2026-10-28T12:01:00Z'),
+      lastSample: { value: 500, time_source: 'recorded' } };
+    ui = harness(StatusPanel, props);
+    assert.match(textOf(ui.value), /Lectura no reciente/);
+    assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 0);
+    ui.render({ dataSourceMode: 'replay', replayState: { status: 'paused' } });
+    assert.match(textOf(ui.value), /Reproducción pausada/);
+    assert.match(textOf(ui.value), /Histórico de la captura/);
+    assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 3);
+  } finally { ui?.unmount(); env.restore(); }
+});
