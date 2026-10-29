@@ -17,15 +17,15 @@ El proyecto se encuentra en desarrollo activo y combina investigación, ingenier
 
 Todo el sistema se mantiene como prototipo experimental y no tiene finalidad diagnóstica.
 
-**Actualización tras la tutoría del 6 de octubre de 2026:** las [decisiones técnicas vigentes](docs/architecture/decisiones_post_tutoria_2026-10-06.md) y la [propuesta revisada de Sprint 08](docs/sprint/planSprint08_post_tutoria.md) preparan el trabajo pendiente conservando las evidencias de Sprint 07. Estas funcionalidades todavía requieren implementación o validación:
+**Estado documentado al 29/10/2026:** el [cierre técnico de Sprint 10](docs/sprint/cierreSprint10.md), su [inventario para C7](docs/sprint/inventarioSprint10_C7.md) y el [estado de IA](docs/ml/estado_ia_ritmos_2026-10-29.md) reúnen resultados, integración y deudas. El cierre se prepara con alcance parcial para aceptación del autor. Las [decisiones de tutoría del 06/10](docs/architecture/decisiones_post_tutoria_2026-10-06.md) se conservan como autoridad histórica; no se atribuyen acuerdos posteriores al tutor.
 
 | Área | Estado actual | Dirección confirmada y pendiente |
 |---|---|---|
-| Ritmos e IA | Protocolo inicial N/AFIB y asignación por grupos; ventanas/modelos pendientes | AFIB prioritaria; estudiar como máximo 1–2 ritmos adicionales solo con desarrollo; seleccionar 1–2 métodos publicados frente a la propuesta propia |
-| Fuentes principales de Replay | Replay de capturas/CSV | Capturas propias y registros reales anotados MIT-BIH, conservando la diferencia entre predicción experimental y comparación con referencia |
-| ECG sintético | Fixtures de pruebas, sin generador de ECG del proyecto seleccionado | Generación requerida como recurso controlado de desarrollo; entrenamiento/augmentación/pruebas según se justifique, Replay opcional |
-| Procesamiento y FC | RAW conservado y estimación experimental de pulso | Filtro visual ON/OFF obligatorio, independiente de la receta del predictor; cinco zonas visuales y consignas extremas de FC |
-| Predicción temporal | Contrato e intervalos de anotación especificados | Estudiar inicio, final, duración y clase estimada de episodios, manteniendo referencia y predicción separadas |
+| Ritmos e IA | Ventanas de desarrollo N/AFIB y comparación de modelos ejecutadas; seeds y controles FCN completos | Generalización limitada; D02 pendiente, #139 FREEZE_BLOCKED y #122 NOT_PERFORMED/BLOCKED; test reservado |
+| Fuentes principales de Replay | Capturas/CSV y biblioteca MIT-BIH; consumidor y servicio integrados | C142 verificó 4/4 parejas offline/web con 8/8 operaciones, conservando AFIB→N; nueva inferencia entrenada requiere GO |
+| ECG sintético | McSharry técnico reducido elegido en #106; fixtures identificados | Implementación/validación #144 no acreditadas; no augmentación ni AFIB clínica implícitas |
+| Procesamiento y FC | RAW/filtro visual separados, eventos e intervalos trazables, colores contextuales de reposo | R anatómica y exactitud de FC no acreditadas; candidato causal NOT_PROMOTED; zonas deportivas/FCmáx/FN pendientes |
+| Predicción temporal | Ventanas e historial de resultados implementados; procedimiento de episodios diseñado | Detector/evaluación de inicio, final y duración de episodios NOT_IMPLEMENTED/NOT_PERFORMED |
 
 HF significa High Frequency y LF Low Frequency en las consignas de frecuencia cardíaca: `HF > 200 lpm` y `LF < 25 lpm`. Son distintas de las cinco zonas visuales orientativas 50–60 %, 60–70 %, 70–80 %, 80–90 % y 90–100 % de una FC máxima de referencia cuya obtención sigue pendiente de justificación. No designan bandas espectrales. `FN` sigue pendiente de aclaración.
 
@@ -374,7 +374,7 @@ ml/data/splits/mitbih_kaggle/
 
 Todos los modelos clásicos evaluados dentro de esta línea de clasificación de latidos deben reutilizar estos índices y no deben crear nuevas divisiones ni utilizar el conjunto de test para seleccionar modelos, transformaciones o hiperparámetros. El conjunto `mitbih_test.csv` queda reservado para la evaluación final de las configuraciones seleccionadas.
 
-Los modelos temporales y basados en Transformers se estudiarán sobre registros ECG continuos de la MIT-BIH Arrhythmia Database original. Esta línea dispone del [protocolo #92](docs/ml/issue_92_protocolo_ritmos_ecg.md) y de una asignación persistida por grupos, independiente del particionado de latidos. El dataset definitivo de ventanas y la comparación de modelos permanecen pendientes.
+Los modelos temporales y basados en Transformers se estudiaron sobre MIT-BIH original, con [protocolo #92](docs/ml/issue_92_protocolo_ritmos_ecg.md), partición por grupos independiente de latidos y [dataset de desarrollo #103](docs/ml/issue_103_dataset_desarrollo_ritmos.md). La [síntesis de IA](docs/ml/estado_ia_ritmos_2026-10-29.md) conserva resultados, fallos y límites de la comparación; no constituye evaluación final de test.
 
 El #85 completó la selección en 07 y la evaluación final en 08: LightGBM obtuvo macro-F1 0,921320 y balanced accuracy 0,902811 sobre latidos segmentados. Con los artefactos locales existentes, la reejecución verifica y muestra la decisión congelada sin repetir la selección ni abrir de nuevo el test. Las limitaciones y evidencias están en [el informe del #85](docs/ml/issue_85_modelos_clasicos_ecg.md).
 
@@ -390,9 +390,9 @@ Tras la tutoría, el binario es el punto de partida, no un alcance definitivamen
 
 La [auditoría del #86](docs/ml/issue_86_auditoria_mitbih_original.md) cubrió el corpus completo: 48 registros, 47 grupos y 15 etiquetas de ritmo. Esa exploración precedió a la asignación, por lo que el test no fue completamente desconocido desde el inicio. Desde la asignación permanece reservado y no se utiliza para elegir ventanas, preparación, características, arquitecturas, hiperparámetros o modelos.
 
-La fuente canónica está en `ml/data/raw/mitbih_original/1.0.0/`. El dataset definitivo de ventanas todavía no está materializado. Sprint 08 comenzará por train/validation, reutilizando la asignación existente. Las ventanas de 5 y 10 segundos son las alternativas principales y se compararán sobre instantes y población comunes de desarrollo. Treinta segundos queda como análisis secundario. La referencia usa ventanas puras y sin solapamiento, con origen de rejilla en la muestra 0. Solo train podrá estudiar stride L/2 después de fijar duración y preparación.
+La fuente canónica está en `ml/data/raw/mitbih_original/1.0.0/`. [#103](docs/ml/issue_103_dataset_desarrollo_ritmos.md) construyó train/validation y seleccionó 10 s mediante la regla predeclarada: 4.165 ventanas train y 1.154 validation, completas y puras, sin solapamiento y con rejilla desde la muestra 0. La comparación histórica de duración no se reabre ni se regenera la partición.
 
-El [Issue #95](docs/ml/issue_95_candidatos_entorno_ritmos.md) preparó siete candidatos principales: Random Forest, SVM RBF, LightGBM, FCN/1D-CNN, BiLSTM, TCN y TST-Zerveas. Dummy es el control y PatchTST-clasificación queda como opción acotada. Las características G2 permiten iniciar las referencias sin QRS. El bloque G1/RR exige validar XQRS en desarrollo antes de incorporarlo. Esta matriz no sustituye la selección pendiente de 1–2 métodos publicados apropiados y reproducibles para compararlos con la propuesta propia bajo condiciones comunes. Su incorporación deberá reflejarse en el presupuesto de ensayos, sin ampliarlo automáticamente. La planificación revisada propone la comparación completa DL/Transformers para Sprint 09 y no reutiliza la selección ni el test del experimento de latidos #85.
+Los candidatos de [#95](docs/ml/issue_95_candidatos_entorno_ritmos.md) y la adaptación publicada de [#105](docs/ml/issue_105_metodos_publicados_comparacion_propia.md) dieron lugar a Dummy/RF-G2, SVM, LightGBM, FCN, BiLSTM, TCN, TST y Andreotti. BiLSTM conserva FAILED con métricas/recarga y costes ausentes; Andreotti, INTERRUPTED con resultado parcial; TCN/TST y el escenario FCN completaron sus ejecuciones. El gate QRS de #121 falló y G1/#122 siguen suspendidos. La suficiencia de la aportación propia permanece pendiente de decisión académica D02; la integración técnica no la resuelve.
 
 ## Firmware del dispositivo ECG
 
@@ -485,9 +485,9 @@ El frontend ofrece dos modos principales de trabajo:
 * `Directo`, para visualizar la adquisición real de una persona conectada al `ecg-device`, recibida en tiempo real desde el backend.
 * `Replay CSV`, para reproducir capturas locales o sesiones ya guardadas.
 
-La ampliación pendiente de Replay tiene dos fuentes principales: capturas reales propias y registros reales anotados de MIT-BIH. En MIT-BIH se comparará predicción con anotación; en capturas sin referencia independiente, la salida será experimental. Reproducir ECG sintético podrá estudiarse como opción adicional. El filtro visual permitirá `OFF → RAW` y `ON → FILTERED`, conservando siempre el original; el botón no cambiará la receta científica de entrada del modelo. El filtro concreto y sus parámetros deben justificarse experimentalmente.
+Replay ya integra capturas propias y biblioteca MIT-BIH, con anotación de referencia separada de las entradas del predictor. A0/ADC mantiene el dictamen de incompatibilidad con FCN MLII/mV/360 Hz. El filtro implementado conserva `OFF → RAW` y `ON → derivado visual`, sin cambiar la receta científica ni acreditar precisión diagnóstica. Los eventos provisionales, intervalos y soporte de la FC se describen en el [informe de Directo](docs/architecture/ecg_directo_fidelidad_visual.md).
 
-La interfaz también incorpora un panel de telemetría, una rejilla tipo ECG en `canvas`, una ventana temporal deslizante, un sistema de guardado local de capturas y una primera lógica experimental para estimar picos compatibles con complejos R, intervalos R-R y pulso aproximado.
+La interfaz también incorpora un panel de telemetría, una rejilla tipo ECG en `canvas`, una ventana temporal deslizante y guardado local de capturas. El estimador muestra eventos provisionales, intervalos entre ellos y FC con soporte trazable; no se acredita identificación anatómica de ondas R ni exactitud fisiológica de la frecuencia.
 
 Todo este bloque se mantiene explícitamente como funcionalidad experimental y no diagnóstica.
 
@@ -795,4 +795,12 @@ Las validaciones globales, resultados, limitaciones, estado conocido del backlog
 
 El Sprint 7 está completado y las issues #92–#97 están cerradas. Se han fijado el protocolo inicial de ritmos y la asignación por grupos, caracterizado `session_016` y `session_017`, especificado el contrato común de señal e inferencia, acotado los candidatos y verificado los entornos separados `.venv` y `.venv-ritmos`. El Capítulo 4 de la memoria local quedó completo para el estado documentado al cierre de Sprint 07; su adaptación a las nuevas decisiones se hará posteriormente con evidencia técnica.
 
-El [cierre del Sprint 07](docs/sprint/cierreSprint07.md) recoge las evidencias y límites. El contrato #94 es una especificación, no un pipeline implementado. El dataset definitivo, los filtros, la mejora de adquisición y la comparación de ritmos no se dan por terminados. La [propuesta de Sprint 08 tras la tutoría](docs/sprint/planSprint08_post_tutoria.md) organiza la auditoría de alcance y la construcción de train/validation antes de entrenar. El entrenamiento comparativo depende de comprobar cobertura, entradas y preparación común, manteniendo #85 congelado y el test de ritmos reservado.
+El [cierre del Sprint 07](docs/sprint/cierreSprint07.md) recoge el estado histórico: contrato #94 como especificación y desarrollo todavía pendiente. Esa descripción corresponde a aquel corte; las entregas posteriores se registran por separado.
+
+### Sprints 8 y 9
+
+Los [cierres de Sprint 08](docs/sprint/cierreSprint08.md) y [Sprint 09](docs/sprint/cierreSprint09.md) documentan construcción/selección de ventanas, referencias, infraestructura experimental, estudio negativo QRS, FCN inicial y adaptador MIT-BIH. Sus pendientes se interpretan en su fecha, sin reescribir las evidencias ni dar por ejecutado RF-G1G2.
+
+### Sprint 10 y continuación hasta el 29/10
+
+El [cierre técnico de Sprint 10](docs/sprint/cierreSprint10.md) y el [inventario C7](docs/sprint/inventarioSprint10_C7.md) consolidan campañas, costes, pruebas, integración y deudas con alcance parcial. El periodo nominal fue 20–25/10; la integración web y correcciones posteriores del 26–29 se identifican expresamente. La base local incluye merges #152/#141, #153/#142, #154/#143 y #155/Directo-documentación. Esto no certifica cierre administrativo de issues o milestone ni aprobación académica de las cuestiones pendientes. Horas humanas reales: NO_REPORTADAS.
