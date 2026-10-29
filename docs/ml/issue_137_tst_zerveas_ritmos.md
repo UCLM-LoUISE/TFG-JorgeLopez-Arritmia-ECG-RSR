@@ -1,5 +1,11 @@
 # Issue #137 — Receta, evaluación y consolidación científica TST-Zerveas
 
+## Lectura de continuidad — 29/10/2026
+
+Se mantiene la aceptación expresa del autor de **§17**, fundada en el protocolo y las evidencias, con el screening **COMPLETED**, 23 épocas y checkpoint 15. La sensibilidad AFIB es 20/135 (14,81 %), con cero detecciones en las nueve ventanas de 217 y puntuaciones saturadas documentadas. TST no es la campaña que quedó interrumpida; ese estado pertenece a Andreotti #138. El smoke artificial previo #126 no se confunde con el fit real de #137.
+
+[#139](issue_139_finalistas_estabilidad_freeze.md) incorporó este resultado a la comparación posterior, sin elegir TST para la integración. [El estado de IA del 29/10](estado_ia_ritmos_2026-10-29.md) conserva esa distinción, el resultado adverso y D02 pendiente. No se cambia la selección histórica ni se autoriza otro fit; las referencias de publicación pendiente inferiores se leen en su fecha, sin una nueva certificación remota.
+
 Fecha: **23/10/2026**. S10-03, Sprint 10 del 20 al 25/10/2026.
 
 **Estado vigente tras la campaña y la consolidación local de Fase C — 23/10/2026.**

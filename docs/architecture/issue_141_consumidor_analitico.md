@@ -1,5 +1,7 @@
 # Issue #141 — Consumidor analítico independiente de la visualización
 
+> **Continuidad documental — 29/10/2026.** La aceptación técnica de §16 se conserva. La historia Git local contiene su integración mediante PR #152, commit `bab68e1e1e11916d42d3d40f8aa97e5e9bfdb710`, ancestro de `develop` local. Por tanto, «integración pendiente» en el cuerpo inferior describe el corte del 26/10, no el estado local actual. No se ha consultado el estado remoto de la issue ni se certifica su cierre administrativo. La doble scrollbar se corrigió posteriormente; la evidencia de esa corrección y la evolución de FC/eventos están en [el estado de plataforma del 29/10](estado_plataforma_ecg_2026-10-29.md). #142 aportó la integración de inferencia, sin convertir al consumidor #141 en un detector R ni habilitar FCN sobre ADC. El cuerpo y sus pruebas históricas se conservan; no se reejecutan ahora.
+
 **Fecha:** 25/10/2026. **Sprint:** 10. **Código local:** S10-07.
 **Rama:** `feat/issue-141-consumidor-analitico`.
 **Base local de develop:** `ef9762e1963c2c5634da432e8da8cd34b6d53829`.

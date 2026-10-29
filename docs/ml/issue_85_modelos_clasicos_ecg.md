@@ -1,5 +1,11 @@
 # Issue #85 · Modelos clásicos de latidos ECG
 
+## Lectura de continuidad — 29/10/2026
+
+El experimento de latidos de #85 permanece **completado y congelado**. No se reabre su selección, evaluación final ni acceso a datos para mejorar las métricas de ritmos. Las clases N/S/V/F/Q, los latidos segmentados y las condiciones de este estudio son distintas del problema N/AFIB sobre ECG continuo. Véase [el estado científico de ritmos del 29/10](estado_ia_ritmos_2026-10-29.md) para sus resultados posteriores y decisiones pendientes.
+
+La frase inferior «listo para revisión/cierre, sin commit ni push» es el estado del checkpoint original, no una afirmación actual de ausencia de integración. Esta actualización documental no consulta ni certifica el cierre remoto de #85 y conserva íntegros sus resultados y advertencias históricos.
+
 Estado: **experimento completado y verificado; listo para revisión/cierre de #85, sin commit ni push**.
 
 El entregable principal es [07 · selección reproducible](../../ml/notebooks/07_seleccion_modelos_clasicos_ecg_v2.ipynb), seguido de [08 · evaluación final](../../ml/notebooks/08_evaluacion_final_modelo_clasico_ecg_v2.ipynb). Este informe recoge sus resultados; los notebooks históricos 01–06 permanecen intactos.

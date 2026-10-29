@@ -1,5 +1,11 @@
 # Issue #120 — Preregistro y evaluación reproducible
 
+## Lectura de continuidad — 29/10/2026
+
+La infraestructura de preregistro, evaluación, intentos y costes aquí documentada fue utilizada por las campañas posteriores. [#139 §15](issue_139_finalistas_estabilidad_freeze.md) conserva el checkpoint de 66 eventos, cero activos y 17/36 fits consumidos; son cifras históricas identificadas, no un permiso ni un sondeo operativo nuevo. La campaña informática C142 tiene su contabilidad independiente de ocho operaciones consumidas y no se reinicia al publicar la web. [Estado integrado y límites](estado_ia_ritmos_2026-10-29.md).
+
+No se repiten en esta actualización tests o experimentos ni se reserva, reconcilia o modifica el ledger. Las métricas y las pruebas inferiores mantienen la procedencia y fecha originales; los estados «local/sin commit» describen aquella entrega. D02 y el freeze científico global siguen pendientes y test permanece reservado.
+
 **Fecha:** 14 de octubre de 2026, Europe/Madrid. **Estado:** `IMPLEMENTED_AND_TESTED_LOCAL`, pendiente de revisión del diff. **Base:** `develop`, `0ad065a9f85d28bf1ca0c20deee86b09ca52ffb5`. **Rama local:** `feat/issue-120-rhythm-evaluation-preregistration`. Sin commit, stage ni acciones remotas en esta intervención.
 
 **Contexto temporal:** las referencias a la ausencia de stage, commit y acciones remotas describen el checkpoint de implementación y auditoría. La entrega posterior autorizada se registra en Git y, si se publica, en la PR, sin alterar este historial ni anticipar su integración o cierre.

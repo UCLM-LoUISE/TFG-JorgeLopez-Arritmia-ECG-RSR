@@ -1,5 +1,11 @@
 # Protocolo experimental reproducible para la clasificación de latidos ECG
 
+## Lectura de continuidad — 29/10/2026
+
+El alcance de este protocolo sigue limitado a **latidos segmentados N/S/V/F/Q**, cuya ejecución posterior quedó congelada en [#85](issue_85_modelos_clasicos_ecg.md). Las menciones inferiores a la «futura línea de ritmos» describen la cronología de su redacción: esa línea ya cuenta con [#92](issue_92_protocolo_ritmos_ecg.md), ventanas de desarrollo, cribados, controles FCN e integración offline/web. Su situación y pendientes científicos figuran en [estado_ia_ritmos_2026-10-29.md](estado_ia_ritmos_2026-10-29.md).
+
+No se modifica mediante esta adenda ninguna regla experimental, partición, resultado o permiso de test de la línea de latidos. El texto original permanece íntegro a continuación y no se reutiliza como autorización para nuevos experimentos de ritmos.
+
 **Trabajo Fin de Grado:** Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva.  
 **Autor del TFG:** Jorge López Gómez.  
 **Documento:** Protocolo experimental reproducible para la línea de clasificación de latidos ECG.  

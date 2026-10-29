@@ -1,5 +1,11 @@
 # Issue #123 — FCN inicial para N/AFIB
 
+## Lectura de continuidad — 29/10/2026
+
+El screening original sigue **COMPLETED**, con checkpoint de época 14, macro-F1 validation 0,6959315970858962 y 66/135 AFIB detectadas, ninguna de las nueve de 217. [#139 §§16–21](issue_139_finalistas_estabilidad_freeze.md) añadió las dos seeds y los cinco controles, y eligió este artefacto original para integración experimental con **NO_REFIT_THIS_VERSION**. Esas ejecuciones posteriores no se atribuyen a #123 ni permiten sustituir retrospectivamente su checkpoint por el de la seed más favorable.
+
+[#142 §§22–23](../architecture/issue_142_inferencia_replay_dos_fuentes.md) acreditó cuatro parejas offline/web equivalentes y ocho consumos, conservando las cuatro salidas N y el error AFIB→N de 203/10–20 s. Es evidencia informática, no eficacia clínica ni aprobación del freeze global. El [estado científico del 29/10](estado_ia_ritmos_2026-10-29.md) identifica los pendientes. Se mantiene íntegro el informe original, sin cargar pesos, inferir, entrenar o abrir test.
+
 ## Estado y alcance
 
 **Fecha:** 15/10/2026. **Estado técnico:** `ISSUE123_COMPLETED_LOCAL`.

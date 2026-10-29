@@ -1,5 +1,7 @@
 # Biblioteca MIT-BIH y demostración FCN local
 
+> **Continuidad documental — 29/10/2026.** La entrega de §11 forma parte del merge local de #143/PR #154, `1b766aa01758b7a3685e2f912016f37d31e6d076`. Se conserva la política de lectura de 36 registros de desarrollo y la separación de referencia/predicción; test y excluidos permanecen protegidos. La decisión vigente del autor es **diferir nuevas inferencias**: `DEFERRED / NOT_PERFORMED; BLOCKED_WITHOUT_GO`. Los 60 forwards son un tope del mecanismo preparado, no un permiso concedido ni una campaña realizada; seleccionar FCN en la UI tampoco concede GO. No se modifica ni repite C142, terminada con 4/4 equivalencias, 8/8 consumos y el falso negativo documentado. El cuerpo inferior conserva sus cortes y pruebas; sus propuestas antiguas de ejecución no se reactivan. [Estado y pendientes de plataforma](estado_plataforma_ecg_2026-10-29.md). No se afirma consulta remota, cierre de issue ni nueva comprobación visual completa.
+
 Fecha: 28/10/2026. **Entrega preparada para PR de #143, pendiente de revisión visual y aceptación final (§11).** El autor difiere nuevas inferencias reales; esa comprobación deja de ser condición de cierre. FCN permanece bloqueada sin GO. No se ha ejecutado FCN en esta intervención.
 
 ## 1. Procedencia y diagnóstico
