@@ -1,5 +1,11 @@
 # Issue #127 — SVM RBF y LightGBM sobre G2: preparación de Fase A
 
+## Lectura de continuidad — 29/10/2026
+
+El estado de Fase A que aparece debajo es histórico. El resultado científico posterior está en **§16: B1 completada**, con dos smokes y dos fits sin reintentos. SVM detectó 5/135 AFIB y LightGBM 0/135; sus macro-F1 fueron 0,4434343185 y 0,4689369535. La aceptación de una entrega reproducible no convierte esas cifras en un clasificador adecuado ni habilita nuevos ajustes.
+
+La comparación posterior con las otras familias, los controles FCN y la consulta académica pendiente figuran en [estado_ia_ritmos_2026-10-29.md](estado_ia_ritmos_2026-10-29.md). Se conservan literalmente las fases y evidencias inferiores, incluidos sus estados DRAFT/NOT_PERFORMED anteriores a B1. No se ejecutan modelos, se renuevan autorizaciones ni se verifica el estado remoto de la issue.
+
 **Fecha:** 16/10/2026. **Rama:** `feat/issue-127-svm-rbf-lightgbm-g2`. **Base esperada:** `develop`, `9ce2423`, integración de #126 mediante PR #133.
 
 **Estado vigente al 17/10/2026:** `ISSUE127_PHASE_A_ACCEPTED_READY_FOR_B_DECISION`. Aceptación técnica de la ingeniería de Fase A, según la revisión de §14. Configuraciones y manifiesto continúan `DRAFT`, con `sealed=false`; `B_AUTHORIZED=NO`. No se autoriza reservar, entrenar o medir con señales reales y #127 no está terminada.

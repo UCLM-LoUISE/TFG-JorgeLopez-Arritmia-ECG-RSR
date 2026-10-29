@@ -1,5 +1,11 @@
 # #121 — XQRS y viabilidad del bloque RR automático
 
+## Lectura de continuidad — 29/10/2026
+
+El dictamen científico sigue siendo **investigación completada, gate de calidad FAIL y G1 suspendido**. La aceptación posterior del diferimiento de RF-G1G2 en [#139 §20](issue_139_finalistas_estabilidad_freeze.md) no transforma este resultado ni responde a la pregunta sobre valor incremental de RR. D02 permanece pendiente de resolución académica, como se documenta en [#142 §20.2](../architecture/issue_142_inferencia_replay_dos_fuentes.md) y en [el estado de IA del 29/10](estado_ia_ritmos_2026-10-29.md).
+
+Los eventos provisionales y la FC de la web sobre A0 pertenecen a otro dominio y no sustituyen esta evaluación MIT-BIH. Un F1 QRS agregado alto no acredita calidad suficiente de R-R en todos los estratos ni clasificación AFIB. Se conserva el cuerpo histórico completo; no se ejecuta XQRS, otro detector, un nuevo matching ni un experimento G1.
+
 **15 de octubre de 2026. Ejecución `COMPLETED`. Integridad PASS. Gate científico FAIL por calidad. Investigación local completada con resultado negativo. G1/#122 suspendidos.**
 
 La corrección autorizada se ejecutó una sola vez con la implementación compacta

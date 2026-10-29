@@ -12,7 +12,7 @@ function page(q, r = record(q.record_id)) {
     expires_at:r.expires_at,end_of_page:true,end_of_scope:end===r.scope.end_tick,end_of_source:end===650000,
     signal:{identity:{source_type:'annotated_reference',source_id:source,record_id:r.record_id,group_id:r.group_id},signal_epoch_id:source+'/epoch/0',split:r.split,
       channel:{...r.channels[channel],lead:r.channels[channel].name,channel_id:r.channels[channel].name},nominal_sampling_rate_hz:360,
-      representation:'raw',timebase:{clock_id:source+'/clock/source-index',ticks_per_second:360,uniform_period_ticks:1,grid_origin_tick:0},
+      representation:'raw',timebase:{clock_id:source+'/clock/source-index',timestamp_origin:'uniform_source_reconstructed',ticks_per_second:360,uniform_period_ticks:1,grid_origin_tick:0},
       samples:{values:Array.from({length:count},(_,i)=>(start+i)%17/200),time_ticks:Array.from({length:count},(_,i)=>start+i),source_indices:Array.from({length:count},(_,i)=>start+i)}},
     annotations:q.annotations?[{start_tick:start,end_tick:end,label:'(N'}]:null };
 }

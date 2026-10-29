@@ -1,5 +1,11 @@
 # Issue #138 · Adaptación ResNet de Andreotti para ritmos N/AFIB
 
+## Lectura de continuidad — 29/10/2026
+
+Se conserva la aceptación de la tarea por la vía original de **fallo documentado (§19)**. El screening continúa **INTERRUPTED / KeyboardInterrupt**, con 14 épocas persistidas y checkpoint parcial 11; su macro-F1 0,8133592107 no acredita finalización normal, recarga final o costes integrales. No existe evidencia para afirmar cómo habría terminado ni para atribuir la interrupción a OOM u otra causa específica. Aceptar la tarea no convierte el intento en COMPLETED.
+
+La comparación de [#139](issue_139_finalistas_estabilidad_freeze.md) mantuvo estas carencias al aplicar elegibilidad. [El estado de IA del 29/10](estado_ia_ritmos_2026-10-29.md) prepara la discusión con Roberto sobre si hace falta resolver esa ejecución incompleta; no concede una continuación, un retry ni un nuevo presupuesto. El cuerpo inferior y sus resultados se preservan; no se entrenan modelos ni se certifica el estado remoto de PR #148.
+
 **Estado vigente — 22/10/2026. DoD original aceptada mediante fallo documentado; véase §19.** La aceptación es expresa del autor, aportada en su instrucción y atribuida a la conversación de PR #148; su presencia remota no se ha verificado independientemente. Ingeniería **PASS**, con 196 pruebas históricas PASS, no repetidas aquí. B1 **COMPLETED** y B2 **INTERRUPTED** por `KeyboardInterrupt`, con métricas parciales verificadas del checkpoint de época 11. Recarga final B2 **NOT_VERIFIED** y costes completos **NOT_MEASURED**; la campaña científica no está completada. Fase C documental realizada. La tarea queda aceptada por la alternativa original, con publicación de esta actualización, revisión, integración y cierre administrativo pendientes. Las secciones 1–18, incluidos sus estados **PARTIAL**, se conservan literalmente como antecedentes anteriores a esta aceptación. No se autorizan nuevos intentos, recuperación o test. Se mantienen el corte de Sprint 10 del 25/10 y C5/C6 paralelos; **7 h planificadas**, horas reales **NO_REPORTADAS**.
 
 ## 1. Alcance y base verificadas

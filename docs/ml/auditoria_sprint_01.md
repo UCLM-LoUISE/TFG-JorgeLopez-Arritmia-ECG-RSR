@@ -1,5 +1,11 @@
 # Auditoría del trabajo de *machine learning* del Sprint 01
 
+## Lectura de continuidad — 29/10/2026
+
+Este documento mantiene su carácter de auditoría histórica: los usos de test y las limitaciones del Sprint 01 que describe no desaparecen con los experimentos posteriores. La línea de latidos tuvo después su ejecución reproducible y congelación en [#85](issue_85_modelos_clasicos_ecg.md). La clasificación de ritmos N/AFIB pertenece a otro protocolo y ya dispone de resultados de desarrollo, controles e integración experimental, consolidados en [el estado de IA del 29/10](estado_ia_ritmos_2026-10-29.md). No se extrapolan resultados de latidos a ritmos ni al dispositivo propio.
+
+Esta nota actualiza la orientación de lectura, sin reejecutar análisis ni modificar el cuerpo histórico inferior. Las fechas, estados de Git, pruebas y decisiones que siguen corresponden a la auditoría original; no certifican el estado remoto actual.
+
 **Trabajo Fin de Grado:** Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva.  
 **Autor del TFG:** Jorge López Gómez.  
 **Documento:** Auditoría histórica del Sprint 01 (Issue #65).  

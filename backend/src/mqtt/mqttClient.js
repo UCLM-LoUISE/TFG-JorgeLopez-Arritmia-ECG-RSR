@@ -37,9 +37,11 @@ function createMqttBridge({
   console.log(`[mqtt] Topic: ${mqttConfig.topic}`);
 
   const mqttClient = mqtt.connect(mqttUrl, mqttOptions);
+  let retainedWarningActive = false;
 
   mqttClient.on("connect", () => {
     console.log("[mqtt] Conectado al broker MQTT.");
+    retainedWarningActive = false;
 
     updateStatus({
       mqttConnected: true,
@@ -49,6 +51,7 @@ function createMqttBridge({
     mqttClient.subscribe(mqttConfig.topic, { qos: 0 }, (error) => {
       if (error) {
         console.error("[mqtt] Error al suscribirse:", error.message);
+        retainedWarningActive = false;
 
         updateStatus({
           lastMqttError: error.message
@@ -68,13 +71,33 @@ function createMqttBridge({
     });
   });
 
-  mqttClient.on("message", (topic, payload) => {
+  mqttClient.on("message", (topic, payload, packet) => {
+    // Retention is transport metadata, not a field trusted from the payload.
+    // A retained delivery is not new acquisition, reception freshness or capture.
+    if (packet?.retain === true) {
+      const warning = "Mensaje MQTT retenido ignorado: no acredita adquisición en directo.";
+      retainedWarningActive = true;
+      updateStatus({ lastMqttError: warning });
+      broadcastJson(websocketServer, {
+        type: "mqtt_status",
+        mqtt_connected: mqttClient.connected === true,
+        topic,
+        error: warning,
+        error_code: "MQTT_RETAINED_IGNORED",
+        timestamp: new Date().toISOString()
+      });
+      console.warn(`[mqtt] ${warning}`);
+      return;
+    }
+
     const receivedAt = new Date().toISOString();
     const rawPayload = payload.toString("utf8");
 
     updateStatus({
-      lastMqttMessageAt: receivedAt
+      lastMqttMessageAt: receivedAt,
+      ...(retainedWarningActive ? { lastMqttError: null } : {})
     });
+    retainedWarningActive = false;
 
     const normalizedMessage = normalizeEcgMessage(payload, topic);
     broadcastJson(websocketServer, normalizedMessage);
@@ -112,6 +135,7 @@ function createMqttBridge({
 
   mqttClient.on("error", (error) => {
     console.error("[mqtt] Error:", error.message);
+    retainedWarningActive = false;
 
     updateStatus({
       mqttConnected: false,

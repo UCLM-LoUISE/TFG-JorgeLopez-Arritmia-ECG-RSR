@@ -1991,6 +1991,16 @@ dd {
 .fc-context > span { font-size:.875rem; line-height:1.35; color:var(--color-text-soft); }
 .fc-context button { flex-shrink:0; }
 .fc-incident { color:var(--color-error); font-size:.875rem; }
+.fc-method, .signal-event-legend { font-size:.75rem; line-height:1.4; color:var(--color-text-soft); }
+.signal-event-legend { flex:0 0 auto; margin:0 0 3px; }
+.fc-support, .event-diagnostics { margin-top:8px; font-size:.875rem; line-height:1.5; }
+.fc-support summary, .event-diagnostics summary { cursor:pointer; padding:8px 0; }
+.fc-support p { margin:6px 0; }
+.fc-support-intervals, .event-diagnostic-list { padding-left:20px; margin:8px 0; }
+.fc-support-intervals li, .event-diagnostic-list li { margin:7px 0; overflow-wrap:anywhere; }
+.fc-support-intervals small, .event-diagnostic-list small, .event-diagnostic-list span { display:block; }
+.fc-support-intervals small, .event-diagnostic-list small { color:var(--color-text-soft); font-size:.75rem; }
+.event-diagnostic-json { font-size:.75rem; white-space:pre-wrap; overflow-wrap:anywhere; }
 .inference-panel { line-height:1.35; }
 .inference-model-name { display:block; margin:7px 0 3px; white-space:normal; overflow:visible; text-overflow:clip; }
 .rhythm-state { font-size:.875rem; color:var(--color-text-soft); }

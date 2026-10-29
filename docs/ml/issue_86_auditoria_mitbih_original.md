@@ -1,5 +1,11 @@
 # Issue #86 · Registro y auditoría de MIT-BIH original
 
+## Lectura de continuidad — 29/10/2026
+
+Esta auditoría fue la base de identificación de MIT-BIH original. Sus propuestas y recuentos globales históricos deben leerse junto a la posterior reserva de test en [#92](issue_92_protocolo_ritmos_ecg.md), el alcance binario cerrado en [#102](issue_102_auditoria_alcance_ritmos.md) y la construcción de desarrollo en [#103](issue_103_dataset_desarrollo_ritmos.md). Ya existen cribados y controles, pero su generalización es limitada; [el informe del 29/10](estado_ia_ritmos_2026-10-29.md) consolida resultados y pendientes sin reutilizar el test para escoger mejoras.
+
+La biblioteca web posterior ofrece desarrollo bajo sus guardas; mostrar una biblioteca de 48 entradas no habilita los registros reservados. Esta adenda no reaudita señales/anotaciones, no cambia la evidencia original y no acredita un estado administrativo remoto.
+
 ## Alcance y procedencia
 
 Esta auditoría inicia la línea de **clasificación de ritmos sobre ECG continuo**.

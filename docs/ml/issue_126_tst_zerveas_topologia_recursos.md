@@ -1,5 +1,11 @@
 # Issue #126 — Topología TST-Zerveas y recursos del smoke técnico
 
+## Lectura de continuidad — 29/10/2026
+
+El smoke de #126 conserva exclusivamente su alcance **técnico con minibatch fabricado**. Después, [#137](issue_137_tst_zerveas_ritmos.md) completó el screening científico TST: 23 épocas, checkpoint 15, recarga VERIFIED y costes MEASURED, con macro-F1 0,5722984063112194 y 20/135 AFIB detectadas. El estado adverso corresponde a rendimiento bajo de una campaña completada, no a un entrenamiento TST interrumpido ni a resultados obtenidos por este smoke.
+
+La comparación y las decisiones pendientes se consolidan en [estado_ia_ritmos_2026-10-29.md](estado_ia_ritmos_2026-10-29.md). No se repiten smokes, entrenamiento, CUDA o test. Las referencias originales a publicación pendiente se conservan como cronología de su entrega, sin certificar mediante esta nota un estado remoto.
+
 Fecha de esta revisión: **16 de octubre de 2026**. Sprint 09, S9-07.
 
 ## 1. Alcance y estado

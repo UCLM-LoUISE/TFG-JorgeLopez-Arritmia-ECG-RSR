@@ -1,5 +1,11 @@
 # Issue #136 — BiLSTM y TCN para N/AFIB
 
+## Lectura de continuidad — 29/10/2026
+
+Rige la decisión de alcance de **§19**: BiLSTM conserva entrenamiento, checkpoint 1, métricas y recarga, pero su intento sigue **FAILED** y los costes ausentes **NOT_MEASURED**; el autor aceptó una excepción expresa al requisito de costes. La ampliación de recuperación fue retirada antes de reservar y no constituye un experimento ejecutado. TCN permanece **COMPLETED**, con costes medidos. Se conservan sus macro-F1 0,6212495755131311 y 0,6124952533979394, respectivamente.
+
+La comparación actual y las limitaciones por sujetos están en [estado_ia_ritmos_2026-10-29.md](estado_ia_ritmos_2026-10-29.md). El fallo tardío de metadatos BiLSTM no exige repetir su entrenamiento ni se subsana cambiando retrospectivamente el estado. No se reejecutan pruebas o modelos, se modifican costes/ledger o se certifica el cierre remoto. El informe histórico continúa íntegro a continuación.
+
 > **Estado vigente — 22/10/2026:** véase la decisión de alcance revisado de la sección 19. Ambos smokes **COMPLETED**; screening BiLSTM **FAILED**, con entrenamiento, métricas y recarga conservados y costes faltantes **NOT_MEASURED**; screening TCN **COMPLETED**, costes **MEASURED**. La DoD original permanece parcialmente incumplida; el autor ha aceptado el alcance revisado con la excepción explícita de costes BiLSTM. Al preparar esta publicación documental, publicación, revisión, integración y cierre administrativo siguen pendientes; el estado de publicación posterior debe confirmarse en el remoto. Las secciones 1–18 se conservan literalmente como antecedentes cronológicos y no representan por sí solas el estado actual.
 >
 > `--describe` devuelve una descripción estática de la configuración y la implementación. Sus campos sobre intentos y autorizaciones no constituyen un recuento actualizado del ledger ni de las autorizaciones existentes.

@@ -1,5 +1,11 @@
 # Issue #106 · Selección y protocolo de ECG sintético
 
+## Lectura de continuidad — 29/10/2026
+
+Se conserva la selección documental `mcsharry_constant_rr_technical_v1` para pruebas técnicas. El plan posterior de [#135](../sprint/issue_135_alcance_recursos_sprint10.md) dejó el generador #144 en backlog, sin reserva humana inicial; la previsión inferior de implementarlo en Sprint 9 no acredita que se ejecutase entonces ni que esté cerrado. Esta actualización no aporta un resultado de ejecución de #144.
+
+Los ejemplos artificiales de la aplicación y los fixtures de ingeniería no se presentan como ECG humano, una validación de este generador o una autorización de entrenamiento/augmentación. Tampoco acreditan AFIB sintética fisiológicamente válida. El alcance científico vigente y las decisiones para el tutor se resumen en [estado_ia_ritmos_2026-10-29.md](estado_ia_ritmos_2026-10-29.md). El protocolo y las fuentes históricas inferiores se mantienen; no se genera señal ni se reabre el experimento.
+
 **Fecha:** 10 de octubre de 2026. **Estado:** selección documental para revisión. Generador, pruebas de señal e integración todavía no implementados.
 
 **Base local:** `6e6b6a9034fefa6590b6b183970df4bfe494ae1a`, integración de #105 mediante PR #115. Rama local: `docs/issue-106-ecg-sintetico-reproducible`.

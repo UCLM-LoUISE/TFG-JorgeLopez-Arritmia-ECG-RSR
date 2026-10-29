@@ -1,5 +1,7 @@
 # Biblioteca MIT-BIH de 48 registros — visor autorizado
 
+> **Continuidad documental — 29/10/2026.** Este informe describe la primera entrega, cuyo bloqueo de lectura fue sustituido posteriormente por la política local `mitbih_local_development_view/1.0.0`. El [informe posterior, §§2–5 y 11](mitbih_demostracion_fcn_local.md), acredita acceso local a los **36 registros de desarrollo** sin renovar un permiso diario, conservando **ocho test y cuatro excluidos bloqueados**. Esa evolución se incluye en el merge local de #143/PR #154 (`1b766aa01758b7a3685e2f912016f37d31e6d076`). El cuerpo inferior permanece como antecedente: no debe interpretarse que todas las señales siguen bloqueadas. La nueva inferencia FCN se mantiene diferida y desactivada sin GO; no se repite C142 ni se reutilizan sus ocho operaciones. [Estado de plataforma](estado_plataforma_ecg_2026-10-29.md). Sin cambios de permisos, nuevas lecturas o pruebas en esta actualización.
+
 Fecha de entrega: **28/10/2026**. Dictamen: **ENGINEERING_READY_FOR_AUTHOR_REVIEW**;
 lectura real **BLOCKED_PENDING_READ_GO**, inferencia real **NOT_PERFORMED**.
 

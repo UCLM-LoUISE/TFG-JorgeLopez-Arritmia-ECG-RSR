@@ -21,7 +21,9 @@ const files = [
   "./ecgStatus.test.js",
   "./ecgUiPolicy.test.js",
   "./ecgCore.test.js",
-  "./signalObservation.test.js"
+  "./signalObservation.test.js",
+  "./pulseEvidence.test.js",
+  "./eventPresentation.test.js"
 ];
 for (const file of files) {
   const result = spawnSync(process.execPath, ["--max-old-space-size=1024", "--test", "--test-concurrency=1", new URL(file, import.meta.url).pathname], { stdio: "inherit", timeout: 120000 });

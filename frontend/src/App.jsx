@@ -19,11 +19,13 @@ import { useEcgCapture } from "./hooks/useEcgCapture";
 import { useEcgReplay } from "./hooks/useEcgReplay";
 import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
 import { estimateExperimentalPulse } from "./lib/ecgPulse";
+import { resolveObservationPulse } from "./lib/signalObservation";
 import { deriveRuntimeState } from "./lib/ecgStatus";
 import "./styles/tokens.css";
 import "./styles/app.css";
 
 const DEFAULT_WINDOW_SECONDS = 8;
+const EMPTY_VISUAL_BUFFER = { current: [] };
 
 function App() {
   const appRef = useRef(null);
@@ -151,13 +153,16 @@ function App() {
     ]
   );
 
-  const observation = activeStream.analyticalIngestionRef?.current?.observation.getState() || activeStream.observation;
+  const observer = activeStream.analyticalIngestionRef?.current?.observation;
+  const observation = typeof observer?.getState === "function" ? observer.getState() : activeStream.observation;
+  const hasOriginalInput = Boolean(activeStream.lastSample || activeStream.sampleCount > 0 ||
+    activeStream.monitorStats.receivedCount > 0 || observation?.lastSample);
   const pulseEstimate = useMemo(() => referenceProfile
     ? { pulseBpm: null, peaks: [], quality: { sufficient: false, reason: "FC no disponible para este perfil" } }
-    : estimateExperimentalPulse(observation?.pulseBufferRef.current || []),
+    : resolveObservationPulse(observation, { hasRaw: hasOriginalInput, estimate: estimateExperimentalPulse }),
     // Observation revision advances only on original ingestion/reset, not canvas controls.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [referenceProfile, observation?.sourceKey, observation?.revision]);
+    [referenceProfile, hasOriginalInput, observation?.schema, observation?.inputIssue, observation?.sourceKey, observation?.revision]);
 
   function handleDataSourceModeChange(nextMode) {
     if (nextMode === dataSourceMode) return;
@@ -416,15 +421,21 @@ function App() {
 
           <EcgMonitor
             visualFilter={visualFilter}
-            filterReason={observation?.filterReason}
+            filterReason={visualFilter && !Array.isArray(observation?.filteredBufferRef?.current)
+              ? "Filtro no disponible: observación no inicializada. Recarga la página."
+              : observation?.filterReason}
             referenceProfile={referenceProfile}
             colorMode={colorMode}
             dataSourceMode={dataSourceMode}
             lastSample={activeStream.lastSample}
             peaks={pulseEstimate.peaks}
+            intervals={pulseEstimate.rrIntervals}
+            eventRevision={pulseEstimate.revision}
             replayState={activeReplay.replayState}
             runtimeState={runtimeState}
-            sampleBufferRef={visualFilter && observation ? observation.filteredBufferRef : activeStream.sampleBufferRef}
+            sampleBufferRef={visualFilter
+              ? Array.isArray(observation?.filteredBufferRef?.current) ? observation.filteredBufferRef : EMPTY_VISUAL_BUFFER
+              : activeStream.sampleBufferRef}
             sampleCount={activeStream.sampleCount}
             scaleMode={scaleMode}
             showGrid={showGrid}

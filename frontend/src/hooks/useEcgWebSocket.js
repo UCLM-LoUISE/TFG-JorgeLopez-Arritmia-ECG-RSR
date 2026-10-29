@@ -171,9 +171,7 @@ export function useEcgWebSocket({ enabled = true, onWindow, onReset } = {}) {
               ...previous,
               mqttConnected: Boolean(message.mqtt_connected),
               mqttTopic: message.topic || previous.mqttTopic,
-              lastMqttError: message.mqtt_connected
-                ? null
-                : previous.lastMqttError,
+              lastMqttError: message.error || (message.mqtt_connected ? null : previous.lastMqttError),
               error: null
             }));
             return;

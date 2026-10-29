@@ -1,5 +1,7 @@
 # Estimación experimental de intervalo R-R y pulso
 
+> **Continuidad documental — 29/10/2026.** El cuerpo inferior documenta el estimador inicial; sus nombres R-R/pulso no acreditan identificación anatómica de R ni pulso mecánico. La versión posterior conserva el algoritmo histórico, pero entrega **eventos provisionales E1…, intervalos enlazados y FC estimada con soporte auditable**, independiente del canvas y del filtro visual. La FC agregada es `60000 / media(tres intervalos aceptados)`, diferenciada de la instantánea del último intervalo. El candidato causal privado no se promociona por doble conteo y baja disponibilidad; la exactitud fisiológica sigue no acreditada. Véanse [informe de Directo, §13](ecg_directo_fidelidad_visual.md#13-continuación-verificada-eventos-intervalos-y-soporte-de-fc-28102026) y [estado actual](estado_plataforma_ecg_2026-10-29.md). Se conservan las guardas técnicas de 300–2200 ms: los colores no amplían el rango del detector. Esta actualización no cambia código, filtros ni pruebas históricas.
+
 ## Evolución post-tutoría del 6 de octubre de 2026
 
 La [adenda técnica](decisiones_post_tutoria_2026-10-06.md) incorpora niveles visuales de FC y las consignas HF > 200 lpm y LF < 25 lpm. HF/LF no son aquí bandas espectrales de HRV. La obtención de FC máxima y FN siguen pendientes de aclaración o justificación.

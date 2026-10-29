@@ -1,5 +1,11 @@
 # Issue #125 — Adaptador Replay MIT-BIH y anotaciones separadas
 
+## Lectura de continuidad — 29/10/2026
+
+El adaptador documentado aquí se integró posteriormente con el [consumidor #141](../architecture/issue_141_consumidor_analitico.md) y los [dos recorridos Replay #142](../architecture/issue_142_inferencia_replay_dos_fuentes.md). La tabla original de componentes pendientes describe la frontera de #125, no la ausencia actual de consumidor o web. La equivalencia informática real posterior se limita a cuatro parejas FCN, con ocho operaciones consumidas; no se atribuye esa ejecución a los fixtures originales de este informe.
+
+La separación X/referencias, la conservación de reloj/identidad y la reserva de test continúan vigentes. El [estado de IA del 29/10](estado_ia_ritmos_2026-10-29.md) distingue integración, resultados adversos y D02 pendiente. Se conserva íntegro el cuerpo histórico y no se abre ningún registro para esta actualización.
+
 **Fecha:** 15 de octubre de 2026. **Base:** `develop`, `11ec525`, con #123 integrada mediante PR #131. **Rama:** `feat/issue-125-mitbih-replay-adapter`.
 
 ## 1. Alcance y evidencia
