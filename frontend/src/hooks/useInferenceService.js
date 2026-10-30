@@ -24,7 +24,8 @@ export function useInferenceService() {
   }, onServiceError: (error) => {
     if (mountedRef.current) setServiceState((previous) => ({ ...previous, status: error.code, error: error.message }));
   }, onProtocolError: reason => comparisonCallbacks.current.stop?.(reason),
-    onCampaignChange: () => comparisonCallbacks.current.refresh?.() });
+    onCampaignChange: () => comparisonCallbacks.current.refresh?.(),
+    onModelStateChange: () => comparisonCallbacks.current.refreshService?.() });
   const refreshComparison = useCallback(async () => {
     if (!mountedRef.current) return null;
     const context = comparisonContextRef.current, query = ++comparisonQueryRef.current;
@@ -72,7 +73,7 @@ export function useInferenceService() {
       if (!mountedRef.current || id !== refreshRef.current || context !== comparisonContextRef.current) return;
       if (capabilities.contract_version !== ANALYTICAL_CONTRACT_VERSION || capabilities.service_version !== "issue142/1.0.0" ||
         capabilities.status !== "operational" || !Array.isArray(capabilities.models) || capabilities.models.some((model) =>
-        !model.id || !model.version || !["fixture", "real", "fixture_fcn"].includes(model.kind) || !/^[a-f0-9]{64}$/.test(model.hash))) {
+        !model.id || !model.version || !["fixture", "real", "fixture_fcn", "own_experimental"].includes(model.kind) || !/^[a-f0-9]{64}$/.test(model.hash))) {
         throw Object.assign(new Error("Versión del servicio incompatible. Reinicia el backend actualizado."), { code: "incompatible_service" });
       }
       setServiceState({ status: "ready", capabilities, error: null });
@@ -82,6 +83,7 @@ export function useInferenceService() {
         setServiceState({ status: error.code || "service_error", capabilities: null, error: error.message });
     }
   }, [refreshComparison]);
+  comparisonCallbacks.current.refreshService = refresh;
   useEffect(() => {
     mountedRef.current = true;
     void refresh();
@@ -92,10 +94,20 @@ export function useInferenceService() {
     clientRef.current.configure(model, serviceState.status === "ready");
     clientRef.current.setCampaign(comparison);
   }, [modelId, serviceState, comparison]);
-  const reset = useCallback((reason, options) => clientRef.current.reset(reason, options), []);
+  const reset = useCallback((reason, options) => {
+    const cancelledOwnRequest = modelId === 'own-nafib-multiscale-v1' && clientRef.current.getState().inFlight > 0;
+    clientRef.current.reset(reason, options);
+    // Cancellation may terminate the resident process. Observe its state, but
+    // never reload trained weights automatically. A later unavailable reply
+    // refreshes again if the server cancellation raced this observation.
+    if (cancelledOwnRequest && mountedRef.current) void refresh();
+  }, [modelId, refresh]);
   const submitWindow = useCallback((window, context) => clientRef.current.submitWindow(window, context), []);
   const setExample = useCallback((example) => clientRef.current.setExample(example), []);
-  const setModelId = useCallback((id) => { clientRef.current.reset("model_changed"); setModelIdState(id); }, []);
+  const setModelId = useCallback((id) => {
+    clientRef.current.reset("model_changed"); setModelIdState(id);
+    if (id === 'own-nafib-multiscale-v1' || modelId === 'own-nafib-multiscale-v1') void refresh();
+  }, [modelId, refresh]);
   async function comparisonAction(action, path, body, timeoutMs = 8000) {
     if (!mountedRef.current || operationRef.current) return null;
     const controller = new AbortController(); operationRef.current = controller;
@@ -126,6 +138,7 @@ export function useInferenceService() {
   const prepareComparison = mode => comparisonAction("prepare", "/api/inference/equivalence/start", { mode }, 60000);
   const loadComparisonModel = () => comparison?.model?.id && comparisonAction("load", "/api/inference/model/load", { model_id: comparison.model.id }, 60000);
   const runOfflineComparison = () => comparisonAction("offline", "/api/inference/equivalence/offline", {}, 180000);
+  const loadOwnModel = () => comparisonAction("load-own", "/api/inference/model/load", {model_id:'own-nafib-multiscale-v1'}, 35000);
   return { serviceState, modelId, setModelId, refresh, state, submitWindow, reset, setExample,
-    comparison, comparisonOperation, prepareComparison, loadComparisonModel, runOfflineComparison, stopComparison, refreshComparison };
+    comparison, comparisonOperation, prepareComparison, loadComparisonModel, loadOwnModel, runOfflineComparison, stopComparison, refreshComparison };
 }

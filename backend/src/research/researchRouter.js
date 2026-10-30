@@ -37,6 +37,10 @@ Object.assign(MESSAGES, {
 
 function createResearchRouter(options) {
   const router = express.Router();
+  // The prospective own-model authorization is local-only. It cannot open the
+  // older equivalence or demo routes, and a browser never supplies a path.
+  router.use(['/inference/windows','/inference/model/load'], (req,res,next) =>
+    req.body?.model_id === 'own-nafib-multiscale-v1' ? localDevelopment(req,res,next) : next());
   router.use('/replay/library', localDevelopment);
   router.use('/inference/demo', localDevelopment);
   const service = createResearchService(options);

@@ -76,14 +76,18 @@ function harness() {
   h.flush(); return h;
 }
 
-async function fixture(run) {
+async function fixture(run, {withOwnModel = false} = {}) {
   const savedFetch = globalThis.fetch, savedFixture = globalThis[KEY];
   const requests = [];
   let holdCapabilities = false;
+  let ownLoaded = true;
+  const ownModel = () => ({id:'own-nafib-multiscale-v1',kind:'own_experimental',version:'20261030-v1',hash:'e'.repeat(64),
+    authorized:true,loaded:ownLoaded,available:ownLoaded});
+  const currentCapabilities = () => withOwnModel ? {...capabilities(),models:[...capabilities().models,ownModel()]} : capabilities();
   globalThis[KEY] = { current: null };
   globalThis.fetch = (url, options = {}) => {
     const path = new URL(url).pathname;
-    if (path === "/api/inference/capabilities" && !holdCapabilities) return Promise.resolve(json(capabilities()));
+    if (path === "/api/inference/capabilities" && !holdCapabilities) return Promise.resolve(json(currentCapabilities()));
     holdCapabilities = false;
     let resolve, reject;
     const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -98,6 +102,7 @@ async function fixture(run) {
   const h = harness(); await drain(); h.flush();
   const env = {
     h, requests,
+    setOwnLoaded(value) { ownLoaded = value; },
     holdNextCapabilities() { holdCapabilities = true; },
     statuses: () => requests.filter(r => r.path.endsWith("/status")),
     pending: path => requests.findLast(r => r.path === path && !r.done),
@@ -120,6 +125,27 @@ async function fixture(run) {
     if (savedFixture === undefined) delete globalThis[KEY]; else globalThis[KEY] = savedFixture;
   }
 }
+
+test('own seek cancellation refreshes resident availability and enables only explicit reloading', async () => fixture(async env => {
+  await env.boot(notStarted());env.h.value.setModelId('own-nafib-multiscale-v1');await drain();env.h.flush();
+  await env.settle(env.statuses().at(-1),notStarted());
+  const {createEcgIngestion}=await import('./ecgIngestion.js');
+  const pipeline=createEcgIngestion({sourceId:'fabricated-own-hook'});
+  const w=pipeline.ingestMessage({type:'ecg_batch',device_id:'FABRICATED',session_id:'fixture',samples:Array.from({length:2001},(_,i)=>({
+    sample_index:i,time_ms:i*5,value:500+30*Math.sin(i/10),source:'A0',lead:'unknown',acquisition_sampling_rate_hz:200}))}).windows[0];
+  env.h.value.submitWindow(w);await drain();env.h.flush();
+  const old=env.pending('/api/inference/windows');assert.ok(old);
+  env.setOwnLoaded(false);env.h.value.reset('seek');await drain();env.h.flush();
+  await env.settle(env.statuses().at(-1),notStarted());
+  assert.equal(env.h.value.serviceState.capabilities.models.find(m=>m.kind==='own_experimental').loaded,false);
+  assert.equal(env.requests.filter(r=>r.path==='/api/inference/model/load').length,0,'No automatic weight load');
+  await env.settle(old,{stale:'artificial old response'});assert.equal(env.h.value.state.results.length,0);
+  const loading=env.h.value.loadOwnModel();await drain();env.setOwnLoaded(true);
+  await env.settle(env.pending('/api/inference/model/load'),{model:{loaded:true}});
+  await env.settle(env.statuses().at(-1),notStarted());await loading;env.h.flush();
+  assert.equal(env.h.value.serviceState.capabilities.models.find(m=>m.kind==='own_experimental').loaded,true);
+  assert.equal(env.requests.filter(r=>r.path==='/api/inference/model/load').length,1);
+}, {withOwnModel:true}));
 
 for (const newerFirst of [true, false]) {
   for (const [oldStatus, oldCount, nextStatus, nextCount] of [["COMPLETED", 8, "STOPPED", 8], ["PENDING", 2, "COMPLETED", 8]]) {

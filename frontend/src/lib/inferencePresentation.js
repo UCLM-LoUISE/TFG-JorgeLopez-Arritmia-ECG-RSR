@@ -26,7 +26,13 @@ const DETAILS = {
   profile_not_authorized: "Clasificación no habilitada para este perfil",
   network_error: "Conexión con el servicio interrumpida",
   context_limit: "Límite de contextos alcanzado; intervalo no procesado",
-  service_error: "El servicio no pudo completar el análisis"
+  service_error: "El servicio no pudo completar el análisis",
+  own_explicit_load_required: "Carga el modelo propio desde Configurar análisis antes de reproducir",
+  adc_saturated: "Intervalo no analizable: saturación del ADC",
+  adc_out_of_range: "Intervalo no analizable: valores fuera del rango ADC declarado",
+  near_constant: "Intervalo no analizable: variación de señal insuficiente",
+  left_context_missing: "Calentamiento: falta la observación anterior al inicio del intervalo",
+  right_edge_unsupported: "Intervalo no analizable: soporte insuficiente en el extremo final"
 };
 const validScale = value => Number.isFinite(value) && value > 0;
 const validTick = value => Number.isSafeInteger(value) && value >= 0;
@@ -69,7 +75,7 @@ export function servicePresentation(serviceState) {
 
 export function modelPresentation(model) {
   const permission = model?.authorized === true ? "enabled" : model?.authorized === false ? "blocked" : "unchecked";
-  const kind = model?.kind === "fixture" ? "simulator" : ["real", "fixture_fcn"].includes(model?.kind) ? "model" : "unknown";
+  const kind = model?.kind === "fixture" ? "simulator" : ["real", "fixture_fcn", "own_experimental"].includes(model?.kind) ? "model" : "unknown";
   const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang" }[model?.id];
   const name = knownName || (kind === "simulator" ? "Simulador de integración" : model?.label || "Análisis sin identificar");
   return { kind, permission, name, permissionLabel: { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
@@ -99,6 +105,7 @@ export function analysisPresentation(context) {
   if (service.key === "loading") note = "La consulta comprueba el servicio; todavía no confirma permisos de análisis.";
   else if (source.artificial && model.kind === "model" && model.permission === "blocked") note = "Datos de ejemplo · modelo real no habilitado. La señal se puede reproducir; no hay un resultado del modelo.";
   else if (source.artificial && model.kind === "simulator" && model.permission === "enabled" && referenceProfile) note = "Prueba de integración: resultados A/B técnicos, sin clasificación clínica.";
+  else if (selected.kind === 'own_experimental') note = 'Modelo propio experimental: N/AFIB por intervalos de 10 s. N no descarta otras alteraciones. La eficacia sobre el dispositivo no está evaluada con etiquetas independientes.';
   else if (source.loaded && !referenceProfile) note = "Clasificación no habilitada para estas capturas. Puedes visualizar la señal original.";
   else if (model.permission === "blocked") note = "El análisis seleccionado está pendiente de habilitación.";
   else if (source.loaded && model.kind === "simulator") note = "El simulador solo admite ejemplos artificiales registrados.";
@@ -166,7 +173,7 @@ export function intervalPresentation(entry, { example, analyticalState, models =
   const validTime = formatOriginalInterval(window) !== "Tiempo original no verificable";
   const fixtureOutput = result.status === "available" && model?.kind === "fixture" &&
     ["FIXTURE_A", "FIXTURE_B"].includes(result.technical_label);
-  const realOutput = result.status === "available" && ["real", "fixture_fcn"].includes(model?.kind) && CLASSES[result.predicted_class];
+  const realOutput = result.status === "available" && ["real", "fixture_fcn", "own_experimental"].includes(model?.kind) && CLASSES[result.predicted_class];
   let heading = fixtureOutput ? "Resultado de prueba" : realOutput ? "Resultado experimental" : "Sin clasificación";
   if (realOutput && model?.kind === "fixture_fcn") heading = "Resultado con pesos fabricados";
   if (realOutput && result.detail_code === "conserved_comparison_result") heading = "Resultado conservado de la comprobación";

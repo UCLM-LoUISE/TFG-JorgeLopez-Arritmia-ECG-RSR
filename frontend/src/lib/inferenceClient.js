@@ -10,6 +10,7 @@ const BINDING_FIELDS = ["execution_id", "window_id", "source_ref", "signal_epoch
 export const SCORE_CONSISTENCY_TOLERANCE = 1e-6;
 const HASH = /^[a-f0-9]{64}$/;
 const isFcn = model => ["real", "fixture_fcn"].includes(model?.kind);
+const isOwn = model => model?.kind === "own_experimental" && model.id === "own-nafib-multiscale-v1";
 const finitePair = value => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const labels = new Map([["(N", "N"], ["(AFIB", "AFIB"], ["N", "N"], ["AFIB", "AFIB"]]);
@@ -100,6 +101,27 @@ export function validateInferenceResponse(response, request, model, fixedWindow 
     const peak = Math.max(...proof.logits), n = Math.exp(proof.logits[0] - peak), a = Math.exp(proof.logits[1] - peak);
     if (Math.abs(scores[1] - a / (n + a)) > SCORE_CONSISTENCY_TOLERANCE) return false;
   }
+  if (isOwn(model)) {
+    if (result.technical_label !== null || result.result_kind !== 'model') return false;
+    if (result.status === 'unavailable') return result.execution_evidence == null;
+    const p=result.execution_evidence, w=request.window, scores=result.scores;
+    if (!p || p.status !== 'COMPLETED' || p.model_id !== model.id || p.model_version !== model.version ||
+      p.checkpoint_sha256 !== model.hash || p.manifest_sha256 !== model.manifest_sha256 ||
+      p.campaign_id !== 'own-nafib-20261030-v1' || !HASH.test(p.tensor_sha256 || '') ||
+      !/^[a-f0-9]{32}$/.test(p.operation_id || '') || !finitePair(p.logits) || !finitePair(scores) ||
+      scores.some(v=>v<0||v>1) || Math.abs(scores[0]+scores[1]-1)>SCORE_CONSISTENCY_TOLERANCE ||
+      JSON.stringify(p.class_order)!=='["N","AFIB"]' || !finitePair(p.scores) || scores.some((v,i)=>v!==p.scores[i]) ||
+      p.predicted_class !== (p.logits[1]>p.logits[0]?'AFIB':'N') || result.predicted_class!==p.predicted_class ||
+      !p.binding || BINDING_FIELDS.some(k=>p.binding[k]!==w[k]) || p.route!=='web' || p.device!=='cpu' ||
+      p.precision!=='float32' || p.threads!==4 || p.batch!==1 || p.model_state_unchanged!==true || p.clinical_confidence!==false || result.clinical_confidence!==false ||
+      result.preparation_ref!==model.preparation_ref || p.preparation_ref!==model.preparation_ref ||
+      p.preparation_sha256!==model.preparation_sha256 || result.representation_ref!=='own_sequence/derived360Hz/3600/float32' ||
+      result.detail_code!=='own_experimental_inference' || p.preparation?.tensor_sha256!==p.tensor_sha256 ||
+      p.preparation?.raw_preserved!==true || result.interval.ticks_per_second!==w.timebase.ticks_per_second ||
+      result.channel_ref!==w.channel_ref) return false;
+    const peak=Math.max(...p.logits), n=Math.exp(p.logits[0]-peak), a=Math.exp(p.logits[1]-peak);
+    if (Math.abs(scores[1]-a/(n+a))>SCORE_CONSISTENCY_TOLERANCE) return false;
+  }
   return true;
 }
 
@@ -118,7 +140,7 @@ export function recognizedExampleSources(example) {
  * generation and full identity checks remain authoritative for late responses.
  * No retry loop, and no automatic fixture fallback from a blocked real model. */
 export function createInferenceClient({ request = requestResearchJson, onChange = () => {}, onServiceError = () => {},
-  onProtocolError = () => {}, onCampaignChange = () => {}, now = Date.now,
+  onProtocolError = () => {}, onCampaignChange = () => {}, onModelStateChange = () => {}, now = Date.now,
   queueLimit = INFERENCE_LIMITS.queue, historyLimit = INFERENCE_LIMITS.history,
   timeoutMs = INFERENCE_LIMITS.timeoutMs } = {}) {
   let generation = 0, serial = 0, model = null, ready = false, disposed = false;
@@ -196,10 +218,14 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
         local.result.reason_code = "inference_error";
         retain(local);
         if (isFcn(item.model)) { ready = false; await Promise.resolve(onProtocolError("fcn_invalid_web_response")).catch(() => {}); }
+        if (isOwn(item.model)) {ready=false;onServiceError({code:'own_invalid_response',message:'La respuesta del modelo propio no supera las comprobaciones de identidad.'});}
       } else { retain({ ...response, expected: item.expected,
         window: { ...response.binding, ticks_per_second: item.request.window.timebase.ticks_per_second,
           availability: item.request.window.availability, reason_code: item.request.window.reason_code } });
         if (isFcn(item.model)) void onCampaignChange();
+        if (isOwn(item.model) && response.result.detail_code === 'own_explicit_load_required') {
+          ready = false; void onModelStateChange();
+        }
       }
     } catch (error) {
       if (!disposed && token.generation === generation && active === token) {
@@ -209,6 +235,9 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
         if (isFcn(item.model)) { ready = false;
           if (!["fcn_campaign_locked", "comparison_busy", "fcn_explicit_load_required"].includes(error.code))
             await Promise.resolve(onProtocolError(error.code || "fcn_web_request_failed")).catch(() => {});
+        }
+        if (isOwn(item.model)) {ready=false;onServiceError({code:error.code||'own_inference_error',message:error.message||'Inferencia experimental detenida.'});
+          if (error.code === 'own_explicit_load_required' || error.code === 'own_worker_closed') void onModelStateChange();
         }
         if (["backend_unavailable", "route_unavailable", "invalid_response", "timeout", "incompatible_service"].includes(error.code)) {
           ready = false; onServiceError(error);
@@ -244,12 +273,14 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     if (seen.size >= historyLimit + queueLimit + 1) seen.delete(seen.values().next().value);
     seen.add(key);
     const expected = alignExpected(window, context.annotations ?? annotations ?? window.annotations);
-    if (isFcn(model) && model.authorized !== true) {
+    if ((isFcn(model) || isOwn(model)) && model.authorized !== true) {
       retain(localResult(window, expected, "model_not_authorized"));
       return true;
     }
     const fixedWindow = isFcn(model) ? campaignWindow(window) : null;
-    if (isFcn(model) ? !fixedWindow : model?.id !== "fixture-v1" || !exampleSources.has(window.source_ref)) {
+    if (isOwn(model) && !model.loaded) {retain(localResult(window,expected,'own_explicit_load_required'));return true;}
+    if (isOwn(model) && window.availability !== 'ready') {retain(localResult(window,expected,'input_not_ready'));return true;}
+    if (isFcn(model) ? !fixedWindow : !isOwn(model) && (model?.id !== "fixture-v1" || !exampleSources.has(window.source_ref))) {
       retain(localResult(window, expected, window.channel?.name === "A0" ? "profile_not_authorized" : "source_not_authorized"));
       return true;
     }

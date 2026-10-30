@@ -53,9 +53,13 @@ function App() {
   const inference = useInferenceService();
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
-  const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: window => { if (dataSourceMode === "replay" && replaySource === "capture") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
+  const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: (window, context) => { if (dataSourceMode === "replay" && replaySource === "capture" &&
+    !(inference.modelId === 'own-nafib-multiscale-v1' && context?.reconstruction)) inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
   const libraryActive = dataSourceMode === 'replay' && replaySource === 'reference' && referenceOrigin === 'library';
-  const libraryStream = useMitbihLibrary({ enabled: libraryActive });
+  const ownModelSelected = inference.modelId === 'own-nafib-multiscale-v1';
+  const libraryStream = useMitbihLibrary({ enabled: libraryActive,
+    onWindow: window => {if(libraryActive && ownModelSelected)inference.submitWindow(window);},
+    onReset: reason => {if(libraryActive && ownModelSelected)inference.reset(reason);} });
   const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library', onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
   const activeReplay = replaySource === "reference" ? referenceOrigin === 'library' ? libraryStream : referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
@@ -479,7 +483,7 @@ function App() {
           pulseEstimate={pulseEstimate}
           replayState={activeReplay.replayState}
         >
-          {libraryActive ? <LibraryRhythmPanel stream={libraryStream} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
+          {libraryActive && !ownModelSelected ? <LibraryRhythmPanel stream={libraryStream} onSelectOwn={() => inference.setModelId('own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} />}
         </StatusPanel>

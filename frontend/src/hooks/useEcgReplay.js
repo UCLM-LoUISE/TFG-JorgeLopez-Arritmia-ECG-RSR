@@ -83,11 +83,12 @@ function makeInitialStreamState() {
 export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
   const callbacksRef = useRef({ onWindow, onReset });
   callbacksRef.current = { onWindow, onReset };
+  const reconstructionRef = useRef(false);
   const sampleBufferRef = useRef([]);
   const ingestionRef = useRef(null);
   if (ingestionRef.current === null) {
     ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "capture_replay",
-      onWindow: (window) => callbacksRef.current.onWindow?.(window) });
+      onWindow: (window) => callbacksRef.current.onWindow?.(window, { reconstruction: reconstructionRef.current }) });
   }
   const [analyticalState, setAnalyticalState] = useState(() => ingestionRef.current.getState());
   const samplesRef = useRef([]);
@@ -280,14 +281,23 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
   const decorateVisual = useCallback((samples, { startIndex, total }) =>
     decorateReplaySamples(samples, startIndex, total), []);
 
+  // Prefix reconstruction restores the analytical state and original timebase;
+  // it is not another user request to classify already traversed intervals.
+  const rebuildOriginalPrefix = useCallback((endIndex, options, finish = false) => {
+    reconstructionRef.current = true;
+    try {
+      const rebuilt = ingestionRef.current.rebuildReplay(endIndex, options);
+      if (finish) rebuilt.analysis = ingestionRef.current.finishReplay().state;
+      return rebuilt;
+    } finally { reconstructionRef.current = false; }
+  }, []);
+
   const rebuildBufferAt = useCallback((targetTimeMs) => {
     const nextIndex = findFirstIndexAfter(timelineRef.current, targetTimeMs);
     callbacksRef.current.onReset?.("reset");
-    const rebuilt = ingestionRef.current.rebuildReplay(nextIndex, { visualTransform: decorateVisual });
-    // A seek to EOF bypasses the playing RAF; close the original source here
-    // as well so its incomplete tail is observable in both paths.
-    setAnalyticalState(nextIndex >= samplesRef.current.length
-      ? ingestionRef.current.finishReplay().state : rebuilt.analysis);
+    // A seek to EOF also closes its original incomplete tail, as reconstruction.
+    const rebuilt = rebuildOriginalPrefix(nextIndex, { visualTransform: decorateVisual }, nextIndex >= samplesRef.current.length);
+    setAnalyticalState(rebuilt.analysis);
     receivedCountRef.current = nextIndex;
     droppedCountRef.current = rebuilt.droppedCount;
     nextSampleIndexRef.current = nextIndex;
@@ -298,7 +308,7 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
       monitorStats: buildMonitorStats(visibleSamples, receivedCountRef.current, droppedCountRef.current),
       playedCount: nextIndex
     };
-  }, [decorateVisual]);
+  }, [decorateVisual, rebuildOriginalPrefix]);
 
   const seekToTime = useCallback((requestedTimeMs) => {
     if (samplesRef.current.length === 0) {
@@ -363,7 +373,7 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
 
     if (shouldRestart) {
       callbacksRef.current.onReset?.("reset");
-      ingestionRef.current.rebuildReplay(0);
+      rebuildOriginalPrefix(0);
       setAnalyticalState(ingestionRef.current.getState());
       resetBufferRefs();
       nextSampleIndexRef.current = 0;
@@ -393,7 +403,7 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
         }
       };
     });
-  }, [resetBufferRefs]);
+  }, [resetBufferRefs, rebuildOriginalPrefix]);
 
   const pause = useCallback(() => {
     cancelPlaybackFrame();
@@ -411,7 +421,7 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
   const restart = useCallback(() => {
     callbacksRef.current.onReset?.("reset");
     cancelPlaybackFrame();
-    ingestionRef.current.rebuildReplay(0);
+    rebuildOriginalPrefix(0);
     setAnalyticalState(ingestionRef.current.getState());
     resetBufferRefs();
     nextSampleIndexRef.current = 0;
@@ -431,7 +441,7 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
         error: null
       }
     }));
-  }, [cancelPlaybackFrame, resetBufferRefs]);
+  }, [cancelPlaybackFrame, resetBufferRefs, rebuildOriginalPrefix]);
 
   const setSpeed = useCallback((nextSpeed) => {
     const speed = Number(nextSpeed);
@@ -569,11 +579,10 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
     if (!enabled) {
       ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
     } else if (samplesRef.current.length) {
-      ingestionRef.current.rebuildReplay(nextSampleIndexRef.current, { visualTransform: decorateVisual });
-      if (nextSampleIndexRef.current >= samplesRef.current.length) ingestionRef.current.finishReplay();
+      rebuildOriginalPrefix(nextSampleIndexRef.current, { visualTransform: decorateVisual }, nextSampleIndexRef.current >= samplesRef.current.length);
     }
     setAnalyticalState(ingestionRef.current.getState());
-  }, [enabled, decorateVisual]);
+  }, [enabled, decorateVisual, rebuildOriginalPrefix]);
 
   useEffect(() => () => {
     callbacksRef.current.onReset?.("reset");

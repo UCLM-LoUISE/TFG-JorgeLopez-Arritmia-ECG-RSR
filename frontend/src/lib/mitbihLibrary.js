@@ -1,6 +1,7 @@
 import { createDemoWindows } from './mitbihDemo.js';
 import { createSignalObservation } from './signalObservation.js';
 import { INITIAL_MONITOR_STATS } from './ecgStream.js';
+import { ownLibraryWindow } from './ownModelWindow.js';
 
 const integer = Number.isSafeInteger;
 export function validateCatalog(data) {
@@ -63,8 +64,11 @@ export function referenceSummary(intervals, start, end, supportEnd) {
  * RAW visible retention <=7200, up to two 3600-sample pages including prefetch.
  * Seek reads at most 7200 values independently of distance, never the prefix.
  */
-export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onReset = () => {} } = {}) {
-  const windows = createDemoWindows(onWindow);
+export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onAnalyticalWindow = () => {}, onReset = () => {} } = {}) {
+  const windows = createDemoWindows((window,signal) => {
+    onWindow(window);
+    onAnalyticalWindow(ownLibraryWindow(window,signal,hasAnnotations?intervals:null));
+  });
   const bufferRef = { current: [] }, observation = createSignalObservation({ referenceLeads: ['MLII', 'V1', 'V2', 'V4', 'V5'] });
   let record = null, channel = 0, tick = 0, status = 'idle', error = null, speed = 1, generation = 0;
   let pending = null, controller = null, seeking = null, cache = new Map(), intervals = [], hasAnnotations = false, lastFed = null;
@@ -81,7 +85,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
       fileName: record ? `MIT-BIH original · ${record.record_id} · ${record.channels[channel].name} · ${record.split}` : null,
       fragmentLimited: Boolean(record && record.scope.end_tick < record.samples_per_channel), warnings: [] } });
   const emit = () => { onChange(state()); return state(); };
-  function invalidate() { onReset(); windows.reset((lastFed ?? tick) + 1); generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear(); }
+  function invalidate(reason = 'source_or_seek') { onReset(reason); windows.reset((lastFed ?? tick) + 1); generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear(); }
   function clearSignal() { bufferRef.current = []; observation.reset(); intervals = []; hasAnnotations = false; lastFed = null; }
   function valid() {
     if (!record) return false;
@@ -190,7 +194,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
   }
   return { getState: state, load, seek, advance,
     play() { if (status !== 'error' && status !== 'loading' && valid()) { if (status === 'finished') return seek(record.scope.start_tick, true); status = 'playing'; emit(); } },
-    pause() { invalidate(); if (record) status = 'paused'; emit(); },
+    pause() { invalidate('pause'); if (record) status = 'paused'; emit(); },
     cancel() { invalidate(); clearSignal(); record = null; status = 'idle'; error = null; emit(); },
     checkExpiry: valid,
     setSpeed(value) { if ([.5, 1, 2].includes(value)) { speed = value; emit(); } },

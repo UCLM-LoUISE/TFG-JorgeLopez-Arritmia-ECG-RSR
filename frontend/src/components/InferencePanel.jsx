@@ -48,11 +48,13 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     ["invalid_data", "gap"].includes(analyticalState?.reason_code) ||
     mode === "replay" && (replayState?.error || ["loading", "paused", "finished", "error"].includes(replayState?.status));
   const view = latest ? intervalPresentation(latest, { example, analyticalState, models }) : null;
-  const incompatible = !referenceProfile;
+  const ownModel = models.find(item => item.id === modelId && item.kind === 'own_experimental');
+  const incompatible = !referenceProfile && !ownModel;
   return <section className="inference-panel" aria-labelledby="inference-title">
     <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Ventanas de 10 s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
     <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
+    {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
     {presentation.service.retry && <p className="inference-service-state has-error" role="status">{presentation.service.label} <button className="tool-button" onClick={refresh}>Reintentar conexión</button></p>}
     {showSummary && <p className="rhythm-support">{presentation.interval}</p>}
     {view && !incompatible && <div className="rhythm-result" data-window-id={latest.window.window_id}>
@@ -73,7 +75,12 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           {models.map(model => <option value={model.id} key={model.id}>{modelPresentation(model).name}</option>)}
         </select>
       </label>
-      {mode === "replay" && sourceKind === "reference" && inference.prepareComparison && <div className="inference-comparison-controls">
+      {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || !ownModel.authorized || ownModel.loaded}
+        onClick={inference.loadOwnModel}>{ownModel.loaded?'Modelo propio cargado':'Cargar modelo propio'}</button>
+        <button type="button" className="tool-button" disabled={operation?.busy} onClick={refresh}>Actualizar estado</button>
+        <p className="inference-analysis-note">{ownModel.authorized ? 'Solo se clasificarán nuevas ventanas completas de la fuente seleccionada. Los valores de softmax no son probabilidades clínicas calibradas.' : 'Artefacto representativo pendiente o integridad no acreditada. No se ejecuta inferencia.'}</p>
+        {operation?.error && <p role="alert" className="replay-error">{operation.error}</p>}</>}
+      {!ownModel && mode === "replay" && sourceKind === "reference" && inference.prepareComparison && <div className="inference-comparison-controls">
         <p className="inference-analysis-note">Comprobación offline/web: cuatro intervalos, dos vías y ocho operaciones como máximo. No evalúa eficacia clínica.</p>
         <button type="button" className="tool-button" disabled={operation?.busy || comparison?.activated}
           onClick={() => inference.prepareComparison("artificial")}>Preparar comparación artificial</button>

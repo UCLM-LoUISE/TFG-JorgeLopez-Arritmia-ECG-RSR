@@ -95,3 +95,21 @@ test('browser HTTP reader enforces byte cap before JSON parsing', async () => {
   await assert.rejects(requestResearchJson('/page',{maxResponseBytes:16,fetchImpl:async()=>new Response('x'.repeat(17))}),e=>e.code==='response_limit');
   assert.deepEqual(await requestResearchJson('/page',{maxResponseBytes:16,fetchImpl:async()=>new Response('{"x":1}')}),{x:1});
 });
+
+
+test('pause identifies a transport stop separately from source/seek resets and never reemits closed windows', async () => {
+  const resets = [], windows = [];
+  const c = createLibraryReplay({readPage:async q=>page(q), onReset:reason=>resets.push(reason),
+    onAnalyticalWindow:window=>windows.push(window)});
+  await c.load(record(),0);c.play();
+  for(let i=0;i<21;i++){await c.advance(1000);await flush();}
+  assert.deepEqual(windows.map(w=>w.start_tick),[0,3600]);
+  const completed = structuredClone(windows);
+  c.pause();assert.equal(resets.at(-1),'pause');
+  await c.advance(1000);assert.deepEqual(windows,completed);
+  c.play();for(let i=0;i<20;i++){await c.advance(1000);await flush();}
+  assert.deepEqual(windows.map(w=>w.start_tick),[0,3600,10800]);
+  assert.deepEqual(windows.slice(0,2),completed);
+  await c.seek(0);assert.equal(resets.at(-1),'source_or_seek');
+  c.cancel();assert.equal(resets.at(-1),'source_or_seek');
+});

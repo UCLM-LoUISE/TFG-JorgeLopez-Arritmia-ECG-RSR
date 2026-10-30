@@ -568,3 +568,37 @@ test('retained transport warning cannot populate live buffers or refresh pulse; 
     assert.equal(harness.value.monitorStats.receivedCount, 10);
   } finally { harness?.unmount(); platform.restore(); }
 });
+
+
+test("actual replay hook marks mode/seek reconstruction so own inference only receives newly played closed windows", async () => {
+  const platform = makePlatform(), observed = [], forwarded = [];
+  let harness;
+  try {
+    harness = makeHookHarness(useEcgReplay, {onWindow(window, context) {
+      observed.push({window, context});
+      // The own-model caller distinguishes prefix restoration; the historical
+      // analytical consumer still receives and reconstructs every original row.
+      if (!context?.reconstruction) forwarded.push(window);
+    }});
+    await harness.value.loadCsvText(csv(rows(8001)), "artificial-own-reconstruction.csv");harness.flush();
+    harness.value.play();harness.flush();platform.frame(20050);harness.flush();
+    harness.value.pause();harness.flush();
+    assert.deepEqual(forwarded.map(w=>w.start_tick),[0,10000]);
+    const received=harness.value.analyticalState.total_samples_received;
+    observed.length=0;harness.setProps({enabled:false});harness.setProps({enabled:true});
+    assert.equal(harness.value.replayState.status,'paused');
+    assert.equal(harness.value.analyticalState.total_samples_received,received);
+    assert.equal(observed.length,2);assert.ok(observed.every(row=>row.context.reconstruction));
+    assert.equal(forwarded.length,2);assert.equal(platform.frames.size,0);
+    harness.value.play();harness.flush();platform.frame(10050);harness.flush();
+    harness.value.pause();harness.flush();assert.deepEqual(forwarded.map(w=>w.start_tick),[0,10000,20000]);
+    observed.length=0;harness.value.seekToPercent(75);harness.flush();
+    assert.ok(observed.length>=3);assert.ok(observed.every(row=>row.context.reconstruction));
+    assert.equal(forwarded.length,3);assert.equal(platform.frames.size,0);
+    harness.value.restart();harness.flush();assert.equal(forwarded.length,3);
+    assert.equal(harness.value.analyticalState.total_samples_received,0);
+    harness.value.play();harness.flush();platform.frame(10050);harness.flush();
+    assert.equal(forwarded.length,4);assert.equal(forwarded.at(-1).start_tick,0);
+    assert.notEqual(forwarded.at(-1).execution_id,forwarded[0].execution_id);
+  } finally {harness?.unmount();platform.restore();}
+});
