@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { createLibraryReplay } from '../lib/mitbihLibrary.js';
+import { createLibraryReplay, librarySeekTick } from '../lib/mitbihLibrary.js';
 import { createDemoController } from '../lib/mitbihDemo.js';
 import { requestResearchJson } from '../lib/apiConfig.js';
 
@@ -35,6 +35,9 @@ export function useMitbihLibrary({ enabled, onWindow, onReset }) {
   return { ...stream, demo: demoState || demoRef.current.getState(), activateDemo: demoRef.current.activate, deactivateDemo: demoRef.current.cancel, refreshDemo: demoRef.current.refresh, load: ref.current.load, cancelPendingLoad: ref.current.cancel,
     play: ref.current.play, pause: ref.current.pause, setSpeed: ref.current.setSpeed, clearSamples: ref.current.clearVisual,
     restart: () => ref.current.seek(stream.record?.scope.start_tick || 0),
-    seekToPercent: value => ref.current.seek(Math.round(Number(value) / 100 * (stream.record?.scope.end_tick || 0))),
+    seekToPercent: value => {
+      const tick=librarySeekTick(value,stream.record?.scope);
+      if(tick!==null)return ref.current.seek(tick);
+    },
     skipByMs: value => ref.current.seek(tick() + Number(value) * .36) };
 }

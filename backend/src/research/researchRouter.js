@@ -23,6 +23,10 @@ Object.assign(MESSAGES, {
   EXPLICIT_ACTIVATION_REQUIRED: 'Pulsa Activar clasificación después de aprobar el GO local.',
   WINDOW_ALREADY_CONSUMED: 'Esta ventana ya consumió su operación; no se repite. Consulta el historial.',
   BUDGET_EXHAUSTED: 'El cupo de demostración está agotado. No se reinicia automáticamente.',
+  OWN_V2_BUDGET_EXHAUSTED: 'Cupo del modelo propio v2 agotado para este servicio. No se ejecuta otra inferencia ni se reinicia el presupuesto.',
+  OWN_V2_BUDGET_BUSY: 'Hay una operación v2 reservada o interrumpida. No se inicia otra operación.',
+  OWN_V2_BUDGET_MISSING: 'Falta el registro de presupuesto v2. No se crea ni se reinicia automáticamente.',
+  OWN_V2_BUDGET_INVALID: 'No se puede acreditar la integridad del presupuesto v2. La inferencia permanece bloqueada.',
   CAMPAIGN_STOPPED: 'La campaña está detenida o tiene una operación interrumpida. Conserva sus evidencias para revisión.',
   GO_EXPIRED_OR_NOT_YET_VALID: 'El GO de demostración no está vigente.',
   REFERENCE_NOT_ELIGIBLE: 'La referencia de esta ventana es desconocida, mixta o de otro ritmo; no se evalúa.',
@@ -40,7 +44,7 @@ function createResearchRouter(options) {
   // The prospective own-model authorization is local-only. It cannot open the
   // older equivalence or demo routes, and a browser never supplies a path.
   router.use(['/inference/windows','/inference/model/load'], (req,res,next) =>
-    req.body?.model_id === 'own-nafib-multiscale-v1' ? localDevelopment(req,res,next) : next());
+    ['own-nafib-multiscale-v1','own-nafib-multiscale-v2'].includes(req.body?.model_id) ? localDevelopment(req,res,next) : next());
   router.use('/replay/library', localDevelopment);
   router.use('/inference/demo', localDevelopment);
   const service = createResearchService(options);

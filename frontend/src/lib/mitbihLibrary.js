@@ -4,6 +4,11 @@ import { INITIAL_MONITOR_STATS } from './ecgStream.js';
 import { ownLibraryWindow } from './ownModelWindow.js';
 
 const integer = Number.isSafeInteger;
+export function librarySeekTick(percent, scope) {
+  const value=Number(percent), start=scope?.start_tick, end=scope?.end_tick;
+  if(!Number.isFinite(value) || !integer(start) || !integer(end) || end<=start) return null;
+  return start+Math.round(Math.max(0,Math.min(100,value))/100*(end-start));
+}
 export function validateCatalog(data) {
   if (data?.schema !== 'mitbih_reference_catalog/1.0.0' || data.inference_authorized !== false ||
       !Array.isArray(data.records) || data.records.length !== 48 || new Set(data.records.map(r => r.record_id)).size !== 48) throw new Error('Catálogo MIT-BIH incoherente');
@@ -81,7 +86,8 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     referenceInterval: [Math.floor(tick / 3600) * 3600, (Math.floor(tick / 3600) + 1) * 3600],
     diagnostics: { requests, cachePages: cache.size, retained: bufferRef.current.length, maxRetained, inFlight: Boolean(pending) },
     replayState: { status, error, loading: status === 'loading', loadedCount: record ? record.scope.end_tick - record.scope.start_tick : 0,
-      currentTimeMs: tick * 1000 / 360, durationMs: record ? record.scope.end_tick * 1000 / 360 : 0, speed,
+      currentTimeMs: tick * 1000 / 360, startTimeMs: record ? record.scope.start_tick * 1000 / 360 : 0,
+      durationMs: record ? record.scope.end_tick * 1000 / 360 : 0, speed,
       fileName: record ? `MIT-BIH original · ${record.record_id} · ${record.channels[channel].name} · ${record.split}` : null,
       fragmentLimited: Boolean(record && record.scope.end_tick < record.samples_per_channel), warnings: [] } });
   const emit = () => { onChange(state()); return state(); };

@@ -28,6 +28,10 @@ const DETAILS = {
   context_limit: "Límite de contextos alcanzado; intervalo no procesado",
   service_error: "El servicio no pudo completar el análisis",
   own_explicit_load_required: "Carga el modelo propio desde Configurar análisis antes de reproducir",
+  OWN_V2_BUDGET_EXHAUSTED: "Cupo v2 agotado para este servicio; no se ejecuta otra inferencia",
+  OWN_V2_BUDGET_BUSY: "Operación v2 reservada o interrumpida; no se inicia otra",
+  OWN_V2_BUDGET_MISSING: "Registro de presupuesto v2 ausente; inferencia bloqueada",
+  OWN_V2_BUDGET_INVALID: "Integridad del presupuesto v2 no acreditada; inferencia bloqueada",
   adc_saturated: "Intervalo no analizable: saturación del ADC",
   adc_out_of_range: "Intervalo no analizable: valores fuera del rango ADC declarado",
   near_constant: "Intervalo no analizable: variación de señal insuficiente",
@@ -78,7 +82,16 @@ export function modelPresentation(model) {
   const kind = model?.kind === "fixture" ? "simulator" : ["real", "fixture_fcn", "own_experimental"].includes(model?.kind) ? "model" : "unknown";
   const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang" }[model?.id];
   const name = knownName || (kind === "simulator" ? "Simulador de integración" : model?.label || "Análisis sin identificar");
-  return { kind, permission, name, permissionLabel: { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
+  return { kind, permission, name, permissionLabel: DETAILS[model?.state] || { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
+}
+
+export function ownBudgetPresentation(model) {
+  const budget=model?.budget;
+  if(!budget)return model?.state?.startsWith('OWN_V2_BUDGET_') ? DETAILS[model.state] || 'Presupuesto v2 bloqueado' : null;
+  const stage={validation_service:'validación del servicio',archived_device:'capturas archivadas',browser:'comprobación en navegador'}[budget.stage] || 'servicio';
+  const balance=`Último saldo confirmado. Cupo de ${stage}: ${budget.consumed}/${budget.limit} operaciones consumidas; ${budget.remaining} disponibles.`;
+  return balance + (budget.scope==='normal_service_conservative'&&model.state==='OWN_V2_BUDGET_EXHAUSTED'
+    ? ' Esta aplicación no utiliza los cupos reservados para otras comprobaciones.' : '');
 }
 
 export function sourcePresentation({ mode, referenceProfile, example, replayState, sampleCount, analyticalState } = {}) {
@@ -199,6 +212,9 @@ export function technicalMetadata(inference, analyticalState) {
     ["model_id", "Análisis", safeToken(model?.id)], ["model_version", "Versión", safeToken(model?.version)],
     ["model_permission", "Permiso del análisis", modelPresentation(model).permissionLabel],
     ["model_hash", "SHA-256 del modelo", /^[a-f0-9]{64}$/.test(model?.hash || "") ? model.hash : null],
+    ["decision_policy_id", "Política de decisión", safeToken(entry?.decision_policy_id ?? model?.decision_policy_id)],
+    ["decision_policy_sha256", "SHA-256 de política de decisión", /^[a-f0-9]{64}$/.test((entry?.decision_policy_sha256 ?? model?.decision_policy_sha256) || "") ? (entry?.decision_policy_sha256 ?? model?.decision_policy_sha256) : null],
+    ["service_revision_fingerprint", "Huella de revisión del servicio", fingerprint(entry?.service_revision ?? model?.service_revision)],
     ["source_fingerprint", "Huella de fuente", fingerprint(window?.source_ref ?? analyticalState?.source_ref)],
     ["epoch_fingerprint", "Huella de época", fingerprint(window?.signal_epoch_id ?? analyticalState?.signal_epoch_id)],
     ["clock_fingerprint", "Huella de reloj", fingerprint(window?.clock_id ?? analyticalState?.clock_id)],

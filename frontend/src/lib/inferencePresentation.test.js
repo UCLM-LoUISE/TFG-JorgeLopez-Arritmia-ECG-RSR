@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { transformSync } from "rolldown/utils";
 import { sha256Hex } from "./analyticalIdentity.js";
 import { analysisPresentation, expectedPresentation, formatOriginalInterval, intervalPresentation,
-  modelPresentation, originalEofNote, servicePresentation, sourcePresentation,
+  modelPresentation, ownBudgetPresentation, originalEofNote, servicePresentation, sourcePresentation,
   technicalClipboardText, technicalMetadata } from "./inferencePresentation.js";
 
 // Pure projections plus production components rendered on CPU through React
@@ -46,6 +46,19 @@ async function componentUrl(relativePath) {
 }
 const component = async path => import(await componentUrl(path));
 const { InferencePanel } = await component("../components/InferencePanel.jsx");
+
+test('v2 exhausted budget is explicit in the real panel, preserving loaded identity and reserved stage balances',()=>{
+  const model={id:'own-nafib-multiscale-v2',kind:'own_experimental',authorized:true,loaded:true,available:false,
+    load_allowed:false,state:'OWN_V2_BUDGET_EXHAUSTED',label:'Modelo propio v2',budget:{stage:'validation_service',
+      consumed:1154,limit:1154,remaining:0,scope:'normal_service_conservative',stages:{archived_device:{remaining:12},browser:{remaining:8}}}};
+  const ctx=context();ctx.inference={...ctx.inference,modelId:model.id,serviceState:{status:'ready',capabilities:{models:[model]}},state:{results:[]}};
+  const original=JSON.stringify(model),html=renderToStaticMarkup(React.createElement(InferencePanel,ctx));
+  assert.match(html,/Cupo v2 agotado/);assert.match(html,/Último saldo confirmado/);assert.match(html,/1154\/1154 operaciones consumidas; 0 disponibles/);
+  assert.match(html,/no utiliza los cupos reservados/);assert.equal(JSON.stringify(model),original);
+  assert.match(ownBudgetPresentation({...model,budget:{stage:'browser',consumed:4,limit:8,remaining:4,scope:'dedicated_stage'}}),/4\/8 operaciones consumidas; 4 disponibles/);
+  for(const state of ['OWN_V2_BUDGET_MISSING','OWN_V2_BUDGET_INVALID','OWN_V2_BUDGET_BUSY'])
+    assert.match(ownBudgetPresentation({state}),/bloquead|reservada/);
+});
 const { InferenceTechnicalDetails } = await component("../components/InferenceTechnicalDetails.jsx");
 
 test("#142 conserved real comparison is explicitly named without claiming a new analysis", () => {

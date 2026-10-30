@@ -4,6 +4,8 @@ const { spawn } = require('node:child_process');
 const { readReplayAuthority } = require('./replayAuthorization');
 const { createFcnExecutor } = require('./fcnExecutor');
 const { createOwnModelExecutor } = require('./ownModelExecutor');
+const { createOwnModelV2Executor } = require('./ownModelV2Executor');
+const { validateOwnOutput } = require('./ownInferenceValidation');
 const { createEquivalenceCoordinator } = require('./equivalenceCoordinator');
 const { CONTRACT, TEMPORAL_POLICY, FIXTURE_MODEL, FCN_MODEL, canonical, sha256, predictFixture } = require('./artifactRegistry');
 
@@ -79,10 +81,12 @@ function runBridge(repoRoot, request, { timeoutMs = 20000, signal } = {}) {
 
 function createResearchService({ repoRoot, isolated = false, now = Date.now,
   bridge = (request, options) => runBridge(repoRoot, request, options), fixtureEngine = predictFixture,
-  fcnExecutor = null, ownExecutor = null, equivalenceOptions = {} } = {}) {
+  fcnExecutor = null, ownExecutor = null, ownV2Executor = null, equivalenceOptions = {} } = {}) {
   if (!repoRoot) throw new TypeError('repoRoot required');
   const executor = fcnExecutor || createFcnExecutor({ repoRoot, fixtureOnly: isolated });
   const own = ownExecutor || createOwnModelExecutor({repoRoot, isolated});
+  const ownV2 = ownV2Executor || createOwnModelV2Executor({repoRoot, isolated});
+  const ownExecutors = [own,ownV2];
   const comparison = createEquivalenceCoordinator({ repoRoot, realExecutor: executor,
     developmentSource: (...args) => development(...args), now, ...equivalenceOptions });
   const cache = new Map();
@@ -156,8 +160,8 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     } finally { pending = null; }
   }
   function capabilities() {
-    return { contract_version: CONTRACT, service_version: 'issue142/1.0.0', status: 'operational', isolated,
-      models: [FIXTURE_MODEL, { ...FCN_MODEL, ...executor.capabilities(), kind: 'real' }, ...comparison.models(), own.capabilities()], examples_available: true,
+    return { contract_version: CONTRACT, service_version: 'own-nafib-service/2.0.0', status: 'operational', isolated,
+      models: [FIXTURE_MODEL, { ...FCN_MODEL, ...executor.capabilities(), kind: 'real' }, ...comparison.models(), ...ownExecutors.map(item=>item.capabilities())], examples_available: true,
       replay_read_review: process.env.ECG_REPLAY_READ_REVIEW === 'true',
       reference_adapter: { environment_available: fs.existsSync(path.join(repoRoot, '.venv-ritmos/bin/python')),
         requirement: 'Entorno .venv-ritmos con NumPy; no carga modelos al arrancar.' },
@@ -167,9 +171,10 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
   }
   async function loadModel(request, { signal } = {}) {
     if (!request || Object.keys(request).length !== 1) throw problem('invalid_model_load_request', 400);
-    if (request.model_id === own.capabilities().id) {
-      await own.load({signal});
-      return {model:own.capabilities()};
+    const selectedOwn=ownExecutors.find(item=>item.capabilities().id===request.model_id);
+    if (selectedOwn) {
+      await selectedOwn.load({signal});
+      return {model:selectedOwn.capabilities()};
     }
     const selected = comparison.executorFor(request.model_id);
     if (!selected?.capabilities().authorized) throw problem('model_not_authorized', 403);
@@ -190,7 +195,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     if (signal?.aborted) throw problem('inference_cancelled', 499);
     if (!request || typeof request.request_id !== 'string' || !request.request_id || request.request_id.length > 256
         || !Number.isSafeInteger(request.generation) || request.generation < 0) throw problem('invalid_request_identity');
-    const model = [FIXTURE_MODEL, FCN_MODEL, ...comparison.models(), own.capabilities()].find(item => item.id === request.model_id);
+    const model = [FIXTURE_MODEL, FCN_MODEL, ...comparison.models(), ...ownExecutors.map(item=>item.capabilities())].find(item => item.id === request.model_id);
     if (!model) throw problem('unknown_model', 404);
     const w = request.window;
     if (!w || w.contract_version !== CONTRACT || BINDING.some(key => w[key] == null)
@@ -199,10 +204,15 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
         || !w.timebase || !Number.isFinite(w.timebase.ticks_per_second) || w.timebase.ticks_per_second <= 0) throw problem('invalid_window_contract');
     const binding = Object.fromEntries(BINDING.map(key => [key, w[key]]));
     const modelRef = `${model.id}/${model.version}/sha256:${model.hash}`;
+    const decisionIdentity = model.id === 'own-nafib-multiscale-v2' ? {
+      decision_policy_id:model.decision_policy_id,decision_policy_sha256:model.decision_policy_sha256,
+      service_revision:model.service_revision,preparation_sha256:model.preparation_sha256} : {};
+    if (model.id === 'own-nafib-multiscale-v2' && Object.entries(decisionIdentity).some(([key,value])=>request[key]!==value))
+      throw problem('own_decision_identity_mismatch',403);
     const response = (status, reason, detail, label = null) => ({
       contract_version: CONTRACT, request_id: request.request_id, generation: request.generation,
-      model_id: model.id, model_version: model.version, model_hash: model.hash, binding,
-      result: { contract_version: CONTRACT, result_id: `result:${sha256(canonical([request.request_id, request.generation, modelRef, binding]))}`,
+      model_id: model.id, model_version: model.version, model_hash: model.hash, ...decisionIdentity, binding,
+      result: { contract_version: CONTRACT, ...decisionIdentity, result_id: `result:${sha256(canonical([request.request_id, request.generation, modelRef, binding, decisionIdentity]))}`,
         execution_id: w.execution_id, window_ref: w.window_id, source_ref: w.source_ref,
         signal_epoch_id: w.signal_epoch_id, clock_id: w.clock_id, channel_ref: w.channel_ref,
         interval: { start_tick: w.start_tick, end_tick: w.end_tick, ticks_per_second: w.timebase.ticks_per_second },
@@ -225,12 +235,17 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     }
     if (model.kind === 'own_experimental') {
       if (!model.authorized) return response('unavailable', 'inference_error', 'model_not_authorized');
+      if (model.load_allowed === false && model.state?.startsWith('OWN_V2_BUDGET_'))
+        return response('unavailable', 'inference_error', model.state);
       if (!model.loaded) return response('unavailable', 'inference_error', 'own_explicit_load_required');
       const native = w.identity?.source_type === 'annotated_reference';
       if (native && !Object.values(DEVELOPMENT_RECORDS).some(records => records.has(w.identity.record_id))) throw problem('own_reserved_or_excluded_record',403);
       if (!native && !['capture_replay','live'].includes(w.identity?.source_type)) throw problem('own_source_profile',403);
       if (w.decision_time !== w.end_tick || w.end_tick - w.start_tick !== 10 * w.timebase.ticks_per_second ||
           policy.duration_ticks !== w.end_tick - w.start_tick || policy.stride_ticks !== policy.duration_ticks ||
+          policy.ticks_per_second !== w.timebase.ticks_per_second || !Number.isSafeInteger(policy.grid_origin_tick) ||
+          policy.first_decision_tick !== policy.grid_origin_tick + policy.duration_ticks ||
+          policy.context_before_ticks !== 0 || policy.context_after_ticks !== 0 || policy.warmup_ticks !== 0 ||
           policy.grid_origin_tick !== w.timebase.grid_origin_tick || (w.start_tick - policy.grid_origin_tick) % policy.duration_ticks !== 0 ||
           w.technical_quality?.status !== 'pass' || w.continuity_events?.length !== 0 ||
           w.preparation_ref !== null || w.representation_ref !== null || !Array.isArray(w.X) || w.X.length < 2 || w.X.length > 12000 ||
@@ -238,7 +253,8 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
           w.samples?.time_ticks?.length !== w.X.length || w.samples?.source_indices?.length !== w.X.length)
         throw problem('own_raw_projection_mismatch',403);
       const {annotations:_annotations,expected:_expected,...original} = w;
-      const output = await own.execute(original,{signal});
+      const selectedOwn=ownExecutors.find(item=>item.capabilities().id===model.id);
+      const output = validateOwnOutput(await selectedOwn.execute(original,{signal}),model,w);
       if (output.status === 'UNAVAILABLE') {
         const reason = output.reason === 'left_context_missing' ? 'warming_up' :
           ['time_gap','index_gap','left_context_discontinuous','right_edge_unsupported'].includes(output.reason) ? 'gap' : 'invalid_data';
@@ -334,7 +350,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
   return { capabilities, example, infer, developmentCatalog, development,
     loadModel, comparisonStatus: comparison.snapshot, startComparison: comparison.start,
     runOfflineComparison: comparison.offline, stopComparison: comparison.stop,
-    close: () => { executor.close(); comparison.close(); own.close(); },
+    close: () => { executor.close(); comparison.close(); own.close(); ownV2.close(); },
     examples: () => ({ examples: EXAMPLES }), diagnostics: () => ({ ...counters, cache_entries: cache.size }),
     clearCache: () => cache.clear() };
 }

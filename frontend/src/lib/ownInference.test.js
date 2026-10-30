@@ -97,3 +97,117 @@ test('library projection keeps unknown/transition/outside-domain reference indep
     assert.deepEqual(output[0].X,signal.samples.values.slice(3600,7200));
   }
 });
+
+const v2Model={...model,id:'own-nafib-multiscale-v2',version:'20261030-v2',campaign_id:'own-nafib-20261030-v2',
+  decision_policy_id:'own-artificial-decision-v2',decision_policy_sha256:'f'.repeat(64),decision_delta:-2,service_revision:'own-nafib-service/2.0.0'};
+const v2Identity=selected=>Object.fromEntries(['decision_policy_id','decision_policy_sha256','service_revision','preparation_sha256'].map(key=>[key,selected[key]]));
+function v2Response(request,selected=v2Model){
+  const out=response(request),identity=v2Identity(selected),proof=out.result.execution_evidence;
+  Object.assign(out,{model_id:selected.id,model_version:selected.version,model_hash:selected.hash,...identity});
+  Object.assign(out.result,{...identity,model_ref:`${selected.id}/${selected.version}/sha256:${selected.hash}`,predicted_class:'AFIB'});
+  Object.assign(proof,{...identity,model_id:selected.id,model_version:selected.version,campaign_id:selected.campaign_id,
+    manifest_sha256:selected.manifest_sha256,predicted_class:'AFIB',decision_margin:proof.logits[1]-proof.logits[0]});
+  proof.decision_certificate={rule:'float64_logit_margin_strict_gt',margin:proof.decision_margin,delta:selected.decision_delta,tie:'N',predicted_class:'AFIB'};
+  return out;
+}
+test('v2 browser accepts Python policy decision rather than overwriting it with argmax',async()=>{
+  const w=adcWindows().windows[0],calls=[];
+  const client=createInferenceClient({request:async(_path,options)=>{const request=JSON.parse(options.body);calls.push(request);return v2Response(request);}});
+  client.configure(v2Model);client.submitWindow(w);await flush();
+  assert.equal(calls.length,1);for(const [key,value]of Object.entries(v2Identity(v2Model)))assert.equal(calls[0][key],value);
+  const entry=client.getState().results[0];assert.equal(entry.result.status,'available');assert.equal(entry.result.predicted_class,'AFIB');
+  assert.ok(entry.result.scores[0]>entry.result.scores[1]);assert.equal(entry.decision_policy_sha256,v2Model.decision_policy_sha256);
+  assert.equal(calls[0].window.expected,undefined);client.dispose();
+});
+test('v2 exhausted budget blocks browser submission locally and keeps class unavailable',async()=>{
+  let calls=0;
+  const client=createInferenceClient({request:async()=>{calls++;throw Error('must not request');}});
+  client.configure({...v2Model,load_allowed:false,available:false,state:'OWN_V2_BUDGET_EXHAUSTED',
+    budget:{stage:'validation_service',consumed:1154,limit:1154,remaining:0}});
+  client.submitWindow(adcWindows().windows[0]);await flush();
+  assert.equal(calls,0);const result=client.getState().results[0].result;
+  assert.equal(result.status,'unavailable');assert.equal(result.predicted_class,null);assert.equal(result.detail_code,'OWN_V2_BUDGET_EXHAUSTED');client.dispose();
+});
+test('v2 server exhaustion response refreshes model state without retry or invented prediction',async()=>{
+  let calls=0,refreshes=0;
+  const client=createInferenceClient({onModelStateChange:()=>{refreshes++;},request:async()=>{
+    calls++;throw Object.assign(Error('Cupo agotado'),{code:'OWN_V2_BUDGET_EXHAUSTED'});
+  }});
+  client.configure(v2Model);client.submitWindow(adcWindows().windows[0]);await flush();
+  assert.equal(calls,1);assert.equal(refreshes,1);assert.equal(client.getState().results[0].result.predicted_class,null);client.dispose();
+});
+test('every v2 completion refreshes LOADED or BUSY balance without another forward or history reset',async()=>{
+  for(const initialState of ['LOADED','OWN_V2_BUDGET_BUSY'])for(const remaining of [0,1]){
+    let calls=0,refreshes=0,finish,refreshed;
+    const client=createInferenceClient({request:async(_path,options)=>{
+      calls++;return new Promise(resolve=>{finish=()=>resolve(v2Response(JSON.parse(options.body)));});
+    },onModelStateChange:async()=>{
+      refreshes++;refreshed={...v2Model,state:remaining?'LOADED':'OWN_V2_BUDGET_EXHAUSTED',load_allowed:remaining>0,
+        available:remaining>0,budget:{stage:'browser',consumed:2-remaining,limit:2,remaining}};
+      client.configure(refreshed);
+    }});
+    client.configure(v2Model);const generation=client.getState().generation;
+    client.submitWindow(adcWindows().windows[0]);await flush();
+    client.configure({...v2Model,state:initialState,load_allowed:initialState==='LOADED',available:initialState==='LOADED'});
+    finish();await flush();await flush();
+    assert.equal(refreshes,1);assert.equal(refreshed.load_allowed,remaining>0);
+    assert.equal(calls,1);assert.equal(client.getState().generation,generation);assert.equal(client.getState().inFlight,0);
+    assert.equal(client.getState().results.length,1);assert.equal(client.getState().results[0].result.predicted_class,'AFIB');
+    if(!remaining){client.submitWindow(adcWindows().windows[1]);await flush();assert.equal(calls,1);
+      assert.equal(client.getState().results.at(-1).result.detail_code,'OWN_V2_BUDGET_EXHAUSTED');}
+    client.dispose();
+  }
+});
+test('v2 rejects mismatched policy in request, envelope, result and Python certificate',()=>{
+  const request={request_id:'v2-artificial',generation:1,model_id:v2Model.id,...v2Identity(v2Model),window:projectWindow(adcWindows().windows[0])};
+  const good=v2Response(request);assert.equal(validateInferenceResponse(good,request,v2Model),true);
+  for(const change of [r=>r.decision_policy_sha256='0'.repeat(64),r=>r.result.decision_policy_id='other',
+    r=>r.result.execution_evidence.service_revision='old',r=>r.result.execution_evidence.decision_certificate.delta=0,
+    r=>r.result.execution_evidence.decision_certificate.predicted_class='N',r=>r.result.execution_evidence.status='FAILED']){
+    const bad=structuredClone(good);change(bad);assert.equal(validateInferenceResponse(bad,request,v2Model),false);
+  }
+  assert.equal(validateInferenceResponse(good,{...request,decision_policy_sha256:'0'.repeat(64)},v2Model),false);
+});
+test('v2 policy change with identical weights resets cache/history and rejects an old in-flight decision',async()=>{
+  const pending=[],w=adcWindows().windows[0];
+  const client=createInferenceClient({request:async(_path,options)=>new Promise(resolve=>pending.push({request:JSON.parse(options.body),resolve}))});
+  client.configure(v2Model);client.submitWindow(w);await flush();const firstGeneration=client.getState().generation;
+  const next={...v2Model,decision_policy_id:'own-artificial-policy-next',decision_policy_sha256:'9'.repeat(64)};
+  client.configure(next);assert.ok(client.getState().generation>firstGeneration);client.submitWindow(w);await flush();
+  pending[0].resolve(v2Response(pending[0].request));await flush();assert.equal(client.getState().results.length,0);
+  pending[1].resolve(v2Response(pending[1].request,next));await flush();
+  assert.equal(client.getState().results.length,1);assert.equal(client.getState().results[0].decision_policy_sha256,next.decision_policy_sha256);
+  const old=structuredClone(client.getState().results[0]);
+  client.configure({...next,service_revision:'own-nafib-service/future'});assert.equal(client.getState().results.length,0);
+  assert.equal(old.result.predicted_class,'AFIB','Previously emitted value is never rewritten');client.dispose();
+});
+
+test('v2 incremental original consumer is invariant to batches and visual retention; gaps abstain and resets reject late results',async()=>{
+  const runs=[];
+  for(const batchSize of [1,10,32,rows.length]){
+    const requests=[],client=createInferenceClient({request:async(_path,options)=>{const req=JSON.parse(options.body);requests.push(req);return v2Response(req);}});
+    client.configure(v2Model);
+    const original=JSON.stringify(rows),pipeline=createEcgIngestion({sourceId:'own-artificial',visualCapacity:7,onWindow:w=>client.submitWindow(w)});
+    for(let start=0;start<rows.length;start+=batchSize)pipeline.ingestMessage({type:'ecg_batch',device_id:'FABRICATED',session_id:'fixture',samples:rows.slice(start,start+batchSize)});
+    await flush();await flush();
+    assert.equal(requests.length,2);assert.equal(JSON.stringify(rows),original);assert.equal(pipeline.bufferRef.current.length,7);
+    const before=structuredClone(client.getState().results);
+    for(let i=0;i<20;i++)pipeline.observation.filteredBufferRef.current.at(-1);
+    assert.deepEqual(client.getState().results,before);
+    runs.push(requests.map(req=>({X:req.window.X,ticks:req.window.samples.time_ticks,context:req.window.own_preparation_context,
+      start:req.window.start_tick,end:req.window.end_tick,result:client.getState().results.find(r=>r.binding.window_id===req.window.window_id).result.predicted_class})));
+    client.dispose();
+  }
+  for(const run of runs.slice(1))assert.deepEqual(run,runs[0]);
+  const calls=[],client=createInferenceClient({request:async(_path,options)=>{calls.push(JSON.parse(options.body));return v2Response(calls.at(-1));}});
+  client.configure(v2Model);const gapPipeline=createEcgIngestion({sourceId:'own-artificial-gap',onWindow:w=>client.submitWindow(w)});
+  const interrupted=rows.filter((_,i)=>i<500 || i>=510);
+  for(let start=0;start<interrupted.length;start+=10)gapPipeline.ingestMessage({type:'ecg_batch',device_id:'FABRICATED',session_id:'gap',samples:interrupted.slice(start,start+10)});
+  await flush();await flush();
+  assert.ok(client.getState().results.some(entry=>entry.result.status==='unavailable'&&entry.result.predicted_class===null));
+  assert.ok(calls.every(req=>req.window.start_tick>=10000));client.dispose();
+  let resolveOld;
+  const pendingClient=createInferenceClient({request:async(_path,options)=>new Promise(resolve=>{resolveOld=()=>resolve(v2Response(JSON.parse(options.body)));})});
+  pendingClient.configure(v2Model);pendingClient.submitWindow(adcWindows().windows[0]);await flush();
+  pendingClient.reset('source_or_transport_reset');resolveOld();await flush();assert.equal(pendingClient.getState().results.length,0);pendingClient.dispose();
+});

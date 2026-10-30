@@ -56,20 +56,27 @@ function selectedArtifact(root, manifestPath = DEFAULT_MANIFEST) {
   return {manifest, manifestHash:sha256(bytes), manifestPath};
 }
 
-function createOwnModelExecutor({repoRoot, isolated = false, manifestPath = process.env.OWN_NAFIB_MANIFEST || DEFAULT_MANIFEST, spawnWorker = spawn} = {}) {
+// Version-specific artifact validation stays outside this shared process transport.
+// The default continues to execute the exact frozen v1 worker and weights.
+function createOwnModelExecutor({repoRoot, isolated = false, manifestPath = process.env.OWN_NAFIB_MANIFEST || DEFAULT_MANIFEST, spawnWorker = spawn,
+  profile = {id:ID,version:VERSION,campaign:CAMPAIGN,label:'Modelo propio N/AFIB v1 · experimental',
+    workerModule:'rhythm.own_worker',readArtifact:selectedArtifact}} = {}) {
   let child = null, pending = null, loadedHash = null, output = '';
   const state = () => {
-    try { if (isolated) throw failure('own_isolated_fixture_only'); return selectedArtifact(repoRoot, manifestPath); }
+    try { if (isolated) throw failure('own_isolated_fixture_only'); return profile.readArtifact(repoRoot, manifestPath); }
     catch (error) { return {error:error.code || 'own_artifact_unavailable'}; }
   };
   function capabilities() {
     const selection = state(), m = selection.manifest;
-    return { id:ID, version:VERSION, kind:'own_experimental', label:'Modelo propio N/AFIB · experimental',
+    return { id:profile.id, version:profile.version, kind:'own_experimental', label:profile.label,
       hash:m?.checkpoint_sha256 || sha256('own-nafib:no-selected-artifact'), authorized:Boolean(m),
       loaded:Boolean(child && loadedHash === selection.manifestHash), available:Boolean(m && child && loadedHash === selection.manifestHash),
       state:m ? loadedHash === selection.manifestHash ? 'LOADED' : 'EXPLICIT_LOAD_REQUIRED' : selection.error,
       class_order:['N','AFIB'], preparation_ref:m?.preparation?.version || null, preparation_sha256:m?.preparation?.sha256 || null,
-      manifest_sha256:selection.manifestHash || null, campaign_id:CAMPAIGN, clinical:false,
+      manifest_sha256:selection.manifestHash || null, campaign_id:profile.campaign, clinical:false,
+      ...(profile.serviceRevision ? {service_revision:profile.serviceRevision,
+        decision_policy_id:m?.decision_policy?.id || null,decision_policy_sha256:m?.decision_policy?.sha256 || null,
+        decision_delta:selection.policy?.delta ?? null} : {}),
       device_efficacy:'NOT_EVALUABLE', source_profiles:m?.source_profiles || [] };
   }
   function close() {
@@ -92,10 +99,11 @@ function createOwnModelExecutor({repoRoot, isolated = false, manifestPath = proc
   }
   async function load({signal} = {}) {
     const selection = state(); if (!selection.manifest) throw failure(selection.error);
+    if (signal?.aborted) throw failure('own_cancelled');
     if (child && loadedHash === selection.manifestHash) return capabilities();
     if (pending) throw failure('own_busy');
     close();
-    child = spawnWorker(path.join(repoRoot, '.venv-ritmos/bin/python'), ['-B', '-m', 'rhythm.own_worker'], {
+    child = spawnWorker(path.join(repoRoot, '.venv-ritmos/bin/python'), ['-B', '-m', profile.workerModule], {
       cwd:repoRoot, stdio:['pipe','pipe','pipe'], env:{...process.env, PYTHONPATH:path.join(repoRoot,'ml/src'),
         PYTHONDONTWRITEBYTECODE:'1', CUDA_VISIBLE_DEVICES:'', OMP_NUM_THREADS:'4', OPENBLAS_NUM_THREADS:'4', MKL_NUM_THREADS:'4'} });
     const current = child;
@@ -111,9 +119,12 @@ function createOwnModelExecutor({repoRoot, isolated = false, manifestPath = proc
         if(!response.ok)close();
       } catch {close();}
     });
-    try {const result=await rpc({op:'load',repo_root:repoRoot,manifest_path:manifestPath,manifest_sha256:selection.manifestHash},signal);
+    try {const result=await rpc({op:'load',repo_root:repoRoot,manifest_path:manifestPath,manifest_sha256:selection.manifestHash,...profile.loadMetadata},signal);
       if (child !== current) throw failure('own_worker_closed');
       if(result?.loaded!==true || result.forwards!==0)throw failure('own_invalid_load_response');
+      const after=state();
+      if(signal?.aborted || !after.manifest || after.manifestHash!==selection.manifestHash)
+        throw failure(signal?.aborted ? 'own_cancelled' : after.error || 'own_authority_changed');
       loadedHash=selection.manifestHash;return capabilities();}
     catch(error){if(child === current)close();throw error;}
   }

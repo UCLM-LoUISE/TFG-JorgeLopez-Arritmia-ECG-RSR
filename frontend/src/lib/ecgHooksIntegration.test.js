@@ -602,3 +602,39 @@ test("actual replay hook marks mode/seek reconstruction so own inference only re
     assert.notEqual(forwarded.at(-1).execution_id,forwarded[0].execution_id);
   } finally {harness?.unmount();platform.restore();}
 });
+
+test('v2 actual replay consumer pauses, seeks, resets and resumes without inferring reconstructed prefixes',async()=>{
+  const {createInferenceClient,isOwnModelId,windowBinding}=await import('./inferenceClient.js');
+  const model={id:'own-nafib-multiscale-v2',version:'20261030-v2',kind:'own_experimental',hash:'a'.repeat(64),
+    manifest_sha256:'b'.repeat(64),authorized:true,loaded:true,preparation_ref:'fixture',preparation_sha256:'c'.repeat(64),
+    decision_policy_id:'artificial-hook-policy',decision_policy_sha256:'d'.repeat(64),service_revision:'own-nafib-service/2.0.0',decision_delta:-1};
+  const identity=Object.fromEntries(['decision_policy_id','decision_policy_sha256','service_revision','preparation_sha256'].map(key=>[key,model[key]]));
+  const requests=[],platform=makePlatform();let harness;
+  const client=createInferenceClient({request:async(_path,options)=>{
+    const req=JSON.parse(options.body),w=req.window;requests.push(req);
+    return {request_id:req.request_id,generation:req.generation,model_id:model.id,model_version:model.version,model_hash:model.hash,
+      ...identity,binding:windowBinding(w),result:{contract_version:w.contract_version,result_id:`fixture-${requests.length}`,execution_id:w.execution_id,
+        window_ref:w.window_id,source_ref:w.source_ref,signal_epoch_id:w.signal_epoch_id,clock_id:w.clock_id,
+        interval:{start_tick:w.start_tick,end_tick:w.end_tick},decision_time:w.decision_time,model_ref:`${model.id}/${model.version}/sha256:${model.hash}`,
+        ...identity,status:'unavailable',reason_code:'incompatible_input',detail_code:'artificial_worker_without_weights',predicted_class:null,
+        scores:null,technical_label:null,result_kind:'model',execution_evidence:null}};
+  }});
+  const drain=async()=>{for(let i=0;i<15;i++)await Promise.resolve();};
+  try{
+    client.configure(model);
+    harness=makeHookHarness(useEcgReplay,{onWindow:(w,context)=>{
+      if(!(isOwnModelId(model.id)&&context?.reconstruction))client.submitWindow(w);
+    },onReset:reason=>client.reset(reason)});
+    await harness.value.loadCsvText(csv(rows(8001)),'artificial-v2-incremental.csv');harness.flush();
+    harness.value.play();harness.flush();platform.frame(20050);harness.flush();await drain();
+    harness.value.pause();harness.flush();assert.deepEqual(requests.map(r=>r.window.start_tick),[0,10000]);
+    const count=requests.length;platform.frame(1000);harness.flush();await drain();assert.equal(requests.length,count);
+    harness.setProps({enabled:false});harness.setProps({enabled:true});await drain();assert.equal(requests.length,count);
+    harness.value.seekToPercent(75);harness.flush();await drain();assert.equal(requests.length,count);
+    harness.value.restart();harness.flush();await drain();assert.equal(requests.length,count);
+    harness.value.play();harness.flush();platform.frame(10050);harness.flush();await drain();
+    assert.equal(requests.length,count+1);assert.equal(requests.at(-1).window.start_tick,0);
+    assert.notEqual(requests.at(-1).window.execution_id,requests[0].window.execution_id);
+    assert.equal(client.getState().results.at(-1).result.predicted_class,null,'Artificial worker never invents a clinical class');
+  }finally{harness?.unmount();client.dispose();platform.restore();}
+});

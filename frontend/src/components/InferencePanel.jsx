@@ -1,6 +1,6 @@
 import { AppDialog } from "./AppDialog";
 import { memo, useState } from "react";
-import { analysisPresentation, intervalPresentation, modelPresentation } from "../lib/inferencePresentation.js";
+import { analysisPresentation, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
 
 function IntervalResult({ entry, example, analyticalState, models }) {
   const view = intervalPresentation(entry, { example, analyticalState, models });
@@ -9,6 +9,7 @@ function IntervalResult({ entry, example, analyticalState, models }) {
     <dl>
       <div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>
       <div><dt>Análisis</dt><dd>{view.modelName}</dd></div>
+      {entry.decision_policy_id && <div><dt>Política de decisión</dt><dd>{entry.decision_policy_id} · {entry.decision_policy_sha256?.slice(0,12)}</dd></div>}
       <div><dt>{view.outputLabel}</dt><dd>{view.output}</dd></div>
     </dl>
     {view.eof && <p className="interval-result-note">{view.eof}</p>}
@@ -24,7 +25,7 @@ const RetainedHistory = memo(function RetainedHistory({ results, example, models
     source_ref: eofSource, signal_epoch_id: eofEpoch, clock_id: eofClock, execution_id: eofExecution,
     data_complete_until_tick: eofTick, window_policy: { ticks_per_second: eofScale } };
   return <ol className="interval-results">{results.slice(0, -1).reverse().map(entry =>
-    <IntervalResult key={`${entry.window.execution_id}:${entry.window.window_id}:${entry.model_id}`}
+    <IntervalResult key={`${entry.window.execution_id}:${entry.window.window_id}:${entry.model_id}:${entry.decision_policy_sha256 || ''}`}
       entry={entry} example={example} analyticalState={analyticalState} models={models} />)}</ol>;
 });
 
@@ -55,6 +56,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     <strong className="inference-model-name">{presentation.model.name}</strong>
     <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
     {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
+    {ownBudgetPresentation(ownModel) && <p className="rhythm-support" role="status">{ownBudgetPresentation(ownModel)}</p>}
     {presentation.service.retry && <p className="inference-service-state has-error" role="status">{presentation.service.label} <button className="tool-button" onClick={refresh}>Reintentar conexión</button></p>}
     {showSummary && <p className="rhythm-support">{presentation.interval}</p>}
     {view && !incompatible && <div className="rhythm-result" data-window-id={latest.window.window_id}>
@@ -75,9 +77,10 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           {models.map(model => <option value={model.id} key={model.id}>{modelPresentation(model).name}</option>)}
         </select>
       </label>
-      {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || !ownModel.authorized || ownModel.loaded}
+      {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false}
         onClick={inference.loadOwnModel}>{ownModel.loaded?'Modelo propio cargado':'Cargar modelo propio'}</button>
         <button type="button" className="tool-button" disabled={operation?.busy} onClick={refresh}>Actualizar estado</button>
+        {ownModel.decision_policy_id && <p className="inference-analysis-note">Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}. Servicio: {ownModel.service_revision}.</p>}
         <p className="inference-analysis-note">{ownModel.authorized ? 'Solo se clasificarán nuevas ventanas completas de la fuente seleccionada. Los valores de softmax no son probabilidades clínicas calibradas.' : 'Artefacto representativo pendiente o integridad no acreditada. No se ejecuta inferencia.'}</p>
         {operation?.error && <p role="alert" className="replay-error">{operation.error}</p>}</>}
       {!ownModel && mode === "replay" && sourceKind === "reference" && inference.prepareComparison && <div className="inference-comparison-controls">

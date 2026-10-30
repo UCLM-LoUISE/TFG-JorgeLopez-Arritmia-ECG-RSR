@@ -56,8 +56,9 @@ export function DataSourceControls({
       <p><span>Nombre completo: </span>{identity}</p>
     </details>
   ) : <h2 id="replay-workbench-title">{identity}</h2>;
-  const progress = hasFile && replayState.durationMs > 0
-    ? Math.min(100, replayState.currentTimeMs / replayState.durationMs * 100)
+  const startTimeMs = replayState.startTimeMs ?? 0;
+  const progress = hasFile && replayState.durationMs > startTimeMs
+    ? Math.max(0,Math.min(100, (replayState.currentTimeMs-startTimeMs) / (replayState.durationMs-startTimeMs) * 100))
     : replayState.status === "finished"
       ? 100
       : 0;

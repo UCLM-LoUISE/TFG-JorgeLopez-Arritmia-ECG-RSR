@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createLibraryReplay, validateCatalog, validatePage, referenceSummary } from './mitbihLibrary.js';
+import { createLibraryReplay, validateCatalog, validatePage, referenceSummary, librarySeekTick } from './mitbihLibrary.js';
 import { requestResearchJson } from './apiConfig.js';
 const catalog = JSON.parse(await readFile(new URL('../../../backend/src/research/mitbihCatalog.json', import.meta.url), 'utf8'));
 const record = (id = '201', changes = {}) => ({ ...structuredClone(catalog.records.find(r => r.record_id === id)), authorized: true, annotations_authorized: true, inference_authorized: false,
@@ -112,4 +112,19 @@ test('pause identifies a transport stop separately from source/seek resets and n
   assert.deepEqual(windows.slice(0,2),completed);
   await c.seek(0);assert.equal(resets.at(-1),'source_or_seek');
   c.cancel();assert.equal(resets.at(-1),'source_or_seek');
+});
+
+test('percentage seek uses the authorized interval origin and never requests its forbidden prefix',async()=>{
+  const r=record('201',{scope:{start_tick:7200,end_tick:14400,channels:[0],amplitudes:true}}),calls=[];
+  const c=createLibraryReplay({readPage:async q=>{calls.push(q);return page(q,r);}});
+  await c.load(r,0);
+  assert.equal(c.getState().replayState.startTimeMs,20000);
+  assert.equal(c.getState().replayState.currentTimeMs,20000);
+  for(const [percent,tick] of [[0,7200],[25,9000],[50,10800],[100,14400],[-5,7200],[120,14400]]){
+    assert.equal(librarySeekTick(percent,r.scope),tick);
+    await c.seek(librarySeekTick(percent,r.scope));
+  }
+  assert.equal(librarySeekTick(NaN,r.scope),null);assert.equal(librarySeekTick(50,null),null);
+  assert.ok(calls.every(q=>q.start_tick>=7200 && q.start_tick+q.count<=14400));
+  c.cancel();
 });

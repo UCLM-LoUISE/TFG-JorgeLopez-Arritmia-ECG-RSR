@@ -9,6 +9,7 @@ import { useReferenceReplay } from "./hooks/useReferenceReplay";
 import { useMitbihLibrary } from './hooks/useMitbihLibrary';
 import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
 import { fetchExample } from "./lib/apiConfig";
+import { isOwnModelId } from './lib/inferenceClient';
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
 import { EcgToolbar } from "./components/EcgToolbar";
@@ -54,9 +55,9 @@ function App() {
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
   const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: (window, context) => { if (dataSourceMode === "replay" && replaySource === "capture" &&
-    !(inference.modelId === 'own-nafib-multiscale-v1' && context?.reconstruction)) inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
+    !(isOwnModelId(inference.modelId) && context?.reconstruction)) inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
   const libraryActive = dataSourceMode === 'replay' && replaySource === 'reference' && referenceOrigin === 'library';
-  const ownModelSelected = inference.modelId === 'own-nafib-multiscale-v1';
+  const ownModelSelected = isOwnModelId(inference.modelId);
   const libraryStream = useMitbihLibrary({ enabled: libraryActive,
     onWindow: window => {if(libraryActive && ownModelSelected)inference.submitWindow(window);},
     onReset: reason => {if(libraryActive && ownModelSelected)inference.reset(reason);} });
@@ -483,7 +484,9 @@ function App() {
           pulseEstimate={pulseEstimate}
           replayState={activeReplay.replayState}
         >
-          {libraryActive && !ownModelSelected ? <LibraryRhythmPanel stream={libraryStream} onSelectOwn={() => inference.setModelId('own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
+          {libraryActive && !ownModelSelected ? <LibraryRhythmPanel stream={libraryStream} onSelectOwn={() => inference.setModelId(
+            inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
+              ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} />}
         </StatusPanel>
