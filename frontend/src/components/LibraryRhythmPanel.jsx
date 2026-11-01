@@ -15,7 +15,7 @@ export function LibraryRhythmPanel({ stream, onSelectOwn }) {
       <div><dt>Última predicción {latest?.result?`· ${interval(latest)}`:''}</dt><dd>{latest?.result?.predicted_class||'Sin predicción disponible'}</dd></div></dl>
     {latest?.result&&<p>{demoComparison(latest.result,latest.reference)} · resultado conservado de esa ventana.</p>}
     <p className="catalog-help">{demo?.busy?'Una operación en curso. ':''}{demo?.queued?`${demo.queued} ventanas en cola.`:''} FC en rango no descarta AFIB.</p>
-    <div className="library-demo-actions">{onSelectOwn&&<button className="tool-button" onClick={()=>{stream.deactivateDemo();onSelectOwn();}}>Modelo propio N/AFIB</button>}<button className="tool-button" disabled={!compatible||!demo?.capabilities?.available||demo?.busy} onClick={demo?.active?stream.deactivateDemo:stream.activateDemo}>{demo?.active?'Desactivar clasificación':'Activar clasificación'}</button>
+    <div className="library-demo-actions">{onSelectOwn&&<button className="tool-button" onClick={()=>{stream.deactivateDemo();onSelectOwn();}}>CNN 1D multiescala</button>}<button className="tool-button" disabled={!compatible||!demo?.capabilities?.available||demo?.busy} onClick={demo?.active?stream.deactivateDemo:stream.activateDemo}>{demo?.active?'Desactivar clasificación':'Activar clasificación'}</button>
       {!demo?.capabilities?.available&&<button className="tool-button" onClick={stream.refreshDemo}>Comprobar GO</button>}
       <button className="tool-button" onClick={()=>setOpen(true)}>Historial y detalles ({rows.length})</button></div>
     {!demo?.capabilities?.available&&<p className="catalog-help">GO de demostración pendiente. Su aprobación habilitará «Activar clasificación».</p>}

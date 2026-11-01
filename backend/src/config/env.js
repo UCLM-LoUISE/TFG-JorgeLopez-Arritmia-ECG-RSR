@@ -55,6 +55,7 @@ function resolveBackendPath(filePath) {
 const config = {
   isolated,
   replayReview,
+  mqttDisabled: process.env.ECG_MQTT_DISABLED === "true",
   server: {
     port: Number(process.env.PORT || 4000),
     wsPath: process.env.WS_PATH || "/ws/ecg",

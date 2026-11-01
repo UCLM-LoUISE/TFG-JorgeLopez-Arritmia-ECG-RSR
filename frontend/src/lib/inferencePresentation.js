@@ -1,5 +1,6 @@
 import { sha256Hex } from "./analyticalIdentity.js";
 import { recognizedExampleSources } from "./inferenceClient.js";
+import { OWN_V3_ID, OWN_V3_LABEL } from './ownV3Contract.js';
 
 // A display projection only. Never changes envelopes, permission decisions,
 // sample arrays, bindings, ordering or the bounded history owned by the client.
@@ -27,7 +28,7 @@ const DETAILS = {
   network_error: "Conexión con el servicio interrumpida",
   context_limit: "Límite de contextos alcanzado; intervalo no procesado",
   service_error: "El servicio no pudo completar el análisis",
-  own_explicit_load_required: "Carga el modelo propio desde Configurar análisis antes de reproducir",
+  own_explicit_load_required: "Carga el modelo seleccionado desde Configurar análisis antes de reproducir",
   OWN_V2_BUDGET_EXHAUSTED: "Cupo v2 agotado para este servicio; no se ejecuta otra inferencia",
   OWN_V2_BUDGET_BUSY: "Operación v2 reservada o interrumpida; no se inicia otra",
   OWN_V2_BUDGET_MISSING: "Registro de presupuesto v2 ausente; inferencia bloqueada",
@@ -80,7 +81,9 @@ export function servicePresentation(serviceState) {
 export function modelPresentation(model) {
   const permission = model?.authorized === true ? "enabled" : model?.authorized === false ? "blocked" : "unchecked";
   const kind = model?.kind === "fixture" ? "simulator" : ["real", "fixture_fcn", "own_experimental"].includes(model?.kind) ? "model" : "unknown";
-  const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang" }[model?.id];
+  const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang",
+    "own-nafib-multiscale-v1": "CNN 1D multiescala · v1",
+    "own-nafib-multiscale-v2": "CNN 1D multiescala · v2", [OWN_V3_ID]: OWN_V3_LABEL }[model?.id];
   const name = knownName || (kind === "simulator" ? "Simulador de integración" : model?.label || "Análisis sin identificar");
   return { kind, permission, name, permissionLabel: DETAILS[model?.state] || { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
 }
@@ -118,7 +121,7 @@ export function analysisPresentation(context) {
   if (service.key === "loading") note = "La consulta comprueba el servicio; todavía no confirma permisos de análisis.";
   else if (source.artificial && model.kind === "model" && model.permission === "blocked") note = "Datos de ejemplo · modelo real no habilitado. La señal se puede reproducir; no hay un resultado del modelo.";
   else if (source.artificial && model.kind === "simulator" && model.permission === "enabled" && referenceProfile) note = "Prueba de integración: resultados A/B técnicos, sin clasificación clínica.";
-  else if (selected.kind === 'own_experimental') note = 'Modelo propio experimental: N/AFIB por intervalos de 10 s. N no descarta otras alteraciones. La eficacia sobre el dispositivo no está evaluada con etiquetas independientes.';
+  else if (selected.kind === 'own_experimental') note = 'Clasificación experimental N/AFIB por intervalos de 10 s. N no descarta otras alteraciones. La eficacia sobre el dispositivo no está evaluada con etiquetas independientes.';
   else if (source.loaded && !referenceProfile) note = "Clasificación no habilitada para estas capturas. Puedes visualizar la señal original.";
   else if (model.permission === "blocked") note = "El análisis seleccionado está pendiente de habilitación.";
   else if (source.loaded && model.kind === "simulator") note = "El simulador solo admite ejemplos artificiales registrados.";

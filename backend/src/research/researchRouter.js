@@ -20,6 +20,14 @@ const MESSAGES = {
   unknown_example: 'El ejemplo solicitado no existe en este catálogo.'
 };
 Object.assign(MESSAGES, {
+  own_v3_session_required: 'Inicia explícitamente una sesión v3 para esta fuente.',
+  own_v3_session_scope: 'La ventana no pertenece a la fuente, reloj o intervalo de esta sesión.',
+  own_v3_session_stopped: 'La sesión v3 está detenida. Puedes iniciar otra conservando su historial.',
+  own_v3_session_expired: 'La sesión delimitada terminó. Inicia otra explícitamente.',
+  own_v3_busy: 'Hay una operación v3 en curso. No se ejecuta otra en paralelo.',
+  own_v3_cancelled: 'Ejecución v3 cancelada; no se publica una combinación parcial.',
+  own_v3_worker_output_invalid: 'La respuesta v3 no acredita los tres miembros y su identidad.',
+  own_v3_artifact_unavailable: 'El paquete operativo v3 no está disponible o no supera la verificación.',
   EXPLICIT_ACTIVATION_REQUIRED: 'Pulsa Activar clasificación después de aprobar el GO local.',
   WINDOW_ALREADY_CONSUMED: 'Esta ventana ya consumió su operación; no se repite. Consulta el historial.',
   BUDGET_EXHAUSTED: 'El cupo de demostración está agotado. No se reinicia automáticamente.',
@@ -43,8 +51,8 @@ function createResearchRouter(options) {
   const router = express.Router();
   // The prospective own-model authorization is local-only. It cannot open the
   // older equivalence or demo routes, and a browser never supplies a path.
-  router.use(['/inference/windows','/inference/model/load'], (req,res,next) =>
-    ['own-nafib-multiscale-v1','own-nafib-multiscale-v2'].includes(req.body?.model_id) ? localDevelopment(req,res,next) : next());
+  router.use(['/inference/windows','/inference/model/load','/inference/session'], (req,res,next) =>
+    ['own-nafib-multiscale-v1','own-nafib-multiscale-v2','own-nafib-c1-mean3-v3'].includes(req.body?.model_id) ? localDevelopment(req,res,next) : next());
   router.use('/replay/library', localDevelopment);
   router.use('/inference/demo', localDevelopment);
   const service = createResearchService(options);
@@ -71,6 +79,8 @@ function createResearchRouter(options) {
   };
   router.get('/inference/capabilities', action(() => service.capabilities()));
   router.post('/inference/model/load', action((req, signal) => service.loadModel(req.body, { signal })));
+  router.post('/inference/session/start', localDevelopment, action((req,signal)=>service.startSession(req.body,{signal})));
+  router.post('/inference/session/stop', localDevelopment, action(req=>service.stopSession(req.body)));
   router.get('/inference/equivalence/status', action(() => service.comparisonStatus()));
   router.post('/inference/equivalence/start', action((req, signal) => service.startComparison(req.body, { signal })));
   router.post('/inference/equivalence/offline', action((req, signal) => service.runOfflineComparison(req.body, { signal })));

@@ -5,6 +5,8 @@ const { readReplayAuthority } = require('./replayAuthorization');
 const { createFcnExecutor } = require('./fcnExecutor');
 const { createOwnModelExecutor } = require('./ownModelExecutor');
 const { createOwnModelV2Executor } = require('./ownModelV2Executor');
+const { createOwnModelV3Executor, ID: OWN_V3_ID, SERVICE: OWN_V3_SERVICE } = require('./ownModelV3Executor');
+const { validateV3Output } = require('./ownV3InferenceValidation');
 const { validateOwnOutput } = require('./ownInferenceValidation');
 const { createEquivalenceCoordinator } = require('./equivalenceCoordinator');
 const { CONTRACT, TEMPORAL_POLICY, FIXTURE_MODEL, FCN_MODEL, canonical, sha256, predictFixture } = require('./artifactRegistry');
@@ -81,12 +83,13 @@ function runBridge(repoRoot, request, { timeoutMs = 20000, signal } = {}) {
 
 function createResearchService({ repoRoot, isolated = false, now = Date.now,
   bridge = (request, options) => runBridge(repoRoot, request, options), fixtureEngine = predictFixture,
-  fcnExecutor = null, ownExecutor = null, ownV2Executor = null, equivalenceOptions = {} } = {}) {
+  fcnExecutor = null, ownExecutor = null, ownV2Executor = null, ownV3Executor = null, equivalenceOptions = {} } = {}) {
   if (!repoRoot) throw new TypeError('repoRoot required');
   const executor = fcnExecutor || createFcnExecutor({ repoRoot, fixtureOnly: isolated });
   const own = ownExecutor || createOwnModelExecutor({repoRoot, isolated});
   const ownV2 = ownV2Executor || createOwnModelV2Executor({repoRoot, isolated});
-  const ownExecutors = [own,ownV2];
+  const ownV3 = ownV3Executor || createOwnModelV3Executor({repoRoot, isolated});
+  const ownExecutors = [own,ownV2,ownV3];
   const comparison = createEquivalenceCoordinator({ repoRoot, realExecutor: executor,
     developmentSource: (...args) => development(...args), now, ...equivalenceOptions });
   const cache = new Map();
@@ -160,7 +163,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     } finally { pending = null; }
   }
   function capabilities() {
-    return { contract_version: CONTRACT, service_version: 'own-nafib-service/2.0.0', status: 'operational', isolated,
+    return { contract_version: CONTRACT, service_version: OWN_V3_SERVICE, status: 'operational', isolated,
       models: [FIXTURE_MODEL, { ...FCN_MODEL, ...executor.capabilities(), kind: 'real' }, ...comparison.models(), ...ownExecutors.map(item=>item.capabilities())], examples_available: true,
       replay_read_review: process.env.ECG_REPLAY_READ_REVIEW === 'true',
       reference_adapter: { environment_available: fs.existsSync(path.join(repoRoot, '.venv-ritmos/bin/python')),
@@ -204,10 +207,12 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
         || !w.timebase || !Number.isFinite(w.timebase.ticks_per_second) || w.timebase.ticks_per_second <= 0) throw problem('invalid_window_contract');
     const binding = Object.fromEntries(BINDING.map(key => [key, w[key]]));
     const modelRef = `${model.id}/${model.version}/sha256:${model.hash}`;
-    const decisionIdentity = model.id === 'own-nafib-multiscale-v2' ? {
+    const versionedOwn = ['own-nafib-multiscale-v2',OWN_V3_ID].includes(model.id);
+    const decisionIdentity = versionedOwn ? {
       decision_policy_id:model.decision_policy_id,decision_policy_sha256:model.decision_policy_sha256,
-      service_revision:model.service_revision,preparation_sha256:model.preparation_sha256} : {};
-    if (model.id === 'own-nafib-multiscale-v2' && Object.entries(decisionIdentity).some(([key,value])=>request[key]!==value))
+      service_revision:model.service_revision,preparation_sha256:model.preparation_sha256,
+      ...(model.id===OWN_V3_ID?{ensemble_sha256:model.ensemble_sha256,manifest_sha256:model.manifest_sha256,session_id:request.session_id}:{})} : {};
+    if (versionedOwn && Object.entries(decisionIdentity).some(([key,value])=>request[key]!==value))
       throw problem('own_decision_identity_mismatch',403);
     const response = (status, reason, detail, label = null) => ({
       contract_version: CONTRACT, request_id: request.request_id, generation: request.generation,
@@ -229,6 +234,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     const { ref, sha256: policyHash, ...policy } = w.window_policy;
     if (sha256(canonical(policy)) !== policyHash || ref !== w.window_policy_ref
         || ref !== `${policy.window_policy_id}/${policy.revision}/sha256:${policyHash}`) throw problem('window_policy_hash_mismatch');
+    if(model.id===OWN_V3_ID && (typeof request.session_id!=='string'||!(/^[a-f0-9]{32}$/).test(request.session_id)))throw problem('own_v3_session_required',403);
     if (w.availability !== 'ready') {
       if (w.availability !== 'not_ready' || !REASONS.has(w.reason_code)) throw problem('invalid_window_availability');
       return response('unavailable', w.reason_code, 'input_not_ready');
@@ -254,11 +260,14 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
         throw problem('own_raw_projection_mismatch',403);
       const {annotations:_annotations,expected:_expected,...original} = w;
       const selectedOwn=ownExecutors.find(item=>item.capabilities().id===model.id);
-      const output = validateOwnOutput(await selectedOwn.execute(original,{signal}),model,w);
+      const candidate = await selectedOwn.execute(original,{signal,session_id:request.session_id});
+      const output = model.id===OWN_V3_ID?validateV3Output(candidate,model,w,request.session_id):validateOwnOutput(candidate,model,w);
       if (output.status === 'UNAVAILABLE') {
         const reason = output.reason === 'left_context_missing' ? 'warming_up' :
           ['time_gap','index_gap','left_context_discontinuous','right_edge_unsupported'].includes(output.reason) ? 'gap' : 'invalid_data';
-        return response('unavailable',reason,output.reason);
+        const unavailable=response('unavailable',reason,output.reason);
+        if(model.id===OWN_V3_ID)unavailable.result.execution_evidence=output;
+        return unavailable;
       }
       const envelope = response('available',null,'own_experimental_inference',output.predicted_class);
       envelope.result.scores = output.scores;
@@ -348,9 +357,17 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     return response('available', null, 'artificial_rule_without_clinical_meaning', label);
   }
   return { capabilities, example, infer, developmentCatalog, development,
+    async startSession(request,{signal}={}){
+      if(!request||request.model_id!==OWN_V3_ID||Object.keys(request).some(key=>!['model_id','scope'].includes(key)))throw problem('own_v3_session_request',400);
+      const session=await ownV3.startSession(request.scope,{signal});return{model:ownV3.capabilities(),session};
+    },
+    async stopSession(request){
+      if(!request||request.model_id!==OWN_V3_ID||Object.keys(request).some(key=>!['model_id','session_id','reason'].includes(key))||(request.reason!==undefined&&(typeof request.reason!=='string'||request.reason.length>120)))throw problem('own_v3_session_request',400);
+      const session=await ownV3.stopSession(request.session_id);return{model:ownV3.capabilities(),session};
+    },
     loadModel, comparisonStatus: comparison.snapshot, startComparison: comparison.start,
     runOfflineComparison: comparison.offline, stopComparison: comparison.stop,
-    close: () => { executor.close(); comparison.close(); own.close(); ownV2.close(); },
+    close: () => { executor.close(); comparison.close(); own.close(); ownV2.close(); ownV3.close(); },
     examples: () => ({ examples: EXAMPLES }), diagnostics: () => ({ ...counters, cache_entries: cache.size }),
     clearCache: () => cache.clear() };
 }

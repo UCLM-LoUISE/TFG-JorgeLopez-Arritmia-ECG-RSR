@@ -161,6 +161,22 @@ const csv = (input) => "value,time_ms,sample_index,source,lead,acquisition_sampl
   input.map((row) => `${row.value},${row.time_ms},${row.sample_index},A0,unknown,200`).join("\n");
 const batch = (samples) => ({ type: "ecg_batch", device_id: "ARTIFICIAL-HOOK-141",
   session_id: "FIXTURE-ONLY", samples });
+
+test('v3 replay session boundary uses original time_ms when optional original-clock columns are empty', async () => {
+  const platform = makePlatform(); let harness;
+  try {
+    harness = makeHookHarness(useEcgReplay);
+    const input = rows(2201), source = csv(input).split('\n').map((line, index) =>
+      index === 0 ? `${line},time_ticks,source_time_ms` : `${line},, `).join('\n');
+    await harness.value.loadCsvText(source, 'fabricated-empty-optional-clock.csv'); harness.flush();
+    assert.equal(harness.value.replayState.inferenceEndTick, input.at(-1).time_ms + 1);
+    const windows = observeWindows(harness.value.analyticalIngestionRef.current);
+    harness.value.play(); harness.flush(); platform.frame(10050); harness.flush();
+    assert.equal(windows[0].start_tick, 0);
+    assert.equal(windows[0].end_tick, 10000);
+    assert.deepEqual(windows[0].X, input.filter(row => row.time_ms < 10000).map(row => row.value));
+  } finally { harness?.unmount(); platform.restore(); }
+});
 const project = (w) => ({ start_tick: w.start_tick, end_tick: w.end_tick,
   X: w.X, samples: w.samples, availability: w.availability, reason_code: w.reason_code,
   technical_quality: w.technical_quality, expected: w.expected });

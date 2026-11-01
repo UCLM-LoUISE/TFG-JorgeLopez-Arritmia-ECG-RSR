@@ -71,7 +71,7 @@ export function useInferenceService() {
     try {
       const capabilities = await requestResearchJson("/api/inference/capabilities");
       if (!mountedRef.current || id !== refreshRef.current || context !== comparisonContextRef.current) return;
-      if (capabilities.contract_version !== ANALYTICAL_CONTRACT_VERSION || !['issue142/1.0.0','own-nafib-service/2.0.0'].includes(capabilities.service_version) ||
+      if (capabilities.contract_version !== ANALYTICAL_CONTRACT_VERSION || !['issue142/1.0.0','own-nafib-service/2.0.0','own-nafib-service/3.0.0'].includes(capabilities.service_version) ||
         capabilities.status !== "operational" || !Array.isArray(capabilities.models) || capabilities.models.some((model) =>
         !model.id || !model.version || !["fixture", "real", "fixture_fcn", "own_experimental"].includes(model.kind) || !/^[a-f0-9]{64}$/.test(model.hash))) {
         throw Object.assign(new Error("Versión del servicio incompatible. Reinicia el backend actualizado."), { code: "incompatible_service" });
@@ -87,7 +87,12 @@ export function useInferenceService() {
   useEffect(() => {
     mountedRef.current = true;
     void refresh();
-    return () => { mountedRef.current = false; invalidateComparison(); operationRef.current?.abort(); clientRef.current.reset("unmount", { clearExample: true }); };
+    const leavePage = () => {
+      if (['ARMED','STARTING','ACTIVE'].includes(clientRef.current.getState().v3Session?.status)) clientRef.current.stopV3Session('page_closed');
+    };
+    globalThis.addEventListener?.('pagehide', leavePage);
+    return () => { globalThis.removeEventListener?.('pagehide', leavePage);
+      mountedRef.current = false; invalidateComparison(); operationRef.current?.abort(); clientRef.current.reset("unmount", { clearExample: true }); };
   }, [refresh, invalidateComparison]);
   useEffect(() => {
     const model = serviceState.capabilities?.models.find((item) => item.id === modelId) ?? null;
@@ -104,6 +109,9 @@ export function useInferenceService() {
   }, [modelId, refresh]);
   const submitWindow = useCallback((window, context) => clientRef.current.submitWindow(window, context), []);
   const setExample = useCallback((example) => clientRef.current.setExample(example), []);
+  const startOwnSession = useCallback(plan => clientRef.current.armV3Session(plan), []);
+  const stopOwnSession = useCallback((reason, options) => clientRef.current.stopV3Session(reason, options), []);
+  const finishOwnSession = useCallback(() => clientRef.current.finishV3Session(), []);
   const setModelId = useCallback((id) => {
     clientRef.current.reset("model_changed"); setModelIdState(id);
     if (isOwnModelId(id) || isOwnModelId(modelId)) void refresh();
@@ -138,7 +146,8 @@ export function useInferenceService() {
   const prepareComparison = mode => comparisonAction("prepare", "/api/inference/equivalence/start", { mode }, 60000);
   const loadComparisonModel = () => comparison?.model?.id && comparisonAction("load", "/api/inference/model/load", { model_id: comparison.model.id }, 60000);
   const runOfflineComparison = () => comparisonAction("offline", "/api/inference/equivalence/offline", {}, 180000);
-  const loadOwnModel = () => isOwnModelId(modelId) && comparisonAction("load-own", "/api/inference/model/load", {model_id:modelId}, 35000);
+  const loadOwnModel = () => isOwnModelId(modelId) && comparisonAction("load-own", "/api/inference/model/load", {model_id:modelId}, 60000);
   return { serviceState, modelId, setModelId, refresh, state, submitWindow, reset, setExample,
-    comparison, comparisonOperation, prepareComparison, loadComparisonModel, loadOwnModel, runOfflineComparison, stopComparison, refreshComparison };
+    comparison, comparisonOperation, prepareComparison, loadComparisonModel, loadOwnModel, startOwnSession, stopOwnSession, finishOwnSession,
+    runOfflineComparison, stopComparison, refreshComparison };
 }

@@ -160,6 +160,12 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
   const loadParsedText = useCallback(async (text, fileName, fileSize, requestId, descriptor = {}) => {
     try {
       const parsed = parseEcgCsv(text);
+      // Metadata only: delimit an explicitly started inference session using
+      // the original final row. This does not modify playback or any samples.
+      const finalRow = parsed.analyticalRows.at(-1);
+      const originalEnd = [finalRow?.time_ticks, finalRow?.source_time_ms, finalRow?.time_ms].find(value =>
+        (typeof value === 'number' || typeof value === 'string' && value.trim() !== '') && Number.isFinite(Number(value)));
+      const finalTick = originalEnd === undefined ? NaN : Number(originalEnd);
       const artifactHash = await csvTextSha256(text);
       if (requestId !== loadRequestIdRef.current) return { status: "stale" };
       ingestionRef.current.loadReplay(parsed, {
@@ -189,6 +195,7 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
           recognizedFields: parsed.recognizedFields,
           warnings: parsed.warnings,
           durationMs: parsed.durationMs,
+          inferenceEndTick: Number.isSafeInteger(finalTick) ? finalTick + 1 : null,
           detectedSamplingRateHz: parsed.detectedSamplingRateHz,
           previewSample: parsed.samples[0] || null,
           speed: previous.replayState.speed

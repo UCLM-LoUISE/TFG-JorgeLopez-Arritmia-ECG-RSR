@@ -23,7 +23,8 @@ const captureStore = captureIsolation ? {
 
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || config.server.frontendOrigins.includes(origin)) }));
 app.use(express.json({ limit: "4mb" }));
-app.use("/api", createResearchRouter({ repoRoot, isolated: config.isolated }));
+const researchRouter = createResearchRouter({ repoRoot, isolated: config.isolated });
+app.use("/api", researchRouter);
 // Isolation is process-local and never changes the author's .env or library.
 app.use("/api/captures", (req, res, next) => {
   if (captureIsolation && !(req.method === "GET" && ["/", "/active"].includes(req.path))) {
@@ -45,6 +46,7 @@ function updateStatus(partialStatus) {
 function getStatus() {
   return {
     mqtt_connected: runtimeStatus.mqttConnected,
+    mqtt_disabled: Boolean(config.mqttDisabled || captureIsolation),
     mqtt_topic: config.mqtt.topic,
     last_mqtt_message_at: runtimeStatus.lastMqttMessageAt,
     last_mqtt_error: runtimeStatus.lastMqttError,
@@ -182,6 +184,7 @@ const server = http.createServer(app);
 let mqttClient = null;
 
 function shutdown() {
+  researchRouter.close();
   console.log("[backend] Cerrando backend...");
 
   try {
@@ -231,7 +234,7 @@ server.listen(config.server.port, config.server.host, () => {
     getStatus
   );
 
-  mqttClient = captureIsolation ? null : createMqttBridge({
+  mqttClient = captureIsolation || config.mqttDisabled ? null : createMqttBridge({
     mqttConfig: config.mqtt,
     websocketServer,
     updateStatus,
@@ -244,6 +247,7 @@ server.listen(config.server.port, config.server.host, () => {
   console.log(`[backend] HTTP: http://localhost:${config.server.port}`);
   console.log(`[backend] WebSocket: ws://localhost:${config.server.port}${config.server.wsPath}`);
   console.log(`[backend] Capturas ECG: ${config.captures.outputRoot}`);
+  if (config.mqttDisabled) console.log("[backend] MQTT desactivado explícitamente; biblioteca de capturas disponible.");
   if (config.isolated) console.log("[backend] Aislamiento artificial: sin MQTT, dispositivo ni biblioteca real.");
   if (config.replayReview) console.log("[backend] Revisión Replay con permiso: sin MQTT, dispositivo ni capturas personales.");
 });

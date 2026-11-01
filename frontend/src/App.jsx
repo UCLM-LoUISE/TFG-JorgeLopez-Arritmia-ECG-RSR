@@ -10,6 +10,7 @@ import { useMitbihLibrary } from './hooks/useMitbihLibrary';
 import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
 import { fetchExample } from "./lib/apiConfig";
 import { isOwnModelId } from './lib/inferenceClient';
+import { OWN_V3_ID } from './lib/ownV3Contract';
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
 import { EcgToolbar } from "./components/EcgToolbar";
@@ -68,6 +69,19 @@ function App() {
   const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
   const setInferenceExample = inference.setExample;
   const activeExample = dataSourceMode === "replay" ? loadedExamples[replaySource] : null;
+  const finishOwnSession = inference.finishOwnSession;
+  useEffect(() => {
+    if (inference.modelId === OWN_V3_ID && dataSourceMode === 'replay' && activeReplayState.status === 'finished') finishOwnSession();
+  }, [inference.modelId, dataSourceMode, activeReplayState.status, finishOwnSession]);
+  const v3Scope = inference.state.v3Session?.session?.scope;
+  const analyticalContext = activeStream.analyticalState;
+  const resetInference = inference.reset;
+  useEffect(() => {
+    if (inference.modelId === OWN_V3_ID && v3Scope && analyticalContext?.source_ref &&
+      ['source_ref', 'signal_epoch_id', 'clock_id', 'execution_id'].some(key => analyticalContext[key] !== v3Scope[key])) {
+      resetInference('source_or_clock_changed');
+    }
+  }, [inference.modelId, v3Scope, analyticalContext, resetInference]);
   // Restore only the explicitly loaded proof belonging to the selected source.
   // It is not permission to send an arbitrary CSV to the example engine.
   useLayoutEffect(() => {
@@ -355,6 +369,30 @@ function App() {
     activeStream.clearSamples();
   }
 
+  async function handleStartOwnSession() {
+    const selection = selectionRequestIdRef.current;
+    const endTick = libraryActive ? libraryStream.record?.scope.end_tick
+      : referenceProfile ? activeExample?.visible_scope?.end_tick
+        ?? activeExample?.fragments?.at(-1)?.reader_state?.data_complete_until_tick
+        : activeReplayState.inferenceEndTick;
+    if (dataSourceMode === 'replay' && !Number.isSafeInteger(endTick)) {
+      inference.stopOwnSession('source_scope_unavailable', { error: 'No se puede acreditar el límite de la grabación en su reloj original. Selecciona una captura con tiempos originales válidos.' });
+      return false;
+    }
+    if (dataSourceMode === 'replay' && activeReplayState.status === 'finished') {
+      await activeReplay.restart();
+      if (!mountedRef.current || selection !== selectionRequestIdRef.current) return false;
+    }
+    return inference.startOwnSession({ ...(dataSourceMode === 'live' ? { duration_seconds: 1800 } : { end_tick: endTick }),
+      source_label: dataSourceMode === 'live' ? 'Directo · sesión delimitada a 30 min'
+        : activeReplayState.fileName || 'Grabación archivada' });
+  }
+
+  function handlePauseReplay() {
+    if (inference.modelId === OWN_V3_ID) inference.stopOwnSession('replay_paused');
+    activeReplay.pause();
+  }
+
   const modeContextLabel = dataSourceMode === "live"
     ? "Directo · adquisición"
     : libraryActive ? "Replay · MIT-BIH original" : referenceProfile ? "Replay · referencia MLII" : "Replay · revisión de captura";
@@ -454,7 +492,7 @@ function App() {
               sourceKind={replaySource}
               replayState={activeReplay.replayState}
               onLoadCsv={handleLoadLocalCsv}
-              onPause={activeReplay.pause}
+              onPause={handlePauseReplay}
               onPlay={activeReplay.play}
               onRestart={activeReplay.restart}
               onSeek={activeReplay.seekToPercent}
@@ -485,10 +523,11 @@ function App() {
           replayState={activeReplay.replayState}
         >
           {libraryActive && !ownModelSelected ? <LibraryRhythmPanel stream={libraryStream} onSelectOwn={() => inference.setModelId(
-            inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
+            inference.serviceState.capabilities?.models.some(model=>model.id===OWN_V3_ID && model.authorized) ? OWN_V3_ID
+            : inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
               ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
-            replayState={activeReplayState} sampleCount={activeStream.sampleCount} />}
+            replayState={activeReplayState} sampleCount={activeStream.sampleCount} onStartOwnSession={handleStartOwnSession} />}
         </StatusPanel>
       </main>
 
