@@ -3,7 +3,7 @@ import { advanceLivePlayout, expectedSampleIntervalMs, isSampleDiscontinuity, la
 import { traceClockLabel } from "../lib/monitorPresentation.js";
 import { resolveEventOverlay } from "../lib/eventPresentation.js";
 import { projectSignalArrhythmiaOverlays } from "../lib/arrhythmiaOverlay.js";
-import { formatOriginalInterval } from "../lib/inferencePresentation.js";
+import { summarizeArrhythmiaVisibility, visibilitySignature } from "../lib/arrhythmiaVisibility.js";
 
 const EMPTY_CANDIDATES = [];
 
@@ -123,7 +123,7 @@ export function EcgMonitor({
   intervals = [],
   eventRevision = null,
   overlaySelection = null,
-  onInspectInterval
+  onVisibleCandidatesChange
 }) {
   const canvasRef = useRef(null);
   const scheduleDrawRef = useRef(null);
@@ -135,7 +135,7 @@ export function EcgMonitor({
   const playoutClockRef = useRef(null);
   const frozenViewTimeRef = useRef(null);
   const frozenCandidateContextRef = useRef(null);
-  const [visibleCandidates, setVisibleCandidates] = useState([]);
+  const visibleCandidatesCallbackRef = useRef(onVisibleCandidatesChange);
   const visibleCandidateSignatureRef = useRef('');
   const [frozenMeta, setFrozenMeta] = useState(null);
   const latestSampleRef = useRef(lastSample);
@@ -153,6 +153,7 @@ export function EcgMonitor({
   latestIntervalsRef.current = intervals;
   latestEventRevisionRef.current = eventRevision;
   latestRuntimeStateRef.current = runtimeState;
+  visibleCandidatesCallbackRef.current = onVisibleCandidatesChange;
 
   configRef.current = {
     colorMode,
@@ -254,12 +255,15 @@ export function EcgMonitor({
           : config.lastSample
       });
       // This is only the visible projection of the client's bounded history.
-      // Pixels update on canvas; React updates only when visible keys change.
-      const visible = [...new Map(projected.map(item => [item.key, item])).values()];
-      const signature = JSON.stringify(visible.map(item => [item.key, item.continuesLeft, item.continuesRight]));
+      // Canvas geometry stays exact. The sidebar receives exact fragment times
+      // when their rounded display changes, or immediately on identity changes.
+      const visible = summarizeArrhythmiaVisibility(projected, {
+        contextKey: config.candidateContextKey, windowSeconds: config.windowSeconds
+      });
+      const signature = visibilitySignature(visible);
       if (signature !== visibleCandidateSignatureRef.current) {
         visibleCandidateSignatureRef.current = signature;
-        setVisibleCandidates(visible);
+        visibleCandidatesCallbackRef.current?.(visible);
       }
       if (config.livePlayout && playoutClockRef.current &&
           playoutClockRef.current.timeMs < playoutClockRef.current.latestTime) {
@@ -360,15 +364,6 @@ export function EcgMonitor({
           </div>
         )}
       </div>
-      {visibleCandidates.length > 0 && displayedSampleCount > 1 && <div className="candidate-strip" aria-label="Ventanas candidatas visibles">
-        <div className="candidate-actions">{visibleCandidates.map(item => <button type="button" className="candidate-button"
-          key={item.key} onClick={() => onInspectInterval?.(item.key)}
-          data-start-ms={item.startMs} data-end-ms={item.endMs}
-          aria-label={`Ver detalle: Posible AFIB, ${formatOriginalInterval(item.entry.window)}${item.continuesLeft || item.continuesRight ? ', parcialmente visible' : ''}`}>
-          <span aria-hidden="true">▧</span> Posible AFIB · {formatOriginalInterval(item.entry.window)}
-          {item.continuesLeft || item.continuesRight ? ' · vista parcial' : ''}
-        </button>)}</div>
-      </div>}
       <div className="signal-plot-caption">
         <span>{visualFilter ? filterReason || "Filtrado visual · derivado" : "RAW"}</span>
         <span>{traceClockLabel({ dataSourceMode, referenceProfile,
@@ -381,7 +376,6 @@ export function EcgMonitor({
         Eventos estimados · provisionales · detector experimental. Corchetes: intervalos entre eventos.
         {freezeActive ? " Instantánea histórica congelada." : dataSourceMode === "replay" ? " Tiempos originales de la captura." : ""}
       </p>}
-      {overlaySelection && <p className="signal-candidate-legend">Posible AFIB: ventana candidata, no episodio delimitado. Sin resaltado no significa ritmo normal ni análisis realizado.</p>}
     </div>
   );
 }
@@ -440,8 +434,6 @@ function drawMonitor(ctx, width, height, samples, options) {
   const candidates = projectSignalArrhythmiaOverlays(options.candidateIntervals, {
     samples, startIndex, endIndex, startMs: startTime, endMs: latestTime, x: plot.x, width: plot.width
   });
-  // Dedicated label lane keeps both the waveform and event/R-R labels legible.
-  if (candidates.length) { plot.y += 28; plot.height = Math.max(60, plot.height - 28); }
   if (options.showGrid) drawGrid(ctx, plot, palette);
   drawCandidateWindows(ctx, plot, candidates, palette);
 
@@ -472,12 +464,6 @@ function drawCandidateWindows(ctx, plot, candidates, palette) {
     // that the original result continues beyond the drawable signal.
     if (!item.continuesLeft) drawLine(ctx, item.x, plot.y, item.x, plot.y + plot.height);
     if (!item.continuesRight) drawLine(ctx, item.x + item.width, plot.y, item.x + item.width, plot.y + plot.height);
-    ctx.save();
-    ctx.beginPath(); ctx.rect(item.x, 0, item.width, plot.y - 3); ctx.clip();
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(`${item.continuesLeft ? '‹ ' : ''}Posible AFIB${item.continuesRight ? ' ›' : ''}`, item.x + 5, 23);
-    ctx.restore();
   }
   ctx.restore();
 }

@@ -1,9 +1,26 @@
 import { AppDialog } from "./AppDialog";
 import { memo, useEffect, useRef, useState } from "react";
-import { analysisPresentation, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
+import { analysisPresentation, formatOriginalInterval, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
 import { OWN_V3_ID } from '../lib/ownV3Contract.js';
 import { arrhythmiaEntryKey } from '../lib/arrhythmiaOverlay.js';
 const EMPTY_RESULTS = [];
+const secondsText = milliseconds => (milliseconds / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 });
+
+function VisibleCoverage({ item, coverage }) {
+  if (!coverage || coverage.startMs !== item.startMs || coverage.endMs !== item.endMs ||
+      !Array.isArray(coverage.fragments) || !Number.isFinite(coverage.visibleDurationMs)) return null;
+  const duration = item.endMs - item.startMs;
+  if (duration <= 0 || coverage.visibleDurationMs <= 0 || coverage.visibleDurationMs > duration) return null;
+  return <>
+    <span className="candidate-coverage-track" aria-hidden="true">{coverage.fragments.map(fragment =>
+      <span key={`${fragment.startMs}/${fragment.endMs}`} className="candidate-coverage-fragment"
+        data-start-ms={fragment.startMs} data-end-ms={fragment.endMs}
+        style={{ left: `${(fragment.startMs - item.startMs) / duration * 100}%`,
+          width: `${(fragment.endMs - fragment.startMs) / duration * 100}%` }} />)}</span>
+    <span className="candidate-coverage-label">Visible: ≈{secondsText(coverage.visibleDurationMs)} de {secondsText(duration)} s
+      {coverage.fragments.length > 1 ? ` · ${coverage.fragments.length} tramos` : ''}</span>
+  </>;
+}
 
 function IntervalResult({ entry, example, analyticalState, models, overlay, inspectionRequest, historyOpen }) {
   const view = intervalPresentation(entry, { example, analyticalState, models });
@@ -67,17 +84,23 @@ const RetainedHistory = memo(function RetainedHistory({ results, example, models
 });
 
 export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example,
-  analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession, overlaySelection, inspectionRequest }) {
+  analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession, overlaySelection, visibleCandidates }) {
   const [dialog, setDialog] = useState(null);
-  const handledInspection = useRef(null);
+  const [inspectionRequest, setInspectionRequest] = useState(null);
   const { serviceState, state, modelId, setModelId, refresh } = inference;
   const models = serviceState.capabilities?.models || [];
   const results = state.results || EMPTY_RESULTS;
-  useEffect(() => {
-    if (!inspectionRequest || handledInspection.current === inspectionRequest) return;
-    handledInspection.current = inspectionRequest;
-    if (results.some(entry => arrhythmiaEntryKey(entry) === inspectionRequest.key)) setDialog('history');
-  }, [inspectionRequest, results]);
+  // The canvas reports only visible identities. Accepted data still belongs to
+  // the client; a stale projection cannot reintroduce an old source or result.
+  const visibleIntervals = sampleCount > 1 && Array.isArray(visibleCandidates?.keys) &&
+    visibleCandidates.contextKey === overlaySelection?.contextKey
+    ? (overlaySelection?.intervals || EMPTY_RESULTS).filter(item => visibleCandidates.keys.includes(item.key) &&
+      results.some(entry => arrhythmiaEntryKey(entry) === item.key))
+      .sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.key.localeCompare(b.key)) : EMPTY_RESULTS;
+  function inspectInterval(key) {
+    setInspectionRequest(previous => ({ key, sequence: (previous?.sequence || 0) + 1 }));
+    setDialog('history');
+  }
   const presentation = analysisPresentation({ inference, mode, sourceKind, referenceProfile, example,
     analyticalState, replayState, sampleCount });
   const latest = results.at(-1);
@@ -103,8 +126,22 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         ERROR: 'Error · sesión detenida' })[session?.status] || 'Disponible · inicia una sesión';
   const incompatible = !referenceProfile && !ownModel;
   return <section className="inference-panel" aria-labelledby="inference-title">
-    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Ventanas de 10 s</span></div>
+    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Análisis: 10 s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
+    {visibleIntervals.length > 0 && <section className="candidate-panel" aria-label="Ventanas candidatas visibles">
+      <div className="candidate-panel-heading"><h3>En la gráfica</h3>
+        {Number.isFinite(visibleCandidates.windowSeconds) && <span className="candidate-view-label">Vista {visibleCandidates.windowSeconds} s</span>}</div>
+      <div className="candidate-actions">{visibleIntervals.map((item, index) => <button type="button" className="candidate-button"
+        key={item.key} onClick={() => inspectInterval(item.key)} data-start-ms={item.startMs} data-end-ms={item.endMs}
+        aria-label={`Ver detalle: Posible AFIB, ${formatOriginalInterval(item.entry.window)}${visibleCandidates.partialKeys?.includes(item.key) ? ', parcialmente visible' : ''}`}
+        aria-describedby={`candidate-coverage-${index}`}>
+        <span className="candidate-button-title"><span aria-hidden="true">▧</span> Posible AFIB <span aria-hidden="true">↗</span></span>
+        <span className="candidate-button-time">{formatOriginalInterval(item.entry.window)}{visibleCandidates.partialKeys?.includes(item.key) ? ' · vista parcial' : ''}</span>
+        <span id={`candidate-coverage-${index}`}>
+          <VisibleCoverage item={item} coverage={visibleCandidates.coverage?.find(visible => visible.key === item.key)} />
+        </span>
+      </button>)}</div>
+    </section>}
     {v3 && <p className="rhythm-support">Aprendizaje profundo · 3 redes convolucionales</p>}
     <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
     {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
@@ -128,6 +165,13 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     {state.dropped > 0 && <p role="status" className="replay-error">Cola llena: {state.dropped} intervalos no procesados.</p>}
     <div className="rhythm-actions"><button className="tool-button" onClick={() => setDialog("configuration")}>Configurar análisis</button>
       <button className="tool-button" onClick={() => setDialog("history")}>Historial</button></div>
+    {overlaySelection && <details className="candidate-legend"><summary>Sobre el resaltado</summary>
+      <p>Los recuadros señalan ventanas candidatas a AFIB, no el inicio y final de un episodio clínico.
+        Los bordes abiertos indican que parte del intervalo queda fuera de la vista.
+        Sin resaltado no significa ritmo normal ni análisis realizado.</p>
+      <p>Las vistas de 5, 8, 10 y 20 s solo cambian lo que ves: el modelo sigue analizando ventanas de 10 s.
+        Cada barra lateral representa un intervalo completo; la parte coloreada corresponde a la señal visible.
+        Los huecos se conservan. La barra no expresa probabilidad ni duración de una arritmia.</p></details>}
     <AppDialog open={dialog === "configuration"} title="Configurar análisis" onClose={() => setDialog(null)} className="analysis-dialog">
       <p className="inference-service-state">{presentation.service.label}</p>
       <p>{presentation.note}</p>

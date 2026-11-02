@@ -47,7 +47,7 @@ function App() {
   const [showPeakMarkers, setShowPeakMarkers] = useState(true);
   const [visualizationPaused, setVisualizationPaused] = useState(false);
   const [visualFilter, setVisualFilter] = useState(false);
-  const [inspectionRequest, setInspectionRequest] = useState(null);
+  const [visibleCandidates, setVisibleCandidates] = useState(null);
   const [presentationMode, setPresentationMode] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
@@ -478,7 +478,7 @@ function App() {
 
           <EcgMonitor
             overlaySelection={overlaySelection}
-            onInspectInterval={key => setInspectionRequest(previous => ({ key, sequence: (previous?.sequence || 0) + 1 }))}
+            onVisibleCandidatesChange={setVisibleCandidates}
             visualFilter={visualFilter}
             filterReason={visualFilter && !Array.isArray(observation?.filteredBufferRef?.current)
               ? "Filtro no disponible: observación no inicializada. Recarga la página."
@@ -542,7 +542,7 @@ function App() {
             : inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
               ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
-            overlaySelection={overlaySelection} inspectionRequest={inspectionRequest}
+            overlaySelection={overlaySelection} visibleCandidates={visibleCandidates}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} onStartOwnSession={handleStartOwnSession} />}
         </StatusPanel>
       </main>

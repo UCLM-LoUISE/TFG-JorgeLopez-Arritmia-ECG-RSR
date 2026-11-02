@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { transformSync } from "rolldown/utils";
 import { sha256Hex } from "./analyticalIdentity.js";
 import { OWN_V3_ID } from "./ownV3Contract.js";
-import { arrhythmiaEntryKey } from './arrhythmiaOverlay.js';
+import { arrhythmiaEntryKey, selectArrhythmiaOverlays } from './arrhythmiaOverlay.js';
 import { analysisPresentation, expectedPresentation, formatOriginalInterval, intervalPresentation,
   modelPresentation, ownBudgetPresentation, originalEofNote, servicePresentation, sourcePresentation,
   technicalClipboardText, technicalMetadata } from "./inferencePresentation.js";
@@ -48,6 +48,218 @@ async function componentUrl(relativePath) {
 }
 const component = async path => import(await componentUrl(path));
 const { InferencePanel } = await component("../components/InferencePanel.jsx");
+
+// Artificial accepted evidence for presentation only: no trained prediction,
+// clinical sample, request acceptance shortcut or accuracy measurement.
+function candidateContext(windowSeconds=8,fragments=[{startMs:14000,endMs:20000}]) {
+  const model = { id:OWN_V3_ID, kind:'own_experimental', version:'test-v3', hash:'c'.repeat(64),
+    class_order:['N','AFIB'], authorized:true, loaded:true, available:true };
+  const originalWindow = {...window, channel_ref:'MLII'};
+  const binding = {...originalWindow}; delete binding.ticks_per_second;
+  const item = entry({window:originalWindow, binding, model_id:model.id, model_version:model.version,
+    model_hash:model.hash, session_id:'artificial-session', expected:null,
+    result:{...binding,status:'available',predicted_class:'AFIB',scores:[.7,.3],result_kind:'model',
+      session_id:'artificial-session',window_ref:originalWindow.window_id,
+      interval:{start_tick:3600,end_tick:7200,ticks_per_second:360},
+      model_ref:`${model.id}/${model.version}/sha256:${model.hash}`} });
+  const overlaySelection = selectArrhythmiaOverlays({results:[item],context:originalWindow,model});
+  assert.equal(overlaySelection.intervals.length,1);
+  const key = overlaySelection.intervals[0].key;
+  const ctx = context({example:null,overlaySelection,
+    visibleCandidates:{contextKey:overlaySelection.contextKey,windowSeconds,keys:[key],
+      partialKeys:fragments.length===1&&fragments[0].startMs===10000&&fragments[0].endMs===20000?[]:[key],
+      coverage:[{key,startMs:10000,endMs:20000,fragments,
+        visibleDurationMs:fragments.reduce((sum,item)=>sum+item.endMs-item.startMs,0)}]}});
+  ctx.inference = {...ctx.inference,modelId:model.id,serviceState:{status:'ready',capabilities:{models:[model]}},
+    state:{...ctx.inference.state,results:[item],v3Session:{status:'STOPPED'}}};
+  return ctx;
+}
+
+test('production candidate controls stay in the analysis panel with original partially visible bounds', () => {
+  const ctx = candidateContext(), before = JSON.stringify(ctx); freeze(ctx);
+  const html = renderToStaticMarkup(React.createElement(InferencePanel,ctx));
+  const panel = html.match(/<section class="candidate-panel"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(panel); assert.match(panel,/Ventanas candidatas visibles/);
+  assert.equal((panel.match(/class="candidate-button"/g)||[]).length,1);
+  assert.match(panel,/data-start-ms="10000"/);assert.match(panel,/data-end-ms="20000"/);
+  assert.match(panel,/Ver detalle: Posible AFIB, 10,00–20,00 s, parcialmente visible/);
+  assert.match(panel,/class="candidate-view-label">Vista 8 s/);
+  assert.match(panel,/class="candidate-coverage-label">Visible: ≈6 de 10 s/);
+  assert.match(panel,/aria-describedby="candidate-coverage-0"/);assert.match(panel,/id="candidate-coverage-0"/);
+  assert.match(panel,/vista parcial/);assert.equal(JSON.stringify(ctx),before);
+});
+
+const candidateButtons=html=>html.match(/<button\b[^>]*class="candidate-button"[\s\S]*?<\/button>/g)||[];
+function railFragments(html){
+  return (html.match(/<span\b[^>]*class="candidate-coverage-fragment"[^>]*>/g)||[]).map(fragment=>({
+    startMs:Number(fragment.match(/data-start-ms="([^"]+)"/)[1]),
+    endMs:Number(fragment.match(/data-end-ms="([^"]+)"/)[1]),
+    left:parseFloat(fragment.match(/left:([^;" ]+)/)[1]),
+    width:parseFloat(fragment.match(/width:([^;" ]+)/)[1])
+  }));
+}
+
+test('production sidebar rail adapts to 5, 8, 10 and 20 second views while its analysis stays 10 seconds',()=>{
+  for(const [windowSeconds,startMs,visibleSeconds] of [[5,17000,3],[8,14000,6],[10,12000,8],[20,10000,10]]){
+    const ctx=candidateContext(windowSeconds,[{startMs,endMs:20000}]),before=JSON.stringify(ctx);freeze(ctx);
+    const html=renderToStaticMarkup(React.createElement(InferencePanel,ctx)),buttons=candidateButtons(html);
+    assert.equal(buttons.length,1);assert.match(html,new RegExp(`class="candidate-view-label">Vista ${windowSeconds} s`));
+    assert.match(html,/Análisis: 10 s/);assert.match(buttons[0],/10,00–20,00 s/);
+    assert.match(buttons[0],new RegExp(`class="candidate-coverage-label">Visible: ≈${visibleSeconds} de 10 s`));
+    assert.match(buttons[0],/class="candidate-coverage-track" aria-hidden="true"/);
+    assert.deepEqual(railFragments(buttons[0]),[{startMs,endMs:20000,left:(startMs-10000)/100,width:visibleSeconds*10}]);
+    assert.equal(JSON.stringify(ctx),before);
+  }
+});
+
+test('production sidebar rail leaves internal gaps empty and associates coverage with accessible text',()=>{
+  const ctx=candidateContext(8,[{startMs:14000,endMs:15000},{startMs:17000,endMs:20000}]);
+  const html=renderToStaticMarkup(React.createElement(InferencePanel,ctx)),[button]=candidateButtons(html);
+  assert.deepEqual(railFragments(button),[{startMs:14000,endMs:15000,left:40,width:10},
+    {startMs:17000,endMs:20000,left:70,width:30}]);
+  assert.match(button,/Visible: ≈4 de 10 s · 2 tramos/);
+  const descriptionId=button.match(/aria-describedby="([^"]+)"/)[1];
+  assert.ok(button.includes(`id="${descriptionId}"`));
+  assert.doesNotMatch(button,/role="progressbar"/,'coverage is not analysis progress or probability');
+});
+
+function candidateAt(item,startMs){
+  const start_tick=startMs*360/1000,end_tick=start_tick+3600,window_id=`candidate-window-${startMs}`;
+  const originalWindow={...item.window,start_tick,end_tick,window_id};
+  const binding={...item.binding,start_tick,end_tick,window_id};
+  return {...item,window:originalWindow,binding,result:{...item.result,...binding,window_ref:window_id,
+    interval:{start_tick,end_tick,ticks_per_second:360}}};
+}
+
+test('production sidebar keeps every intersecting analysis separate and chronological rather than arrival order',()=>{
+  for(const [windowSeconds,fragments] of [
+    [20,[[20000,22000],[2000,10000],[10000,20000]]],
+    [5,[[7000,10000],[10000,12000]]]
+  ]){
+    const ctx=candidateContext(),original=ctx.inference.state.results[0];
+    const starts=windowSeconds===20?[20000,0,10000]:[0,10000];
+    const items=starts.map(start=>candidateAt(original,start));
+    // Input arrival order, selection order and coverage order are all independent
+    // of the desired original-time ordering of the sidebar.
+    ctx.inference.state.results=items;
+    ctx.overlaySelection=selectArrhythmiaOverlays({results:items,context:original.window,
+      model:ctx.inference.serviceState.capabilities.models[0]});
+    ctx.visibleCandidates={contextKey:ctx.overlaySelection.contextKey,windowSeconds,
+      keys:items.map(arrhythmiaEntryKey),partialKeys:items.filter((_item,i)=>fragments[i][1]-fragments[i][0]<10000).map(arrhythmiaEntryKey),
+      coverage:items.map((item,i)=>({key:arrhythmiaEntryKey(item),startMs:starts[i],endMs:starts[i]+10000,
+        visibleDurationMs:fragments[i][1]-fragments[i][0],fragments:[{startMs:fragments[i][0],endMs:fragments[i][1]}]}))};
+    const before=JSON.stringify(ctx);freeze(ctx);
+    const html=renderToStaticMarkup(React.createElement(InferencePanel,ctx)),buttons=candidateButtons(html);
+    assert.equal(buttons.length,windowSeconds===20?3:2);
+    assert.deepEqual(buttons.map(button=>Number(button.match(/data-start-ms="([^"]+)"/)[1])),[...starts].sort((a,b)=>a-b));
+    const ids=buttons.map(button=>button.match(/aria-describedby="([^"]+)"/)[1]);
+    assert.equal(new Set(ids).size,buttons.length);
+    for(const button of buttons){assert.equal(railFragments(button).length,1);assert.match(button,/de 10 s/);}
+    assert.equal(JSON.stringify(ctx),before);
+  }
+});
+
+test('production candidate panel fails closed for stale context, retired results, empty signal and offscreen windows', () => {
+  const cases = [
+    ['old canvas context',ctx=>ctx.visibleCandidates.contextKey='old-source-context'],
+    ['new source before next canvas frame',ctx=>ctx.overlaySelection.contextKey='new-source-context'],
+    ['offscreen',ctx=>ctx.visibleCandidates.keys=[]],
+    ['missing visibility callback',ctx=>ctx.visibleCandidates=null],
+    ['clear signal',ctx=>ctx.sampleCount=0],
+    ['one signal sample',ctx=>ctx.sampleCount=1],
+    ['retired current result',ctx=>ctx.inference.state.results=[]],
+    ['previous-session history only',ctx=>{ctx.inference.state.previousResults=ctx.inference.state.results;ctx.inference.state.results=[];}],
+    ['selection cleared before next canvas frame',ctx=>ctx.overlaySelection={...ctx.overlaySelection,intervals:[]}]
+  ];
+  for(const [reason,change] of cases){
+    const ctx=candidateContext();change(ctx);
+    const before=JSON.stringify(ctx);freeze(ctx);
+    const html=renderToStaticMarkup(React.createElement(InferencePanel,ctx));
+    assert.doesNotMatch(html,/class="candidate-panel"|class="candidate-button"/,reason);
+    assert.equal(JSON.stringify(ctx),before,reason);
+  }
+});
+
+// A bounded hook adapter exercises actual production click/state/focus code.
+// The dialog shell is inert; browser geometry and native dialog behavior are
+// intentionally not claimed by this CPU test.
+const INTERACTION_KEY='__inferencePresentationInteraction';
+const dataModule=code=>`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
+const hookUrl=dataModule(['useState','useRef','useEffect'].map(name=>
+  `export const ${name}=(...args)=>globalThis.${INTERACTION_KEY}.${name}(...args);`).join('\n')+'\nexport const memo=component=>component;');
+async function interactionComponent(){
+  const url=new URL('../components/InferencePanel.jsx',import.meta.url);
+  let code=(await readFile(url,'utf8')).replace(/import \{ AppDialog \} from [^;]+;/,'const AppDialog=()=>null;');
+  code=code.replace(/from\s+(["'])([^"']+)\1/g,(_match,_quote,specifier)=>
+    `from ${JSON.stringify(specifier==='react'?hookUrl:new URL(specifier,url).href)}`);
+  const transformed=transformSync(url.pathname,code,{lang:'jsx',jsx:{runtime:'classic',pragma:'React.createElement',pragmaFrag:'React.Fragment'}});
+  assert.deepEqual(transformed.errors,[]);
+  return import(dataModule(`import React from ${JSON.stringify(new URL('../../node_modules/react/index.js',import.meta.url).href)};\n${transformed.code}`));
+}
+const {InferencePanel: InteractivePanel}=await interactionComponent();
+function interactionHarness(Component,initial){
+  const slots=[];let cursor=0,props=initial,effects=[];
+  const instance={
+    useState(initialValue){const i=cursor++;slots[i]||={value:initialValue};return [slots[i].value,next=>{
+      slots[i].value=typeof next==='function'?next(slots[i].value):next;}];},
+    useRef(value){const i=cursor++;return slots[i]||=( {current:value} );},
+    useEffect(effect,deps){const i=cursor++,previous=slots[i];
+      if(!previous||deps.some((value,index)=>value!==previous.deps[index])){
+        slots[i]={deps,cleanup:previous?.cleanup};effects.push(()=>{slots[i].cleanup?.();slots[i].cleanup=effect();});}},
+    render(next={}){props={...props,...next};cursor=0;effects=[];globalThis[INTERACTION_KEY]=instance;
+      instance.tree=Component(props);effects.forEach(effect=>effect());return instance.tree;},
+    unmount(){slots.forEach(slot=>slot?.cleanup?.());}
+  };
+  instance.render();return instance;
+}
+function findElement(node,predicate){
+  if(!node||typeof node!=='object')return null;
+  if(predicate(node))return node;
+  for(const child of React.Children.toArray(node.props?.children)){
+    const found=findElement(child,predicate);if(found)return found;
+  }
+  return null;
+}
+
+test('candidate click opens the retained original interval and focuses its history card without running analysis',()=>{
+  const previousHooks=Object.getOwnPropertyDescriptor(globalThis,INTERACTION_KEY);
+  const previousWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
+  const frames=new Map(),calls=[];let frame=0,panel,history,card;
+  Object.defineProperty(globalThis,'window',{configurable:true,writable:true,value:{
+    requestAnimationFrame(callback){const id=++frame;frames.set(id,callback);return id;},
+    cancelAnimationFrame(id){frames.delete(id);}}});
+  const ctx=candidateContext(),original=ctx.inference.state.results[0],key=arrhythmiaEntryKey(original);
+  ctx.inference.state.results.push(entry({model_id:original.model_id,model_version:original.model_version,
+    window:{...original.window,window_id:'later-window',start_tick:7200,end_tick:10800},
+    result:{status:'available',result_kind:'model',predicted_class:'N',scores:[.9,.1]}}));
+  ctx.inference.refresh=()=>calls.push('refresh');ctx.inference.setModelId=()=>calls.push('model');
+  ctx.inference.stopOwnSession=()=>calls.push('stop');ctx.onStartOwnSession=()=>calls.push('start');
+  const before=JSON.stringify(ctx.inference.state.results);
+  try{
+    panel=interactionHarness(InteractivePanel,ctx);
+    let dialog=findElement(panel.tree,node=>node.props?.title==='Historial de intervalos');
+    assert.equal(dialog.props.open,false);
+    const button=findElement(panel.tree,node=>node.type==='button'&&node.props.className==='candidate-button');
+    assert.ok(button);button.props.onClick();panel.render();
+    dialog=findElement(panel.tree,node=>node.props?.title==='Historial de intervalos');
+    assert.equal(dialog.props.open,true);
+    const retained=findElement(dialog,node=>typeof node.type==='function'&&node.props?.results===ctx.inference.state.results);
+    assert.ok(retained);assert.equal(retained.props.inspectionRequest.key,key);assert.equal(retained.props.historyOpen,true);
+    history=interactionHarness(retained.type,retained.props);
+    const target=findElement(history.tree,node=>typeof node.type==='function'&&node.props?.entry===original);
+    assert.ok(target);card=interactionHarness(target.type,target.props);
+    assert.equal(card.tree.props['data-window-id'],original.window.window_id);
+    assert.equal(card.tree.props.className,'interval-result is-inspected');assert.equal(card.tree.props.tabIndex,-1);
+    card.tree.props.ref.current={focus:options=>calls.push(['focus',options]),scrollIntoView:options=>calls.push(['scroll',options])};
+    for(const callback of frames.values())callback();frames.clear();
+    assert.deepEqual(calls,[['focus',{preventScroll:true}],['scroll',{block:'nearest'}]]);
+    assert.equal(JSON.stringify(ctx.inference.state.results),before);
+  }finally{
+    card?.unmount();history?.unmount();panel?.unmount();
+    if(previousHooks)Object.defineProperty(globalThis,INTERACTION_KEY,previousHooks);else delete globalThis[INTERACTION_KEY];
+    if(previousWindow)Object.defineProperty(globalThis,'window',previousWindow);else delete globalThis.window;
+  }
+});
 
 test('accepted AFIB history retains original bounds, score order and location reason without capabilities', () => {
   const model = { id: OWN_V3_ID, kind: 'own_experimental', class_order: ['N', 'AFIB'], version: 'test-v3' };
