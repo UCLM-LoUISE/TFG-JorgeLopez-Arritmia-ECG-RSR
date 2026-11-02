@@ -74,7 +74,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       {session?.error && <p className="replay-error" role="alert">{session.error}</p>}
       <div className="rhythm-actions"><button className="tool-button" disabled={operation?.busy || !ownModel?.loaded || !ownModel?.available || sessionRunning ||
         mode === 'replay' && (!replayState?.loadedCount || replayState?.loading)} onClick={onStartOwnSession}>Iniciar sesión</button>
-        <button className="tool-button" disabled={!sessionRunning} onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button></div>
+        <button className="tool-button session-stop" disabled={!sessionRunning} onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button></div>
       {session?.status === 'ARMED' && mode === 'replay' && replayState?.status !== 'playing' && <p className="rhythm-support">Pulsa Reproducir para aportar las ventanas de esta sesión.</p>}</>}
     {ownBudgetPresentation(ownModel) && <p className="rhythm-support" role="status">{ownBudgetPresentation(ownModel)}</p>}
     {presentation.service.retry && <p className="inference-service-state has-error" role="status">{presentation.service.label} <button className="tool-button" onClick={refresh}>Reintentar conexión</button></p>}

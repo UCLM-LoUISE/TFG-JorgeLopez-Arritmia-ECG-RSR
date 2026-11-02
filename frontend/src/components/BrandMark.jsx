@@ -9,8 +9,8 @@ import { useId } from "react";
  * la identidad en todos los soportes.
  *
  * Variantes:
- * - "tile" (por defecto): azulejo identico al favicon, con fondo oscuro,
- *   cuadricula y degradado. Es la marca oficial y se ve igual en ambos temas.
+ * - "tile" (por defecto): azulejo con cuadricula y degradado. El tema claro
+ *   adapta solo la paleta mediante --brand-*; el oscuro conserva el favicon.
  * - "plain": solo trazado + pico. Hereda `currentColor` y `--monitor-peak`,
  *   util donde el fondo lo pone el contenedor.
  */
@@ -62,6 +62,7 @@ export function BrandMark({ size = 42, title, variant = "tile" }) {
 
   return (
     <svg
+      className="brand-mark"
       aria-hidden={title ? undefined : "true"}
       role={title ? "img" : undefined}
       viewBox="0 0 48 48"
@@ -72,24 +73,24 @@ export function BrandMark({ size = 42, title, variant = "tile" }) {
       {title ? <title>{title}</title> : null}
       <defs>
         <linearGradient id={bgId} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#0e2028" />
-          <stop offset="1" stopColor="#050b0e" />
+          <stop offset="0" stopColor="var(--brand-background-start, #0e2028)" />
+          <stop offset="1" stopColor="var(--brand-background-end, #050b0e)" />
         </linearGradient>
         <linearGradient id={traceId} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stopColor="#54e6a5" stopOpacity=".55" />
-          <stop offset=".3" stopColor="#54e6a5" />
-          <stop offset=".75" stopColor="#7defbd" />
-          <stop offset="1" stopColor="#54e6a5" stopOpacity=".55" />
+          <stop offset="0" stopColor="var(--brand-trace, #54e6a5)" stopOpacity="var(--brand-trace-edge-opacity, .55)" />
+          <stop offset=".3" stopColor="var(--brand-trace, #54e6a5)" />
+          <stop offset=".75" stopColor="var(--brand-trace-highlight, #7defbd)" />
+          <stop offset="1" stopColor="var(--brand-trace, #54e6a5)" stopOpacity="var(--brand-trace-edge-opacity, .55)" />
         </linearGradient>
         <clipPath id={frameId}>
           <rect width="48" height="48" rx="12" />
         </clipPath>
       </defs>
       <rect width="48" height="48" rx="12" fill={`url(#${bgId})`} />
-      <g clipPath={`url(#${frameId})`} stroke="#54e6a5" strokeWidth="1">
+      <g clipPath={`url(#${frameId})`} stroke="var(--brand-trace, #54e6a5)" strokeWidth="1">
         <path
           d="M12 0v48M24 0v48M36 0v48M0 12h48M0 24h48M0 36h48"
-          strokeOpacity=".08"
+          strokeOpacity="var(--brand-grid-opacity, .08)"
         />
       </g>
       <rect
@@ -99,21 +100,21 @@ export function BrandMark({ size = 42, title, variant = "tile" }) {
         height="46.5"
         rx="11.25"
         fill="none"
-        stroke="#54e6a5"
-        strokeOpacity=".32"
+        stroke="var(--brand-trace, #54e6a5)"
+        strokeOpacity="var(--brand-border-opacity, .32)"
         strokeWidth="1.5"
       />
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
         <path
           d={PQRST_PATH}
-          stroke="#54e6a5"
-          strokeOpacity=".18"
+          stroke="var(--brand-trace, #54e6a5)"
+          strokeOpacity="var(--brand-halo-opacity, .18)"
           strokeWidth="5.5"
         />
         <path d={PQRST_PATH} stroke={`url(#${traceId})`} strokeWidth="2.9" />
       </g>
-      <circle cx="22.8" cy="11.2" r="4.4" fill="#f0bf5a" fillOpacity=".28" />
-      <circle cx="22.8" cy="11.2" r="2.2" fill="#f6d488" />
+      <circle cx="22.8" cy="11.2" r="4.4" fill="var(--brand-peak-halo, #f0bf5a)" fillOpacity="var(--brand-peak-halo-opacity, .28)" />
+      <circle cx="22.8" cy="11.2" r="2.2" fill="var(--brand-peak, #f6d488)" />
     </svg>
   );
 }

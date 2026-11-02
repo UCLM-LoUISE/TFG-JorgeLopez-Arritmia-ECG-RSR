@@ -270,6 +270,81 @@ dd {
   border-color: var(--color-border-strong);
 }
 
+/* Projection palette: color-only overrides; dark controls keep their styling. */
+.light-theme .brand-mark {
+  --brand-background-start: #ffffff;
+  --brand-background-end: #edf2f5;
+  --brand-trace: #00533e;
+  --brand-trace-highlight: #00533e;
+  --brand-trace-edge-opacity: 1;
+  --brand-grid-opacity: .12;
+  --brand-border-opacity: 1;
+  --brand-halo-opacity: .08;
+  --brand-peak-halo: #744600;
+  --brand-peak-halo-opacity: .14;
+  --brand-peak: #744600;
+}
+
+.light-theme input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.light-theme .app-header-source button.active,
+.light-theme :is(.segmented-control, .replay-speed) button.is-active,
+.light-theme .app-header-action[aria-pressed="true"],
+.light-theme .tool-button.is-active,
+.light-theme .library-filter button[aria-pressed="true"],
+.light-theme .transport-button.primary {
+  color: var(--color-on-accent);
+  background: var(--color-info);
+}
+
+.light-theme .app-header-source button.active:hover,
+.light-theme :is(.segmented-control, .replay-speed) button.is-active:hover,
+.light-theme .app-header-action[aria-pressed="true"]:hover,
+.light-theme .tool-button.is-active:hover,
+.light-theme .library-filter button[aria-pressed="true"]:hover,
+.light-theme .transport-button.primary:hover:not(:disabled) {
+  color: var(--color-on-accent);
+  background: var(--color-info-hover);
+}
+
+.light-theme .app-header-source button.active:focus-visible,
+.light-theme :is(.segmented-control, .replay-speed) button.is-active:focus-visible,
+.light-theme .library-filter button[aria-pressed="true"]:focus-visible {
+  outline-color: var(--color-on-accent);
+  outline-offset: -2px;
+}
+
+.light-theme .control-button.primary {
+  color: var(--color-on-accent);
+  background: var(--color-signal);
+}
+
+.light-theme .control-button.primary:hover:not(:disabled) {
+  background: var(--color-signal-hover);
+}
+
+.light-theme .tool-button.session-stop {
+  color: var(--color-error);
+  background: var(--color-error-soft);
+}
+
+.light-theme .tool-button.session-stop:hover:not(:disabled) {
+  color: var(--color-on-accent);
+  background: var(--color-error);
+}
+
+/* Opaque disabled colors remain readable without inheriting an active accent. */
+.light-theme.research-monitor :is(button:disabled, button[aria-disabled="true"], input:disabled, select:disabled),
+.light-theme.research-monitor :is(button:disabled, button[aria-disabled="true"], input:disabled, select:disabled):hover {
+  color: var(--color-disabled-text);
+  background: var(--color-disabled-surface);
+  border-color: var(--color-disabled-border);
+  opacity: 1;
+}
+
 .experimental-tag {
   border: 1px solid color-mix(in srgb, var(--color-info) 38%, transparent);
   border-radius: var(--radius-pill);
@@ -2049,7 +2124,7 @@ dd {
 .fc-green { --fc-accent: var(--color-signal); }
 .fc-orange { --fc-accent: #ffb36b; }
 .fc-red { --fc-accent: var(--color-error); }
-.light-theme .fc-orange { --fc-accent: #874000; }
+.light-theme .fc-orange { --fc-accent: var(--color-fc-elevated); }
 .pulse-metric { border-left:3px solid var(--fc-accent) !important; }
 .fc-reading, .fc-state, .fc-preview { color:var(--fc-accent); }
 .color-preview { padding:10px 0; border-block:1px solid var(--color-border-strong); margin:12px 0; }
@@ -2061,7 +2136,7 @@ dd {
 @media(min-width:1081px) { .reference-file-summary { padding:3px; gap:3px; } }
 /* Essential input boundaries remain distinguishable in both themes. */
 .research-monitor :is(.tool-button,.transport-button,.file-button,select,input[type="range"],.app-header-action,.app-header-source,.segmented-control) { border-color: #718a94; }
-.light-theme :is(.tool-button,.transport-button,.file-button,select,input[type="range"],.app-header-action,.app-header-source,.segmented-control) { border-color: #617b86; }
+.light-theme :is(.tool-button,.transport-button,.file-button,select,input[type="range"],.app-header-action,.app-header-source,.segmented-control) { border-color: var(--color-border-strong); }
 .import-notice-short { display:none; }
 @media(min-width:1081px) {
   .replay-workbench.has-compact-warning { grid-template-columns:minmax(170px,.7fr) minmax(0,3fr) 105px; }
