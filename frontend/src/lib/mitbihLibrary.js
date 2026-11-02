@@ -70,15 +70,31 @@ export function referenceSummary(intervals, start, end, supportEnd) {
  * Seek reads at most 7200 values independently of distance, never the prefix.
  */
 export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onAnalyticalWindow = () => {}, onReset = () => {} } = {}) {
+  let presentationContext = null;
   const windows = createDemoWindows((window,signal) => {
     onWindow(window);
-    onAnalyticalWindow(ownLibraryWindow(window,signal,hasAnnotations?intervals:null));
+    const analyticalWindow = ownLibraryWindow(window,signal,hasAnnotations?intervals:null);
+    // The visible binding comes from the same original-window producer as
+    // inference. Pausing may retire its partial accumulator, but does not
+    // reassign the accepted results over the samples still on screen.
+    presentationContext = {
+      source_ref: analyticalWindow.source_ref,
+      signal_epoch_id: analyticalWindow.signal_epoch_id,
+      clock_id: analyticalWindow.clock_id,
+      channel_ref: analyticalWindow.channel_ref,
+      execution_id: analyticalWindow.execution_id,
+      ticks_per_second: analyticalWindow.timebase.ticks_per_second,
+      window_policy_ref: analyticalWindow.window_policy_ref,
+      temporal_policy_ref: analyticalWindow.temporal_policy_ref
+    };
+    onAnalyticalWindow(analyticalWindow);
   });
   const bufferRef = { current: [] }, observation = createSignalObservation({ referenceLeads: ['MLII', 'V1', 'V2', 'V4', 'V5'] });
   let record = null, channel = 0, tick = 0, status = 'idle', error = null, speed = 1, generation = 0;
   let pending = null, controller = null, seeking = null, cache = new Map(), intervals = [], hasAnnotations = false, lastFed = null;
   let requests = 0, maxRetained = 0;
   const state = () => ({ record, channel, observation: observation.getState(), sampleBufferRef: bufferRef,
+    presentationContext: presentationContext ? { ...presentationContext } : null,
     sampleCount: bufferRef.current.length, lastSample: bufferRef.current.at(-1) || null,
     monitorStats: { ...INITIAL_MONITOR_STATS, mode: 'replay' }, analyticalState: { status: 'development_windows', reason_code: 'separate_demo_authority' },
     connection: { replayConnected: Boolean(record), websocketConnected: false, mqttConnected: false },
@@ -92,7 +108,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
       fragmentLimited: Boolean(record && record.scope.end_tick < record.samples_per_channel), warnings: [] } });
   const emit = () => { onChange(state()); return state(); };
   function invalidate(reason = 'source_or_seek') { onReset(reason); windows.reset((lastFed ?? tick) + 1); generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear(); }
-  function clearSignal() { bufferRef.current = []; observation.reset(); intervals = []; hasAnnotations = false; lastFed = null; }
+  function clearSignal() { bufferRef.current = []; observation.reset(); intervals = []; hasAnnotations = false; lastFed = null; presentationContext = null; }
   function valid() {
     if (!record) return false;
     if (Date.parse(record.expires_at) <= now()) { invalidate(); clearSignal(); record = null; status = 'error'; error = 'Permiso caducado. Señal y referencia retiradas.'; emit(); return false; }

@@ -77,6 +77,26 @@ test("source metadata and output arrays are snapshots without mutating input", (
   w.identity.source_id = "mutated-output"; assert.equal(c.getState().source_ref, "fixture/fixture-100");
 });
 
+test("presentation metadata binds to the original source window and clears on execution reset", () => {
+  const fields = ["source_ref", "signal_epoch_id", "clock_id", "channel_ref", "execution_id", "window_policy_ref", "temporal_policy_ref"];
+  for (const device of [false, true]) {
+    const c = createAnalyticalConsumer(), signal = source({ device });
+    const ticks = Array.from({ length: device ? 2001 : 3601 }, (_, i) => i * (device ? 5 : 1));
+    const { windows: [window] } = c.ingest(delivery(signal, ticks, { indices: ticks.map((_, i) => i) }));
+    const state = c.getState();
+    assert.ok(window);
+    for (const field of fields) assert.equal(state[field], window[field]);
+    assert.equal(state.ticks_per_second, device ? 1000 : 360);
+    state.channel_ref = 'caller-change';
+    assert.equal(c.getState().channel_ref, window.channel_ref);
+    c.beginExecution({ reason: "reset", reconstruction: "from_origin" });
+    assert.notEqual(c.getState().execution_id, state.execution_id);
+    for (const field of [...fields.filter(field => field !== 'execution_id'), 'ticks_per_second']) {
+      assert.equal(c.getState()[field], null);
+    }
+  }
+});
+
 test("gap inside a batch and the same gap between batches have identical effects", () => {
   const ticks = Array.from({length:7200}, (_, i) => i).filter((i) => i !== 100);
   const a = createAnalyticalConsumer(); const one = a.ingest(delivery(source(), ticks, {eof:true})).windows;

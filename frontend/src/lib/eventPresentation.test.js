@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { transformSync } from 'rolldown/utils';
 import { resolveEventOverlay, resolveFcSupport } from './eventPresentation.js';
+import { selectArrhythmiaOverlays } from './arrhythmiaOverlay.js';
+import { normalizeSample } from './ecgStream.js';
 
 // Independently specified event times. These fixtures test presentation and
 // identity linkage, not the physiological accuracy of a detector.
@@ -84,15 +86,20 @@ const { EcgMonitor } = await loadComponent('../components/EcgMonitor.jsx');
 const { StatusPanel } = await loadComponent('../components/StatusPanel.jsx');
 
 function environment() {
-  const descriptors = new Map(); let next = 1; const frames = new Map();
+  const descriptors = new Map(); let next = 1; const frames = new Map(), resizes = new Set();
   const set = (key, value) => { descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value }); };
   set(KEY, null);
   set('window', { devicePixelRatio: 1, requestAnimationFrame(callback) { const id = next++; frames.set(id, callback); return id; },
     cancelAnimationFrame(id) { frames.delete(id); }, addEventListener() {}, removeEventListener() {},
     getComputedStyle: () => ({ getPropertyValue: () => '' }) });
-  set('ResizeObserver', class { observe() {} disconnect() {} });
+  set('ResizeObserver', class {
+    constructor(callback) { this.callback = callback; }
+    observe() { resizes.add(this.callback); }
+    disconnect() { resizes.delete(this.callback); }
+  });
   return { frame() { const current = [...frames.values()]; frames.clear(); current.forEach(cb => cb(0)); },
+    resize() { resizes.forEach(callback => callback()); },
     restore() { for (const [key, descriptor] of descriptors) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } } };
 }
 function harness(Component, initial, canvas = null) {
@@ -124,6 +131,232 @@ const textOf = node => node === null || node === undefined || typeof node === 'b
   ? node.map(textOf).join(' ') : typeof node === 'object' ? textOf(node.children) : String(node);
 const nodesOf = (node, predicate) => !node || typeof node !== 'object' ? [] : Array.isArray(node)
   ? node.flatMap(child => nodesOf(child, predicate)) : [...(predicate(node) ? [node] : []), ...nodesOf(node.children, predicate)];
+
+// Fabricated ACCEPTED evidence for renderer integration only. This is not a
+// real prediction, an accuracy measurement or a route around the HTTP contract.
+function arrhythmiaFixture(ticks = 1000, startSeconds = 10) {
+  const context = { source_ref: 'artificial-render-source', signal_epoch_id: 'artificial-render-epoch',
+    clock_id: 'artificial-render-clock', channel_ref: ticks === 1000 ? 'A0' : 'MLII',
+    execution_id: 'artificial-render-execution', ticks_per_second: ticks,
+    window_policy_ref: 'artificial-window-policy', temporal_policy_ref: 'artificial-temporal-policy' };
+  const model = { id: 'artificial-render-model-identity', version: 'fixture', hash: 'a'.repeat(64), kind: 'own_experimental' };
+  const binding = { ...context, window_id: `artificial-render-window-${startSeconds}`,
+    start_tick: startSeconds * ticks, end_tick: (startSeconds + 10) * ticks };
+  delete binding.ticks_per_second;
+  const entry = { binding, window: { ...binding, ticks_per_second: ticks, availability: 'ready' },
+    model_id: model.id, model_version: model.version, model_hash: model.hash,
+    session_id: 'artificial-render-session',
+    result: { ...binding, status: 'available', predicted_class: 'AFIB', scores: [0.7, 0.3], result_kind: 'model',
+      session_id: 'artificial-render-session', window_ref: binding.window_id,
+      interval: { start_tick: binding.start_tick, end_tick: binding.end_tick, ticks_per_second: ticks },
+      model_ref: `${model.id}/${model.version}/sha256:${model.hash}` } };
+  const selection = selectArrhythmiaOverlays({ results: [entry], context, model });
+  assert.equal(selection.intervals.length, 1);
+  return { context, model, entry, selection: { ...selection, contextKey: JSON.stringify(context) } };
+}
+function arrhythmiaSamples(endMs = 22000, ticks = 1000) {
+  const period = ticks === 1000 ? 5 : 1000 / 360;
+  return Array.from({ length: Math.round(endMs / period) + 1 }, (_, i) => ({
+    value: 500 + i % 7, time_ms: i * 1000 / (ticks === 1000 ? 200 : 360),
+    source_time_ms: i * 1000 / (ticks === 1000 ? 200 : 360),
+    time_ticks: ticks === 1000 ? i * 5 : i, sample_index: i,
+    time_source: 'recorded', source: ticks === 1000 ? 'A0' : 'MLII',
+    device_id: 'artificial-render-source', session_id: 'artificial-render-epoch'
+  }));
+}
+const afibLabels = canvas => canvas.calls.filter(call => call[0] === 'fillText' && String(call[1]).includes('Posible AFIB'));
+const afibButtons = ui => nodesOf(ui.value, node => node.type === 'button' && textOf(node).includes('Posible AFIB'));
+const afibRects = canvas => canvas.calls.filter(call => call[0] === 'fillRect' && call[1] > 0 && call[4] > 60);
+const visibleIdentity = ({contextKey,keys,partialKeys}) => ({contextKey,keys,partialKeys});
+
+test('production AFIB canvas locates a late [10,20) result on [14,22) and reports only visible identities', () => {
+  const env = environment(), canvas = canvasFixture(), f = arrhythmiaFixture(), visible = []; let ui;
+  const ref = { current: arrhythmiaSamples() }, original = structuredClone(ref.current);
+  try {
+    ui = harness(EcgMonitor, { sampleBufferRef: ref, sampleCount: ref.current.length, lastSample: ref.current.at(-1),
+      dataSourceMode: 'replay', scaleMode: 'full', showGrid: false, windowSeconds: 8,
+      overlaySelection: { ...f.selection, intervals: [] }, onVisibleCandidatesChange: value => visible.push(value) }, canvas);
+    env.frame();ui.render();
+    assert.equal(afibLabels(canvas).length,0);
+    assert.deepEqual(visibleIdentity(visible.at(-1)), { contextKey:f.selection.contextKey, keys:[], partialKeys:[] });
+    assert.deepEqual(visible.at(-1).coverage,[]);assert.equal(visible.at(-1).windowSeconds,8);
+    const originalAxes = canvas.calls.filter(call => call[0] === 'fillText');
+    canvas.calls.length=0;
+    ui.render({ overlaySelection: f.selection });env.frame();ui.render();
+    const [rect] = afibRects(canvas);
+    assert.ok(rect);assert.equal(rect[1],56);assert.equal(rect[3],618);
+    assert.equal(rect[2],10);assert.equal(rect[4],340);
+    assert.equal(afibLabels(canvas).length,0);assert.equal(afibButtons(ui).length,0);
+    assert.deepEqual(canvas.calls.filter(call => call[0] === 'fillText'),originalAxes);
+    assert.deepEqual(visibleIdentity(visible.at(-1)),{ contextKey:f.selection.contextKey,
+      keys:[f.selection.intervals[0].key],partialKeys:[f.selection.intervals[0].key] });
+    const notifications = visible.length;
+    ui.render({ overlaySelection:{...f.selection} });env.frame();ui.render();
+    assert.equal(visible.length,notifications,'identical visible keys do not trigger a parent update');
+    assert.deepEqual(ref.current,original);
+    // Playback moves on; a late result cannot paint the current right edge.
+    canvas.calls.length=0;ref.current=arrhythmiaSamples(38000);
+    ui.render({sampleCount:ref.current.length,lastSample:ref.current.at(-1)});env.frame();ui.render();
+    assert.equal(afibLabels(canvas).length,0);assert.equal(afibRects(canvas).length,0);assert.equal(afibButtons(ui).length,0);
+    assert.deepEqual(visibleIdentity(visible.at(-1)),{ contextKey:f.selection.contextKey, keys:[],partialKeys:[] });
+    assert.deepEqual(visible.at(-1).coverage,[]);
+    assert.equal(f.selection.intervals[0].startMs,10000);
+  } finally {ui?.unmount();env.restore();}
+});
+
+test('production AFIB canvas preserves accepted evidence through Replay pause, STOP and EOF', () => {
+  const env = environment(), canvas = canvasFixture(), f = arrhythmiaFixture(),visible=[]; let ui;
+  const ref = {current:arrhythmiaSamples()};
+  try {
+    ui=harness(EcgMonitor,{sampleBufferRef:ref,sampleCount:ref.current.length,lastSample:ref.current.at(-1),
+      dataSourceMode:'replay',scaleMode:'full',showGrid:false,windowSeconds:8,overlaySelection:f.selection,
+      onVisibleCandidatesChange:value=>visible.push(value)},canvas);
+    env.frame();ui.render();
+    for(const status of ['paused','finished']) {
+      canvas.calls.length=0;
+      // Retained current results remain eligible with no ACTIVE session.
+      const stopped=selectArrhythmiaOverlays({results:[f.entry],context:f.context,model:f.model,session:null});
+      ui.render({replayState:{status},overlaySelection:{...stopped,contextKey:f.selection.contextKey}});env.frame();ui.render();
+      assert.equal(afibRects(canvas)[0][3],618);assert.deepEqual(visible.at(-1).keys,[f.selection.intervals[0].key]);
+    }
+    // A new session clears the current result collection, even at the same time.
+    canvas.calls.length=0;ui.render({overlaySelection:{...f.selection,intervals:[]}});env.frame();ui.render();
+    assert.equal(afibRects(canvas).length,0);assert.equal(afibButtons(ui).length,0);
+    assert.deepEqual(visible.at(-1).keys,[]);
+  } finally {ui?.unmount();env.restore();}
+});
+
+test('production frozen AFIB viewport accepts late same-context evidence and rejects new-context marks', () => {
+  const env=environment(),canvas=canvasFixture(),f=arrhythmiaFixture(),visible=[];let ui;
+  const ref={current:arrhythmiaSamples()};
+  try {
+    ui=harness(EcgMonitor,{sampleBufferRef:ref,sampleCount:ref.current.length,lastSample:ref.current.at(-1),
+      dataSourceMode:'live',visualizationPaused:true,scaleMode:'full',showGrid:false,windowSeconds:8,
+      overlaySelection:{...f.selection,intervals:[]},onVisibleCandidatesChange:value=>visible.push(value)},canvas);
+    env.frame();ui.render();canvas.calls.length=0;
+    ref.current=arrhythmiaSamples(38000);
+    ui.render({sampleCount:ref.current.length,lastSample:ref.current.at(-1),overlaySelection:f.selection});env.frame();ui.render();
+    assert.equal(afibRects(canvas)[0][1],56);assert.equal(afibRects(canvas)[0][3],618);
+    assert.deepEqual(visible.at(-1).keys,[f.selection.intervals[0].key]);
+    canvas.calls.length=0;
+    ui.render({overlaySelection:{...f.selection,contextKey:'different-execution'}});env.frame();ui.render();
+    assert.equal(afibRects(canvas).length,0);assert.equal(afibButtons(ui).length,0);
+    assert.deepEqual(visibleIdentity(visible.at(-1)),{contextKey:'different-execution',keys:[],partialKeys:[]});
+    assert.deepEqual(visible.at(-1).coverage,[]);
+    ui.render({overlaySelection:f.selection});env.frame();ui.render();assert.deepEqual(visible.at(-1).keys,[f.selection.intervals[0].key]);
+    canvas.calls.length=0;ref.current=[];
+    ui.render({sampleCount:0,lastSample:null});env.frame();ui.render();
+    assert.equal(afibRects(canvas).length,0);assert.equal(afibButtons(ui).length,0);
+    assert.deepEqual(visibleIdentity(visible.at(-1)),{contextKey:f.selection.contextKey,keys:[],partialKeys:[]});
+    assert.deepEqual(visible.at(-1).coverage,[]);
+  } finally {ui?.unmount();env.restore();}
+});
+
+test('production normalized MQTT rows support exact AFIB placement without invented source-time fields',()=>{
+  const env=environment(),canvas=canvasFixture(),f=arrhythmiaFixture(),visible=[];let ui;
+  const samples=arrhythmiaSamples().map(sample=>normalizeSample({time_ms:sample.time_ms,value:sample.value,
+    sample_index:sample.sample_index,device_id:sample.device_id,session_id:sample.session_id,source:'A0',
+    acquisition_sampling_rate_hz:200}));
+  assert.ok(samples.every(sample=>sample.mode==='live' && sample.source_time_ms===undefined && sample.time_ticks===undefined));
+  try {
+    ui=harness(EcgMonitor,{sampleBufferRef:{current:samples},sampleCount:samples.length,lastSample:samples.at(-1),
+      dataSourceMode:'live',visualizationPaused:true,scaleMode:'full',showGrid:false,windowSeconds:8,
+      overlaySelection:f.selection,onVisibleCandidatesChange:value=>visible.push(value)},canvas);
+    env.frame();ui.render();
+    assert.equal(afibRects(canvas)[0][1],56);assert.equal(afibRects(canvas)[0][3],618);
+    assert.deepEqual(visible.at(-1).keys,[f.selection.intervals[0].key]);
+  } finally {ui?.unmount();env.restore();}
+});
+
+for(const ticks of [360,1000]) test(`production AFIB geometry follows ${ticks} ticks/s across theme, filter, resize and visible duration`,()=>{
+  const env=environment(),canvas=canvasFixture(),f=arrhythmiaFixture(ticks),visible=[];let ui;
+  const ref={current:arrhythmiaSamples(22000,ticks)},original=structuredClone(ref.current);
+  try {
+    ui=harness(EcgMonitor,{sampleBufferRef:ref,sampleCount:ref.current.length,lastSample:ref.current.at(-1),
+      dataSourceMode:'replay',scaleMode:'full',showGrid:false,windowSeconds:8,overlaySelection:f.selection,
+      onVisibleCandidatesChange:value=>visible.push(value)},canvas);
+    env.frame();ui.render();
+    assert.equal(afibRects(canvas)[0][3],618);
+    canvas.calls.length=0;ui.render({colorMode:'light'});env.frame();ui.render();
+    assert.equal(afibRects(canvas)[0][3],618);
+    // Derived amplitudes retain exact time/sample correspondence and metadata.
+    const filtered={current:ref.current.map(sample=>({...sample,value:sample.value/2}))};
+    canvas.calls.length=0;ui.render({visualFilter:true,sampleBufferRef:filtered});env.frame();ui.render();
+    assert.equal(afibRects(canvas)[0][3],618);
+    canvas.calls.length=0;canvas.parentElement.clientWidth=1000;window.devicePixelRatio=2;env.resize();env.frame();ui.render();
+    assert.equal(canvas.width,2000);assert.equal(afibRects(canvas)[0][1],56);assert.equal(afibRects(canvas)[0][3],693);
+    canvas.calls.length=0;ui.render({windowSeconds:20});env.frame();ui.render();
+    assert.equal(afibRects(canvas)[0][1],56+8/20*924);assert.equal(afibRects(canvas)[0][3],462);
+    assert.equal(f.selection.intervals[0].startMs,10000);assert.equal(f.selection.intervals[0].endMs,20000);
+    assert.deepEqual(visibleIdentity(visible.at(-1)),{contextKey:f.selection.contextKey,keys:[f.selection.intervals[0].key],partialKeys:[]});
+    assert.equal(afibLabels(canvas).length,0);assert.equal(afibButtons(ui).length,0);
+    assert.deepEqual(ref.current,original);
+  } finally {ui?.unmount();env.restore();}
+});
+
+test('production canvas reports exact original coverage for 5, 8, 10 and 20 second views without changing analysis bounds',()=>{
+  const env=environment(),canvas=canvasFixture(),f=arrhythmiaFixture(),visible=[];let ui;
+  const ref={current:arrhythmiaSamples()},before=JSON.stringify(f.entry);
+  try{
+    ui=harness(EcgMonitor,{sampleBufferRef:ref,sampleCount:ref.current.length,lastSample:ref.current.at(-1),
+      dataSourceMode:'replay',scaleMode:'full',showGrid:false,windowSeconds:8,overlaySelection:f.selection,
+      onVisibleCandidatesChange:value=>visible.push(value)},canvas);
+    for(const [windowSeconds,visibleStartMs,visibleDurationMs] of [[5,17000,3000],[8,14000,6000],[10,12000,8000],[20,10000,10000]]){
+      canvas.calls.length=0;ui.render({windowSeconds});env.frame();ui.render();
+      const current=visible.at(-1),key=f.selection.intervals[0].key;
+      assert.equal(current.windowSeconds,windowSeconds);assert.equal(current.contextKey,f.selection.contextKey);
+      assert.deepEqual(current.keys,[key]);assert.deepEqual(current.partialKeys,windowSeconds===20?[]:[key]);
+      assert.deepEqual(current.coverage,[{key,startMs:10000,endMs:20000,visibleDurationMs,
+        fragments:[{startMs:visibleStartMs,endMs:20000}]}]);
+      const rect=afibRects(canvas)[0];assert.equal(rect[2],10);assert.equal(rect[4],340);
+      assert.equal(rect[3],visibleDurationMs/(windowSeconds*1000)*824);
+      assert.equal(afibButtons(ui).length,0);assert.equal(afibLabels(canvas).length,0);
+    }
+    assert.equal(JSON.stringify(f.entry),before);
+  }finally{ui?.unmount();env.restore();}
+});
+
+test('production canvas keeps three intersecting analyses in a 20 second view and two across a 5 second boundary',()=>{
+  const env=environment(),canvas=canvasFixture(),visible=[];let ui;
+  const fixtures=[20,0,10].map(start=>arrhythmiaFixture(1000,start)),f=fixtures[0];
+  const selection=selectArrhythmiaOverlays({results:fixtures.map(item=>item.entry),context:f.context,model:f.model});
+  const ref={current:arrhythmiaSamples()};
+  try{
+    ui=harness(EcgMonitor,{sampleBufferRef:ref,sampleCount:ref.current.length,lastSample:ref.current.at(-1),
+      dataSourceMode:'replay',scaleMode:'full',showGrid:false,windowSeconds:20,overlaySelection:selection,
+      onVisibleCandidatesChange:value=>visible.push(value)},canvas);
+    env.frame();ui.render();
+    assert.equal(visible.at(-1).keys.length,3);assert.equal(afibRects(canvas).length,3);
+    const coverage=visible.at(-1).coverage.slice().sort((a,b)=>a.startMs-b.startMs);
+    assert.deepEqual(coverage.map(item=>[item.startMs,item.endMs,item.visibleDurationMs,item.fragments]),[
+      [0,10000,8000,[{startMs:2000,endMs:10000}]],
+      [10000,20000,10000,[{startMs:10000,endMs:20000}]],
+      [20000,30000,2000,[{startMs:20000,endMs:22000}]]]);
+    ref.current=arrhythmiaSamples(12000);canvas.calls.length=0;
+    ui.render({windowSeconds:5,sampleCount:ref.current.length,lastSample:ref.current.at(-1)});env.frame();ui.render();
+    assert.equal(visible.at(-1).keys.length,2);assert.equal(afibRects(canvas).length,2);
+    assert.deepEqual(visible.at(-1).coverage.slice().sort((a,b)=>a.startMs-b.startMs)
+      .map(item=>[item.startMs,item.endMs,item.visibleDurationMs]),[[0,10000,3000],[10000,20000,2000]]);
+  }finally{ui?.unmount();env.restore();}
+});
+
+test('production canvas coverage preserves two real support runs and never fills their internal gap',()=>{
+  const env=environment(),canvas=canvasFixture(),f=arrhythmiaFixture(),visible=[];let ui;
+  const ref={current:arrhythmiaSamples().filter(sample=>sample.time_ms<=15000||sample.time_ms>=17000)};
+  const original=structuredClone(ref.current),key=f.selection.intervals[0].key;
+  try{
+    ui=harness(EcgMonitor,{sampleBufferRef:ref,sampleCount:ref.current.length,lastSample:ref.current.at(-1),
+      dataSourceMode:'replay',scaleMode:'full',showGrid:false,windowSeconds:8,overlaySelection:f.selection,
+      onVisibleCandidatesChange:value=>visible.push(value)},canvas);
+    env.frame();ui.render();
+    assert.deepEqual(visible.at(-1).keys,[key]);assert.deepEqual(visible.at(-1).partialKeys,[key]);
+    assert.deepEqual(visible.at(-1).coverage,[{key,startMs:10000,endMs:20000,visibleDurationMs:4000,
+      fragments:[{startMs:14000,endMs:15000},{startMs:17000,endMs:20000}]}]);
+    const rects=afibRects(canvas);assert.equal(rects.length,2);
+    assert.deepEqual(rects.map(rect=>[rect[1],rect[3]]),[[56,103],[365,309]]);
+    assert.deepEqual(ref.current,original);
+  }finally{ui?.unmount();env.restore();}
+});
 
 test('production canvas draws 800 ms brackets at the exact linked event times', () => {
   const env = environment(), p = fixture(), canvas = canvasFixture(); let ui;

@@ -1,15 +1,63 @@
 import { AppDialog } from "./AppDialog";
-import { memo, useState } from "react";
-import { analysisPresentation, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
+import { memo, useEffect, useRef, useState } from "react";
+import { analysisPresentation, formatOriginalInterval, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
 import { OWN_V3_ID } from '../lib/ownV3Contract.js';
+import { arrhythmiaEntryKey } from '../lib/arrhythmiaOverlay.js';
+const EMPTY_RESULTS = [];
+const secondsText = milliseconds => (milliseconds / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
-function IntervalResult({ entry, example, analyticalState, models }) {
+function VisibleCoverage({ item, coverage }) {
+  if (!coverage || coverage.startMs !== item.startMs || coverage.endMs !== item.endMs ||
+      !Array.isArray(coverage.fragments) || !Number.isFinite(coverage.visibleDurationMs)) return null;
+  const duration = item.endMs - item.startMs;
+  if (duration <= 0 || coverage.visibleDurationMs <= 0 || coverage.visibleDurationMs > duration) return null;
+  return <>
+    <span className="candidate-coverage-track" aria-hidden="true">{coverage.fragments.map(fragment =>
+      <span key={`${fragment.startMs}/${fragment.endMs}`} className="candidate-coverage-fragment"
+        data-start-ms={fragment.startMs} data-end-ms={fragment.endMs}
+        style={{ left: `${(fragment.startMs - item.startMs) / duration * 100}%`,
+          width: `${(fragment.endMs - fragment.startMs) / duration * 100}%` }} />)}</span>
+    <span className="candidate-coverage-label">Visible: ≈{secondsText(coverage.visibleDurationMs)} de {secondsText(duration)} s
+      {coverage.fragments.length > 1 ? ` · ${coverage.fragments.length} tramos` : ''}</span>
+  </>;
+}
+
+function IntervalResult({ entry, example, analyticalState, models, overlay, inspectionRequest, historyOpen }) {
   const view = intervalPresentation(entry, { example, analyticalState, models });
-  return <li className="interval-result" data-window-id={entry.window.window_id} data-result-kind={view.kind}>
+  // A failed capability refresh must not erase an already accepted output.
+  // This textual fallback grants neither placement nor permission to analyse.
+  if (!models.some(model => model.id === entry.model_id) && entry.result?.status === 'available' &&
+      entry.result.result_kind === 'model' && ['N', 'AFIB'].includes(entry.result.predicted_class)) {
+    Object.assign(view, { heading: 'Resultado conservado · modelo no disponible', kind: 'conserved',
+      outputLabel: 'Salida aceptada', output: entry.result.predicted_class,
+      modelName: modelPresentation({ id: entry.model_id }).name });
+  }
+  const selected = inspectionRequest?.key === arrhythmiaEntryKey(entry);
+  const cardRef = useRef(null);
+  useEffect(() => {
+    if (!selected || !historyOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      cardRef.current?.focus({ preventScroll: true });
+      cardRef.current?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selected, historyOpen, inspectionRequest?.sequence]);
+  const scale = entry.window.ticks_per_second;
+  const duration = Number.isFinite(scale) && scale > 0 ? (entry.window.end_tick - entry.window.start_tick) / scale : null;
+  const classIndex = models.find(model => model.id === entry.model_id)?.class_order?.indexOf('AFIB');
+  const score = Array.isArray(entry.result?.scores) && classIndex >= 0 ? entry.result.scores[classIndex] : null;
+  return <li ref={cardRef} tabIndex={-1} className={`interval-result${selected ? ' is-inspected' : ''}`} data-window-id={entry.window.window_id} data-result-kind={view.kind}>
     <div className="interval-result-heading"><strong>{view.interval}</strong><span>{view.heading}</span></div>
+    {overlay?.candidate && overlay.reasonCode !== 'artificial' && view.kind === 'experimental' && <p className="candidate-explanation"><strong>Posible AFIB</strong> · predicción para esta ventana completa.
+      {' '}Sus límites no delimitan un episodio clínico.
+      {!overlay.located && ` ${overlay.reason}`}</p>}
+    {overlay?.candidate && view.kind === 'conserved' && <p>{overlay.reason}</p>}
     <dl>
       <div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>
       <div><dt>Análisis</dt><dd>{view.modelName}</dd></div>
+      <div><dt>Canal</dt><dd>{entry.window.channel_ref || 'Sin identificar'}</dd></div>
+      {Number.isFinite(duration) && duration > 0 && <div><dt>Duración analizada</dt><dd>{duration.toLocaleString('es-ES')} s · intervalo [inicio, fin)</dd></div>}
+      {Number.isFinite(score) && view.kind === 'experimental' && <div><dt>Score AFIB</dt><dd>{score.toLocaleString('es-ES', { maximumFractionDigits: 4 })} · no es una probabilidad clínica calibrada</dd></div>}
       {entry.model_id === OWN_V3_ID && <><div><dt>Versión</dt><dd>{entry.model_version}</dd></div>
         <div><dt>Fuente</dt><dd>{entry.binding?.source_ref}</dd></div>
         <div><dt>Sesión</dt><dd>{entry.session_id}</dd></div></>}
@@ -24,21 +72,35 @@ function IntervalResult({ entry, example, analyticalState, models }) {
 // bounded retained history. Only new results, capabilities, source or accredited
 // EOF metadata require rebuilding its cards; native details has no reset handler.
 const RetainedHistory = memo(function RetainedHistory({ results, example, models,
-  eofSource, eofEpoch, eofClock, eofExecution, eofTick, eofScale }) {
+  eofSource, eofEpoch, eofClock, eofExecution, eofTick, eofScale, overlaySelection, inspectionRequest, historyOpen }) {
   const analyticalState = eofTick == null ? null : { end_of_source: true,
     source_ref: eofSource, signal_epoch_id: eofEpoch, clock_id: eofClock, execution_id: eofExecution,
     data_complete_until_tick: eofTick, window_policy: { ticks_per_second: eofScale } };
   return <ol className="interval-results">{results.slice(0, -1).reverse().map(entry =>
     <IntervalResult key={`${entry.session_id || ''}:${entry.window.execution_id}:${entry.window.window_id}:${entry.model_id}:${entry.decision_policy_sha256 || ''}`}
-      entry={entry} example={example} analyticalState={analyticalState} models={models} />)}</ol>;
+      entry={entry} example={example} analyticalState={analyticalState} models={models}
+      overlay={overlaySelection?.entries.find(item => item.key === arrhythmiaEntryKey(entry))}
+      inspectionRequest={inspectionRequest} historyOpen={historyOpen} />)}</ol>;
 });
 
 export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example,
-  analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession }) {
+  analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession, overlaySelection, visibleCandidates }) {
   const [dialog, setDialog] = useState(null);
+  const [inspectionRequest, setInspectionRequest] = useState(null);
   const { serviceState, state, modelId, setModelId, refresh } = inference;
   const models = serviceState.capabilities?.models || [];
-  const results = state.results || [];
+  const results = state.results || EMPTY_RESULTS;
+  // The canvas reports only visible identities. Accepted data still belongs to
+  // the client; a stale projection cannot reintroduce an old source or result.
+  const visibleIntervals = sampleCount > 1 && Array.isArray(visibleCandidates?.keys) &&
+    visibleCandidates.contextKey === overlaySelection?.contextKey
+    ? (overlaySelection?.intervals || EMPTY_RESULTS).filter(item => visibleCandidates.keys.includes(item.key) &&
+      results.some(entry => arrhythmiaEntryKey(entry) === item.key))
+      .sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.key.localeCompare(b.key)) : EMPTY_RESULTS;
+  function inspectInterval(key) {
+    setInspectionRequest(previous => ({ key, sequence: (previous?.sequence || 0) + 1 }));
+    setDialog('history');
+  }
   const presentation = analysisPresentation({ inference, mode, sourceKind, referenceProfile, example,
     analyticalState, replayState, sampleCount });
   const latest = results.at(-1);
@@ -64,8 +126,22 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         ERROR: 'Error · sesión detenida' })[session?.status] || 'Disponible · inicia una sesión';
   const incompatible = !referenceProfile && !ownModel;
   return <section className="inference-panel" aria-labelledby="inference-title">
-    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Ventanas de 10 s</span></div>
+    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Análisis: 10 s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
+    {visibleIntervals.length > 0 && <section className="candidate-panel" aria-label="Ventanas candidatas visibles">
+      <div className="candidate-panel-heading"><h3>En la gráfica</h3>
+        {Number.isFinite(visibleCandidates.windowSeconds) && <span className="candidate-view-label">Vista {visibleCandidates.windowSeconds} s</span>}</div>
+      <div className="candidate-actions">{visibleIntervals.map((item, index) => <button type="button" className="candidate-button"
+        key={item.key} onClick={() => inspectInterval(item.key)} data-start-ms={item.startMs} data-end-ms={item.endMs}
+        aria-label={`Ver detalle: Posible AFIB, ${formatOriginalInterval(item.entry.window)}${visibleCandidates.partialKeys?.includes(item.key) ? ', parcialmente visible' : ''}`}
+        aria-describedby={`candidate-coverage-${index}`}>
+        <span className="candidate-button-title"><span aria-hidden="true">▧</span> Posible AFIB <span aria-hidden="true">↗</span></span>
+        <span className="candidate-button-time">{formatOriginalInterval(item.entry.window)}{visibleCandidates.partialKeys?.includes(item.key) ? ' · vista parcial' : ''}</span>
+        <span id={`candidate-coverage-${index}`}>
+          <VisibleCoverage item={item} coverage={visibleCandidates.coverage?.find(visible => visible.key === item.key)} />
+        </span>
+      </button>)}</div>
+    </section>}
     {v3 && <p className="rhythm-support">Aprendizaje profundo · 3 redes convolucionales</p>}
     <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
     {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
@@ -89,6 +165,13 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     {state.dropped > 0 && <p role="status" className="replay-error">Cola llena: {state.dropped} intervalos no procesados.</p>}
     <div className="rhythm-actions"><button className="tool-button" onClick={() => setDialog("configuration")}>Configurar análisis</button>
       <button className="tool-button" onClick={() => setDialog("history")}>Historial</button></div>
+    {overlaySelection && <details className="candidate-legend"><summary>Sobre el resaltado</summary>
+      <p>Los recuadros señalan ventanas candidatas a AFIB, no el inicio y final de un episodio clínico.
+        Los bordes abiertos indican que parte del intervalo queda fuera de la vista.
+        Sin resaltado no significa ritmo normal ni análisis realizado.</p>
+      <p>Las vistas de 5, 8, 10 y 20 s solo cambian lo que ves: el modelo sigue analizando ventanas de 10 s.
+        Cada barra lateral representa un intervalo completo; la parte coloreada corresponde a la señal visible.
+        Los huecos se conservan. La barra no expresa probabilidad ni duración de una arritmia.</p></details>}
     <AppDialog open={dialog === "configuration"} title="Configurar análisis" onClose={() => setDialog(null)} className="analysis-dialog">
       <p className="inference-service-state">{presentation.service.label}</p>
       <p>{presentation.note}</p>
@@ -161,9 +244,12 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     <AppDialog open={dialog === "history"} title="Historial de intervalos" onClose={() => setDialog(null)} className="history-dialog">
       <p>Por orden de llegada, conservando el tiempo original. Intervalos anteriores no representan el estado actual.</p>
       {latest && <p>Último intervalo recibido</p>}
-      {latest && <ol className="interval-results"><IntervalResult entry={latest} example={example} analyticalState={analyticalState} models={models} /></ol>}
+      {latest && <ol className="interval-results"><IntervalResult entry={latest} example={example} analyticalState={analyticalState} models={models}
+        overlay={overlaySelection?.entries.find(item => item.key === arrhythmiaEntryKey(latest))}
+        inspectionRequest={inspectionRequest} historyOpen={dialog === 'history'} /></ol>}
       <p>Intervalos anteriores retenidos</p>
       <RetainedHistory results={results} example={example} models={models}
+        overlaySelection={overlaySelection} inspectionRequest={inspectionRequest} historyOpen={dialog === 'history'}
         eofSource={eof ? analyticalState.source_ref : null} eofEpoch={eof ? analyticalState.signal_epoch_id : null}
         eofClock={eof ? analyticalState.clock_id : null} eofExecution={eof ? analyticalState.execution_id : null}
         eofTick={eof ? analyticalState.data_complete_until_tick : null} eofScale={eof ? analyticalState.window_policy?.ticks_per_second : null} />
