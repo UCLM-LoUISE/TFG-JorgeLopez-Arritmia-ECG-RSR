@@ -2,6 +2,14 @@ import { isPulseEstimateStale } from "../lib/ecgPulse";
 import { heartRatePresentation } from "../lib/heartRatePresentation";
 import { eventTimeLabel, resolveFcSupport } from "../lib/eventPresentation.js";
 
+const FC_COLOR_LEGEND = [
+  { tone: 'cyan', range: '25 a <60 lpm', meaning: 'Cian · Por debajo de referencia' },
+  { tone: 'green', range: '60–100 lpm', meaning: 'Verde · Dentro de referencia' },
+  { tone: 'orange', range: '>100 a 200 lpm', meaning: 'Naranja · Por encima de referencia' },
+  { tone: 'red', range: '<25 o >200 lpm', meaning: 'Rojo · Consignas extremas del proyecto' },
+  { tone: 'neutral', range: 'Sin estimación válida', meaning: 'Neutro · FC no disponible (—)' }
+];
+
 export function StatusPanel({ connection, children, referenceProfile = false, dataSourceMode = "live",
   lastSample, monitorStats, pulseEstimate, replayState, now = Date.now() }) {
   const replay = dataSourceMode === "replay";
@@ -40,6 +48,16 @@ export function StatusPanel({ connection, children, referenceProfile = false, da
       {incident && <p className="fc-incident" role="alert">{incident}</p>}
       {!referenceProfile && <p className="fc-method" title="El color compara la FC con una referencia fija; no determina el ritmo ni la salud.">Referencia de color: adulto en reposo</p>}
       <div className="fc-context"><span>{context}{replay && replayStatus ? ` · ${replayStatus}` : ''}</span></div>
+      {!referenceProfile && <details className="fc-color-legend">
+        <summary>Qué significan los colores</summary>
+        <ul aria-label="Colores y umbrales de la FC estimada">
+          {FC_COLOR_LEGEND.map(item => <li key={item.tone}>
+            <span className="fc-color-swatch" data-tone={item.tone} aria-hidden="true" />
+            <div><strong>{item.range}</strong><span>{item.meaning}</span></div>
+          </li>)}
+        </ul>
+        <p>Referencia visual de adulto en reposo. Los límites 25 y 200 son consignas del proyecto, no umbrales clínicos. El color no diagnostica el ritmo; verde no descarta AFIB.</p>
+      </details>}
       {!referenceProfile && <details className="fc-support">
         <summary>Cómo se calcula la FC</summary>
         <p>Intervalos entre máximos detectados; no son R-R anatómicos verificados. La estimación eléctrica no confirma pulso mecánico.</p>

@@ -73,7 +73,17 @@
   --color-error-soft: #fce6e9;
   --color-focus: #004b67;
   --color-on-accent: #ffffff;
-  --color-fc-elevated: #793900;
+  /* FC: readable small text and brighter marks / large numerals on white. */
+  --color-fc-cyan-text: #0e7490;
+  --color-fc-cyan-mark: #0891b2;
+  --color-fc-green-text: #15803d;
+  --color-fc-green-mark: #16a04a;
+  --color-fc-orange-text: #c24e00;
+  --color-fc-orange-mark: #ea580c;
+  --color-fc-red-text: #c92a2a;
+  --color-fc-red-mark: #dc2626;
+  --color-fc-neutral-text: #475569;
+  --color-fc-neutral-mark: #64748b;
   --color-disabled-text: #52616b;
   --color-disabled-surface: #e2e8ec;
   --color-disabled-border: #82939d;
