@@ -191,15 +191,25 @@ test('production card exposes the exact IDs used by 75 lpm and distinguishes ins
     const linked = nodesOf(ui.value, node => node.attributes?.['data-interval-id']);
     assert.deepEqual(linked.map(node => node.attributes['data-interval-id']), p.fcSupport.interval_ids);
     assert.deepEqual(linked.map(node => node.attributes['data-start-event-id']), p.peaks.slice(0, 3).map(e => e.event_id));
-    assert.match(textOf(ui.value), /FC instantánea correspondiente:.*75/);
+    assert.match(textOf(ui.value), /FC de ese intervalo:.*75/);
     assert.match(textOf(ui.value), /R no identificada/);
     ui.render({ pulseEstimate: { ...p, pulseBpm: null, fcSupport: null, latestIntervalMs: 800, instantaneousBpm: 75 } });
-    assert.match(textOf(ui.value), /Aún no hay tres intervalos/);
+    assert.match(textOf(ui.value), /cuatro eventos consecutivos.*tres intervalos válidos/);
     assert.match(textOf(ui.value), /Último intervalo:.*800/);
     assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 0);
     ui.render({ pulseEstimate: { ...p, pulseBpm: null, latestIntervalMs: null, instantaneousBpm: null,
       fcSupport: null, availability: { state: 'no_recent_event', reason: 'Último evento no reciente' } } });
-    assert.match(textOf(ui.value), /Último evento no reciente/);
+    assert.match(textOf(ui.value), /No hay eventos recientes/);
+    assert.doesNotMatch(textOf(ui.value), /hacen falta cuatro|Faltan eventos consecutivos/);
+    assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 0);
+    ui.render({ pulseEstimate: { ...p, pulseBpm: null, fcSupport: null,
+      availability: { state: 'out_of_scope', reason: 'Fixture: out of scope' } } });
+    assert.match(textOf(ui.value), /fuera del rango del estimador/);
+    assert.doesNotMatch(textOf(ui.value), /hacen falta cuatro|No hay eventos recientes/);
+    ui.render({ pulseEstimate: { ...p, pulseBpm: null, fcSupport: null,
+      availability: { state: 'collecting_intervals', reason: 'Fixture: collecting' } } });
+    assert.match(textOf(ui.value), /Faltan eventos consecutivos/);
+    assert.doesNotMatch(textOf(ui.value), /fuera del rango|No hay eventos recientes/);
   } finally { ui?.unmount(); env.restore(); }
 });
 
@@ -214,7 +224,7 @@ test('production card hides stale/current disconnected evidence but labels Repla
     assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 0);
     ui.render({ dataSourceMode: 'replay', replayState: { status: 'paused' } });
     assert.match(textOf(ui.value), /Reproducción pausada/);
-    assert.match(textOf(ui.value), /Histórico de la captura/);
+    assert.match(textOf(ui.value), /Los tiempos corresponden a la grabación/);
     assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 3);
   } finally { ui?.unmount(); env.restore(); }
 });

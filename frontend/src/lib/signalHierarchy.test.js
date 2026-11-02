@@ -288,24 +288,41 @@ for (const status of ["loading", "error", "idle"]) test(`technical reference ${s
 test("#143 U06: contextual green FC and fabricated AFIB remain distinct and simultaneous", () => {
   const child = { type: "section", attributes: { className: "fabricated-rhythm" }, children: ["AFIB · fabricada, sin inferencia"] };
   const { tree } = render(StatusPanel, statusProps({ dataSourceMode: "replay", sourceKey: "artificial-source", children: child,
-    pulseEstimate: { pulseBpm: 72, latestRrMs: 800, quality: { sufficient: true } } }), [{ sourceKey: "artificial-source", value: "adult-rest", revision: 1 }, null]);
+    pulseEstimate: { pulseBpm: 72, latestRrMs: 800, quality: { sufficient: true } } }));
   assert.equal(byClass(tree,"fc-green").length,1);assert.match(visibleText(tree),/72/);assert.match(visibleText(tree),/AFIB/);
 });
-test("#143 C04: confirmation and pending dialog from a different source cannot colour/apply", () => {
-  const { tree } = render(StatusPanel, statusProps({ dataSourceMode: "replay", sourceKey: "new-source",
-    pulseEstimate: { pulseBpm: 72, quality: { sufficient: true } } }), [{ sourceKey: "old", value: "adult-rest" }, { sourceKey: "old", value: "adult-rest" }]);
-  assert.equal(byClass(tree,"fc-green").length,0);assert.equal(byClass(tree,"fc-neutral").length,1);
-  assert.equal(nodes(tree).find(n=>n.type==='button'&&text(n)==='Aplicar').attributes.disabled,true);
+test("valid FC uses a fixed colour reference immediately, without settings or patient confirmation", () => {
+  for (const mode of ['live', 'replay']) for (const sourceKey of [null, 'original', 'another-source']) {
+    for (const [pulseBpm, tone] of [[50, 'cyan'], [75, 'green'], [101.8, 'orange']]) {
+      const { tree } = render(StatusPanel, statusProps({ dataSourceMode: mode, sourceKey,
+        monitorStats: stats({ lastReceivedAt: new Date(10000).toISOString() }),
+        pulseEstimate: { pulseBpm, quality: { sufficient: true } } }));
+      assert.equal(byClass(tree, `fc-${tone}`).length, 1);
+      assert.match(visibleText(tree), /Referencia de color: adulto en reposo/);
+      assert.doesNotMatch(text(tree), /Ajustar FC|Sin perfil|confirmado para esta fuente/);
+      assert.equal(nodes(tree).filter(n => ['button', 'select', 'dialog'].includes(n.type)).length, 0);
+    }
+  }
+});
+test("paused and finished Replay retain historical FC colours independently of live transport", () => {
+  for (const status of ['paused', 'finished']) {
+    const { tree } = render(StatusPanel, statusProps({ dataSourceMode: 'replay',
+      connection: { websocketConnected: false, mqttConnected: false },
+      monitorStats: stats({ lastReceivedAt: new Date(0).toISOString() }), replayState: replay({ status }),
+      pulseEstimate: { pulseBpm: 75, quality: { sufficient: true } } }));
+    assert.equal(byClass(tree, 'fc-green').length, 1);
+    assert.match(visibleText(tree), status === 'paused' ? /Reproducción pausada/ : /Reproducción finalizada/);
+  }
 });
 test("#143 F02: disconnected MQTT/WS and stale receipt retire a valid FC and its green colour", () => {
   for (const [connected, received] of [[false,new Date(10000).toISOString()],[true,new Date(0).toISOString()]]) {
     const { tree } = render(StatusPanel, statusProps({sourceKey:'a',connection:{websocketConnected:connected,mqttConnected:connected},now:10000,
-      monitorStats:stats({lastReceivedAt:received}),pulseEstimate:{pulseBpm:72,latestRrMs:800,quality:{sufficient:true}}}),[{sourceKey:'a',value:'adult-rest'},null]);
+      monitorStats:stats({lastReceivedAt:received}),pulseEstimate:{pulseBpm:72,latestRrMs:800,quality:{sufficient:true}}}));
     assert.equal(byClass(tree,'fc-green').length,0);assert.doesNotMatch(visibleText(tree),/72|800/);
   }
 });
 test('#143 C02: an explicitly unverified original clock cannot retain a valid colour or RR',()=>{
  const {tree}=render(StatusPanel,statusProps({dataSourceMode:'replay',sourceKey:'a',lastSample:{value:500,time_ms:null,time_source:'unverified'},
-   pulseEstimate:{pulseBpm:72,latestRrMs:800,quality:{sufficient:true}}}),[{sourceKey:'a',value:'adult-rest'},null]);
+   pulseEstimate:{pulseBpm:72,latestRrMs:800,quality:{sufficient:true}}}));
  assert.equal(byClass(tree,'fc-green').length,0);assert.match(visibleText(tree),/Tiempo no verificable/);assert.doesNotMatch(visibleText(tree),/72|800/);
 });

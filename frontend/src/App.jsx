@@ -114,7 +114,7 @@ function App() {
 
     documentRoot.classList.toggle("light-theme", isLightMode);
     documentRoot.classList.toggle("dark-theme", !isLightMode);
-    themeMeta?.setAttribute("content", isLightMode ? "#e5ecef" : "#081216");
+    themeMeta?.setAttribute("content", isLightMode ? "#edf2f5" : "#081216");
 
     return () => {
       documentRoot.classList.remove("light-theme", "dark-theme");
@@ -511,7 +511,6 @@ function App() {
 
         <StatusPanel
           key={`${dataSourceMode}:${profileSource}`}
-          sourceKey={profileSource}
           referenceProfile={referenceProfile}
           sourceLabel={activeReplayState.fileName}
           connection={activeStream.connection}

@@ -66,7 +66,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
   return <section className="inference-panel" aria-labelledby="inference-title">
     <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Ventanas de 10 s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
-    {v3 && <p className="rhythm-support">Aprendizaje profundo · 3 redes residuales C1</p>}
+    {v3 && <p className="rhythm-support">Aprendizaje profundo · 3 redes convolucionales</p>}
     <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
     {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
     {v3 && <><p className="rhythm-support" role="status">{sessionLabel}</p>
@@ -74,7 +74,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       {session?.error && <p className="replay-error" role="alert">{session.error}</p>}
       <div className="rhythm-actions"><button className="tool-button" disabled={operation?.busy || !ownModel?.loaded || !ownModel?.available || sessionRunning ||
         mode === 'replay' && (!replayState?.loadedCount || replayState?.loading)} onClick={onStartOwnSession}>Iniciar sesión</button>
-        <button className="tool-button" disabled={!sessionRunning} onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button></div>
+        <button className="tool-button session-stop" disabled={!sessionRunning} onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button></div>
       {session?.status === 'ARMED' && mode === 'replay' && replayState?.status !== 'playing' && <p className="rhythm-support">Pulsa Reproducir para aportar las ventanas de esta sesión.</p>}</>}
     {ownBudgetPresentation(ownModel) && <p className="rhythm-support" role="status">{ownBudgetPresentation(ownModel)}</p>}
     {presentation.service.retry && <p className="inference-service-state has-error" role="status">{presentation.service.label} <button className="tool-button" onClick={refresh}>Reintentar conexión</button></p>}
@@ -99,7 +99,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         </select>
       </label>
       {v3 && <details className="inference-analysis-note">
-        <summary>Qué modelo se ejecuta</summary>
+        <summary>Modelo y límites</summary>
         <p><strong>OwnRhythmNet C1</strong>: red neuronal convolucional 1D residual
           multiescala, desarrollada en PyTorch para clasificar ventanas completas
           de 10 s en N o AFIB.</p>
@@ -110,14 +110,24 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         <p>Es aprendizaje profundo convolucional. No utiliza una arquitectura
           Transformer. La versión v3 identifica esta combinación y su política
           de decisión; no implica un nuevo entrenamiento.</p>
+        <p>La puntuación AFIB combina las salidas de las tres redes; no es una
+          probabilidad clínica calibrada.</p>
+        <p>En la evaluación de desarrollo, 28 ventanas anotadas como N se
+          clasificaron como AFIB: no se alcanzó el objetivo de un máximo de
+          20 falsos positivos. Los datos se reutilizaron durante el desarrollo;
+          no constituyen una evaluación independiente de test.</p>
+        {ownModel?.decision_policy_id && <p>Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}.
+          {' '}Servicio: {ownModel.service_revision}.</p>}
       </details>}
       {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false}
         onClick={inference.loadOwnModel}>{ownModel.loaded?'Modelo cargado':'Cargar modelo'}</button>
         <button type="button" className="tool-button" disabled={operation?.busy} onClick={refresh}>Actualizar estado</button>
-        {ownModel.decision_policy_id && <p className="inference-analysis-note">Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}. Servicio: {ownModel.service_revision}.</p>}
+        {!v3 && ownModel.decision_policy_id && <p className="inference-analysis-note">Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}. Servicio: {ownModel.service_revision}.</p>}
         <p className="inference-analysis-note">{ownModel.authorized ? v3
-          ? 'Tras cargar, inicia una sesión explícitamente. Se combina el score AFIB de los tres miembros; no es una probabilidad clínica calibrada. El criterio científico histórico FP≤20 no se alcanzó.'
-          : 'Solo se clasificarán nuevas ventanas completas de la fuente seleccionada. Los valores de softmax no son probabilidades clínicas calibradas.' : 'Artefacto representativo pendiente o integridad no acreditada. No se ejecuta inferencia.'}</p>
+          ? ownModel.loaded ? 'Modelo preparado. Pulsa «Iniciar sesión» en el panel de análisis para comenzar.'
+            : 'Carga el modelo y después pulsa «Iniciar sesión» en el panel de análisis.'
+          : 'Se analizarán los próximos intervalos completos de la fuente seleccionada. La puntuación no equivale a una probabilidad clínica.'
+          : 'El modelo aún no está autorizado o sus archivos no se han podido verificar. El análisis permanece desactivado.'}</p>
         {operation?.error && <p role="alert" className="replay-error">{operation.error}</p>}</>}
       {!ownModel && mode === "replay" && sourceKind === "reference" && inference.prepareComparison && <div className="inference-comparison-controls">
         <p className="inference-analysis-note">Comprobación offline/web: cuatro intervalos, dos vías y ocho operaciones como máximo. No evalúa eficacia clínica.</p>

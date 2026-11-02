@@ -5,6 +5,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { transformSync } from "rolldown/utils";
 import { sha256Hex } from "./analyticalIdentity.js";
+import { OWN_V3_ID } from "./ownV3Contract.js";
 import { analysisPresentation, expectedPresentation, formatOriginalInterval, intervalPresentation,
   modelPresentation, ownBudgetPresentation, originalEofNote, servicePresentation, sourcePresentation,
   technicalClipboardText, technicalMetadata } from "./inferencePresentation.js";
@@ -60,6 +61,34 @@ test('v2 exhausted budget is explicit in the real panel, preserving loaded ident
     assert.match(ownBudgetPresentation({state}),/bloquead|reservada/);
 });
 const { InferenceTechnicalDetails } = await component("../components/InferenceTechnicalDetails.jsx");
+
+test("v3 separates operating instructions from preserved evaluation limits without starting analysis", () => {
+  const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true,
+    loaded: true, available: true, decision_policy_id: 'fixture-policy-only',
+    decision_policy_sha256: 'c'.repeat(64), service_revision: 'fixture-service-only' };
+  const ctx = context({ referenceProfile: false });
+  const calls = [];
+  ctx.inference = { ...ctx.inference, modelId: model.id,
+    serviceState: { status: 'ready', capabilities: { models: [model] } },
+    state: { results: [], v3Session: { status: 'IDLE' } },
+    loadOwnModel: () => calls.push('load'), stopOwnSession: () => calls.push('stop') };
+  ctx.onStartOwnSession = () => calls.push('start');
+  const before = JSON.stringify(ctx);
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const details = html.match(/<details class="inference-analysis-note"><summary>Modelo y límites<\/summary>[\s\S]*?<\/details>/)?.[0];
+  assert.ok(details);
+  assert.match(details, /28 ventanas anotadas como N/);
+  assert.match(details, /20 falsos positivos/);
+  assert.match(details, /no constituyen una evaluación independiente de test/);
+  assert.match(details, /probabilidad clínica calibrada/);
+  assert.match(details, /fixture-policy-only/);
+  const operating = html.replace(details, '');
+  assert.match(operating, /Modelo preparado/);
+  assert.match(operating, /Clasificación experimental N\/AFIB/);
+  assert.doesNotMatch(operating, /fixture-policy-only|20 falsos positivos/);
+  assert.deepEqual(calls, []);
+  assert.equal(JSON.stringify(ctx), before);
+});
 
 test("#142 conserved real comparison is explicitly named without claiming a new analysis", () => {
   const item = entry({ model_id: models[1].id, result: { status: "available", predicted_class: "N", detail_code: "conserved_comparison_result" } });
