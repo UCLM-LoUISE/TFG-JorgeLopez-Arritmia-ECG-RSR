@@ -39,7 +39,7 @@ Primer arranque falló antes de abrir Chrome por PATH de systemd con Node18; se 
 
 ## 4. Jerarquía y semántica de observación
 
-La FC estimada ocupa la primera tarjeta y el resumen de ritmo la segunda. R-R/ADC quedan después; picos, recuentos, receta, calidad y restricciones se consultan en el único acceso general Información técnica. Ajustar FC, Configurar análisis e Historial abren el diálogo aprobado; no expanden las tarjetas ni ejecutan el predictor. Nombre completo del análisis y permiso son campos distintos. La cola incompleta conserva visible el último resultado y su soporte original, sin extenderlo a la cola.
+La FC estimada ocupa la primera tarjeta y el resumen de ritmo la segunda. R-R/ADC quedan después; picos, recuentos, receta, calidad y restricciones se consultan en el único acceso general Información técnica. Configurar análisis e Historial abren el diálogo aprobado; no expanden las tarjetas ni ejecutan el predictor. Nombre completo del análisis y permiso son campos distintos. La cola incompleta conserva visible el último resultado y su soporte original, sin extenderlo a la cola.
 
 Filtro visual OFF entrega al monitor el buffer RAW original. ON selecciona otra referencia de buffer. El consumidor #141 y las solicitudes #142 conservan su entrada original. La FC usa un contexto acotado de diez segundos anterior a los descartes del canvas. Ventana visible, escala, tema, filtro y limpiar vista no cambian ese contexto. Congelar trazado afecta al dibujo; FC, R-R y resultado continúan actuales. Desconexión WS/MQTT o antigüedad retiran la FC vigente. Replay pausado/EOF conserva una lectura histórica explícitamente identificada; seek/reinicio reconstruyen el prefijo.
 
@@ -47,19 +47,20 @@ Se conserva el detector histórico sin cambiar umbrales, filtro interno ni decis
 
 ### Colores contextuales
 
-Con calidad/tiempo válidos y fuente identificada, el número se muestra en neutro hasta confirmar «Adulto en reposo» para esa fuente. Confirmación vinculada a identidad de captura/dispositivo/sesión/canal; no al nombre del CSV. Un seek conserva contexto; cambiar fuente lo retira y un borrador antiguo no puede aplicarse a la nueva. Si no existe identidad acreditada, Ajustar FC permanece deshabilitado.
+**Actualización de interfaz, 02/11/2026:** por petición del autor, toda FC disponible usa automáticamente los colores de una referencia fija de adulto en reposo, en Directo y Replay. Se eliminan «Ajustar FC», la confirmación por fuente y la opción de desactivar los colores. La tarjeta identifica esa referencia visual; no confirma edad, reposo ni un perfil clínico de la persona. Se conservan el cálculo, los umbrales y todas las guardas de disponibilidad. La ausencia, la calidad insuficiente, el reloj no verificable y la caducidad/desconexión de Directo siguen mostrando — en neutro. Pausar Replay conserva el color de la estimación histórica válida. Las evidencias anteriores sobre confirmación por fuente describen la interfaz histórica, sustituida por este comportamiento.
 
-| Valor válido, perfil confirmado | Presentación textual/color |
+Verificación de esta actualización: 52 pruebas dirigidas (`signalHierarchy`, `signalObservation` y `eventPresentation`), lint y build pasan. Chrome aislado verifica los colores automáticos sin controles de configuración en ambos temas, y el estado neutro por indisponibilidad; usa únicamente valores artificiales de interfaz. El primer intento de navegador falló por una importación duplicada de React en el montaje de prueba; corregido ese montaje, la comprobación pasa. El recorrido histórico `checkIssue143Browser.mjs` se adapta al control retirado y se valida sintácticamente; no se repite íntegramente en esta revisión. No hay nueva adquisición ni inferencia.
+
+| Valor válido y disponible | Presentación textual/color |
 |---|---|
 | <25 lpm | Consigna baja, rojo |
 | 25 a <60 | Por debajo de referencia, cian |
 | 60 a 100, inclusivos | Dentro de referencia, verde |
 | >100 a 200 | Por encima de referencia, naranja |
 | >200 | Consigna alta, rojo |
-| Sin perfil | Número neutro, Sin perfil |
 | Ausente, inválido, antiguo, desconectado o calidad insuficiente | —, neutro y motivo; nunca cero ni verde residual |
 
-Son cinco colores, contando neutro. Los extremos 25/200 son consignas del proyecto, no rangos de emergencia validados. El detector no estima todo ese dominio: la demostración aislada permite verificar los colores que sus guardas no producen. No usa señal, no cambia perfil y no genera solicitudes. Verde puede coexistir con una etiqueta AFIB fabricada en una prueba de composición: frecuencia y clasificación son magnitudes distintas. FN y FC máxima permanecen pendientes de definición; no se implementa `220−edad` ni zonas deportivas por porcentaje.
+Son cinco colores, contando neutro. Los extremos 25/200 son consignas del proyecto, no rangos de emergencia validados. El detector no estima todo ese dominio: la demostración aislada permite verificar los colores que sus guardas no producen. No usa señal, no cambia la FC y no genera solicitudes. Verde puede coexistir con una etiqueta AFIB fabricada en una prueba de composición: frecuencia y clasificación son magnitudes distintas. FN y FC máxima permanecen pendientes de definición; no se implementa `220−edad` ni zonas deportivas por porcentaje.
 
 ## 5. Estudio documental del perfil propio — A2
 
@@ -229,10 +230,10 @@ No se cambia `.env`. En aislamiento no habrá Directo físico ni biblioteca priv
 |---|---|
 | 1. Observación | Arrancar, abrir la URL, comprobar FC arriba y Análisis de ritmo inmediatamente debajo; en espera hay — y motivo. Un solo acceso Información técnica. Verificar legibilidad en la ventana habitual. |
 | 2. Señal y FC | Replay → Capturas/CSV → Probar con datos de ejemplo → Captura artificial · picos periódicos → Cargar ejemplo. Reproducir hasta >5 s o llevar cursor al 60 %. Esperar ~75 lpm, R-R800 ms. Alternar Filtro OFF/ON, ventana5/8/10/20 y pausa/seek. Cambia dibujo, no la FC de un mismo soporte. Limpiar no borra analítica; Reiniciar sí reconstruye desde el principio. |
-| 3. Perfil y paleta | Ajustar FC → Adulto en reposo → Aplicar: 75 se vuelve verde; Sin perfil conserva número neutro. En Datos de ejemplo abrir Prueba de colores y pulsar los seis valores: solo cambia esa previsualización. Cerrar conserva señal y FC. |
+| 3. Paleta automática | La FC válida de 75 lpm aparece verde sin pasos de configuración. No hay selector ni opción de desactivar los colores; la ausencia de FC se mantiene neutra. En Datos de ejemplo abrir Prueba de colores y pulsar los seis valores: solo cambia esa previsualización. Cerrar conserva señal y FC. |
 | 4. Ritmo de referencia | Replay → MIT-BIH → Datos de ejemplo → Referencia artificial B. Configurar análisis → Simulador de integración si no está seleccionado. Reproducir/seek: FC no aplicable, resultado artificial y referencia separados con intervalo. EOF muestra cola incompleta; Historial permite revisar los intervalos anteriores. Ninguna salida es clínica. |
 | 5. Indisponibilidad | Ejemplo de hueco: cursor ~40,8 %, FC —. Ejemplo sin reloj: filtro no disponible y FC Tiempo no verificable; aviso abre detalle de importación. Opcionalmente pasar a Directo y detener únicamente tu backend de revisión: mostrar desconexión y ninguna FC vigente; volver a iniciarlo. |
-| 6. Accesibilidad modificada | Ambos temas, fullscreen, Ajustar FC/Configurar/Historial/Información técnica con Tab, Shift+Tab y Escape. En Chrome real, menú ⋮ → Zoom200 %: comprobar cabecera, controles, cierre de diálogos y scroll vertical sin recorte. Volver100 %. Este zoom nativo sigue pendiente aunque reflow automatizado haya pasado. |
+| 6. Accesibilidad modificada | Ambos temas, fullscreen, Configurar/Historial/Información técnica con Tab, Shift+Tab y Escape. En Chrome real, menú ⋮ → Zoom200 %: comprobar cabecera, controles, cierre de diálogos y scroll vertical sin recorte. Volver100 %. Este zoom nativo sigue pendiente aunque reflow automatizado haya pasado. |
 
 Después: revisión/aceptación del autor, decisión sobre deuda documentada de episodios y FN/FC máxima, revisión del diff y autorización independiente de commit/PR. No se asignan horas reales ni se cierra #143 automáticamente.
 

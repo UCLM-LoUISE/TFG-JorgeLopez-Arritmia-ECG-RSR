@@ -511,7 +511,6 @@ function App() {
 
         <StatusPanel
           key={`${dataSourceMode}:${profileSource}`}
-          sourceKey={profileSource}
           referenceProfile={referenceProfile}
           sourceLabel={activeReplayState.fileName}
           connection={activeStream.connection}

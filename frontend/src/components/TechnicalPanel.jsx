@@ -241,7 +241,7 @@ export function TechnicalPanel({
           </details>
         </details>}
         <p className="technical-section-note">y += (1−exp(−dt/5))·(x−y), dt original en ms. Deforma amplitud y desplaza máximos sin compensar timestamps; sin calibración ni garantía morfológica. Gaps, cambio de reloj/época e invalidez reinician calentamiento. No alimenta FC ni IA.</p>
-        <p className="technical-section-note">Adulto en reposo: referencia contextual 60–100 lpm (AHA). Consignas de proyecto &lt;25 y &gt;200, sin escala clínica validada; el detector no cubre esos extremos. Verde no excluye AFIB. Sin perfil, valor neutro. Directo caduca tras 2200 ms sin recepción o pérdida WS/MQTT; Replay conserva su soporte original y no caduca por pausa.</p>
+        <p className="technical-section-note">Colores siempre activos para una FC válida, con la referencia fija de adulto en reposo: 60–100 lpm (AHA). No se presupone la edad ni el reposo de la persona. Consignas de proyecto &lt;25 y &gt;200, sin escala clínica validada; el detector no cubre esos extremos. Verde no excluye AFIB. Si la FC no está disponible, se muestra — en neutro. Directo caduca tras 2200 ms sin recepción o pérdida WS/MQTT; Replay conserva su soporte original y no caduca por pausa.</p>
       </section>
       {inference && !library && <InferenceTechnicalDetails inference={inference} mode={mode} sourceKind={sourceKind}
         referenceProfile={referenceProfile} example={activeExample} analyticalState={analyticalState}

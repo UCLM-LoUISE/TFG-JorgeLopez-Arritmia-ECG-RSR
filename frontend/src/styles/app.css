@@ -2065,7 +2065,6 @@ dd {
 .fc-state { font-size: 1rem; line-height: 1.35; }
 .fc-context { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:8px; }
 .fc-context > span { font-size:.875rem; line-height:1.35; color:var(--color-text-soft); }
-.fc-context button { flex-shrink:0; }
 .fc-incident { color:var(--color-error); font-size:.875rem; }
 .fc-method, .signal-event-legend { font-size:.75rem; line-height:1.4; color:var(--color-text-soft); }
 .signal-event-legend { flex:0 0 auto; margin:0 0 3px; }
