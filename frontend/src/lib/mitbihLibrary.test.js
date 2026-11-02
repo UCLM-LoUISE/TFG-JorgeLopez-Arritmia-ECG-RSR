@@ -114,6 +114,35 @@ test('pause identifies a transport stop separately from source/seek resets and n
   c.cancel();assert.equal(resets.at(-1),'source_or_seek');
 });
 
+test('presentation context retains accepted-window identity on pause and retires it on seek/source change', async () => {
+  const windows = [], calls = [];
+  const c = createLibraryReplay({readPage:async q=>{ calls.push(q); return page(q); },
+    onAnalyticalWindow:window=>windows.push(window)});
+  await c.load(record(),0);
+  assert.equal(c.getState().presentationContext, null);
+  c.play();
+  for(let i=0;i<11;i++){await c.advance(1000);await flush();}
+  const context = c.getState().presentationContext, window = windows.at(-1);
+  assert.ok(window);
+  for(const field of ['source_ref','signal_epoch_id','clock_id','channel_ref','execution_id','window_policy_ref','temporal_policy_ref']) {
+    assert.equal(context[field],window[field]);
+  }
+  assert.equal(context.ticks_per_second,360);
+  const original = structuredClone(context), raw = structuredClone(c.getState().sampleBufferRef.current);
+  context.channel_ref='caller-change';
+  assert.deepEqual(c.getState().presentationContext,original);
+  const requestCount=calls.length, windowCount=windows.length;
+  c.pause();
+  assert.deepEqual(c.getState().presentationContext,original);
+  assert.deepEqual(c.getState().sampleBufferRef.current,raw);
+  assert.equal(calls.length,requestCount);assert.equal(windows.length,windowCount);
+  c.clearVisual();assert.equal(c.getState().sampleCount,0);
+  assert.deepEqual(c.getState().presentationContext,original);
+  await c.seek(0);assert.equal(c.getState().presentationContext,null);
+  await c.load(record('202'),1);assert.equal(c.getState().presentationContext,null);
+  c.cancel();assert.equal(c.getState().presentationContext,null);
+});
+
 test('percentage seek uses the authorized interval origin and never requests its forbidden prefix',async()=>{
   const r=record('201',{scope:{start_tick:7200,end_tick:14400,channels:[0],amplitudes:true}}),calls=[];
   const c=createLibraryReplay({readPage:async q=>{calls.push(q);return page(q,r);}});

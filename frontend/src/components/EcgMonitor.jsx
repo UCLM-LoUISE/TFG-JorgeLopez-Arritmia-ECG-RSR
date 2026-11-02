@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { advanceLivePlayout, expectedSampleIntervalMs, isSampleDiscontinuity, latestTimelineStart } from "../lib/ecgStream";
 import { traceClockLabel } from "../lib/monitorPresentation.js";
 import { resolveEventOverlay } from "../lib/eventPresentation.js";
+import { projectSignalArrhythmiaOverlays } from "../lib/arrhythmiaOverlay.js";
+import { formatOriginalInterval } from "../lib/inferencePresentation.js";
+
+const EMPTY_CANDIDATES = [];
 
 const ADC_MIN = 0;
 const ADC_MAX = 1023;
@@ -15,7 +19,8 @@ const MONITOR_PALETTE_FALLBACK = {
   baseline: "rgba(194, 211, 216, 0.14)",
   signal: "#54e6a5",
   glow: "rgba(84, 230, 165, 0.26)",
-  peak: "#f0bf5a"
+  peak: "#f0bf5a",
+  candidate: "#ff7e8c"
 };
 
 function readMonitorPalette(element) {
@@ -30,7 +35,8 @@ function readMonitorPalette(element) {
     baseline: read("--monitor-baseline", MONITOR_PALETTE_FALLBACK.baseline),
     signal: read("--monitor-signal", MONITOR_PALETTE_FALLBACK.signal),
     glow: read("--monitor-glow", MONITOR_PALETTE_FALLBACK.glow),
-    peak: read("--monitor-peak", MONITOR_PALETTE_FALLBACK.peak)
+    peak: read("--monitor-peak", MONITOR_PALETTE_FALLBACK.peak),
+    candidate: read("--color-error", MONITOR_PALETTE_FALLBACK.candidate)
   };
 }
 
@@ -115,7 +121,9 @@ export function EcgMonitor({
   visualizationPaused = false,
   peaks = [],
   intervals = [],
-  eventRevision = null
+  eventRevision = null,
+  overlaySelection = null,
+  onInspectInterval
 }) {
   const canvasRef = useRef(null);
   const scheduleDrawRef = useRef(null);
@@ -126,6 +134,9 @@ export function EcgMonitor({
   const frozenEventRevisionRef = useRef(null);
   const playoutClockRef = useRef(null);
   const frozenViewTimeRef = useRef(null);
+  const frozenCandidateContextRef = useRef(null);
+  const [visibleCandidates, setVisibleCandidates] = useState([]);
+  const visibleCandidateSignatureRef = useRef('');
   const [frozenMeta, setFrozenMeta] = useState(null);
   const latestSampleRef = useRef(lastSample);
   const latestSampleCountRef = useRef(sampleCount);
@@ -151,6 +162,8 @@ export function EcgMonitor({
     peaks,
     intervals,
     eventRevision,
+    candidateIntervals: overlaySelection?.intervals || EMPTY_CANDIDATES,
+    candidateContextKey: overlaySelection?.contextKey ?? null,
     scaleMode,
     showGrid,
     showPeakMarkers,
@@ -166,6 +179,7 @@ export function EcgMonitor({
       frozenIntervalsRef.current = latestIntervalsRef.current.map(interval => ({ ...interval }));
       frozenEventRevisionRef.current = latestEventRevisionRef.current;
       frozenViewTimeRef.current = playoutClockRef.current?.timeMs ?? null;
+      frozenCandidateContextRef.current = configRef.current.candidateContextKey;
       setFrozenMeta({
         lastSample: latestSampleRef.current,
         sampleCount: latestSampleCountRef.current,
@@ -178,6 +192,7 @@ export function EcgMonitor({
       frozenIntervalsRef.current = [];
       frozenEventRevisionRef.current = null;
       frozenViewTimeRef.current = null;
+      frozenCandidateContextRef.current = null;
       setFrozenMeta(null);
     }
 
@@ -223,10 +238,12 @@ export function EcgMonitor({
         paletteMode = config.colorMode;
       }
 
-      drawMonitor(context, width, height, samples, {
+      const projected = drawMonitor(context, width, height, samples, {
         ...config,
         viewTimeMs,
         palette,
+        candidateIntervals: !frozenSamplesRef.current || frozenCandidateContextRef.current === config.candidateContextKey
+          ? config.candidateIntervals : EMPTY_CANDIDATES,
         peaks: frozenSamplesRef.current
           ? frozenPeaksRef.current
           : config.peaks,
@@ -236,6 +253,14 @@ export function EcgMonitor({
           ? frozenLastSampleRef.current
           : config.lastSample
       });
+      // This is only the visible projection of the client's bounded history.
+      // Pixels update on canvas; React updates only when visible keys change.
+      const visible = [...new Map(projected.map(item => [item.key, item])).values()];
+      const signature = JSON.stringify(visible.map(item => [item.key, item.continuesLeft, item.continuesRight]));
+      if (signature !== visibleCandidateSignatureRef.current) {
+        visibleCandidateSignatureRef.current = signature;
+        setVisibleCandidates(visible);
+      }
       if (config.livePlayout && playoutClockRef.current &&
           playoutClockRef.current.timeMs < playoutClockRef.current.latestTime) {
         scheduleDraw();
@@ -288,6 +313,10 @@ export function EcgMonitor({
   }, [colorMode, referenceProfile, dataSourceMode, scaleMode, showGrid, showPeakMarkers, windowSeconds]);
 
   useEffect(() => {
+    scheduleDrawRef.current?.();
+  }, [overlaySelection]);
+
+  useEffect(() => {
     if (!freezeActive) {
       scheduleDrawRef.current?.();
     }
@@ -331,6 +360,15 @@ export function EcgMonitor({
           </div>
         )}
       </div>
+      {visibleCandidates.length > 0 && displayedSampleCount > 1 && <div className="candidate-strip" aria-label="Ventanas candidatas visibles">
+        <div className="candidate-actions">{visibleCandidates.map(item => <button type="button" className="candidate-button"
+          key={item.key} onClick={() => onInspectInterval?.(item.key)}
+          data-start-ms={item.startMs} data-end-ms={item.endMs}
+          aria-label={`Ver detalle: Posible AFIB, ${formatOriginalInterval(item.entry.window)}${item.continuesLeft || item.continuesRight ? ', parcialmente visible' : ''}`}>
+          <span aria-hidden="true">▧</span> Posible AFIB · {formatOriginalInterval(item.entry.window)}
+          {item.continuesLeft || item.continuesRight ? ' · vista parcial' : ''}
+        </button>)}</div>
+      </div>}
       <div className="signal-plot-caption">
         <span>{visualFilter ? filterReason || "Filtrado visual · derivado" : "RAW"}</span>
         <span>{traceClockLabel({ dataSourceMode, referenceProfile,
@@ -343,6 +381,7 @@ export function EcgMonitor({
         Eventos estimados · provisionales · detector experimental. Corchetes: intervalos entre eventos.
         {freezeActive ? " Instantánea histórica congelada." : dataSourceMode === "replay" ? " Tiempos originales de la captura." : ""}
       </p>}
+      {overlaySelection && <p className="signal-candidate-legend">Posible AFIB: ventana candidata, no episodio delimitado. Sin resaltado no significa ritmo normal ni análisis realizado.</p>}
     </div>
   );
 }
@@ -374,17 +413,14 @@ function drawMonitor(ctx, width, height, samples, options) {
     height: Math.max(100, height - 40)
   };
 
-  if (options.showGrid) {
-    drawGrid(ctx, plot, palette);
-  }
-
   if (samples.length < 2) {
-    return;
+    if (options.showGrid) drawGrid(ctx, plot, palette);
+    return [];
   }
 
   let latestIndex = samples.length - 1;
   while (latestIndex >= 0 && !Number.isFinite(resolveSampleTime(samples[latestIndex]))) latestIndex -= 1;
-  if (latestIndex < 0) return;
+  if (latestIndex < 0) return [];
   const latestTime = Number.isFinite(options.viewTimeMs)
     ? options.viewTimeMs
     : samples[latestIndex].time_ms;
@@ -401,6 +437,14 @@ function drawMonitor(ctx, width, height, samples, options) {
     ? referenceProfileRange(options.referenceProfile)
     : computeAdaptiveRange(samples, startIndex, endIndex, options.referenceProfile);
 
+  const candidates = projectSignalArrhythmiaOverlays(options.candidateIntervals, {
+    samples, startIndex, endIndex, startMs: startTime, endMs: latestTime, x: plot.x, width: plot.width
+  });
+  // Dedicated label lane keeps both the waveform and event/R-R labels legible.
+  if (candidates.length) { plot.y += 28; plot.height = Math.max(60, plot.height - 28); }
+  if (options.showGrid) drawGrid(ctx, plot, palette);
+  drawCandidateWindows(ctx, plot, candidates, palette);
+
   drawAxes(ctx, plot, range, options.windowSeconds, palette, options.referenceProfile, options.replayClock ? latestTime : null);
   drawSignal(ctx, plot, samples, startIndex, endIndex, startTime, windowMs, range, palette);
 
@@ -409,6 +453,33 @@ function drawMonitor(ctx, width, height, samples, options) {
     drawEventIntervals(ctx, plot, overlay.intervals, startTime, windowMs, palette);
     drawPeakMarkers(ctx, plot, overlay.events, startTime, windowMs, range, palette);
   }
+  return candidates;
+}
+
+function drawCandidateWindows(ctx, plot, candidates, palette) {
+  ctx.save();
+  for (const item of candidates) {
+    ctx.fillStyle = palette.candidate;
+    ctx.globalAlpha = 0.08;
+    ctx.fillRect(item.x, plot.y, item.width, plot.height);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = palette.candidate;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    drawLine(ctx, item.x, plot.y, item.x + item.width, plot.y);
+    drawLine(ctx, item.x, plot.y + plot.height, item.x + item.width, plot.y + plot.height);
+    // Clipping is not an episode boundary: open edges and arrows indicate
+    // that the original result continues beyond the drawable signal.
+    if (!item.continuesLeft) drawLine(ctx, item.x, plot.y, item.x, plot.y + plot.height);
+    if (!item.continuesRight) drawLine(ctx, item.x + item.width, plot.y, item.x + item.width, plot.y + plot.height);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(item.x, 0, item.width, plot.y - 3); ctx.clip();
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${item.continuesLeft ? '‹ ' : ''}Posible AFIB${item.continuesRight ? ' ›' : ''}`, item.x + 5, 23);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 function drawGrid(ctx, plot, palette) {

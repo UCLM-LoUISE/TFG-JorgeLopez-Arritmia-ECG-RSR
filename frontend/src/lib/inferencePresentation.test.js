@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { transformSync } from "rolldown/utils";
 import { sha256Hex } from "./analyticalIdentity.js";
 import { OWN_V3_ID } from "./ownV3Contract.js";
+import { arrhythmiaEntryKey } from './arrhythmiaOverlay.js';
 import { analysisPresentation, expectedPresentation, formatOriginalInterval, intervalPresentation,
   modelPresentation, ownBudgetPresentation, originalEofNote, servicePresentation, sourcePresentation,
   technicalClipboardText, technicalMetadata } from "./inferencePresentation.js";
@@ -47,6 +48,29 @@ async function componentUrl(relativePath) {
 }
 const component = async path => import(await componentUrl(path));
 const { InferencePanel } = await component("../components/InferencePanel.jsx");
+
+test('accepted AFIB history retains original bounds, score order and location reason without capabilities', () => {
+  const model = { id: OWN_V3_ID, kind: 'own_experimental', class_order: ['N', 'AFIB'], version: 'test-v3' };
+  const item = entry({ model_id: model.id, model_version: model.version,
+    window: { ...window, channel_ref: 'MLII' }, expected: { expected_label: 'N', eligible: true },
+    result: { status: 'available', result_kind: 'model', predicted_class: 'AFIB', scores: [.70, .30] } });
+  const ctx = context({ example: null, overlaySelection: { entries: [{ key: arrhythmiaEntryKey(item), candidate: true,
+    located: false, reason: 'No se puede situar: falta el reloj original.', reasonCode: 'missing_metadata' }] } });
+  ctx.inference = { ...ctx.inference, modelId: model.id,
+    serviceState: { status: 'ready', capabilities: { models: [model] } }, state: { results: [item] } };
+  const before = JSON.stringify(item);
+  let html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const card = html.match(/<li[^>]*class="interval-result"[\s\S]*?<\/li>/)?.[0];
+  assert.ok(card);
+  assert.match(card, /Posible AFIB/); assert.match(card, /10,00–20,00 s/);
+  assert.match(card, /Score AFIB/); assert.match(card, /0,3 · no es una probabilidad clínica calibrada/);
+  assert.match(card, /No se puede situar/); assert.match(card, /MLII/);
+  ctx.inference.serviceState = { status: 'backend_unavailable', capabilities: null };
+  html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.match(html, /Resultado conservado · modelo no disponible/);
+  assert.match(html, /Salida aceptada<\/dt><dd>AFIB/); assert.match(html, /No se puede situar/);
+  assert.equal(JSON.stringify(item), before);
+});
 
 test('v2 exhausted budget is explicit in the real panel, preserving loaded identity and reserved stage balances',()=>{
   const model={id:'own-nafib-multiscale-v2',kind:'own_experimental',authorized:true,loaded:true,available:false,

@@ -9,7 +9,8 @@ import { useReferenceReplay } from "./hooks/useReferenceReplay";
 import { useMitbihLibrary } from './hooks/useMitbihLibrary';
 import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
 import { fetchExample } from "./lib/apiConfig";
-import { isOwnModelId } from './lib/inferenceClient';
+import { isOwnModelId, recognizedExampleSources } from './lib/inferenceClient';
+import { arrhythmiaContextKey, selectArrhythmiaOverlays } from './lib/arrhythmiaOverlay';
 import { OWN_V3_ID } from './lib/ownV3Contract';
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
@@ -46,6 +47,7 @@ function App() {
   const [showPeakMarkers, setShowPeakMarkers] = useState(true);
   const [visualizationPaused, setVisualizationPaused] = useState(false);
   const [visualFilter, setVisualFilter] = useState(false);
+  const [inspectionRequest, setInspectionRequest] = useState(null);
   const [presentationMode, setPresentationMode] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
@@ -173,6 +175,18 @@ function App() {
   );
 
   const observer = activeStream.analyticalIngestionRef?.current?.observation;
+  const overlayContext = activeStream.presentationContext || activeStream.analyticalState;
+  const overlayModel = inference.serviceState.capabilities?.models?.find(model => model.id === inference.modelId);
+  const overlayBindingKey = arrhythmiaContextKey(overlayContext, overlayModel);
+  const artificialSources = useMemo(() => recognizedExampleSources(activeExample), [activeExample]);
+  const overlaySelection = useMemo(() => selectArrhythmiaOverlays({
+    results: inference.state.results, context: overlayContext, model: overlayModel,
+    session: inference.state.v3Session?.session,
+    artificial: artificialSources.has(overlayContext?.source_ref)
+  // The key contains all identity/model/policy fields used by the selector.
+  // Sample counters/frontier updates do not rebuild the retained-result view.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }), [inference.state.results, overlayBindingKey, inference.state.v3Session?.session, artificialSources]);
   const observation = typeof observer?.getState === "function" ? observer.getState() : activeStream.observation;
   const hasOriginalInput = Boolean(activeStream.lastSample || activeStream.sampleCount > 0 ||
     activeStream.monitorStats.receivedCount > 0 || observation?.lastSample);
@@ -463,6 +477,8 @@ function App() {
           />
 
           <EcgMonitor
+            overlaySelection={overlaySelection}
+            onInspectInterval={key => setInspectionRequest(previous => ({ key, sequence: (previous?.sequence || 0) + 1 }))}
             visualFilter={visualFilter}
             filterReason={visualFilter && !Array.isArray(observation?.filteredBufferRef?.current)
               ? "Filtro no disponible: observación no inicializada. Recarga la página."
@@ -526,6 +542,7 @@ function App() {
             : inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
               ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
+            overlaySelection={overlaySelection} inspectionRequest={inspectionRequest}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} onStartOwnSession={handleStartOwnSession} />}
         </StatusPanel>
       </main>

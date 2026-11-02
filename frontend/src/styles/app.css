@@ -575,6 +575,18 @@ dd {
   height: 100%;
 }
 
+.candidate-strip { flex: 0 0 auto; padding: 5px 0; font-size: .8125rem; }
+.signal-candidate-legend { margin: 2px 0; color: var(--color-text-muted); font-size: .75rem; line-height: 1.4; }
+.candidate-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.candidate-button { min-height: 44px; padding: 7px 12px; border: 1px dashed var(--color-error);
+  border-radius: var(--radius-sm); background: var(--color-error-soft); color: var(--color-error);
+  font: inherit; font-weight: 600; white-space: normal; cursor: pointer; text-align: left; }
+.candidate-button:hover { box-shadow: inset 0 0 0 1px var(--color-error); }
+.candidate-button:focus-visible, .interval-result.is-inspected:focus { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+.interval-result.is-inspected { border-color: var(--color-error); }
+.interval-result .candidate-explanation { color: var(--color-error); }
+.interval-result dd { overflow-wrap: anywhere; }
+
 .signal-plot-caption {
   display: flex;
   flex: 0 0 auto;
