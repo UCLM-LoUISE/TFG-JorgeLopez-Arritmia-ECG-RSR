@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
-import { createLibraryReplay } from '../lib/mitbihLibrary.js';
+import { createLibraryReplay, librarySeekTick } from '../lib/mitbihLibrary.js';
 import { createDemoController } from '../lib/mitbihDemo.js';
 import { requestResearchJson } from '../lib/apiConfig.js';
 
-export function useMitbihLibrary({ enabled }) {
+export function useMitbihLibrary({ enabled, onWindow, onReset }) {
+  const callbacks = useRef({onWindow,onReset}); callbacks.current={onWindow,onReset};
   const mounted = useRef(false), ref = useRef(null);
   const demoRef = useRef(null);
   const [demoState, setDemoState] = useState(null);
   if (!demoRef.current) demoRef.current = createDemoController({call: (route, options) => requestResearchJson(`/api/inference/demo${route}`, {...options, timeoutMs:35000}), onChange: state => {if(mounted.current)setDemoState(state);}});
   const [snapshot, setSnapshot] = useState(null);
   if (!ref.current) ref.current = createLibraryReplay({
-    onWindow: window => demoRef.current.window(window), onReset: () => demoRef.current.cancel(),
+    onWindow: window => demoRef.current.window(window), onAnalyticalWindow: window => callbacks.current.onWindow?.(window),
+    onReset: reason => {
+      demoRef.current.cancel();
+      // Pausing stops page reads and discards only the incomplete accumulator.
+      // Already submitted closed windows keep their original support/history,
+      // just as in CSV replay. Source/seek/unmount still invalidate responses.
+      if (reason !== 'pause') callbacks.current.onReset?.('library_source_or_seek');
+    },
     readPage: (request, options) => requestResearchJson('/api/replay/library/page', { ...options, method: 'POST', body: JSON.stringify(request), timeoutMs: 12000, maxResponseBytes: 2 * 1024 * 1024 }),
     onChange: state => { if (mounted.current) setSnapshot(state); }
   });
@@ -27,6 +35,9 @@ export function useMitbihLibrary({ enabled }) {
   return { ...stream, demo: demoState || demoRef.current.getState(), activateDemo: demoRef.current.activate, deactivateDemo: demoRef.current.cancel, refreshDemo: demoRef.current.refresh, load: ref.current.load, cancelPendingLoad: ref.current.cancel,
     play: ref.current.play, pause: ref.current.pause, setSpeed: ref.current.setSpeed, clearSamples: ref.current.clearVisual,
     restart: () => ref.current.seek(stream.record?.scope.start_tick || 0),
-    seekToPercent: value => ref.current.seek(Math.round(Number(value) / 100 * (stream.record?.scope.end_tick || 0))),
+    seekToPercent: value => {
+      const tick=librarySeekTick(value,stream.record?.scope);
+      if(tick!==null)return ref.current.seek(tick);
+    },
     skipByMs: value => ref.current.seek(tick() + Number(value) * .36) };
 }

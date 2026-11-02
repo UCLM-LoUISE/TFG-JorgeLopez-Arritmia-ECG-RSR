@@ -1,8 +1,14 @@
 import { createDemoWindows } from './mitbihDemo.js';
 import { createSignalObservation } from './signalObservation.js';
 import { INITIAL_MONITOR_STATS } from './ecgStream.js';
+import { ownLibraryWindow } from './ownModelWindow.js';
 
 const integer = Number.isSafeInteger;
+export function librarySeekTick(percent, scope) {
+  const value=Number(percent), start=scope?.start_tick, end=scope?.end_tick;
+  if(!Number.isFinite(value) || !integer(start) || !integer(end) || end<=start) return null;
+  return start+Math.round(Math.max(0,Math.min(100,value))/100*(end-start));
+}
 export function validateCatalog(data) {
   if (data?.schema !== 'mitbih_reference_catalog/1.0.0' || data.inference_authorized !== false ||
       !Array.isArray(data.records) || data.records.length !== 48 || new Set(data.records.map(r => r.record_id)).size !== 48) throw new Error('Catálogo MIT-BIH incoherente');
@@ -63,8 +69,11 @@ export function referenceSummary(intervals, start, end, supportEnd) {
  * RAW visible retention <=7200, up to two 3600-sample pages including prefetch.
  * Seek reads at most 7200 values independently of distance, never the prefix.
  */
-export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onReset = () => {} } = {}) {
-  const windows = createDemoWindows(onWindow);
+export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onAnalyticalWindow = () => {}, onReset = () => {} } = {}) {
+  const windows = createDemoWindows((window,signal) => {
+    onWindow(window);
+    onAnalyticalWindow(ownLibraryWindow(window,signal,hasAnnotations?intervals:null));
+  });
   const bufferRef = { current: [] }, observation = createSignalObservation({ referenceLeads: ['MLII', 'V1', 'V2', 'V4', 'V5'] });
   let record = null, channel = 0, tick = 0, status = 'idle', error = null, speed = 1, generation = 0;
   let pending = null, controller = null, seeking = null, cache = new Map(), intervals = [], hasAnnotations = false, lastFed = null;
@@ -77,11 +86,12 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     referenceInterval: [Math.floor(tick / 3600) * 3600, (Math.floor(tick / 3600) + 1) * 3600],
     diagnostics: { requests, cachePages: cache.size, retained: bufferRef.current.length, maxRetained, inFlight: Boolean(pending) },
     replayState: { status, error, loading: status === 'loading', loadedCount: record ? record.scope.end_tick - record.scope.start_tick : 0,
-      currentTimeMs: tick * 1000 / 360, durationMs: record ? record.scope.end_tick * 1000 / 360 : 0, speed,
+      currentTimeMs: tick * 1000 / 360, startTimeMs: record ? record.scope.start_tick * 1000 / 360 : 0,
+      durationMs: record ? record.scope.end_tick * 1000 / 360 : 0, speed,
       fileName: record ? `MIT-BIH original · ${record.record_id} · ${record.channels[channel].name} · ${record.split}` : null,
       fragmentLimited: Boolean(record && record.scope.end_tick < record.samples_per_channel), warnings: [] } });
   const emit = () => { onChange(state()); return state(); };
-  function invalidate() { onReset(); windows.reset((lastFed ?? tick) + 1); generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear(); }
+  function invalidate(reason = 'source_or_seek') { onReset(reason); windows.reset((lastFed ?? tick) + 1); generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear(); }
   function clearSignal() { bufferRef.current = []; observation.reset(); intervals = []; hasAnnotations = false; lastFed = null; }
   function valid() {
     if (!record) return false;
@@ -190,7 +200,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
   }
   return { getState: state, load, seek, advance,
     play() { if (status !== 'error' && status !== 'loading' && valid()) { if (status === 'finished') return seek(record.scope.start_tick, true); status = 'playing'; emit(); } },
-    pause() { invalidate(); if (record) status = 'paused'; emit(); },
+    pause() { invalidate('pause'); if (record) status = 'paused'; emit(); },
     cancel() { invalidate(); clearSignal(); record = null; status = 'idle'; error = null; emit(); },
     checkExpiry: valid,
     setSpeed(value) { if ([.5, 1, 2].includes(value)) { speed = value; emit(); } },

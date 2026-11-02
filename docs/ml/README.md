@@ -225,6 +225,22 @@ Se mantienen **#139 FREEZE_BLOCKED**, **NO_REFIT_THIS_VERSION**, el test reserva
 
 Los índices almacenados en `ml/data/splits/mitbih_kaggle/` no deben utilizarse para esta segunda línea experimental.
 
+### Campaña propia autorizada el 30/10/2026
+
+La campaña independiente `own-nafib-20261030-v1` estudia una composición propia
+multiescala y la ablación del alcance temporal C1/C2, con tres semillas y cinco
+controles posteriores por sujeto. Conserva la población train/validation y no
+abre test ni reutiliza Andreotti o el presupuesto C142. Su autorización no cambia
+el freeze de los modelos históricos ni resuelve D02.
+
+- [Protocolo prospectivo y preparación de ambas fuentes](modelo_propio_protocolo_2026-10-30.md).
+- [Auditoría de artículos, implementaciones y licencias](modelo_propio_fuentes_2026-10-30.md).
+- [Resultados, integración y límites de la entrega](modelo_propio_resultados_2026-10-30.md).
+
+La preparación ADC de este modelo es una hipótesis de transferencia distinta de
+la receta histórica de FCN. La normalización no acredita una derivación clínica
+ni eficacia sobre el dispositivo sin referencias temporales independientes.
+
 ## Capturas reales del dispositivo
 
 Las capturas obtenidas mediante el dispositivo desarrollado en el TFG constituyen una fuente de señal experimental, independiente de los datasets públicos utilizados para entrenamiento supervisado.

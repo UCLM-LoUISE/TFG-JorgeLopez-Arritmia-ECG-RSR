@@ -1,6 +1,7 @@
 import { canonicalJson, sha256Hex } from "./analyticalIdentity.js";
 import { ANALYTICAL_CONTRACT_VERSION } from "./analyticalConsumer.js";
 import { requestResearchJson } from "./apiConfig.js";
+import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS, validateOwnV3Response, v3SessionScope, windowMatchesV3Session } from './ownV3Contract.js';
 
 export const INFERENCE_LIMITS = Object.freeze({ queue: 8, history: 30, timeoutMs: 8000 });
 const BINDING_FIELDS = ["execution_id", "window_id", "source_ref", "signal_epoch_id", "clock_id", "channel_ref",
@@ -10,6 +11,13 @@ const BINDING_FIELDS = ["execution_id", "window_id", "source_ref", "signal_epoch
 export const SCORE_CONSISTENCY_TOLERANCE = 1e-6;
 const HASH = /^[a-f0-9]{64}$/;
 const isFcn = model => ["real", "fixture_fcn"].includes(model?.kind);
+export const isOwnModelId = id => ['own-nafib-multiscale-v1','own-nafib-multiscale-v2',OWN_V3_ID].includes(id);
+const isOwn = model => model?.kind === "own_experimental" && isOwnModelId(model.id);
+const OWN_DECISION_FIELDS = ['decision_policy_id','decision_policy_sha256','service_revision','preparation_sha256'];
+const MODEL_IDENTITY_FIELDS = ['id','version','hash','manifest_sha256','ensemble_sha256',...OWN_DECISION_FIELDS];
+const decisionIdentity = model => model?.id === OWN_V3_ID
+  ? Object.fromEntries(OWN_V3_IDENTITY_FIELDS.map(key=>[key,model[key]])) : model?.id === 'own-nafib-multiscale-v2'
+  ? Object.fromEntries(OWN_DECISION_FIELDS.map(key=>[key,model[key]])) : {};
 const finitePair = value => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const labels = new Map([["(N", "N"], ["(AFIB", "AFIB"], ["N", "N"], ["AFIB", "AFIB"]]);
@@ -64,6 +72,8 @@ export function validateInferenceResponse(response, request, model, fixedWindow 
       result.interval?.end_tick !== request.window.end_tick || result.decision_time !== request.window.decision_time ||
       result.model_ref !== `${model.id}/${model.version}/sha256:${model.hash}` ||
       !["available", "unavailable"].includes(result.status)) return false;
+  if (model.id === 'own-nafib-multiscale-v2' && OWN_DECISION_FIELDS.some(key=>
+    request[key]!==model[key] || response[key]!==model[key] || result[key]!==model[key])) return false;
   if (result.status === "unavailable" && (result.predicted_class !== null || result.scores !== null || result.technical_label != null || !result.reason_code)) return false;
   if (result.status === "available" && (request.window.availability !== "ready" || result.reason_code != null)) return false;
   // Technical fixture never supplies a clinical score or N/AFIB prediction.
@@ -100,6 +110,40 @@ export function validateInferenceResponse(response, request, model, fixedWindow 
     const peak = Math.max(...proof.logits), n = Math.exp(proof.logits[0] - peak), a = Math.exp(proof.logits[1] - peak);
     if (Math.abs(scores[1] - a / (n + a)) > SCORE_CONSISTENCY_TOLERANCE) return false;
   }
+  if (model.id === OWN_V3_ID) return validateOwnV3Response(response, request, model);
+  if (isOwn(model)) {
+    if (result.technical_label !== null || result.result_kind !== 'model') return false;
+    if (result.status === 'unavailable') return result.execution_evidence == null;
+    const p=result.execution_evidence, w=request.window, scores=result.scores;
+    if (!p || p.status !== 'COMPLETED' || p.model_id !== model.id || p.model_version !== model.version ||
+      p.checkpoint_sha256 !== model.hash || p.manifest_sha256 !== model.manifest_sha256 ||
+      p.campaign_id !== (model.id === 'own-nafib-multiscale-v2' ? 'own-nafib-20261030-v2' : 'own-nafib-20261030-v1') || !HASH.test(p.tensor_sha256 || '') ||
+      !/^[a-f0-9]{32}$/.test(p.operation_id || '') || !finitePair(p.logits) || !finitePair(scores) ||
+      scores.some(v=>v<0||v>1) || Math.abs(scores[0]+scores[1]-1)>SCORE_CONSISTENCY_TOLERANCE ||
+      JSON.stringify(p.class_order)!=='["N","AFIB"]' || !finitePair(p.scores) || scores.some((v,i)=>v!==p.scores[i]) ||
+      !['N','AFIB'].includes(p.predicted_class) || result.predicted_class!==p.predicted_class ||
+      !p.binding || BINDING_FIELDS.some(k=>p.binding[k]!==w[k]) || p.route!=='web' || p.device!=='cpu' ||
+      p.precision!=='float32' || p.threads!==4 || p.batch!==1 || p.model_state_unchanged!==true || p.clinical_confidence!==false || result.clinical_confidence!==false ||
+      result.preparation_ref!==model.preparation_ref || p.preparation_ref!==model.preparation_ref ||
+      p.preparation_sha256!==model.preparation_sha256 || result.representation_ref!=='own_sequence/derived360Hz/3600/float32' ||
+      result.detail_code!=='own_experimental_inference' || p.preparation?.tensor_sha256!==p.tensor_sha256 ||
+      p.preparation?.raw_preserved!==true || result.interval.ticks_per_second!==w.timebase.ticks_per_second ||
+      result.channel_ref!==w.channel_ref) return false;
+    if (model.id === 'own-nafib-multiscale-v1') {
+      if (p.predicted_class !== (p.logits[1]>p.logits[0]?'AFIB':'N')) return false;
+    } else {
+      // The Python policy is the sole decision implementation. Validate its
+      // certificate and identity; never apply a second browser threshold.
+      const certificate=p.decision_certificate;
+      if (OWN_DECISION_FIELDS.some(key=>p[key]!==model[key]) || !certificate ||
+        certificate.rule!=='float64_logit_margin_strict_gt' || certificate.tie!=='N' ||
+        certificate.predicted_class!==p.predicted_class || !Number.isFinite(certificate.margin) ||
+        !Number.isFinite(certificate.delta) || certificate.delta!==model.decision_delta ||
+        certificate.margin!==p.decision_margin || certificate.margin!==p.logits[1]-p.logits[0]) return false;
+    }
+    const peak=Math.max(...p.logits), n=Math.exp(p.logits[0]-peak), a=Math.exp(p.logits[1]-peak);
+    if (Math.abs(scores[1]-a/(n+a))>SCORE_CONSISTENCY_TOLERANCE) return false;
+  }
   return true;
 }
 
@@ -118,15 +162,24 @@ export function recognizedExampleSources(example) {
  * generation and full identity checks remain authoritative for late responses.
  * No retry loop, and no automatic fixture fallback from a blocked real model. */
 export function createInferenceClient({ request = requestResearchJson, onChange = () => {}, onServiceError = () => {},
-  onProtocolError = () => {}, onCampaignChange = () => {}, now = Date.now,
+  onProtocolError = () => {}, onCampaignChange = () => {}, onModelStateChange = () => {}, now = Date.now,
   queueLimit = INFERENCE_LIMITS.queue, historyLimit = INFERENCE_LIMITS.history,
   timeoutMs = INFERENCE_LIMITS.timeoutMs } = {}) {
   let generation = 0, serial = 0, model = null, ready = false, disposed = false;
   let queue = [], results = [], active = null, dropped = 0, discardedHistory = 0;
   let exampleSources = new Set(), annotations = null, campaignContext = null;
+  let v3Session = { status: 'IDLE', session: null, error: null, source_label: null }, v3Plan = null;
+  let previousResults = [], finishing = false;
+  let v3Transition = Promise.resolve();
+  const serializeV3 = work => {
+    const operation = v3Transition.then(work, work);
+    v3Transition = operation.catch(() => {});
+    return operation;
+  };
   const seen = new Set(), deliveredFrontiers = new Map();
   const snapshot = () => ({ generation, results: [...results], pending: queue.length,
-    inFlight: active ? 1 : 0, dropped, discardedHistory, limits: INFERENCE_LIMITS });
+    inFlight: active ? 1 : 0, dropped, discardedHistory, limits: INFERENCE_LIMITS,
+    v3Session: { ...v3Session }, previousResults: [...previousResults] });
   const publish = () => { if (!disposed) onChange(snapshot()); };
   function retain(item) {
     results.push(item);
@@ -137,8 +190,52 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     return { binding: windowBinding(window), window: { ...windowBinding(window),
       ticks_per_second: window.timebase.ticks_per_second, availability: window.availability,
       reason_code: window.reason_code }, expected, model_id: model?.id || null,
+      model_version: model?.version, session_id: v3Session.session?.session_id, ...decisionIdentity(model),
       result: { status: "unavailable", reason_code: window.reason_code || "incompatible_input",
-        predicted_class: null, scores: null, technical_label: null, detail_code: detailCode } };
+        predicted_class: null, scores: null, technical_label: null, detail_code: detailCode, ...decisionIdentity(model) } };
+  }
+  async function stopRemoteSession(session, reason) {
+    if (!session?.session_id) return;
+    try { await request('/api/inference/session/stop', { method: 'POST', keepalive: true,
+      body: JSON.stringify({ model_id: OWN_V3_ID, session_id: session.session_id, reason }) }); }
+    catch (error) { if (!disposed) onServiceError({ code: 'own_v3_stop_unconfirmed',
+      message: `La parada local está aplicada; el servidor no confirmó el cierre: ${error.message}` }); }
+    // An interrupted member can close the resident process. Observe that fact
+    // only after STOP settles; never reload weights or resume inference here.
+    if (!disposed) await Promise.resolve(onModelStateChange()).catch(() => {});
+  }
+  async function openV3Session(item, token) {
+    return serializeV3(async () => {
+    if (disposed || token.generation !== generation || active !== token || token.controller.signal.aborted) {
+      throw Object.assign(new Error('Inicio cancelado.'), { code: 'cancelled' });
+    }
+    if (v3Session.status === 'ACTIVE') {
+      if (!windowMatchesV3Session(item.request.window, v3Session.session)) throw Object.assign(new Error('La ventana no pertenece a la sesión activa.'), { code: 'own_v3_session_scope_mismatch' });
+      return v3Session.session;
+    }
+    if (v3Session.status !== 'ARMED') throw Object.assign(new Error('Inicia una sesión v3 para esta fuente.'), { code: 'own_v3_session_required' });
+    const scope = v3SessionScope(item.request.window, v3Plan);
+    v3Session = { ...v3Session, status: 'STARTING' }; publish();
+    // Do not abandon a start reply: if cancellation wins, close the newly
+    // created durable session rather than leaving it available unattended.
+    const response = await request('/api/inference/session/start', { method: 'POST',
+      body: JSON.stringify({ model_id: OWN_V3_ID, scope }) });
+    const session = response?.session;
+    if (disposed || token.generation !== generation || active !== token || token.controller.signal.aborted) {
+      await stopRemoteSession(session, 'stale_session_start');
+      throw Object.assign(new Error('Sesión cancelada antes de iniciar.'), { code: 'cancelled' });
+    }
+    if (!/^[a-f0-9]{32}$/.test(session?.session_id || '') || Object.keys(scope).some(k => session.scope?.[k] !== scope[k]) ||
+        session.scope.max_windows !== Math.ceil((scope.end_tick - scope.start_tick) / scope.ticks_per_second / 10) ||
+        !Number.isSafeInteger(session.scope.expires_at_unix_ms) || session.scope.expires_at_unix_ms <= now() ||
+        session.scope.purpose !== 'manual_demo' ||
+        session.status !== 'ACTIVE' || MODEL_IDENTITY_FIELDS.some(k => response.model?.[k] !== item.model[k])) {
+      await stopRemoteSession(session, 'invalid_session_identity');
+      throw Object.assign(new Error('El servicio devolvió una sesión incompatible.'), { code: 'own_v3_session_identity_mismatch' });
+    }
+    v3Session = { ...v3Session, status: 'ACTIVE', session }; publish();
+    return session;
+    });
   }
   function campaignWindow(window) {
     const state = campaignContext, descriptor = state?.descriptor;
@@ -176,6 +273,11 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     active = token; publish();
     let timeout;
     try {
+      if (item.model.id === OWN_V3_ID) {
+        const session = await openV3Session(item, token);
+        if (disposed || token.generation !== generation || active !== token) return;
+        item.request.session_id = session.session_id;
+      }
       if (isFcn(item.model)) {
         const current = campaignWindow(item.request.window);
         if (!current || canonicalJson(current) !== canonicalJson(item.fixedWindow) || !await verifyX(item.request.window.X, current.x_sha256)) {
@@ -196,10 +298,25 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
         local.result.reason_code = "inference_error";
         retain(local);
         if (isFcn(item.model)) { ready = false; await Promise.resolve(onProtocolError("fcn_invalid_web_response")).catch(() => {}); }
+        if (isOwn(item.model)) {ready=false;onServiceError({code:'own_invalid_response',message:'La respuesta del modelo propio no supera las comprobaciones de identidad.'});}
+        if (item.model.id === OWN_V3_ID) stopV3Session('invalid_response', { preserveCurrent: true, error: 'Respuesta v3 descartada por identidad o coherencia.' });
       } else { retain({ ...response, expected: item.expected,
         window: { ...response.binding, ticks_per_second: item.request.window.timebase.ticks_per_second,
           availability: item.request.window.availability, reason_code: item.request.window.reason_code } });
+        if (item.model.id === OWN_V3_ID && response.result.status === 'unavailable' &&
+          (response.result.reason_code === 'inference_error' || response.result.execution_evidence?.member_forwards > 0 ||
+            response.result.detail_code?.startsWith('own_v3_'))) {
+          stopV3Session('unavailable_result', { preserveCurrent: true, error: response.result.detail_code || response.result.reason_code });
+        }
         if (isFcn(item.model)) void onCampaignChange();
+        if (isOwn(item.model) && (response.result.detail_code === 'own_explicit_load_required' || response.result.detail_code?.startsWith('OWN_V2_BUDGET_'))) {
+          ready = false; void onModelStateChange();
+        } else if (item.model.id === 'own-nafib-multiscale-v2' && response.result.status === 'available') {
+          // Reobserve consumption after each completed v2 operation, including
+          // BUSY cached during this RPC. Preserve the accepted result and its
+          // identity/history; this refresh never retries the operation.
+          await Promise.resolve(onModelStateChange()).catch(() => {});
+        }
       }
     } catch (error) {
       if (!disposed && token.generation === generation && active === token) {
@@ -210,26 +327,57 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
           if (!["fcn_campaign_locked", "comparison_busy", "fcn_explicit_load_required"].includes(error.code))
             await Promise.resolve(onProtocolError(error.code || "fcn_web_request_failed")).catch(() => {});
         }
+        if (isOwn(item.model)) {ready=false;onServiceError({code:error.code||'own_inference_error',message:error.message||'Inferencia experimental detenida.'});
+          if (error.code === 'own_explicit_load_required' || error.code === 'own_worker_closed' || error.code?.startsWith('OWN_V2_BUDGET_') || error.code?.startsWith('own_v3_')) void onModelStateChange();
+        }
+        if (item.model.id === OWN_V3_ID) stopV3Session('inference_error', { preserveCurrent: true, error: error.message });
         if (["backend_unavailable", "route_unavailable", "invalid_response", "timeout", "incompatible_service"].includes(error.code)) {
           ready = false; onServiceError(error);
         }
       }
     } finally {
       clearTimeout(timeout);
-      if (active === token) { active = null; publish(); void pump(); }
+      if (active === token) { active = null; publish();
+        if (finishing && queue.length === 0) stopV3Session('source_finished', { preserveCurrent: true });
+        else void pump(); }
     }
   }
-  function reset(_reason = "reset", { clearExample = false } = {}) {
-    generation += 1; active?.controller.abort(); active?.cancel?.(); active = null; queue = []; results = [];
+  function reset(_reason = "reset", { clearExample = false, preserveCurrent = false } = {}) {
+    if (model?.id === OWN_V3_ID || v3Session.session || ['ARMED','STARTING'].includes(v3Session.status)) {
+      const session = v3Session.session;
+      v3Session = { ...v3Session, status: _reason === 'source_finished' ? 'FINISHED' : 'STOPPED', session: null };
+      v3Plan = null; finishing = false;
+      void serializeV3(() => stopRemoteSession(session, _reason));
+      if (!preserveCurrent && results.length) previousResults = [...previousResults, ...results].slice(-historyLimit);
+    }
+    generation += 1; active?.controller.abort(); active?.cancel?.(); active = null; queue = [];
+    if (!preserveCurrent) results = [];
     seen.clear(); deliveredFrontiers.clear(); dropped = 0; discardedHistory = 0;
     if (clearExample) { exampleSources.clear(); annotations = null; }
     publish();
   }
+  function stopV3Session(reason = 'author_stop', { preserveCurrent = true, error = null } = {}) {
+    reset(reason, { preserveCurrent });
+    v3Session = { ...v3Session, status: error ? 'ERROR' : reason === 'source_finished' ? 'FINISHED' : 'STOPPED', error };
+    publish();
+  }
+  function armV3Session(plan = {}) {
+    if (model?.id !== OWN_V3_ID || !ready || !model.authorized || !model.loaded || model.available === false) return false;
+    reset('new_session');
+    v3Plan = clone(plan); finishing = false;
+    v3Session = { status: 'ARMED', session: null, error: null, source_label: plan.source_label || null };
+    publish(); return true;
+  }
   function submitWindow(window, context = {}) {
     if (disposed) return false;
-    const key = canonicalJson([generation, model?.id ?? null, window.execution_id, window.window_id]);
+    if (model?.id === OWN_V3_ID && (!['ARMED','STARTING','ACTIVE'].includes(v3Session.status) || finishing)) return false;
+    if (model?.id === OWN_V3_ID && v3Session.status === 'ACTIVE' && !windowMatchesV3Session(window, v3Session.session)) {
+      reset('source_or_clock_changed'); return false;
+    }
+    const identity=MODEL_IDENTITY_FIELDS.map(key=>model?.[key] ?? null);
+    const key = canonicalJson([generation, identity, window.execution_id, window.window_id]);
     if (seen.has(key)) return false;
-    const scope = canonicalJson([generation, model?.id ?? null, window.execution_id, window.source_ref,
+    const scope = canonicalJson([generation, identity, window.execution_id, window.source_ref,
       window.signal_epoch_id, window.clock_id, window.channel_ref]);
     // The production consumer emits monotonically ordered nonoverlapping
     // windows. Remember its frontier even after UI history/dedup eviction.
@@ -244,12 +392,17 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     if (seen.size >= historyLimit + queueLimit + 1) seen.delete(seen.values().next().value);
     seen.add(key);
     const expected = alignExpected(window, context.annotations ?? annotations ?? window.annotations);
-    if (isFcn(model) && model.authorized !== true) {
+    if ((isFcn(model) || isOwn(model)) && model.authorized !== true) {
       retain(localResult(window, expected, "model_not_authorized"));
       return true;
     }
     const fixedWindow = isFcn(model) ? campaignWindow(window) : null;
-    if (isFcn(model) ? !fixedWindow : model?.id !== "fixture-v1" || !exampleSources.has(window.source_ref)) {
+    if (isOwn(model) && model.load_allowed === false && model.state?.startsWith('OWN_V2_BUDGET_')) {
+      retain(localResult(window,expected,model.state));return true;
+    }
+    if (isOwn(model) && !model.loaded) {retain(localResult(window,expected,'own_explicit_load_required'));return true;}
+    if (isOwn(model) && window.availability !== 'ready') {retain(localResult(window,expected,'input_not_ready'));return true;}
+    if (isFcn(model) ? !fixedWindow : !isOwn(model) && (model?.id !== "fixture-v1" || !exampleSources.has(window.source_ref))) {
       retain(localResult(window, expected, window.channel?.name === "A0" ? "profile_not_authorized" : "source_not_authorized"));
       return true;
     }
@@ -259,18 +412,21 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
       const local = localResult(window, expected, "queue_full"); local.result.reason_code = "inference_error";
       retain(local); return true;
     }
-    const requestEnvelope = { request_id: `web-${generation}-${++serial}`, generation, model_id: model.id, window: projectWindow(window) };
+    const requestEnvelope = { request_id: `web-${generation}-${++serial}`, generation, model_id: model.id,
+      ...decisionIdentity(model), window: projectWindow(window) };
     queue.push({ request: requestEnvelope, expected, model: { ...model }, fixedWindow }); publish(); void pump(); return true;
   }
   return {
-    getState: snapshot, submitWindow, reset,
+    getState: snapshot, submitWindow, reset, armV3Session, stopV3Session,
+    finishV3Session() { if (model?.id !== OWN_V3_ID || !['ARMED','STARTING','ACTIVE'].includes(v3Session.status)) return;
+      finishing = true; if (!active && queue.length === 0) stopV3Session('source_finished', { preserveCurrent: true }); },
     setCampaign(state) {
       if (["authorization_sha256", "manifest_sha256"].some(key => campaignContext?.descriptor?.[key] !== state?.descriptor?.[key])) reset("campaign_changed");
       campaignContext = state;
     },
     setExample(example) { exampleSources = recognizedExampleSources(example); annotations = example?.annotations ?? null; },
     configure(nextModel, available = true) {
-      if (["id", "version", "hash"].some(key => model?.[key] !== nextModel?.[key])) reset("model_changed");
+      if (MODEL_IDENTITY_FIELDS.some(key => model?.[key] !== nextModel?.[key])) reset("model_changed");
       model = nextModel ? { ...nextModel } : null; ready = available; publish();
     },
     dispose() { reset("unmount", { clearExample: true }); disposed = true; }

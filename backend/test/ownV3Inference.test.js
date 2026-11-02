@@ -1,0 +1,152 @@
+// Artificial identities/weights and fake subprocesses only. No trained network loads.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {EventEmitter}=require('node:events');
+const {sha256,canonical}=require('../src/research/artifactRegistry');
+const {createResearchService}=require('../src/research/researchService');
+const v3=require('../src/research/ownModelV3Executor');
+const {validateV3Output,fsumScores}=require('../src/research/ownV3InferenceValidation');
+const repoRoot=path.resolve(__dirname,'../..');
+const sessionId='3'.repeat(32);
+const model={id:v3.ID,version:v3.VERSION,service_revision:v3.SERVICE,kind:'own_experimental',label:'ARTIFICIAL V3',
+  authorized:true,loaded:true,available:true,hash:'a'.repeat(64),ensemble_sha256:'a'.repeat(64),manifest_sha256:'b'.repeat(64),
+  campaign_id:v3.CAMPAIGN,preparation_ref:'ARTIFICIAL',preparation_sha256:'c'.repeat(64),decision_policy_id:'ARTIFICIAL V3',
+  decision_policy_sha256:'d'.repeat(64),decision_tau:v3.TAU,members:[42,43,44].map((seed,i)=>({configuration:'C1',seed,epoch:[6,5,13][i],checkpoint_sha256:String(i+1).repeat(64)}))};
+async function windowFixture(){const{createEcgIngestion}=await import('../../frontend/src/lib/ecgIngestion.js');
+  return createEcgIngestion({sourceId:'fabricated-source'}).ingestMessage({type:'ecg_batch',device_id:'FABRICATED',session_id:'fixture',samples:Array.from({length:2001},(_,i)=>({
+    sample_index:i,time_ms:i*5,value:500+30*Math.sin(i/10),source:'A0',lead:'unknown',acquisition_sampling_rate_hz:200}))}).windows[0];}
+function request(window){return{request_id:'artificial-web-request',generation:1,model_id:v3.ID,session_id:sessionId,
+  ...Object.fromEntries(['decision_policy_id','decision_policy_sha256','service_revision','preparation_sha256','manifest_sha256','ensemble_sha256'].map(key=>[key,model[key]])),window};}
+function output(window){const tensor='e'.repeat(64),binding=Object.fromEntries(['execution_id','window_id','source_ref','signal_epoch_id','clock_id','channel_ref',
+  'start_tick','end_tick','window_policy_ref','temporal_policy_ref'].map(key=>[key,window[key]]));
+  return{status:'COMPLETED',model_id:v3.ID,model_version:v3.VERSION,service_revision:v3.SERVICE,campaign_id:v3.CAMPAIGN,
+    ensemble_sha256:model.hash,manifest_sha256:model.manifest_sha256,decision_policy_id:model.decision_policy_id,decision_policy_sha256:model.decision_policy_sha256,
+    preparation_ref:model.preparation_ref,preparation_sha256:model.preparation_sha256,session_id:sessionId,request_id:'4'.repeat(32),operation_id:'5'.repeat(32),binding,
+    tensor_sha256:tensor,preparation:{tensor_sha256:tensor,raw_preserved:true},route:'web',device:'cpu',precision:'float32',batch:1,threads:4,
+    model_state_unchanged:true,clinical_confidence:false,class_order:['N','AFIB'],member_forwards:3,
+    members:model.members.map(m=>({...m,tensor_sha256:tensor,logits:[Math.log(3),0],scores:[.75,.25]})),ensemble_score:.25,scores:[.75,.25],predicted_class:'AFIB',
+    decision_certificate:{rule:'math_fsum_cpu_afib_scores_mean3_strict_gt',member_seeds:[42,43,44],score:.25,tau:v3.TAU,tie:'N',predicted_class:'AFIB'}};}
+function scope(window){return{source_type:window.identity.source_type,...Object.fromEntries(['source_ref','signal_epoch_id','clock_id','channel_ref','execution_id','start_tick','end_tick'].map(key=>[key,window[key]])),ticks_per_second:window.timebase.ticks_per_second};}
+function fakeExecutor(window,{makeOutput=()=>output(window)}={}){let calls=0;return{capabilities:()=>model,close(){},load:async()=>{},
+  execute:async(w,options)=>{calls++;assert.equal(w.expected,undefined);assert.equal(w.annotations,undefined);assert.equal(options.session_id,sessionId);return makeOutput(w);},
+  startSession:async s=>({session_id:sessionId,status:'ACTIVE',scope:s,member_forwards:0,operations:0}),stopSession:async()=>({session_id:sessionId,status:'STOPPED'}),get calls(){return calls;}};}
+
+test('v3 service sends RAW once, strips reference and preserves own combined-score identity without logits',async()=>{
+  const w=await windowFixture(),own=fakeExecutor(w),service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});
+  w.expected={class:'N'};w.annotations=[];const before=JSON.stringify(w);
+  try{const result=await service.infer(request(w));assert.equal(result.result.status,'available');assert.equal(result.result.predicted_class,'AFIB');
+    assert.equal(result.result.session_id,sessionId);assert.equal(result.result.execution_evidence.logits,undefined);assert.equal(result.model_hash,model.ensemble_sha256);assert.equal(own.calls,1);
+    assert.equal(JSON.stringify(w),before);
+    const started=await service.startSession({model_id:v3.ID,scope:scope(w)});assert.equal(started.session.session_id,sessionId);
+    assert.equal((await service.stopSession({model_id:v3.ID,session_id:sessionId,reason:'pause'})).session.status,'STOPPED');
+  }finally{service.close();}
+});
+test('v3 request identity, missing session, test source and RAW mismatch reject before any member',async()=>{
+  const w=await windowFixture(),own=fakeExecutor(w),service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});
+  try{for(const key of ['session_id','decision_policy_id','decision_policy_sha256','service_revision','preparation_sha256','manifest_sha256','ensemble_sha256']){
+    const r=request(w);delete r[key];await assert.rejects(service.infer(r));}
+    for(const change of [x=>x.X[0]++,x=>{x.identity.source_type='annotated_reference';x.identity.record_id='101';},x=>x.decision_time--]){
+      const copy=structuredClone(w);change(copy);await assert.rejects(service.infer(request(copy)));}
+    assert.equal(own.calls,0);
+  }finally{service.close();}
+});
+test('v3 rejects malformed/member/partial/identity/tensor/state corruption and never falls back to N',async()=>{
+  const w=await windowFixture();
+  for(const modify of [r=>r.status='FAILED',r=>r.members.pop(),r=>r.members.reverse(),r=>r.logits=[0,1],r=>r.checkpoint_sha256=model.hash,
+    r=>r.members[0].scores=[NaN,.25],r=>r.members[1].checkpoint_sha256='f'.repeat(64),r=>r.members[2].tensor_sha256='f'.repeat(64),
+    r=>r.ensemble_score=.3,r=>r.member_forwards=2,r=>r.decision_certificate.score=.4,r=>r.decision_certificate.predicted_class='N',
+    r=>r.decision_certificate.tau=.2153,r=>r.binding.end_tick++,r=>r.model_state_unchanged=false,r=>r.session_id='6'.repeat(32),r=>r.manifest_sha256='0'.repeat(64)]){
+    const bad=output(w);modify(bad);assert.throws(()=>validateV3Output(bad,model,w,sessionId),/own_v3_worker_output_invalid/);
+  }
+  const unavailable={...output(w),status:'UNAVAILABLE',reason:'member_failed',predicted_class:null,scores:null,ensemble_score:null,member_forwards:1};
+  assert.equal(validateV3Output(unavailable,model,w,sessionId).status,'UNAVAILABLE');
+  unavailable.predicted_class='N';assert.throws(()=>validateV3Output(unavailable,model,w,sessionId));
+});
+test('positive binary64 score sum rounds once, including subnormal and one-ULP examples',()=>{
+  assert.equal(fsumScores([1,2**-53,2**-53]),1+2**-52);
+  assert.equal(fsumScores([1,2**-53,0]),1);
+  assert.equal(fsumScores([Number.MIN_VALUE,Number.MIN_VALUE,Number.MIN_VALUE]),3*Number.MIN_VALUE);
+  assert.equal(fsumScores([0,0,0]),0);
+  for(const scores of [[.1,.2],[NaN,.1,.2],[Infinity,0,0],[-1,0,0],[2,0,0]])assert.throws(()=>fsumScores(scores));
+});
+test('scope derives per-source limits, permits full recording/new session and rejects reserved/unbounded input',async()=>{
+  const w=await windowFixture(),s=scope(w),now=1000;
+  const normal=v3.normalizeScope({...s,source_type:'capture_replay',end_tick:30*60*1000},{now});
+  assert.equal(normal.max_windows,180);assert.equal(normal.expires_at_unix_ms,now+86400000);
+  const live=v3.normalizeScope({...s,end_tick:s.start_tick+1800*s.ticks_per_second},{now});assert.equal(live.max_windows,180);
+  for(const change of [x=>x.end_tick=Infinity,x=>x.max_windows=999,x=>x.end_tick=x.start_tick+1801*x.ticks_per_second,
+    x=>x.record_id=null,x=>{x.source_type='annotated_reference';x.record_id='101';}]){const bad=structuredClone(s);change(bad);assert.throws(()=>v3.normalizeScope(bad));}
+});
+function write(root,name,bytes){const file=path.join(root,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,bytes);return sha256(bytes);}
+function artifact(root){
+  const implementation=Object.fromEntries(['own_model','own_preparation','own_preparation_v2','own_worker','own_ensemble_v3','own_decision_v2','own_worker_v3','own_sessions_v3','own_export_v3'].map(n=>{
+    const name=`ml/src/rhythm/${n}.py`;return[name,write(root,name,'ARTIFICIAL '+n)];}));
+  const members=[42,43,44].map((seed,i)=>{const checkpoint_path=`ml/models/rhythm_v1/own_nafib_20261030_v1/C1_seed${seed}/checkpoint.pt`;
+    return{configuration:'C1',seed,epoch:[6,5,13][i],checkpoint_path,checkpoint_sha256:write(root,checkpoint_path,'ARTIFICIAL NOT TORCH '+seed)};});
+  const preparation={version:'ARTIFICIAL',sha256:'e'.repeat(64)},ensemble={model_id:v3.ID,model_version:v3.VERSION,service_revision:v3.SERVICE,members,preparation};
+  const ensemble_sha256=sha256(canonical(ensemble)),policy={schema:'own_nafib_runtime_policy/3.0.0',policy_id:'own-nafib-c1-mean3-v3/local-academic/20261030',sha256:'a'.repeat(64),
+    service_revision:v3.SERVICE,ensemble_sha256,preparation_sha256:preparation.sha256,formula:v3.FORMULA,class_order:['N','AFIB'],member_seeds:[42,43,44],tau:v3.TAU,tau_hex:v3.TAU_HEX,comparison:'>',tie:'N'};
+  const policyPath=`${v3.DIRECTORY}/decision-policy.json`,policyHash=write(root,policyPath,JSON.stringify(policy));
+  const protocol={model_id:'own-nafib-c1-mean3-fp-v3',formula:v3.FORMULA,preparation,class_order:['N','AFIB'],members};
+  const manifest={schema:'own_nafib_selected/3.0.0',...ensemble,campaign_id:v3.CAMPAIGN,ensemble_sha256,authorized:true,experimental:true,clinical_validated:false,
+    test_executed:false,device_efficacy:'NOT_EVALUABLE',scientific_freeze:'FREEZE_BLOCKED',academic_D02:'PENDING_ACADEMIC_SCOPE_RESOLUTION',source_profiles:['mitbih_mlii','device_adc'],implementation,
+    scientific_origin:{protocol_path:v3.SCIENTIFIC_PROTOCOL,protocol_sha256:write(root,v3.SCIENTIFIC_PROTOCOL,JSON.stringify(protocol)),candidate_id:'own-nafib-c1-mean3-fp-v3',status:'FP_TARGET_NOT_MET',selected_policy:null},
+    checkpoint_origin:{campaign_id:'own-nafib-20261030-v1',config_sha256:write(root,'ml/configs/rhythm_v1/own_nafib_20261030_v1.json','ARTIFICIAL ORIGINAL CONFIG'),implementation:Object.fromEntries(['own_model','own_preparation'].map(n=>[`ml/src/rhythm/${n}.py`,implementation[`ml/src/rhythm/${n}.py`]]))},
+    decision_policy:{path:policyPath,id:policy.policy_id,sha256:policy.sha256,artifact_sha256:policyHash}};
+  write(root,v3.DEFAULT_MANIFEST,JSON.stringify(manifest));return manifest;
+}
+function fakeWorker(root){const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin=new EventEmitter();child.stderr={resume(){}};child.writes=[];child.callbacks=[];child.killed=false;
+  child.stdin.write=(data,callback)=>{const input=JSON.parse(data);child.writes.push(input);child.callbacks.push(callback);if(input.op==='start_session')fs.mkdirSync(path.join(root,v3.SESSION_DIRECTORY,input.session_id),{recursive:true});};
+  child.kill=()=>{child.killed=true;};child.answer=result=>child.stdout.emit('data',JSON.stringify({ok:true,result})+'\n');return child;}
+async function load(executor,workers){const loading=executor.load();workers.at(-1).answer({loaded:true,forwards:0,members_loaded:3});await loading;}
+async function start(executor,worker,s){const promise=executor.startSession(s),input=worker.writes.at(-1);worker.answer({session_id:input.session_id,status:'ACTIVE',scope:input.scope,member_forwards:0,operations:0});return promise;}
+test('v3 artifact rejects scientific promotion, reordered/missing member, rounded cutoff, altered bytes',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-artificial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const original=artifact(root);
+  assert.equal(v3.selectedArtifactV3(root).manifest.members.length,3);
+  for(const change of [m=>m.members.reverse(),m=>m.members.pop(),m=>m.scientific_origin.status='PASS',m=>m.scientific_origin.selected_policy={},m=>m.scientific_freeze='APPROVED',m=>m.test_executed=true]){
+    const m=structuredClone(original);change(m);write(root,v3.DEFAULT_MANIFEST,JSON.stringify(m));assert.throws(()=>v3.selectedArtifactV3(root));}
+  write(root,v3.DEFAULT_MANIFEST,JSON.stringify(original));write(root,original.members[0].checkpoint_path,'MUTATED');assert.throws(()=>v3.selectedArtifactV3(root),/own_v3_checkpoint_changed/);
+});
+test('v3 load and capabilities do not classify; STOP during member preserves session, discards late result and allows new session',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-artificial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));artifact(root);
+  const workers=[],executor=v3.createOwnModelV3Executor({repoRoot:root,spawnWorker:()=>{const child=fakeWorker(root);workers.push(child);return child;}});t.after(()=>executor.close());
+  assert.equal(executor.capabilities().loaded,false);assert.equal(workers.length,0);await load(executor,workers);assert.deepEqual(workers[0].writes.map(r=>r.op),['load']);
+  const w=await windowFixture(),first=await start(executor,workers[0],scope(w)),abort=new AbortController();
+  const cancelled=assert.rejects(executor.execute(w,{session_id:first.session_id,signal:abort.signal}),/own_v3_cancelled/);abort.abort();
+  assert.equal(fs.existsSync(path.join(root,v3.SESSION_DIRECTORY,first.session_id,'STOP')),true);
+  workers[0].answer(output(w));await cancelled;assert.equal(executor.capabilities().session.status,'STOPPED');
+  const next=await start(executor,workers[0],scope(w));assert.notEqual(next.session_id,first.session_id);assert.equal(fs.existsSync(path.join(root,v3.SESSION_DIRECTORY,first.session_id,'STOP')),true);
+  assert.equal(workers[0].writes.filter(r=>r.op==='predict').length,1);
+});
+test('v3 rejects false load ACK and STOP created during load, with no inference',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-artificial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));artifact(root);
+  const workers=[],executor=v3.createOwnModelV3Executor({repoRoot:root,spawnWorker:()=>{const child=fakeWorker(root);workers.push(child);return child;}});t.after(()=>executor.close());
+  const bad=assert.rejects(executor.load(),/own_v3_load_response/);workers[0].answer({loaded:true,forwards:0,members_loaded:2});await bad;
+  const revoked=assert.rejects(executor.load(),/own_v3_stopped/);write(root,`${v3.SESSION_DIRECTORY}/STOP`,'ARTIFICIAL STOP');workers[1].answer({loaded:true,forwards:0,members_loaded:3});await revoked;
+  assert.equal(workers[1].killed,true);assert.equal(workers.reduce((n,w)=>n+w.writes.filter(r=>r.op==='predict').length,0),0);
+});
+
+test('explicit new v3 session stops the previous ACTIVE session without reusing or erasing it',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-artificial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));artifact(root);
+  const workers=[],executor=v3.createOwnModelV3Executor({repoRoot:root,spawnWorker:()=>{const child=fakeWorker(root);workers.push(child);return child;}});t.after(()=>executor.close());
+  await load(executor,workers);const w=await windowFixture(),first=await start(executor,workers[0],scope(w));
+  const next=executor.startSession(scope(w));assert.equal(workers[0].writes.at(-1).op,'stop_session');
+  workers[0].answer({...first,status:'STOPPED'});await new Promise(resolve=>setImmediate(resolve));
+  const message=workers[0].writes.at(-1);assert.equal(message.op,'start_session');assert.notEqual(message.session_id,first.session_id);
+  workers[0].answer({session_id:message.session_id,status:'ACTIVE',scope:message.scope,member_forwards:0,operations:0});
+  const second=await next;assert.equal(executor.capabilities().session.session_id,second.session_id);
+  assert.equal(fs.existsSync(path.join(root,v3.SESSION_DIRECTORY,first.session_id,'STOP')),true);
+  assert.equal(workers[0].writes.filter(r=>r.op==='predict').length,0);
+});
+test('cancel during session creation stops its eventual durable session and never classifies',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-artificial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));artifact(root);
+  const workers=[],executor=v3.createOwnModelV3Executor({repoRoot:root,spawnWorker:()=>{const child=fakeWorker(root);workers.push(child);return child;}});t.after(()=>executor.close());
+  await load(executor,workers);const w=await windowFixture(),abort=new AbortController();
+  const cancelled=assert.rejects(executor.startSession(scope(w),{signal:abort.signal}),/own_v3_cancelled/);
+  const message=workers[0].writes.at(-1);abort.abort();workers[0].answer({session_id:message.session_id,status:'ACTIVE',scope:message.scope,member_forwards:0,operations:0});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(workers[0].writes.at(-1).op,'stop_session');
+  workers[0].answer({session_id:message.session_id,status:'STOPPED',scope:message.scope,member_forwards:0,operations:0});await cancelled;
+  assert.equal(executor.capabilities().session.status,'STOPPED');assert.equal(fs.existsSync(path.join(root,v3.SESSION_DIRECTORY,message.session_id,'STOP')),true);
+  assert.equal(workers[0].writes.filter(r=>r.op==='predict').length,0);
+});

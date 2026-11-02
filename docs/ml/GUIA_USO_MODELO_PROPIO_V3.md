@@ -1,0 +1,199 @@
+# Uso local de la CNN 1D multiescala · ensemble v3
+
+Actualizado el 01/11/2026. Integración académica local autorizada por el
+prompt 05 y ajuste de presentación solicitado después por el autor.
+La opción es **CNN 1D multiescala · ensemble v3**. Es aprendizaje profundo:
+combina tres redes convolucionales residuales OwnRhythmNet C1 completas,
+semillas 42/43/44 y épocas 6/5/13. Cada red tiene 54.634 parámetros; el conjunto,
+163.902. No utiliza un Transformer. «v3» identifica la combinación y su política
+de decisión, conservando los pesos originales. En **Configurar análisis → Qué
+modelo se ejecuta** se puede consultar esta explicación durante la demostración.
+
+## Arranque
+
+Desde la raíz del proyecto, en dos terminales:
+
+```bash
+cd /home/jorgegmen/Documentos/GitHub/TFG-JorgeLopez-Arritmia-ECG-RSR
+ECG_MQTT_DISABLED=true npm --prefix backend start
+```
+
+```bash
+cd /home/jorgegmen/Documentos/GitHub/TFG-JorgeLopez-Arritmia-ECG-RSR
+npm --prefix frontend run dev
+```
+
+Abre `http://localhost:5173`. El backend escucha por defecto en loopback:4000.
+No arranques un segundo proceso en un puerto ocupado. El flag anterior impide
+crear el puente MQTT y conserva el acceso a las capturas existentes. Es el modo
+apropiado para demostrar Replay sin adquirir muestras nuevas. Omitirlo conserva
+el arranque habitual MQTT del proyecto; su activación física corresponde al
+usuario y a los requisitos de seguridad del prototipo.
+
+El paquete operativo ya se ha creado localmente en
+`ml/models/rhythm_v1/own_nafib_20261030_v3_local/`. Referencia los checkpoints
+originales de `own_nafib_20261030_v1/C1_seed42`, `C1_seed43` y `C1_seed44`;
+no hay que fabricar un único archivo de pesos. La exportación no carga modelos
+ni clasifica. Para preparar un checkout local que todavía no tenga ese paquete,
+con todos sus artefactos originales disponibles:
+
+```bash
+PYTHONPATH=ml/src .venv-ritmos/bin/python -B -m rhythm.own_export_v3 --root "$PWD"
+```
+
+Este comando es exclusivo: rechaza un destino existente; no borres el paquete ni
+sus sesiones para volver a ejecutarlo. Los artefactos protegidos no se publican
+como parte del código del repositorio.
+
+## Seleccionar, cargar y ejecutar
+
+1. Entra en **Replay** y abre **Configurar análisis**.
+2. Selecciona **CNN 1D multiescala · ensemble v3** y pulsa
+   **Cargar modelo**. Se verifican y cargan los tres miembros una sola vez
+   en CPU/FP32, evaluación, batch 1 y cuatro hilos. La carga no clasifica.
+3. Cierra la configuración. En **MIT-BIH**, pulsa **Elegir registro (48)** y abre
+   un registro de desarrollo permitido con canal MLII. Test y excluidos se
+   rechazan. Para una captura, usa **Capturas / CSV** y la biblioteca de capturas
+   o un archivo existente con tiempos e índices originales.
+4. Con la fuente preparada, pulsa **Iniciar sesión** y después **Reproducir**.
+   La primera salida espera un intervalo original completo de 10 s; no aparece
+   al cargar el archivo ni se reconstruye desde predicciones guardadas.
+5. Revisa la fuente, el intervalo y la versión de cada resultado. Puede aparecer
+   N, AFIB o un motivo de indisponibilidad. Una ventana no válida no se sustituye
+   por N. Los scores son una combinación experimental, no probabilidades clínicas.
+6. Pulsa **Detener sesión** para parar la clasificación. Pausar Replay, cambiar
+   fuente/modelo, hacer seek o cerrar la vista también invalida el contexto.
+
+## Iniciar otra sesión
+
+Pulsa **Iniciar sesión** de nuevo y aporta nuevas ventanas mediante
+**Reproducir**. No necesitas borrar archivos ni reiniciar presupuestos.
+Si la fuente terminó, ese inicio reinicia el Replay antes de prepararlo.
+Después de una pausa hay que iniciar explícitamente otra sesión para volver a
+clasificar; reanudar el trazado por sí solo no reactiva la anterior.
+
+El Historial separa resultados actuales y sesiones anteriores. La vista conserva
+hasta 30 resultados anteriores; el registro técnico durable de las sesiones está
+en `private/own-nafib-v3-local/sessions/`. Cada miembro iniciado se registra antes
+de ejecutarse, también si falla; las reservas interrumpidas permanecen visibles.
+No se reutilizan campañas v1/v2/C142 ni el cupo condicional del prompt 03.
+Cada archivo o registro tiene un alcance finito; Directo se delimita a 30 minutos
+y requiere una nueva acción explícita para otra sesión. GET, carga y recarga de
+página no inician clasificaciones automáticamente.
+
+## Biblioteca MIT-BIH
+
+**Disponibles (36)** limita el listado a los registros que pueden abrirse
+localmente. **Todos (48)** permite consultar también los metadatos del test
+reservado y de los excluidos: sus controles de apertura siguen deshabilitados.
+El filtro no carga amplitudes ni concede permiso de inferencia. Se conserva para
+facilitar una demostración sin mezclar los registros utilizables con los
+reservados y para hacer visible la separación experimental ante el tribunal.
+
+La base tiene 48 registros de 47 participantes: registro y participante no son
+sinónimos. Esa información aparece como metadato discreto. La búsqueda, el
+refresco y el filtro se agrupan; la selección y **Abrir registro** permanecen
+visibles mientras se desplaza el catálogo, con una sola barra vertical.
+
+## Qué se conserva y qué se ha comprobado
+
+La preparación científica original se aplica una vez; el mismo tensor llega a
+los tres miembros. Se calcula exactamente
+`math.fsum([float(s42), float(s43), float(s44)]) / 3.0`, con softmax AFIB CPU.
+Se devuelve AFIB si el score es **mayor** que `0.21533401574318606`; la igualdad
+corresponde a N. Un miembro ausente/fallido, STOP o una entrada inválida impiden
+publicar una media parcial. El frontend no aplica otro umbral.
+
+Verificación real fijada antes de cargar pesos: diez ventanas MIT-BIH de los
+ocho registros de validación, dos capturas archivadas (017/019) por rutas offline
+y HTTP y una ventana019 mediante el manejador Directo y WebSocket local.
+**45 forwards de miembro completados en las rutas offline/HTTP**, con identidades y tensores exactos,
+logits/scores contrastados con tolerancias absolutas/relativas de 1e-5 y clase
+idéntica. La media usa exactamente los scores realmente obtenidos. No se han
+calculado métricas clínicas nuevas ni reejecutado las 1.154 ventanas.
+
+En la reproducción de019 se usaron sus recibos originales: 99 mensajes,
+9,93 s de reproducción hasta el primer intervalo completo, con muestras,
+tiempos e índices idénticos. No hubo suscripción MQTT ni adquisición humana.
+El recorrido físico Directo no se ha ensayado en esta intervención.
+
+Sobre 13 peticiones web fijadas: mediana de preparación **1,65 ms**, de los tres
+forwards juntos **23,52 ms**, de combinación **0,073 ms** y HTTP **122,65 ms**;
+máximo HTTP **132,97 ms**. La carga en frío fue de unos **3,3–3,4 s** en este
+entorno. Son tiempos locales observados, no latencia física ADC→pantalla ni
+una garantía universal. Acumular 10 s de señal es distinto del cálculo.
+
+**Chrome real: PASS**, con React y el router productivos, servicios aislados en
+loopback y los tres checkpoints originales. Los cuatro casos prefijados fueron
+212 [10,20) s → N, 217 [810,820) s → AFIB y el primer intervalo original de la
+captura archivada 017 en dos sesiones explícitas diferentes. Ambas ejecuciones
+de 017 devolvieron AFIB; la captura no tiene anotación clínica y ese resultado
+no demuestra que el sujeto tenga AFIB. Se comprobaron carga sin inferencia,
+pausa, STOP explícito, cambio de fuente/modelo/modo, historial, nueva sesión y
+ausencia de clasificación adicional al alternar el filtro visual.
+
+Son **12 forwards adicionales de miembro en Chrome; 57 en total para esta
+verificación**, 19 operaciones completas de tres redes. Las sesiones manuales
+externas del autor se mantienen separadas. Los intentos anteriores de navegador
+se conservan con sus fallos de automatización; no llegaron a enviar ventanas ni
+consumieron forwards. El intento 05 completó el recorrido. No hubo OOM.
+
+En los cuatro casos de Chrome, petición→actualización del DOM fue
+127,8–278,1 ms (mediana 221,6 ms); HTTP 122,2–220,4 ms. Son medidas con
+`performance.now()` dentro de la misma página y observación de su resultado,
+acompañadas de capturas reales. A 2× cada intervalo de señal requiere 5 s de
+reproducción; las cuatro respuestas llegaron antes del siguiente intervalo.
+Los controles y el trazado siguieron utilizables. Esta comprobación breve no
+mide FPS ni acredita estabilidad durante una grabación completa o una latencia
+física ADC→pantalla.
+
+La biblioteca pasó búsqueda, refresco, filtros 36/48, bloqueo de los 12 registros
+no disponibles y ausencia de lectura de amplitudes al filtrar. Se inspeccionaron
+capturas en tema claro y oscuro a 1440×1000 y en ventana compacta 720×500:
+sin desbordamiento horizontal, pie visible y un único contenedor desplazable.
+El tamaño compacto no se presenta como una prueba de zoom nativo al 200 %.
+
+El RAW, la adquisición, el firmware, el dibujo del ECG, el filtro visual y el
+cálculo de FC/eventos/R-R se conservan. Las regresiones verifican continuidad del
+software; no acreditan exactitud fisiológica del estimador o los marcadores.
+
+## Límite científico que sigue vigente
+
+V3 obtuvo TN=991, FP=28, FN=11 y TP=124, macro-F1=0,9224070604 en 1.154 ventanas
+de desarrollo reutilizado. **No cumplió FP≤20**. El análisis histórico permanece
+`FP_TARGET_NOT_MET` y `selected_policy=null`. El paquete operativo nuevo existe
+por la autorización técnica posterior; no convierte ese resultado en favorable.
+No hay validación asistencial, de emergencias o de eficacia N/AFIB del dispositivo.
+Una salida N no descarta otras alteraciones.
+
+No se reentrenó, cambió el corte, abrió test ni utilizó Andreotti. Permanecen
+D02 pendiente, #139 `FREEZE_BLOCKED`, #122 `NOT_PERFORMED/BLOCKED` y la investigación
+R-R pendiente. Se conserva el resultado adverso C142 de AFIB clasificada como N.
+Las evidencias internas de esta fase están en
+`private/modelo-propio-v3-integracion-20261030/`; la carpeta de figuras para la
+memoria no se ha vuelto a llenar con CSV/JSON/PDF/PNG.
+
+## Estado de entrega
+
+| Requisito | Evidencia y estado |
+| --- | --- |
+| Paquete, identidad, tres pesos y regla exacta | PASS: manifiesto propio, integridad y ejecuciones reales |
+| Equivalencia de los casos fijados | PASS: 45 forwards offline/HTTP + 12 en Chrome |
+| API, web, parada, nuevas sesiones e historial | PASS: fixtures y cuatro sesiones de navegador |
+| Fuentes permitidas, test reservado, integridad | PASS: guardas artificiales, filtros reales de metadatos y hashes conservados |
+| ECG, RAW, FC y eventos | Núcleo intacto; regresiones software PASS, exactitud fisiológica no certificada |
+| Frontend final | 384 pruebas PASS; lint y build PASS (01/11/2026) |
+| Backend / Python | Batería backend 305 PASS; contrato v3 final 10 PASS; Python v3 19 PASS |
+| Directo físico nuevo | No realizado en esta fase; contrato verificado con grabación y cadencia original |
+
+La aplicación habitual queda con carga e inicio explícitos, sin una sesión
+automática creada por esta verificación. Los procesos aislados de revisión se
+cerraron. No se hizo staging, commit, push, PR ni merge.
+
+Las métricas históricas, figuras SVG, tablas LaTeX y guion de defensa se conservan
+como material local en `artifacts/tfg/defensa_n_afib_2026-11-01/README.md`.
+Los paquetes de `artifacts/tfg/` están excluidos de Git por decisión del autor;
+no son necesarios para ejecutar la aplicación. El repositorio conserva el código,
+las pruebas, esta guía y los informes científicos ya versionados.
+Las comparaciones identifican su población y no presentan v3 como el mejor
+resultado absoluto de todos los ensayos ni como una evaluación de test.

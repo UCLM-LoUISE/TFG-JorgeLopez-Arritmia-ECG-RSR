@@ -43,6 +43,9 @@ ml/models/*
 ml/reports/*
 !ml/reports/.gitkeep
 
+# Material local para la memoria y presentación (figuras, tablas y guiones)
+/artifacts/tfg/
+
 # Entorno
 .env
 

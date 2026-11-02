@@ -20,7 +20,7 @@ export function createDemoWindows(onWindow) {
           const valid=compatible && values.every(v=>typeof v==='number'&&Number.isFinite(v)) && values.some(v=>v!==values[0]);
           onWindow({record_id:signal.identity.record_id,channel:signal.channel.index,start_tick:start,end_tick:start+3600,generation,
             X:valid?values.slice():null,reference,eligible:valid,
-            reason:!compatible?'Derivación incompatible':!valid?'Datos incompletos o no válidos':null});
+            reason:!compatible?'Derivación incompatible':!valid?'Datos incompletos o no válidos':null}, signal);
           values=[];next=start+3600;start=null;
         }
       }

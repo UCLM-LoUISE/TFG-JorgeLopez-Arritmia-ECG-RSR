@@ -1,6 +1,7 @@
 import { AppDialog } from "./AppDialog";
 import { memo, useState } from "react";
-import { analysisPresentation, intervalPresentation, modelPresentation } from "../lib/inferencePresentation.js";
+import { analysisPresentation, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
+import { OWN_V3_ID } from '../lib/ownV3Contract.js';
 
 function IntervalResult({ entry, example, analyticalState, models }) {
   const view = intervalPresentation(entry, { example, analyticalState, models });
@@ -9,6 +10,10 @@ function IntervalResult({ entry, example, analyticalState, models }) {
     <dl>
       <div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>
       <div><dt>Análisis</dt><dd>{view.modelName}</dd></div>
+      {entry.model_id === OWN_V3_ID && <><div><dt>Versión</dt><dd>{entry.model_version}</dd></div>
+        <div><dt>Fuente</dt><dd>{entry.binding?.source_ref}</dd></div>
+        <div><dt>Sesión</dt><dd>{entry.session_id}</dd></div></>}
+      {entry.decision_policy_id && <div><dt>Política de decisión</dt><dd>{entry.decision_policy_id} · {entry.decision_policy_sha256?.slice(0,12)}</dd></div>}
       <div><dt>{view.outputLabel}</dt><dd>{view.output}</dd></div>
     </dl>
     {view.eof && <p className="interval-result-note">{view.eof}</p>}
@@ -24,12 +29,12 @@ const RetainedHistory = memo(function RetainedHistory({ results, example, models
     source_ref: eofSource, signal_epoch_id: eofEpoch, clock_id: eofClock, execution_id: eofExecution,
     data_complete_until_tick: eofTick, window_policy: { ticks_per_second: eofScale } };
   return <ol className="interval-results">{results.slice(0, -1).reverse().map(entry =>
-    <IntervalResult key={`${entry.window.execution_id}:${entry.window.window_id}:${entry.model_id}`}
+    <IntervalResult key={`${entry.session_id || ''}:${entry.window.execution_id}:${entry.window.window_id}:${entry.model_id}:${entry.decision_policy_sha256 || ''}`}
       entry={entry} example={example} analyticalState={analyticalState} models={models} />)}</ol>;
 });
 
 export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example,
-  analyticalState, replayState, sampleCount, onLoadComparisonSource }) {
+  analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession }) {
   const [dialog, setDialog] = useState(null);
   const { serviceState, state, modelId, setModelId, refresh } = inference;
   const models = serviceState.capabilities?.models || [];
@@ -48,15 +53,35 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     ["invalid_data", "gap"].includes(analyticalState?.reason_code) ||
     mode === "replay" && (replayState?.error || ["loading", "paused", "finished", "error"].includes(replayState?.status));
   const view = latest ? intervalPresentation(latest, { example, analyticalState, models }) : null;
-  const incompatible = !referenceProfile;
+  const ownModel = models.find(item => item.id === modelId && item.kind === 'own_experimental');
+  const v3 = modelId === OWN_V3_ID, session = state.v3Session;
+  const sessionRunning = ['ARMED', 'STARTING', 'ACTIVE'].includes(session?.status);
+  const sessionLabel = operation?.busy && operation.action === 'load-own' ? 'Cargando los tres miembros…'
+    : !ownModel?.loaded ? 'Pendiente de carga' : state.inFlight > 0 ? 'Ejecutando ventana completa'
+      : ({ IDLE: 'Disponible · inicia una sesión', ARMED: 'Sesión preparada · esperando una ventana completa de 10 s',
+        STARTING: 'Iniciando sesión', ACTIVE: 'Sesión activa · esperando la siguiente ventana',
+        STOPPED: 'Detenido · puedes iniciar otra sesión', FINISHED: 'Fuente finalizada · puedes iniciar otra sesión',
+        ERROR: 'Error · sesión detenida' })[session?.status] || 'Disponible · inicia una sesión';
+  const incompatible = !referenceProfile && !ownModel;
   return <section className="inference-panel" aria-labelledby="inference-title">
     <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Ventanas de 10 s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
+    {v3 && <p className="rhythm-support">Aprendizaje profundo · 3 redes residuales C1</p>}
     <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
+    {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
+    {v3 && <><p className="rhythm-support" role="status">{sessionLabel}</p>
+      <p className="rhythm-support">{mode === 'replay' ? replayState?.fileName || 'Selecciona una grabación o un registro permitido' : 'Directo · sesiones delimitadas a 30 min'}</p>
+      {session?.error && <p className="replay-error" role="alert">{session.error}</p>}
+      <div className="rhythm-actions"><button className="tool-button" disabled={operation?.busy || !ownModel?.loaded || !ownModel?.available || sessionRunning ||
+        mode === 'replay' && (!replayState?.loadedCount || replayState?.loading)} onClick={onStartOwnSession}>Iniciar sesión</button>
+        <button className="tool-button" disabled={!sessionRunning} onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button></div>
+      {session?.status === 'ARMED' && mode === 'replay' && replayState?.status !== 'playing' && <p className="rhythm-support">Pulsa Reproducir para aportar las ventanas de esta sesión.</p>}</>}
+    {ownBudgetPresentation(ownModel) && <p className="rhythm-support" role="status">{ownBudgetPresentation(ownModel)}</p>}
     {presentation.service.retry && <p className="inference-service-state has-error" role="status">{presentation.service.label} <button className="tool-button" onClick={refresh}>Reintentar conexión</button></p>}
     {showSummary && <p className="rhythm-support">{presentation.interval}</p>}
     {view && !incompatible && <div className="rhythm-result" data-window-id={latest.window.window_id}>
       <p className="rhythm-support">Último recibido: <strong>{view.interval}</strong> · {view.heading}</p>
+      {v3 && <p className="rhythm-support">{latest.model_version} · {session?.source_label || 'Fuente de la sesión'} · sesión {latest.session_id?.slice(0, 8)}</p>}
       <dl><div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>
         <div><dt>{view.outputLabel}</dt><dd>{view.output}</dd></div></dl>
       {view.eof && <p className="rhythm-support">{view.eof}</p>}
@@ -73,7 +98,28 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           {models.map(model => <option value={model.id} key={model.id}>{modelPresentation(model).name}</option>)}
         </select>
       </label>
-      {mode === "replay" && sourceKind === "reference" && inference.prepareComparison && <div className="inference-comparison-controls">
+      {v3 && <details className="inference-analysis-note">
+        <summary>Qué modelo se ejecuta</summary>
+        <p><strong>OwnRhythmNet C1</strong>: red neuronal convolucional 1D residual
+          multiescala, desarrollada en PyTorch para clasificar ventanas completas
+          de 10 s en N o AFIB.</p>
+        <p>El ensemble combina tres redes entrenadas con semillas 42, 43 y 44
+          (épocas 6, 5 y 13). Cada red tiene 54.634 parámetros; el conjunto,
+          163.902. Las tres reciben la misma señal preparada y se promedian sus
+          scores AFIB. Se aplica el corte fijo 0,21533401574318606.</p>
+        <p>Es aprendizaje profundo convolucional. No utiliza una arquitectura
+          Transformer. La versión v3 identifica esta combinación y su política
+          de decisión; no implica un nuevo entrenamiento.</p>
+      </details>}
+      {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false}
+        onClick={inference.loadOwnModel}>{ownModel.loaded?'Modelo cargado':'Cargar modelo'}</button>
+        <button type="button" className="tool-button" disabled={operation?.busy} onClick={refresh}>Actualizar estado</button>
+        {ownModel.decision_policy_id && <p className="inference-analysis-note">Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}. Servicio: {ownModel.service_revision}.</p>}
+        <p className="inference-analysis-note">{ownModel.authorized ? v3
+          ? 'Tras cargar, inicia una sesión explícitamente. Se combina el score AFIB de los tres miembros; no es una probabilidad clínica calibrada. El criterio científico histórico FP≤20 no se alcanzó.'
+          : 'Solo se clasificarán nuevas ventanas completas de la fuente seleccionada. Los valores de softmax no son probabilidades clínicas calibradas.' : 'Artefacto representativo pendiente o integridad no acreditada. No se ejecuta inferencia.'}</p>
+        {operation?.error && <p role="alert" className="replay-error">{operation.error}</p>}</>}
+      {!ownModel && mode === "replay" && sourceKind === "reference" && inference.prepareComparison && <div className="inference-comparison-controls">
         <p className="inference-analysis-note">Comprobación offline/web: cuatro intervalos, dos vías y ocho operaciones como máximo. No evalúa eficacia clínica.</p>
         <button type="button" className="tool-button" disabled={operation?.busy || comparison?.activated}
           onClick={() => inference.prepareComparison("artificial")}>Preparar comparación artificial</button>
@@ -112,6 +158,11 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         eofClock={eof ? analyticalState.clock_id : null} eofExecution={eof ? analyticalState.execution_id : null}
         eofTick={eof ? analyticalState.data_complete_until_tick : null} eofScale={eof ? analyticalState.window_policy?.ticks_per_second : null} />
       {state.discardedHistory > 0 && <p>Historial acotado: {state.discardedHistory} intervalos anteriores retirados.</p>}
+      {state.previousResults?.length > 0 && <><p>Sesiones v3 anteriores · resultados históricos, no corresponden a la fuente actual</p>
+        <ol className="interval-results">{state.previousResults.slice().reverse().map(entry =>
+          <IntervalResult key={`${entry.session_id || ''}:${entry.window.execution_id}:${entry.window.window_id}:${entry.result.result_id || entry.result.detail_code}`}
+            entry={entry} example={null} analyticalState={null} models={models} />)}</ol>
+        <p>La vista conserva los últimos 30 resultados anteriores. El registro completo de las sesiones permanece en el servicio local.</p></>}
     </AppDialog>
   </section>;
 }

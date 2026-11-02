@@ -107,7 +107,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
   if (!integer(maxSamples) || maxSamples < 1) throw new TypeError("maxSamples must be a positive safe integer");
   if (!["application", "benchmark_native", "development_duration_comparison"].includes(purpose)) throw new TypeError("Invalid WindowPolicy purpose");
   let execution = 0, executionId = "analytical-execution-0", context = null;
-  let pending = [], pendingCount = 0, issues = [], last = null, ordinal = 0;
+  let pending = [], pendingCount = 0, issues = [], last = null, ordinal = 0, precedingWindowSample = null;
   let nextEnd = null, frontier = null, anchored = false, reconstruction = "from_origin";
   let blocked = false, ended = false, disposed = false, emitted = 0, total = 0, evicted = 0;
   let lastWindow = null, reason = "warming_up", flags = [];
@@ -125,7 +125,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
   const notify = () => { const state = summary(); if (typeof onState === "function") onState(state); return state; };
   const setState = (nextReason, nextFlags = []) => { reason = nextReason; flags = [...new Set(nextFlags)]; };
   function clear() {
-    context = null; pending = []; pendingCount = 0; issues = []; last = null; ordinal = 0;
+    context = null; pending = []; pendingCount = 0; issues = []; last = null; ordinal = 0; precedingWindowSample = null;
     nextEnd = null; frontier = null; anchored = false; blocked = false; ended = false;
     emitted = 0; total = 0; evicted = 0; lastWindow = null;
     rejectedContext = false; rejectedScope = null;
@@ -197,10 +197,23 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
       continuity_events: continuityEvents, provenance: clone(context.provenance), raw_ref: context.raw_ref,
       annotations: clone(annotations ?? null), expected: null
     };
+    // Explicit optional input to the NEW own-model preparation only. Historical
+    // #141 X/context_support_refs and policy remain context-free. Retained from
+    // original ingestion, never from completed inference or the future successor.
+    if (!context.reference) window.own_preparation_context = {
+      profile: "own_nafib_observed_context/1.0.0",
+      antecedent: precedingWindowSample ? {
+        value: precedingWindowSample.value, tick: precedingWindowSample.tick,
+        index: precedingWindowSample.index, sample_ref: sampleRef(precedingWindowSample),
+        source_ref: context.identity.source_id, signal_epoch_id: context.signal_epoch_id,
+        clock_id: context.timebase.clock_id, channel_ref: context.channel.channel_id
+      } : null
+    };
     output.push(window); emitted += 1;
     lastWindow = {window_id: window.window_id, start_tick: start, end_tick: end,
       availability: window.availability, reason_code: window.reason_code};
     if (typeof onWindow === "function") onWindow(window);
+    precedingWindowSample = selected.at(-1) ?? null;
     pending = pending.filter((sample) => sample.tick >= end);
     pendingCount = pending.length;
     issues = issues.filter((item) => (item.point != null ? item.point >= end : item.right > end));

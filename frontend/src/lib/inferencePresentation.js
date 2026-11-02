@@ -1,5 +1,6 @@
 import { sha256Hex } from "./analyticalIdentity.js";
 import { recognizedExampleSources } from "./inferenceClient.js";
+import { OWN_V3_ID, OWN_V3_LABEL } from './ownV3Contract.js';
 
 // A display projection only. Never changes envelopes, permission decisions,
 // sample arrays, bindings, ordering or the bounded history owned by the client.
@@ -26,7 +27,17 @@ const DETAILS = {
   profile_not_authorized: "Clasificación no habilitada para este perfil",
   network_error: "Conexión con el servicio interrumpida",
   context_limit: "Límite de contextos alcanzado; intervalo no procesado",
-  service_error: "El servicio no pudo completar el análisis"
+  service_error: "El servicio no pudo completar el análisis",
+  own_explicit_load_required: "Carga el modelo seleccionado desde Configurar análisis antes de reproducir",
+  OWN_V2_BUDGET_EXHAUSTED: "Cupo v2 agotado para este servicio; no se ejecuta otra inferencia",
+  OWN_V2_BUDGET_BUSY: "Operación v2 reservada o interrumpida; no se inicia otra",
+  OWN_V2_BUDGET_MISSING: "Registro de presupuesto v2 ausente; inferencia bloqueada",
+  OWN_V2_BUDGET_INVALID: "Integridad del presupuesto v2 no acreditada; inferencia bloqueada",
+  adc_saturated: "Intervalo no analizable: saturación del ADC",
+  adc_out_of_range: "Intervalo no analizable: valores fuera del rango ADC declarado",
+  near_constant: "Intervalo no analizable: variación de señal insuficiente",
+  left_context_missing: "Calentamiento: falta la observación anterior al inicio del intervalo",
+  right_edge_unsupported: "Intervalo no analizable: soporte insuficiente en el extremo final"
 };
 const validScale = value => Number.isFinite(value) && value > 0;
 const validTick = value => Number.isSafeInteger(value) && value >= 0;
@@ -69,10 +80,21 @@ export function servicePresentation(serviceState) {
 
 export function modelPresentation(model) {
   const permission = model?.authorized === true ? "enabled" : model?.authorized === false ? "blocked" : "unchecked";
-  const kind = model?.kind === "fixture" ? "simulator" : ["real", "fixture_fcn"].includes(model?.kind) ? "model" : "unknown";
-  const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang" }[model?.id];
+  const kind = model?.kind === "fixture" ? "simulator" : ["real", "fixture_fcn", "own_experimental"].includes(model?.kind) ? "model" : "unknown";
+  const knownName = { "fixture-v1": "Simulador de integración", "fcn-wang-seed42": "FCN-Wang",
+    "own-nafib-multiscale-v1": "CNN 1D multiescala · v1",
+    "own-nafib-multiscale-v2": "CNN 1D multiescala · v2", [OWN_V3_ID]: OWN_V3_LABEL }[model?.id];
   const name = knownName || (kind === "simulator" ? "Simulador de integración" : model?.label || "Análisis sin identificar");
-  return { kind, permission, name, permissionLabel: { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
+  return { kind, permission, name, permissionLabel: DETAILS[model?.state] || { enabled: "Habilitado", blocked: "Pendiente de habilitación", unchecked: "Permiso sin comprobar" }[permission] };
+}
+
+export function ownBudgetPresentation(model) {
+  const budget=model?.budget;
+  if(!budget)return model?.state?.startsWith('OWN_V2_BUDGET_') ? DETAILS[model.state] || 'Presupuesto v2 bloqueado' : null;
+  const stage={validation_service:'validación del servicio',archived_device:'capturas archivadas',browser:'comprobación en navegador'}[budget.stage] || 'servicio';
+  const balance=`Último saldo confirmado. Cupo de ${stage}: ${budget.consumed}/${budget.limit} operaciones consumidas; ${budget.remaining} disponibles.`;
+  return balance + (budget.scope==='normal_service_conservative'&&model.state==='OWN_V2_BUDGET_EXHAUSTED'
+    ? ' Esta aplicación no utiliza los cupos reservados para otras comprobaciones.' : '');
 }
 
 export function sourcePresentation({ mode, referenceProfile, example, replayState, sampleCount, analyticalState } = {}) {
@@ -99,6 +121,7 @@ export function analysisPresentation(context) {
   if (service.key === "loading") note = "La consulta comprueba el servicio; todavía no confirma permisos de análisis.";
   else if (source.artificial && model.kind === "model" && model.permission === "blocked") note = "Datos de ejemplo · modelo real no habilitado. La señal se puede reproducir; no hay un resultado del modelo.";
   else if (source.artificial && model.kind === "simulator" && model.permission === "enabled" && referenceProfile) note = "Prueba de integración: resultados A/B técnicos, sin clasificación clínica.";
+  else if (selected.kind === 'own_experimental') note = 'Clasificación experimental N/AFIB por intervalos de 10 s. N no descarta otras alteraciones. La eficacia sobre el dispositivo no está evaluada con etiquetas independientes.';
   else if (source.loaded && !referenceProfile) note = "Clasificación no habilitada para estas capturas. Puedes visualizar la señal original.";
   else if (model.permission === "blocked") note = "El análisis seleccionado está pendiente de habilitación.";
   else if (source.loaded && model.kind === "simulator") note = "El simulador solo admite ejemplos artificiales registrados.";
@@ -166,7 +189,7 @@ export function intervalPresentation(entry, { example, analyticalState, models =
   const validTime = formatOriginalInterval(window) !== "Tiempo original no verificable";
   const fixtureOutput = result.status === "available" && model?.kind === "fixture" &&
     ["FIXTURE_A", "FIXTURE_B"].includes(result.technical_label);
-  const realOutput = result.status === "available" && ["real", "fixture_fcn"].includes(model?.kind) && CLASSES[result.predicted_class];
+  const realOutput = result.status === "available" && ["real", "fixture_fcn", "own_experimental"].includes(model?.kind) && CLASSES[result.predicted_class];
   let heading = fixtureOutput ? "Resultado de prueba" : realOutput ? "Resultado experimental" : "Sin clasificación";
   if (realOutput && model?.kind === "fixture_fcn") heading = "Resultado con pesos fabricados";
   if (realOutput && result.detail_code === "conserved_comparison_result") heading = "Resultado conservado de la comprobación";
@@ -192,6 +215,9 @@ export function technicalMetadata(inference, analyticalState) {
     ["model_id", "Análisis", safeToken(model?.id)], ["model_version", "Versión", safeToken(model?.version)],
     ["model_permission", "Permiso del análisis", modelPresentation(model).permissionLabel],
     ["model_hash", "SHA-256 del modelo", /^[a-f0-9]{64}$/.test(model?.hash || "") ? model.hash : null],
+    ["decision_policy_id", "Política de decisión", safeToken(entry?.decision_policy_id ?? model?.decision_policy_id)],
+    ["decision_policy_sha256", "SHA-256 de política de decisión", /^[a-f0-9]{64}$/.test((entry?.decision_policy_sha256 ?? model?.decision_policy_sha256) || "") ? (entry?.decision_policy_sha256 ?? model?.decision_policy_sha256) : null],
+    ["service_revision_fingerprint", "Huella de revisión del servicio", fingerprint(entry?.service_revision ?? model?.service_revision)],
     ["source_fingerprint", "Huella de fuente", fingerprint(window?.source_ref ?? analyticalState?.source_ref)],
     ["epoch_fingerprint", "Huella de época", fingerprint(window?.signal_epoch_id ?? analyticalState?.signal_epoch_id)],
     ["clock_fingerprint", "Huella de reloj", fingerprint(window?.clock_id ?? analyticalState?.clock_id)],
