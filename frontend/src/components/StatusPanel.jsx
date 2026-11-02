@@ -16,10 +16,16 @@ export function StatusPanel({ connection, children, referenceProfile = false, da
   const unverifiedTime = lastSample?.time_source === "unverified";
   const usable = !referenceProfile && !stale && !disconnected && !unverifiedTime && quality;
   const activeProfile = Boolean(sourceKey && profile?.sourceKey === sourceKey && profile?.value === "adult-rest");
+  const availabilityMessage = {
+    no_recent_event: "No hay eventos recientes para estimar la FC en este punto.",
+    out_of_scope: "El último intervalo queda fuera del rango del estimador.",
+    no_events: "No se han detectado eventos suficientes en este tramo.",
+    collecting_intervals: "Faltan eventos consecutivos para calcular la FC."
+  }[pulseEstimate?.availability?.state];
   const reason = referenceProfile ? "FC no disponible para este perfil" : integrationError ? pulseEstimate.quality.reason : disconnected ? "Señal interrumpida"
     : stale ? "Lectura no reciente" : unverifiedTime ? "Tiempo no verificable" : quality
-      ? pulseEstimate?.availability?.reason || "Faltan tres intervalos consecutivos"
-      : pulseEstimate?.quality?.reason || "Faltan tres intervalos consecutivos";
+      ? availabilityMessage || pulseEstimate?.availability?.reason || "Faltan eventos consecutivos para calcular la FC."
+      : pulseEstimate?.quality?.reason || "Faltan eventos consecutivos para calcular la FC.";
   const reading = heartRatePresentation(pulseEstimate?.pulseBpm, { usable, profile: activeProfile, reason });
   const incident = !replay && (connection.error || connection.lastMqttError);
   const rr = usable && Number.isFinite(pulseEstimate?.latestIntervalMs) ? Math.round(pulseEstimate.latestIntervalMs) : null;
@@ -43,11 +49,11 @@ export function StatusPanel({ connection, children, referenceProfile = false, da
       {!referenceProfile && <details className="fc-support">
         <summary>Cómo se calcula la FC</summary>
         <p>Intervalos entre máximos detectados; no son R-R anatómicos verificados. La estimación eléctrica no confirma pulso mecánico.</p>
-        <p>Último intervalo: <strong>{rr ?? '—'} ms</strong>. FC instantánea correspondiente: <strong>{instantaneous} lpm</strong>.</p>
+        <p>Último intervalo: <strong>{rr ?? '—'} ms</strong>. FC de ese intervalo: <strong>{instantaneous} lpm</strong>.</p>
         {usable && support ? <>
-          <p>FC agregada = 60 000 / media de estos tres intervalos. Media: {Math.round(support.mean_rr_ms)} ms.
-            {' '}Soporte: {eventTimeLabel(support.start_time_ms)}–{eventTimeLabel(support.end_time_ms)} · revisión {support.revision}.</p>
-          <ol className="fc-support-intervals" aria-label="Intervalos usados por la FC agregada">
+          <p>La FC mostrada se calcula con la media de estos tres intervalos: {Math.round(support.mean_rr_ms)} ms.
+            {' '}Tramo utilizado: {eventTimeLabel(support.start_time_ms)}–{eventTimeLabel(support.end_time_ms)} · revisión {support.revision}.</p>
+          <ol className="fc-support-intervals" aria-label="Intervalos usados para calcular la FC">
             {support.intervals.map(interval => <li key={interval.interval_id} data-interval-id={interval.interval_id}
               data-start-event-id={interval.start_event_id} data-end-event-id={interval.end_event_id}>
               <strong>{Math.round(interval.interval_ms)} ms</strong> · {eventTimeLabel(interval.start_time_ms)} → {eventTimeLabel(interval.end_time_ms)}
@@ -56,10 +62,10 @@ export function StatusPanel({ connection, children, referenceProfile = false, da
               </details>
             </li>)}
           </ol>
-        </> : <p>{!usable ? 'Sin estimación actual utilizable.' : Number.isFinite(pulseEstimate?.pulseBpm)
-          ? 'El soporte enlazado no se puede verificar. Consulta Información técnica.'
-          : 'Aún no hay tres intervalos consecutivos aceptados para la FC agregada.'}</p>}
-        <p>{replay ? 'Histórico de la captura: pausa y EOF conservan estos tiempos originales.'
+        </> : <p>{!usable ? 'La FC no está disponible en este tramo.' : Number.isFinite(pulseEstimate?.pulseBpm)
+          ? 'No se pueden comprobar los intervalos usados. Consulta Información técnica.'
+          : availabilityMessage || 'Para calcular la FC hacen falta cuatro eventos consecutivos que formen tres intervalos válidos.'}</p>}
+        <p>{replay ? 'Los tiempos corresponden a la grabación y se conservan al pausar o terminar la reproducción.'
           : 'En Directo estos indicadores siguen actualizándose al congelar el trazado.'}</p>
       </details>}
     </section>

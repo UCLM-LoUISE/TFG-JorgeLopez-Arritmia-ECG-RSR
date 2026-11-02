@@ -323,6 +323,7 @@ dd {
 }
 
 .light-theme .control-button.primary:hover:not(:disabled) {
+  color: var(--color-on-accent);
   background: var(--color-signal-hover);
 }
 
