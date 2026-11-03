@@ -300,7 +300,7 @@ const { InferenceTechnicalDetails } = await component("../components/InferenceTe
 
 test("v3 separates operating instructions from preserved evaluation limits without starting analysis", () => {
   const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true,
-    loaded: true, available: true, decision_policy_id: 'fixture-policy-only',
+    loaded: true, available: true, preparation_state: 'READY', decision_policy_id: 'fixture-policy-only',
     decision_policy_sha256: 'c'.repeat(64), service_revision: 'fixture-service-only' };
   const ctx = context({ referenceProfile: false });
   const calls = [];
@@ -324,6 +324,85 @@ test("v3 separates operating instructions from preserved evaluation limits witho
   assert.doesNotMatch(operating, /fixture-policy-only|20 falsos positivos/);
   assert.deepEqual(calls, []);
   assert.equal(JSON.stringify(ctx), before);
+});
+
+test('E1 the production panel separates ready model, unavailable source and stopped session in Directo/Replay', () => {
+  for (const mode of ['live', 'replay']) {
+    const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true, loaded: true,
+      available: true, preparation_state: 'READY' };
+    const ctx = context({ mode, referenceProfile: false, sampleCount: 0,
+      analyticalState: null, replayState: { loadedCount: 0, status: 'idle' } });
+    ctx.inference = { ...ctx.inference, modelId: model.id,
+      serviceState: { status: 'ready', capabilities: { models: [model] } },
+      state: { results: [], v3Session: { status: 'STOPPED' } } };
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    assert.match(html, /V3 preparada/);
+    assert.match(html, /Detenido · puedes iniciar otra sesión/);
+    assert.match(html, mode === 'live' ? /Esperando señal del dispositivo/ : /Selecciona una captura o un registro permitido/);
+    assert.match(html, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
+    assert.doesNotMatch(html, /Perfil ADC no compatible/);
+  }
+});
+
+test('E1 preparing/error controls never enable analysis and keep a concise retry cause visible', () => {
+  for (const state of ['PREPARING', 'ERROR']) {
+    const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true, loaded: false,
+      available: false, preparation_state: state, preparation_error: state === 'ERROR' ? 'own_v3_worker_timeout' : null };
+    const ctx = context({ referenceProfile: true });
+    ctx.inference = { ...ctx.inference, modelId: model.id,
+      serviceState: { status: 'ready', capabilities: { models: [model] } }, state: { results: [], v3Session: { status: 'IDLE' } } };
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    assert.match(html, state === 'PREPARING' ? /Preparando V3…/ : /No se pudo preparar V3/);
+    assert.match(html, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
+    if (state === 'ERROR') assert.match(html, /La preparación tardó demasiado/);
+    assert.doesNotMatch(html, />own_v3_worker_timeout</);
+  }
+});
+
+test('E1 a lost resident describes interruption while preserving the explicit STOP control and session', () => {
+  const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true, loaded: false,
+    available: false, preparation_state: 'ERROR', preparation_error: 'own_v3_worker_closed' };
+  const ctx = context({ referenceProfile: true });
+  ctx.inference = { ...ctx.inference, modelId: model.id,
+    serviceState: { status: 'ready', capabilities: { models: [model] } },
+    state: { results: [], v3Session: { status: 'ACTIVE', session: { session_id: 'retained-session' } } } };
+  const before = JSON.stringify(ctx.inference.state);
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.match(html, /Análisis interrumpido · comprueba el modelo y detén la sesión/);
+  assert.doesNotMatch(html, /Sesión activa · esperando/);
+  assert.match(html, /<button class="tool-button session-stop">Detener sesión/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
+  assert.equal(JSON.stringify(ctx.inference.state), before);
+});
+
+test('E1 recovered READY keeps the stopped-session message and requires explicit start; an unconfirmed STOP still blocks it', () => {
+  const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true, loaded: true,
+    available: true, preparation_state: 'READY' };
+  const interruption = 'Análisis interrumpido. Prepara el modelo e inicia una nueva sesión.';
+  const stopWarning = 'La parada local está aplicada; el servidor no confirmó el cierre.';
+  for (const unconfirmed of [false, true]) {
+    const calls = [], ctx = context({ referenceProfile: true });
+    ctx.inference = { ...ctx.inference, modelId: model.id,
+      serviceState: { status: 'ready', capabilities: { models: [model] } },
+      stopWarning: unconfirmed ? stopWarning : null,
+      state: { results: [], v3Session: { status: 'STOPPED', session: null, error: interruption } },
+      stopOwnSession: () => calls.push('stop') };
+    ctx.onStartOwnSession = () => calls.push('start');
+    const before = JSON.stringify(ctx.inference);
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    assert.match(html, /V3 preparada/);
+    assert.match(html, /Detenido · puedes iniciar otra sesión/);
+    assert.ok(html.includes(interruption), 'the earlier interruption remains visible after model recovery');
+    assert.doesNotMatch(html, /Sesión activa · esperando/);
+    if (unconfirmed) {
+      assert.ok(html.includes(stopWarning));
+      assert.match(html, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
+    } else {
+      assert.match(html, /<button class="tool-button">Iniciar sesión/);
+    }
+    assert.deepEqual(calls, [], 'rendering READY does not start or stop any session');
+    assert.equal(JSON.stringify(ctx.inference), before);
+  }
 });
 
 test("#142 conserved real comparison is explicitly named without claiming a new analysis", () => {

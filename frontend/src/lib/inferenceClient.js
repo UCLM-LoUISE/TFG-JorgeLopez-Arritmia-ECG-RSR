@@ -181,6 +181,36 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     inFlight: active ? 1 : 0, dropped, discardedHistory, limits: INFERENCE_LIMITS,
     v3Session: { ...v3Session }, previousResults: [...previousResults] });
   const publish = () => { if (!disposed) onChange(snapshot()); };
+  function captureV3Observation() {
+    return { generation, modelIdentity: canonicalJson(MODEL_IDENTITY_FIELDS.map(key => model?.[key] ?? null)),
+      status: v3Session.status, sessionId: v3Session.session?.session_id ?? null };
+  }
+  function isV3ObservationCurrent(observation) {
+    const current = captureV3Observation();
+    return !disposed && observation && Object.keys(current).every(key => current[key] === observation[key]);
+  }
+  function reconcileV3Session(nextModel, observation) {
+    if (!isV3ObservationCurrent(observation) || model?.id !== OWN_V3_ID || nextModel?.id !== OWN_V3_ID ||
+        MODEL_IDENTITY_FIELDS.some(key => model[key] !== nextModel[key]) ||
+        !['ARMED', 'STARTING', 'ACTIVE'].includes(v3Session.status)) return false;
+    const residentLost = nextModel.loaded === false || nextModel.preparation_state === 'ERROR';
+    // Before the start ACK the remote session may still describe an older run.
+    // BUSY/available=false alone does not mean a healthy resident was lost.
+    const sessionEnded = v3Session.status === 'ACTIVE' && Object.hasOwn(nextModel, 'session') &&
+      (nextModel.session?.session_id !== v3Session.session?.session_id ||
+        ['STOPPED', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'ERROR'].includes(nextModel.session?.status));
+    if (!residentLost && !sessionEnded) return false;
+    // Invalidate before cancelling: late starts retain their compensating STOP,
+    // while late window replies cannot append results or drain the old queue.
+    generation += 1;
+    active?.controller.abort(); active?.cancel?.(); active = null; queue = [];
+    v3Plan = null; finishing = false; seen.clear(); deliveredFrontiers.clear();
+    v3Session = { ...v3Session, status: 'STOPPED', session: null,
+      error: residentLost ? 'Análisis interrumpido. Prepara el modelo e inicia una nueva sesión.'
+        : 'La sesión ya no está activa en el servidor. Inicia una nueva sesión para continuar.' };
+    // Keep accepted results/counters. Do not STOP a session owned by another tab.
+    publish(); return true;
+  }
   function retain(item) {
     results.push(item);
     if (results.length > historyLimit) { results.shift(); discardedHistory += 1; }
@@ -418,6 +448,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   }
   return {
     getState: snapshot, submitWindow, reset, armV3Session, stopV3Session,
+    captureV3Observation, isV3ObservationCurrent, reconcileV3Session,
     finishV3Session() { if (model?.id !== OWN_V3_ID || !['ARMED','STARTING','ACTIVE'].includes(v3Session.status)) return;
       finishing = true; if (!active && queue.length === 0) stopV3Session('source_finished', { preserveCurrent: true }); },
     setCampaign(state) {

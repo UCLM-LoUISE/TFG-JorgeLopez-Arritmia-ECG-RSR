@@ -99,7 +99,7 @@ function artifact(root){
 function fakeWorker(root){const child=new EventEmitter();child.stdout=new EventEmitter();child.stdin=new EventEmitter();child.stderr={resume(){}};child.writes=[];child.callbacks=[];child.killed=false;
   child.stdin.write=(data,callback)=>{const input=JSON.parse(data);child.writes.push(input);child.callbacks.push(callback);if(input.op==='start_session')fs.mkdirSync(path.join(root,v3.SESSION_DIRECTORY,input.session_id),{recursive:true});};
   child.kill=()=>{child.killed=true;};child.answer=result=>child.stdout.emit('data',JSON.stringify({ok:true,result})+'\n');return child;}
-async function load(executor,workers){const loading=executor.load();workers.at(-1).answer({loaded:true,forwards:0,members_loaded:3});await loading;}
+async function load(executor,workers){const loading=executor.load();workers.at(-1).answer({model_id:v3.ID,loaded:true,forwards:0,members_loaded:3});await loading;}
 async function start(executor,worker,s){const promise=executor.startSession(s),input=worker.writes.at(-1);worker.answer({session_id:input.session_id,status:'ACTIVE',scope:input.scope,member_forwards:0,operations:0});return promise;}
 test('v3 artifact rejects scientific promotion, reordered/missing member, rounded cutoff, altered bytes',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-artificial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const original=artifact(root);
@@ -123,7 +123,7 @@ test('v3 rejects false load ACK and STOP created during load, with no inference'
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-artificial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));artifact(root);
   const workers=[],executor=v3.createOwnModelV3Executor({repoRoot:root,spawnWorker:()=>{const child=fakeWorker(root);workers.push(child);return child;}});t.after(()=>executor.close());
   const bad=assert.rejects(executor.load(),/own_v3_load_response/);workers[0].answer({loaded:true,forwards:0,members_loaded:2});await bad;
-  const revoked=assert.rejects(executor.load(),/own_v3_stopped/);write(root,`${v3.SESSION_DIRECTORY}/STOP`,'ARTIFICIAL STOP');workers[1].answer({loaded:true,forwards:0,members_loaded:3});await revoked;
+  const revoked=assert.rejects(executor.load(),/own_v3_stopped/);write(root,`${v3.SESSION_DIRECTORY}/STOP`,'ARTIFICIAL STOP');workers[1].answer({model_id:v3.ID,loaded:true,forwards:0,members_loaded:3});await revoked;
   assert.equal(workers[1].killed,true);assert.equal(workers.reduce((n,w)=>n+w.writes.filter(r=>r.op==='predict').length,0),0);
 });
 
@@ -149,4 +149,154 @@ test('cancel during session creation stops its eventual durable session and neve
   workers[0].answer({session_id:message.session_id,status:'STOPPED',scope:message.scope,member_forwards:0,operations:0});await cancelled;
   assert.equal(executor.capabilities().session.status,'STOPPED');assert.equal(fs.existsSync(path.join(root,v3.SESSION_DIRECTORY,message.session_id,'STOP')),true);
   assert.equal(workers[0].writes.filter(r=>r.op==='predict').length,0);
+});
+
+// E1 preparation lifecycle: fake workers and artificial files, never real weights.
+function preparationFixture(t,options={}){
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'own-v3-preparation-artificial-'));
+  const manifest=artifact(root),workers=[];
+  const executor=v3.createOwnModelV3Executor({repoRoot:root,...options,spawnWorker:()=>{const child=fakeWorker(root);workers.push(child);return child;}});
+  t.after(()=>{executor.close();fs.rmSync(root,{recursive:true,force:true});});
+  return{root,manifest,workers,executor};
+}
+const readyAck=()=>({model_id:v3.ID,loaded:true,forwards:0,members_loaded:3});
+test('E1 shared cold load exposes PREPARING, isolates a cancelled caller and reuses the verified resident',async t=>{
+  const{executor,workers}=preparationFixture(t),abort=new AbortController();
+  assert.equal(executor.capabilities().preparation_state,'NOT_PREPARED');assert.equal(workers.length,0);
+  const first=assert.rejects(executor.load({signal:abort.signal}),/own_v3_cancelled/),second=executor.load();
+  assert.equal(executor.capabilities().preparation_state,'PREPARING');assert.equal(executor.capabilities().loaded,false);
+  assert.equal(workers.length,1);assert.equal(workers[0].writes.length,1);
+  abort.abort();await first;assert.equal(workers[0].killed,false);
+  workers[0].answer(readyAck());assert.equal((await second).preparation_state,'READY');
+  assert.equal((await executor.load()).preparation_state,'READY');assert.equal(executor.capabilities().session,null);
+  assert.deepEqual(workers[0].writes.map(row=>row.op),['load']);assert.equal(workers.length,1);
+});
+test('E1 preparation with no remaining waiters completes without another load, classification or session',async t=>{
+  const{executor,workers}=preparationFixture(t),abort=new AbortController();
+  const abandoned=assert.rejects(executor.load({signal:abort.signal}),/own_v3_cancelled/);abort.abort();await abandoned;
+  assert.equal(executor.capabilities().preparation_state,'PREPARING');assert.equal(workers[0].killed,false);
+  workers[0].answer(readyAck());await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(executor.capabilities().preparation_state,'READY');await executor.load();
+  assert.deepEqual(workers[0].writes.map(row=>row.op),['load']);assert.equal(executor.capabilities().session,null);
+});
+test('E1 cancellation before preparation starts neither loads a worker nor changes availability',async t=>{
+  const{executor,workers}=preparationFixture(t),abort=new AbortController();abort.abort();
+  await assert.rejects(executor.load({signal:abort.signal}),/own_v3_cancelled/);
+  assert.equal(workers.length,0);assert.equal(executor.capabilities().preparation_state,'NOT_PREPARED');
+});
+test('E1 false model identity, partial members and load forwards reject READY and permit an explicit retry',async t=>{
+  const{executor,workers}=preparationFixture(t);
+  for(const ack of [{...readyAck(),model_id:'different-model'}, {...readyAck(),model_id:undefined}, {...readyAck(),members_loaded:2}, {...readyAck(),forwards:1}]){
+    const rejected=assert.rejects(executor.load(),/own_v3_load_response/);workers.at(-1).answer(ack);await rejected;
+    const state=executor.capabilities();assert.equal(state.loaded,false);assert.equal(state.preparation_state,'ERROR');
+    assert.equal(state.preparation_error,'own_v3_load_response');assert.equal(workers.at(-1).killed,true);
+  }
+  const retry=executor.load();workers.at(-1).answer(readyAck());assert.equal((await retry).preparation_state,'READY');
+  assert.equal(executor.capabilities().preparation_error,null);assert.equal(workers.flatMap(w=>w.writes).some(w=>w.op!=='load'),false);
+});
+test('E1 worker timeout rejects all load waiters, accepts retry and ignores dead generation callbacks',async t=>{
+  const{executor,workers}=preparationFixture(t,{rpcTimeoutMs:25});
+  const first=assert.rejects(executor.load(),/own_v3_worker_timeout/),second=assert.rejects(executor.load(),/own_v3_worker_timeout/);
+  await Promise.all([first,second]);assert.equal(workers.length,1);assert.equal(workers[0].killed,true);
+  assert.equal(executor.capabilities().preparation_state,'ERROR');assert.equal(executor.capabilities().preparation_error,'own_v3_worker_timeout');
+  const retry=executor.load(),current=workers[1];
+  workers[0].answer(readyAck());workers[0].emit('exit',0);workers[0].emit('error',new Error('old-worker'));workers[0].callbacks[0](new Error('old-write'));
+  assert.equal(current.killed,false);assert.equal(executor.capabilities().preparation_state,'PREPARING');
+  current.answer(readyAck());assert.equal((await retry).preparation_state,'READY');
+});
+test('E1 immediate close/retry prevents the old rejected preparation from closing its replacement',async t=>{
+  const{executor,workers}=preparationFixture(t);
+  const first=assert.rejects(executor.load(),/own_v3_worker_closed/);executor.close();
+  const retry=executor.load();workers[0].answer(readyAck());await first;
+  assert.equal(workers[1].killed,false);assert.equal(executor.capabilities().preparation_state,'PREPARING');
+  workers[1].answer(readyAck());await retry;assert.equal(executor.capabilities().preparation_state,'READY');
+});
+test('E1 worker exit invalidates readiness and remains recoverable without a classification',async t=>{
+  const{executor,workers}=preparationFixture(t);await load(executor,workers);workers[0].emit('exit',1);
+  assert.equal(executor.capabilities().loaded,false);assert.equal(executor.capabilities().preparation_state,'ERROR');
+  const retry=executor.load();workers[1].answer(readyAck());await retry;
+  assert.equal(executor.capabilities().preparation_state,'READY');assert.equal(workers.flatMap(w=>w.writes).some(w=>w.op!=='load'),false);
+});
+test('E1 recovery between windows prepares the resident without reviving its stopped session or removing durable STOP',async t=>{
+  const{executor,workers,root}=preparationFixture(t);await load(executor,workers);
+  const w=await windowFixture(),active=await start(executor,workers[0],scope(w));
+  // Only fabricated RPC output: establish a completed window, then lose the
+  // fake worker while the session is ACTIVE and no request is in flight.
+  const completed={...active,member_forwards:3,operations:1};
+  const prediction=executor.execute(w,{session_id:active.session_id});
+  workers[0].answer({...output(w),session:completed});await prediction;
+  assert.equal(executor.capabilities().state,'SESSION_ACTIVE');
+  workers[0].emit('exit',1);
+  const stopped={...completed,status:'STOPPED'},lost=executor.capabilities();
+  assert.equal(lost.loaded,false);assert.equal(lost.preparation_state,'ERROR');
+  assert.equal(lost.preparation_error,'own_v3_worker_closed');assert.deepEqual(lost.session,stopped);
+  const stopPath=path.join(root,v3.SESSION_DIRECTORY,active.session_id,'STOP');
+  const durableStop=fs.readFileSync(stopPath,'utf8'),stopInode=fs.statSync(stopPath).ino;
+  assert.equal(durableStop,'Stopped by local application\n');
+  const retry=executor.load();
+  assert.equal(executor.capabilities().preparation_state,'PREPARING');
+  assert.deepEqual(executor.capabilities().session,stopped);
+  workers[1].answer(readyAck());const recovered=await retry;
+  assert.equal(recovered.loaded,true);assert.equal(recovered.preparation_state,'READY');
+  assert.equal(recovered.state,'SESSION_REQUIRED');assert.deepEqual(recovered.session,stopped);
+  assert.deepEqual((await executor.load()).session,stopped);
+  assert.equal(fs.readFileSync(stopPath,'utf8'),durableStop);assert.equal(fs.statSync(stopPath).ino,stopInode);
+  assert.equal(workers.length,2);
+  assert.deepEqual(workers.map(worker=>worker.writes.map(message=>message.op)),[['load','start_session','predict'],['load']]);
+});
+test('E1 hot preparation during prediction preserves the active session and its existing counters',async t=>{
+  const{executor,workers}=preparationFixture(t);await load(executor,workers);
+  const w=await windowFixture(),active=await start(executor,workers[0],scope(w));
+  const prediction=executor.execute(w,{session_id:active.session_id});
+  assert.equal(executor.capabilities().state,'BUSY');assert.equal(executor.capabilities().preparation_state,'READY');
+  const reused=await Promise.all([executor.load(),executor.load()]);assert.equal(workers.length,1);
+  assert.equal(reused.every(c=>c.preparation_state==='READY'&&c.session.session_id===active.session_id&&c.session.status==='ACTIVE'),true);
+  workers[0].answer({...output(w),session:{...active,member_forwards:3,operations:1}});await prediction;
+  const after=await executor.load();assert.equal(after.session.member_forwards,3);assert.equal(after.session.operations,1);
+  assert.deepEqual(workers[0].writes.map(r=>r.op),['load','start_session','predict']);
+});
+test('E1 changed manifest cannot share an old preparation or become READY through its late ACK',async t=>{
+  const{executor,workers,root,manifest}=preparationFixture(t);
+  const first=assert.rejects(executor.load(),/own_v3_authority_changed/);
+  write(root,v3.DEFAULT_MANIFEST,JSON.stringify({...manifest,artificial_revision:2}));
+  assert.equal(executor.capabilities().preparation_state,'ERROR');assert.equal(executor.capabilities().loaded,false);
+  await assert.rejects(executor.load(),/own_v3_preparation_identity_conflict/);assert.equal(workers.length,1);
+  workers[0].answer(readyAck());await first;assert.equal(workers[0].killed,true);
+  const retry=executor.load();workers[1].answer(readyAck());await retry;
+  assert.equal(executor.capabilities().preparation_state,'READY');assert.equal(workers[1].writes[0].manifest_sha256,executor.capabilities().manifest_sha256);
+});
+test('E1 changed package during a session reports a conflict without silently replacing or stopping it',async t=>{
+  const{executor,workers,root,manifest}=preparationFixture(t);await load(executor,workers);
+  const w=await windowFixture(),active=await start(executor,workers[0],scope(w));
+  write(root,v3.DEFAULT_MANIFEST,JSON.stringify({...manifest,artificial_revision:2}));
+  const state=executor.capabilities();assert.equal(state.loaded,false);assert.equal(state.preparation_state,'ERROR');
+  await assert.rejects(executor.load(),/own_v3_preparation_identity_conflict/);assert.equal(workers.length,1);
+  assert.equal(workers[0].killed,false);assert.equal(executor.capabilities().session.status,'ACTIVE');
+  assert.equal(fs.existsSync(path.join(root,v3.SESSION_DIRECTORY,active.session_id,'STOP')),false);
+  const stopped=executor.stopSession(active.session_id);workers[0].answer({...active,status:'STOPPED'});await stopped;
+  const retry=executor.load();workers[1].answer(readyAck());await retry;assert.equal(executor.capabilities().preparation_state,'READY');
+  assert.equal(executor.capabilities().session.session_id,active.session_id);assert.equal(executor.capabilities().session.status,'STOPPED');
+});
+test('E1 missing weights fail before spawning and an explicit retry after restoration can prepare',async t=>{
+  const{executor,workers,root,manifest}=preparationFixture(t),file=path.join(root,manifest.members[0].checkpoint_path),bytes=fs.readFileSync(file);
+  fs.unlinkSync(file);assert.equal(executor.capabilities().preparation_state,'ERROR');
+  await assert.rejects(executor.load());assert.equal(workers.length,0);assert.equal(executor.capabilities().loaded,false);
+  fs.writeFileSync(file,bytes);const retry=executor.load();workers[0].answer(readyAck());await retry;
+  assert.equal(executor.capabilities().preparation_state,'READY');assert.deepEqual(workers[0].writes.map(r=>r.op),['load']);
+});
+test('E1 service capabilities declares the operational initial model without automatically loading it',()=>{
+  let loads=0;const own={...fakeExecutor(),load:async()=>{loads++;}};
+  const service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});
+  try{assert.equal(service.capabilities().default_model_id,v3.ID);assert.equal(loads,0);}finally{service.close();}
+});
+test('E1 missing Python environment and worker rejection keep ERROR without poisoning a subsequent retry',async t=>{
+  const{executor,workers}=preparationFixture(t);
+  const missing=assert.rejects(executor.load(),/own_v3_environment_unavailable/);
+  workers[0].emit('error',Object.assign(new Error('missing artificial Python'),{code:'ENOENT'}));await missing;
+  assert.equal(executor.capabilities().preparation_error,'own_v3_environment_unavailable');
+  const failed=assert.rejects(executor.load(),/own_v3_checkpoint_changed/);
+  workers[1].stdout.emit('data',JSON.stringify({ok:false,error:'own_v3_checkpoint_changed'})+'\n');await failed;
+  assert.equal(executor.capabilities().preparation_error,'own_v3_checkpoint_changed');assert.equal(workers[1].killed,true);
+  const retry=executor.load();workers[2].answer(readyAck());await retry;
+  assert.equal(executor.capabilities().preparation_state,'READY');assert.deepEqual(workers.flatMap(w=>w.writes).map(w=>w.op),['load','load','load']);
 });

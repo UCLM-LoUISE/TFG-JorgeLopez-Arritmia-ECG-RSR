@@ -14,6 +14,15 @@ convierte la demostración en una validación para emergencias.
 documentación: `docs/plan-tutoria-2026-11-03`. Esta intervención únicamente
 documenta y audita: no cambia la aplicación, modelos, sesiones ni servicios.
 
+**Actualización posterior, E1 (03/11):** la planificación se conservó en el
+commit local `105c39b` de `develop`. La rama
+`feat/precarga-v3-directo-replay` implementa la preparación automática, con
+pruebas de software y carga real sin inferencia verificadas. Véase el
+[cierre técnico de E1](../architecture/precarga_v3_directo_replay.md).
+E1 queda preparada en un commit local; la integración en `develop` requiere
+autorización posterior. E2–E7 siguen pendientes.
+Los hallazgos de partida y el encargo original siguientes son históricos.
+
 ## 1. Estado comprobado y nueve peticiones
 
 | Petición de la tutoría | Situación comprobada | Entrega |
@@ -392,6 +401,7 @@ entrenamientos, nuevas inferencias, adquisiciones humanas o servicios.
 
 La documentación histórica fechada y los artefactos científicos no se
 reescriben. Este plan y sus enlaces se guardan en Git; los pesos y capturas
-conservan sus ubicaciones locales. E1–E7 están **pendientes de implementación o
-evaluación**; los hallazgos de auditoría y los intervalos anotados de E2 sí se
-han verificado.
+conservan sus ubicaciones locales. En el corte documental original, E1–E7
+estaban pendientes de implementación o evaluación. El estado posterior de E1
+se recoge al comienzo del documento; E2–E7 continúan pendientes. Los hallazgos
+de auditoría y los intervalos anotados de E2 sí se han verificado.
