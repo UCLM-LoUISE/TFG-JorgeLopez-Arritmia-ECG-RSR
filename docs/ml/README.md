@@ -1,6 +1,8 @@
 # Guía de reproducibilidad de Machine Learning
 
-**Lectura actualizada al 29/10/2026.** Para los resultados y decisiones vigentes, comenzar por [estado de IA y consulta para la tutoría](estado_ia_ritmos_2026-10-29.md) y por [estado de la plataforma ECG](../architecture/estado_plataforma_ecg_2026-10-29.md). El [índice de actualización documental](actualizacion_documental_2026-10-29.md) identifica los informes históricos que se conservan íntegros por sus hashes. Esta actualización no ejecuta experimentos ni modifica el protocolo, los artefactos o las autorizaciones.
+**Continuidad al 03/11/2026.** Comenzar por la [guía operativa de la CNN 1D multiescala · ensemble v3](GUIA_USO_MODELO_PROPIO_V3.md), la [auditoría de resultados y límites del detector](auditoria_detector_v3_2026-11-02.md) y el [plan por entregas tras la tutoría](../sprint/plan_post_tutoria_2026-11-03.md). El plan distingue precarga, demostración anotada, interfaz y nuevos experimentos de combinación/latencia/explicabilidad; no declara esas mejoras ejecutadas ni nuevos resultados científicos.
+
+**Corte histórico del 29/10/2026:** [estado de IA y consulta para la tutoría](estado_ia_ritmos_2026-10-29.md) y [estado de la plataforma ECG](../architecture/estado_plataforma_ecg_2026-10-29.md). El [índice de actualización documental](actualizacion_documental_2026-10-29.md) identifica los informes históricos que se conservan íntegros por sus hashes. Esta actualización de lectura no ejecuta experimentos ni modifica el protocolo, los artefactos o las autorizaciones.
 
 **Consolidación posterior para #145:** [cierre técnico de Sprint 10](../sprint/cierreSprint10.md) e [inventario de evidencia para C7](../sprint/inventarioSprint10_C7.md). Registran la integración de PR #155 en `develop` local y el alcance parcial del cierre, con aceptación final del autor pendiente.
 

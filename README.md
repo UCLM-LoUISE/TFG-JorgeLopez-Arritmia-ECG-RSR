@@ -17,9 +17,13 @@ El proyecto se encuentra en desarrollo activo y combina investigación, ingenier
 
 Todo el sistema se mantiene como prototipo experimental y no tiene finalidad diagnóstica.
 
-**Estado documentado al 29/10/2026:** el [cierre técnico de Sprint 10](docs/sprint/cierreSprint10.md), su [inventario para C7](docs/sprint/inventarioSprint10_C7.md) y el [estado de IA](docs/ml/estado_ia_ritmos_2026-10-29.md) reúnen resultados, integración y deudas. El cierre se prepara con alcance parcial para aceptación del autor. Las [decisiones de tutoría del 06/10](docs/architecture/decisiones_post_tutoria_2026-10-06.md) se conservan como autoridad histórica; no se atribuyen acuerdos posteriores al tutor.
+**Continuidad al 03/11/2026:** el [plan tras la tutoría](docs/sprint/plan_post_tutoria_2026-11-03.md) organiza las nuevas peticiones en siete entregas: precarga, demostración con ambos ritmos, FC/leyenda, latencia, ensemble ponderado, explicación y tres vistas. Incluye los intervalos anotados de los registros 202 y 201, sus límites para la demostración y los criterios de cierre. Son trabajos propuestos, no funcionalidades ya implementadas.
 
-| Área | Estado actual | Dirección confirmada y pendiente |
+La versión integrada dispone de [CNN 1D multiescala · ensemble v3](docs/ml/GUIA_USO_MODELO_PROPIO_V3.md) y de [resaltado de ventanas candidatas AFIB](docs/architecture/segmentos_arritmia_ecg.md), adaptado a vistas de 5/8/10/20 s. La [auditoría del detector](docs/ml/auditoria_detector_v3_2026-11-02.md) conserva métricas, errores y límites: la validación reutilizada y la integración técnica no acreditan eficacia clínica en el dispositivo.
+
+**Corte histórico al 29/10/2026:** el [cierre técnico de Sprint 10](docs/sprint/cierreSprint10.md), su [inventario para C7](docs/sprint/inventarioSprint10_C7.md) y el [estado de IA](docs/ml/estado_ia_ritmos_2026-10-29.md) reúnen resultados, integración y deudas de esa fecha. El cierre se preparó con alcance parcial para aceptación del autor. Las [decisiones de tutoría del 06/10](docs/architecture/decisiones_post_tutoria_2026-10-06.md) se conservan como autoridad histórica. La tabla siguiente corresponde a ese corte; la continuidad posterior está enlazada arriba.
+
+| Área | Estado documentado al 29/10 | Dirección confirmada y pendiente en ese corte |
 |---|---|---|
 | Ritmos e IA | Ventanas de desarrollo N/AFIB y comparación de modelos ejecutadas; seeds y controles FCN completos | Generalización limitada; D02 pendiente, #139 FREEZE_BLOCKED y #122 NOT_PERFORMED/BLOCKED; test reservado |
 | Fuentes principales de Replay | Capturas/CSV y biblioteca MIT-BIH; consumidor y servicio integrados | C142 verificó 4/4 parejas offline/web con 8/8 operaciones, conservando AFIB→N; nueva inferencia entrenada requiere GO |
