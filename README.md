@@ -17,7 +17,7 @@ El proyecto se encuentra en desarrollo activo y combina investigación, ingenier
 
 Todo el sistema se mantiene como prototipo experimental y no tiene finalidad diagnóstica.
 
-**Continuidad al 03/11/2026:** el [plan tras la tutoría](docs/sprint/plan_post_tutoria_2026-11-03.md) organiza las nuevas peticiones en siete entregas: precarga, demostración con ambos ritmos, FC/leyenda, latencia, ensemble ponderado, explicación y tres vistas. Incluye los intervalos anotados de los registros 202 y 201, sus límites para la demostración y los criterios de cierre. Son trabajos propuestos, no funcionalidades ya implementadas.
+**Continuidad al 03/11/2026:** el [plan tras la tutoría](docs/sprint/plan_post_tutoria_2026-11-03.md) organiza las nuevas peticiones en siete entregas: precarga, demostración con ambos ritmos, FC/leyenda, latencia, ensemble ponderado, explicación y tres vistas. [E1: preparación automática de V3](docs/architecture/precarga_v3_directo_replay.md) está implementada y comprobada localmente, con inicio explícito del análisis. Las demás entregas permanecen pendientes; los intervalos anotados de los registros 202 y 201 orientan la futura demostración.
 
 La versión integrada dispone de [CNN 1D multiescala · ensemble v3](docs/ml/GUIA_USO_MODELO_PROPIO_V3.md) y de [resaltado de ventanas candidatas AFIB](docs/architecture/segmentos_arritmia_ecg.md), adaptado a vistas de 5/8/10/20 s. La [auditoría del detector](docs/ml/auditoria_detector_v3_2026-11-02.md) conserva métricas, errores y límites: la validación reutilizada y la integración técnica no acreditan eficacia clínica en el dispositivo.
 

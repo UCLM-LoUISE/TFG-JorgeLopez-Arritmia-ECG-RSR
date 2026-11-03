@@ -163,7 +163,7 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     } finally { pending = null; }
   }
   function capabilities() {
-    return { contract_version: CONTRACT, service_version: OWN_V3_SERVICE, status: 'operational', isolated,
+    return { contract_version: CONTRACT, service_version: OWN_V3_SERVICE, status: 'operational', isolated, default_model_id: OWN_V3_ID,
       models: [FIXTURE_MODEL, { ...FCN_MODEL, ...executor.capabilities(), kind: 'real' }, ...comparison.models(), ...ownExecutors.map(item=>item.capabilities())], examples_available: true,
       replay_read_review: process.env.ECG_REPLAY_READ_REVIEW === 'true',
       reference_adapter: { environment_available: fs.existsSync(path.join(repoRoot, '.venv-ritmos/bin/python')),

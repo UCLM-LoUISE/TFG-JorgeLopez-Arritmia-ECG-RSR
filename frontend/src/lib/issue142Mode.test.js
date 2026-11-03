@@ -227,7 +227,10 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
   };
   set("fetch", (url, options = {}) => {
     if (url.endsWith("/api/inference/capabilities")) return Promise.resolve(json({ contract_version: "ecg_signal_inference/1.0.0",
-      service_version: "issue142/1.0.0", status: "operational", models: [fixtureModel, ...(comparisonActive ? [{ ...comparisonFixture.model, loaded: comparisonLoaded, available: comparisonLoaded }] : [])] }));
+      // These historical integration cases deliberately use the simulator;
+      // production defaults to V3, whose cold-start behavior has its own tests.
+      service_version: "issue142/1.0.0", status: "operational", default_model_id: fixtureModel.id,
+      models: [fixtureModel, ...(comparisonActive ? [{ ...comparisonFixture.model, loaded: comparisonLoaded, available: comparisonLoaded }] : [])] }));
     if (url.endsWith("/api/inference/equivalence/status")) return Promise.resolve(json(comparisonActive
       ? { ...comparisonFixture, sources: [], activated: true } : { activated: false, descriptor: null, campaign: { status: "NOT_PREPARED" }, sources: [] }));
     if (comparisonFixture && url.endsWith("/api/inference/equivalence/start")) {

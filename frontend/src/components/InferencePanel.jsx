@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { analysisPresentation, formatOriginalInterval, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
 import { OWN_V3_ID } from '../lib/ownV3Contract.js';
 import { arrhythmiaEntryKey } from '../lib/arrhythmiaOverlay.js';
+import { preparationPresentation, preparationSourcePresentation } from '../lib/inferencePreparation.js';
 const EMPTY_RESULTS = [];
 const secondsText = milliseconds => (milliseconds / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
@@ -117,13 +118,16 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
   const view = latest ? intervalPresentation(latest, { example, analyticalState, models }) : null;
   const ownModel = models.find(item => item.id === modelId && item.kind === 'own_experimental');
   const v3 = modelId === OWN_V3_ID, session = state.v3Session;
+  const preparation = preparationPresentation(inference);
+  const sourcePreparation = preparationSourcePresentation({ mode, replayState, analyticalState, referenceProfile, sampleCount });
   const sessionRunning = ['ARMED', 'STARTING', 'ACTIVE'].includes(session?.status);
-  const sessionLabel = operation?.busy && operation.action === 'load-own' ? 'Cargando los tres miembros…'
-    : !ownModel?.loaded ? 'Pendiente de carga' : state.inFlight > 0 ? 'Ejecutando ventana completa'
-      : ({ IDLE: 'Disponible · inicia una sesión', ARMED: 'Sesión preparada · esperando una ventana completa de 10 s',
+  const sessionLabel = sessionRunning && !preparation.ready && !preparation.busy
+    ? 'Análisis interrumpido · comprueba el modelo y detén la sesión'
+    : state.inFlight > 0 ? 'Ejecutando ventana completa'
+      : ({ IDLE: 'Sin iniciar · pulsa Iniciar sesión para analizar', ARMED: 'Sesión preparada · esperando una ventana completa de 10 s',
         STARTING: 'Iniciando sesión', ACTIVE: 'Sesión activa · esperando la siguiente ventana',
         STOPPED: 'Detenido · puedes iniciar otra sesión', FINISHED: 'Fuente finalizada · puedes iniciar otra sesión',
-        ERROR: 'Error · sesión detenida' })[session?.status] || 'Disponible · inicia una sesión';
+        ERROR: 'Error · sesión detenida' })[session?.status] || 'Sin iniciar · pulsa Iniciar sesión para analizar';
   const incompatible = !referenceProfile && !ownModel;
   return <section className="inference-panel" aria-labelledby="inference-title">
     <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Análisis: 10 s</span></div>
@@ -143,13 +147,18 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       </button>)}</div>
     </section>}
     {v3 && <p className="rhythm-support">Aprendizaje profundo · 3 redes convolucionales</p>}
-    <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>
+    {v3 ? <><p className="rhythm-state" role="status">{preparation.label}</p>
+      {preparation.detail && <p className="rhythm-support">{preparation.detail}</p>}
+      {preparation.retry && <button className="tool-button" onClick={inference.loadOwnModel}>Reintentar preparación</button>}
+      <p className="rhythm-support">{sourcePreparation.label}</p></>
+      : <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>}
     {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
     {v3 && <><p className="rhythm-support" role="status">{sessionLabel}</p>
       <p className="rhythm-support">{mode === 'replay' ? replayState?.fileName || 'Selecciona una grabación o un registro permitido' : 'Directo · sesiones delimitadas a 30 min'}</p>
+      {inference.stopWarning && <p className="replay-error" role="alert">{inference.stopWarning}</p>}
       {session?.error && <p className="replay-error" role="alert">{session.error}</p>}
-      <div className="rhythm-actions"><button className="tool-button" disabled={operation?.busy || !ownModel?.loaded || !ownModel?.available || sessionRunning ||
-        mode === 'replay' && (!replayState?.loadedCount || replayState?.loading)} onClick={onStartOwnSession}>Iniciar sesión</button>
+      <div className="rhythm-actions"><button className="tool-button" disabled={operation?.busy || !preparation.ready || !ownModel?.available ||
+        !sourcePreparation.canStart || !!inference.stopWarning || sessionRunning} onClick={onStartOwnSession}>Iniciar sesión</button>
         <button className="tool-button session-stop" disabled={!sessionRunning} onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button></div>
       {session?.status === 'ARMED' && mode === 'replay' && replayState?.status !== 'playing' && <p className="rhythm-support">Pulsa Reproducir para aportar las ventanas de esta sesión.</p>}</>}
     {ownBudgetPresentation(ownModel) && <p className="rhythm-support" role="status">{ownBudgetPresentation(ownModel)}</p>}
@@ -202,13 +211,15 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         {ownModel?.decision_policy_id && <p>Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}.
           {' '}Servicio: {ownModel.service_revision}.</p>}
       </details>}
-      {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false}
-        onClick={inference.loadOwnModel}>{ownModel.loaded?'Modelo cargado':'Cargar modelo'}</button>
+      {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || (v3 ? !preparation.retry : !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false)}
+        onClick={inference.loadOwnModel}>{v3 ? preparation.ready ? 'V3 preparada' : preparation.busy ? 'Preparando V3…' : 'Reintentar preparación'
+          : ownModel.loaded ? 'Modelo cargado' : 'Cargar modelo'}</button>
         <button type="button" className="tool-button" disabled={operation?.busy} onClick={refresh}>Actualizar estado</button>
+        {v3 && preparation.detail && <p className="replay-error" role="status">{preparation.detail}</p>}
         {!v3 && ownModel.decision_policy_id && <p className="inference-analysis-note">Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}. Servicio: {ownModel.service_revision}.</p>}
         <p className="inference-analysis-note">{ownModel.authorized ? v3
-          ? ownModel.loaded ? 'Modelo preparado. Pulsa «Iniciar sesión» en el panel de análisis para comenzar.'
-            : 'Carga el modelo y después pulsa «Iniciar sesión» en el panel de análisis.'
+          ? preparation.ready ? 'Modelo preparado. Pulsa «Iniciar sesión» en el panel de análisis para comenzar.'
+            : 'La preparación es automática al abrir la aplicación. Cuando termine, inicia la sesión desde el panel de análisis.'
           : 'Se analizarán los próximos intervalos completos de la fuente seleccionada. La puntuación no equivale a una probabilidad clínica.'
           : 'El modelo aún no está autorizado o sus archivos no se han podido verificar. El análisis permanece desactivado.'}</p>
         {operation?.error && <p role="alert" className="replay-error">{operation.error}</p>}</>}

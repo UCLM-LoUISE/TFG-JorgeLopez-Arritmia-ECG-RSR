@@ -1,6 +1,7 @@
 # Uso local de la CNN 1D multiescala · ensemble v3
 
-Actualizado el 01/11/2026. Integración académica local autorizada por el
+Actualizado el 03/11/2026 para E1: preparación automática con inicio de análisis
+explícito. Integración académica local autorizada por el
 prompt 05 y ajuste de presentación solicitado después por el autor.
 La opción es **CNN 1D multiescala · ensemble v3**. Es aprendizaje profundo:
 combina tres redes convolucionales residuales OwnRhythmNet C1 completas,
@@ -45,13 +46,16 @@ Este comando es exclusivo: rechaza un destino existente; no borres el paquete ni
 sus sesiones para volver a ejecutarlo. Los artefactos protegidos no se publican
 como parte del código del repositorio.
 
-## Seleccionar, cargar y ejecutar
+## Preparación automática e inicio del análisis
 
-1. Entra en **Replay** y abre **Configurar análisis**.
-2. Selecciona **CNN 1D multiescala · ensemble v3** y pulsa
-   **Cargar modelo**. Se verifican y cargan los tres miembros una sola vez
-   en CPU/FP32, evaluación, batch 1 y cuatro hilos. La carga no clasifica.
-3. Cierra la configuración. En **MIT-BIH**, pulsa **Elegir registro (48)** y abre
+1. Al abrir la aplicación, el modelo operativo inicial es
+   **CNN 1D multiescala · ensemble v3**. La web solicita su preparación y
+   muestra **Preparando V3…** hasta recibir confirmación del servicio.
+2. **V3 preparada** significa que el residente ha cargado los tres miembros
+   verificados en CPU/FP32, evaluación, batch 1 y cuatro hilos. La preparación
+   no clasifica, inicia una sesión ni reproduce una captura. Puedes visualizar
+   la señal mientras se prepara. Directo y Replay reutilizan el mismo residente.
+3. En **Replay → MIT-BIH**, pulsa **Elegir registro (48)** y abre
    un registro de desarrollo permitido con canal MLII. Test y excluidos se
    rechazan. Para una captura, usa **Capturas / CSV** y la biblioteca de capturas
    o un archivo existente con tiempos e índices originales.
@@ -63,6 +67,24 @@ como parte del código del repositorio.
    por N. Los scores son una combinación experimental, no probabilidades clínicas.
 6. Pulsa **Detener sesión** para parar la clasificación. Pausar Replay, cambiar
    fuente/modelo, hacer seek o cerrar la vista también invalida el contexto.
+
+En **Directo**, espera a que haya una fuente identificada y compatible antes de
+iniciar la sesión. La preparación no acredita la compatibilidad de un ADC o
+CSV arbitrario. Si faltan pesos o el entorno, aparece un motivo de error y una
+acción de reintento; el visor continúa disponible. No se selecciona el simulador
+para ocultar el fallo. Una elección manual posterior de otro modelo prevalece
+sobre respuestas tardías de la preparación de V3.
+
+La preparación compartida continúa si se cierra una pestaña mientras otra
+espera; tampoco se interrumpe una sesión activa por una consulta de preparación.
+Una carga confirmada no elimina avisos de parada remota pendiente. Para el
+contrato, pruebas y limitaciones de E1, véase
+[precarga de V3 en Directo y Replay](../architecture/precarga_v3_directo_replay.md).
+
+Si se interrumpe el trabajador o el servidor confirma el cierre de la sesión,
+los resultados anteriores se conservan. Recuperar **V3 preparada** no reanuda
+esa sesión: pulsa **Iniciar sesión** para crear una nueva. Un aviso de parada
+sin confirmar continúa bloqueando el inicio hasta resolver esa situación.
 
 ## Iniciar otra sesión
 
@@ -173,7 +195,11 @@ Las evidencias internas de esta fase están en
 `private/modelo-propio-v3-integracion-20261030/`; la carpeta de figuras para la
 memoria no se ha vuelto a llenar con CSV/JSON/PDF/PNG.
 
-## Estado de entrega
+## Estado histórico de integración, anterior a E1
+
+Esta tabla conserva las comprobaciones de integración del 01/11. No son nuevas
+inferencias ejecutadas para E1. La preparación del 03/11 tiene su propia
+[verificación y medidas](../architecture/precarga_v3_directo_replay.md).
 
 | Requisito | Evidencia y estado |
 | --- | --- |
@@ -186,9 +212,9 @@ memoria no se ha vuelto a llenar con CSV/JSON/PDF/PNG.
 | Backend / Python | Batería backend 305 PASS; contrato v3 final 10 PASS; Python v3 19 PASS |
 | Directo físico nuevo | No realizado en esta fase; contrato verificado con grabación y cadencia original |
 
-La aplicación habitual queda con carga e inicio explícitos, sin una sesión
-automática creada por esta verificación. Los procesos aislados de revisión se
-cerraron. No se hizo staging, commit, push, PR ni merge.
+En aquel cierre, la carga y el inicio eran explícitos. Desde E1 la preparación
+es automática y el inicio sigue siendo explícito. Ninguna de las comprobaciones
+de preparación de E1 crea sesiones de análisis ni ejecuta clasificaciones.
 
 Las métricas históricas, figuras SVG, tablas LaTeX y guion de defensa se conservan
 como material local en `artifacts/tfg/defensa_n_afib_2026-11-01/README.md`.

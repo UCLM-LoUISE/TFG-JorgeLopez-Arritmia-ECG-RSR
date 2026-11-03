@@ -147,3 +147,97 @@ test('v3 queue remains bounded while explicit session start is pending and STOP 
   assert.equal(client.getState().pending, 0); assert.equal(calls.filter(path => path.endsWith('/windows')).length, 0);
   client.dispose(); await flush();
 });
+
+test('fresh worker loss invalidates in-flight and queued work once, retains history/counters and rejects a late reply after explicit restart', async () => {
+  const t = transport(); let complete, hold = false, abortedSignal;
+  const client = createInferenceClient({ queueLimit: 1, request: async (path, options) => {
+    if (hold && path.endsWith('/windows')) {
+      abortedSignal = options.signal;
+      return new Promise(resolve => { complete = () => resolve(output(JSON.parse(options.body))); });
+    }
+    return t.request(path, options);
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 18000 }); client.submitWindow(makeWindow()); await flush();
+  const oldId = client.getState().v3Session.session.session_id;
+  hold = true; client.submitWindow(makeWindow(1)); await flush();
+  client.submitWindow(makeWindow(2)); client.submitWindow(makeWindow(3));
+  const before = client.getState(), observation = client.captureV3Observation();
+  assert.equal(before.inFlight, 1); assert.equal(before.pending, 1); assert.equal(before.dropped, 1);
+  const lost = { ...model, loaded: false, preparation_state: 'ERROR', session: { session_id: oldId, status: 'STOPPED' } };
+  assert.equal(client.reconcileV3Session(lost, observation), true);
+  client.configure(lost);
+  const stopped = client.getState();
+  assert.equal(stopped.generation, before.generation + 1);
+  assert.equal(stopped.v3Session.status, 'STOPPED'); assert.equal(stopped.v3Session.session, null);
+  assert.equal(stopped.inFlight, 0); assert.equal(stopped.pending, 0); assert.equal(abortedSignal.aborted, true);
+  assert.deepEqual(stopped.results, before.results); assert.deepEqual(stopped.previousResults, before.previousResults);
+  assert.equal(stopped.dropped, before.dropped); assert.equal(stopped.discardedHistory, before.discardedHistory);
+  assert.equal(client.reconcileV3Session(lost, client.captureV3Observation()), false);
+  assert.equal(client.getState().generation, stopped.generation);
+  client.configure({ ...model, preparation_state: 'READY', session: lost.session });
+  assert.equal(client.submitWindow(makeWindow(4)), false);
+  assert.equal(t.calls.filter(c => c.path.endsWith('/session/stop')).length, 0);
+  hold = false;
+  assert.equal(client.armV3Session({ end_tick: 18000 }), true);
+  client.submitWindow(makeWindow()); await flush();
+  const restarted = client.getState();
+  assert.equal(restarted.v3Session.status, 'ACTIVE');
+  assert.notEqual(restarted.v3Session.session.session_id, oldId);
+  assert.deepEqual(restarted.previousResults, before.results);
+  complete(); await flush();
+  assert.deepEqual(client.getState(), restarted);
+  assert.equal(client.reconcileV3Session(lost, observation), false);
+  assert.equal(t.calls.filter(c => c.path.endsWith('/windows')).length, 2);
+  client.dispose(); await flush();
+});
+
+for (const remote of ['absent', 'replaced', 'stopped', 'expired']) {
+  test(`fresh capabilities with ${remote} remote session stop only the local run, without sending a remote STOP`, async () => {
+    const t = transport(), client = createInferenceClient({ request: t.request });
+    client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+    const before = client.getState(), observation = client.captureV3Observation();
+    const session = remote === 'absent' ? null : { ...before.v3Session.session,
+      session_id: remote === 'replaced' ? 'f'.repeat(32) : before.v3Session.session.session_id,
+      status: remote === 'expired' ? 'EXPIRED' : remote === 'stopped' ? 'STOPPED' : 'ACTIVE' };
+    const caps = { ...model, preparation_state: 'READY', session };
+    assert.equal(client.reconcileV3Session({ ...caps, preparation_sha256: '9'.repeat(64) }, observation), false);
+    assert.equal(client.getState().v3Session.status, 'ACTIVE');
+    assert.equal(client.reconcileV3Session(caps, observation), true);
+    assert.equal(client.getState().v3Session.status, 'STOPPED');
+    assert.deepEqual(client.getState().results, before.results);
+    assert.equal(client.submitWindow(makeWindow(1)), false);
+    assert.equal(t.calls.filter(c => c.path.endsWith('/session/stop')).length, 0);
+    client.dispose(); await flush();
+    assert.equal(t.calls.filter(c => c.path.endsWith('/session/stop')).length, 0);
+  });
+}
+
+test('worker loss during STARTING preserves compensating STOP of the late ACK before a new explicit session starts', async () => {
+  const t = transport(); let complete, initial = true;
+  const client = createInferenceClient({ request: async (path, options) => {
+    if (initial && path.endsWith('/session/start')) {
+      initial = false;
+      const response = await t.request(path, options);
+      return new Promise(resolve => { complete = () => resolve(response); });
+    }
+    return t.request(path, options);
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+  assert.equal(client.getState().v3Session.status, 'STARTING');
+  const observation = client.captureV3Observation();
+  // A previous remote session is expected while the new ACK has not arrived.
+  assert.equal(client.reconcileV3Session({ ...model, session: { session_id: 'f'.repeat(32), status: 'STOPPED' } }, observation), false);
+  assert.equal(client.reconcileV3Session({ ...model, loaded: false, preparation_state: 'ERROR' }, observation), true);
+  client.configure({ ...model, preparation_state: 'READY', session: null });
+  assert.equal(client.armV3Session({ end_tick: 10800 }), true);
+  client.submitWindow(makeWindow()); complete(); await flush();
+  assert.equal(client.getState().v3Session.status, 'ACTIVE');
+  const starts = t.calls.filter(c => c.path.endsWith('/session/start'));
+  const stops = t.calls.filter(c => c.path.endsWith('/session/stop'));
+  assert.equal(starts.length, 2); assert.equal(stops.length, 1);
+  assert.equal(stops[0].body.session_id, '1'.padStart(32, '0'));
+  assert.equal(stops[0].body.reason, 'stale_session_start');
+  assert.equal(client.getState().v3Session.session.session_id, '2'.padStart(32, '0'));
+  assert.equal(t.calls.filter(c => c.path.endsWith('/windows')).length, 1);
+  client.dispose(); await flush();
+});

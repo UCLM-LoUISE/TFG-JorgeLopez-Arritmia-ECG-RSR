@@ -20,6 +20,13 @@ const MESSAGES = {
   unknown_example: 'El ejemplo solicitado no existe en este catálogo.'
 };
 Object.assign(MESSAGES, {
+  own_v3_environment_unavailable: 'Falta el entorno local de V3. Restaura .venv-ritmos y vuelve a preparar el modelo.',
+  own_v3_worker_closed: 'El trabajador de V3 se ha detenido. Vuelve a preparar el modelo.',
+  own_v3_worker_timeout: 'V3 no respondió a tiempo. Vuelve a preparar el modelo.',
+  own_v3_load_response: 'No se pudo confirmar la carga completa de V3. Reintenta la preparación.',
+  own_v3_preparation_identity_conflict: 'El paquete V3 cambió. Detén la sesión antes de preparar otra versión.',
+  own_v3_authority_changed: 'El paquete V3 cambió durante la preparación. Revisa la instalación y vuelve a intentarlo.',
+  ENOENT: 'Faltan archivos locales necesarios para el modelo o su entorno. Restaura la instalación y reintenta la preparación.',
   own_v3_session_required: 'Inicia explícitamente una sesión v3 para esta fuente.',
   own_v3_session_scope: 'La ventana no pertenece a la fuente, reloj o intervalo de esta sesión.',
   own_v3_session_stopped: 'La sesión v3 está detenida. Puedes iniciar otra conservando su historial.',

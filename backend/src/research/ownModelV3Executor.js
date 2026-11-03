@@ -101,18 +101,25 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
   readArtifact=selectedArtifactV3,now=Date.now,purpose='manual_demo',rpcTimeoutMs=30000}={}){
   requireValue(['manual_demo','verification'].includes(purpose),'own_v3_purpose');
   let child=null,pending=null,loadedHash=null,output='',session=null,starting=false;
+  let preparation=null,preparationError=null;
   function state(){try{if(isolated)throw failure('own_isolated_fixture_only');return readArtifact(repoRoot,manifestPath);}catch(error){return{error:error.code||'own_v3_artifact_unavailable'};}}
-  function capabilities(){const selected=state(),m=selected.manifest,loaded=Boolean(child&&loadedHash===selected.manifestHash);
+  function capabilities(){const selected=state(),m=selected.manifest,loaded=Boolean(m&&child&&loadedHash===selected.manifestHash);
+    const identityConflict=Boolean(m&&((preparation&&preparation.manifestHash!==selected.manifestHash)||(loadedHash&&loadedHash!==selected.manifestHash)));
+    const preparation_state=!m?'ERROR':loaded?'READY':identityConflict?'ERROR':preparation?'PREPARING':preparationError?'ERROR':'NOT_PREPARED';
+    const preparation_error=preparation_state!=='ERROR'?null:!m?selected.error:identityConflict?'own_v3_preparation_identity_conflict':preparationError;
     return{id:ID,version:VERSION,service_revision:SERVICE,kind:'own_experimental',label:'CNN 1D multiescala · ensemble v3',
       hash:m?.ensemble_sha256||sha256('own-v3:unavailable'),ensemble_sha256:m?.ensemble_sha256||null,
       manifest_sha256:selected.manifestHash||null,campaign_id:CAMPAIGN,authorized:Boolean(m),loaded,available:Boolean(m&&loaded),load_allowed:Boolean(m),
+      preparation_state,preparation_error,
       state:!m?selected.error:pending?'BUSY':!loaded?'EXPLICIT_LOAD_REQUIRED':session?.status==='ACTIVE'?'SESSION_ACTIVE':'SESSION_REQUIRED',
       class_order:['N','AFIB'],source_profiles:m?.source_profiles||[],preparation_ref:m?.preparation?.version||null,preparation_sha256:m?.preparation?.sha256||null,
       decision_policy_id:m?.decision_policy?.id||null,decision_policy_sha256:m?.decision_policy?.sha256||null,decision_tau:selected.policy?.tau??null,
       members:m?.members?.map(({configuration,seed,epoch,checkpoint_sha256})=>({configuration,seed,epoch,checkpoint_sha256}))||[],
       session:session?structuredClone(session):null,clinical:false,device_efficacy:'NOT_EVALUABLE',historical_status:'FP_TARGET_NOT_MET'};}
   function markStopped(){if(session?.session_id){try{stopFile(repoRoot,session.session_id);}catch(error){if(error.code!=='ENOENT')throw error;}session={...session,status:'STOPPED'};}}
-  function close(){try{markStopped();}finally{const previous=pending;pending=null;previous?.finish(failure('own_v3_worker_closed'));const old=child;child=null;loadedHash=null;output='';old?.kill('SIGKILL');}}
+  function close(error=failure('own_v3_worker_closed')){try{markStopped();}finally{
+    const previous=pending,old=child;pending=null;child=null;loadedHash=null;output='';preparation=null;preparationError=error.code||'own_v3_worker_closed';
+    previous?.finish(error);old?.kill('SIGKILL');}}
   function rpc(message,signal){
     if(signal?.aborted)return Promise.reject(failure('own_v3_cancelled'));
     if(pending)return Promise.reject(failure('own_v3_busy',429));
@@ -120,7 +127,7 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
     let token;const current=child;
     const promise=new Promise((resolve,reject)=>{
       const abort=()=>{if(child!==current||pending!==token)return;if(message.op==='load'){close();return;}try{markStopped();}catch{close();}};
-      const timer=setTimeout(()=>{if(child===current&&pending===token)close();},rpcTimeoutMs);
+      const timer=setTimeout(()=>{if(child===current&&pending===token)close(failure('own_v3_worker_timeout',504));},rpcTimeoutMs);
       token={finish(error,result){clearTimeout(timer);signal?.removeEventListener('abort',abort);if(pending===token)pending=null;
         if(signal?.aborted)reject(failure('own_v3_cancelled'));else error?reject(error):resolve(result);}};
       pending=token;signal?.addEventListener('abort',abort,{once:true});
@@ -130,7 +137,7 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
   function startWorker(){child=spawnWorker(path.join(repoRoot,'.venv-ritmos/bin/python'),['-B','-m','rhythm.own_worker_v3'],{
     cwd:repoRoot,stdio:['pipe','pipe','pipe'],env:{...process.env,PYTHONPATH:path.join(repoRoot,'ml/src'),PYTHONDONTWRITEBYTECODE:'1',CUDA_VISIBLE_DEVICES:'',OMP_NUM_THREADS:'4',OPENBLAS_NUM_THREADS:'4',MKL_NUM_THREADS:'4'}});
     const current=child;child.stderr.resume();
-    for(const emitter of [child,child.stdin])emitter.on('error',()=>{if(child===current)close();});
+    for(const emitter of [child,child.stdin])emitter.on('error',error=>{if(child===current)close(failure(error.code==='ENOENT'?'own_v3_environment_unavailable':'own_v3_worker_closed'));});
     child.on('exit',()=>{if(child===current)close();});
     child.stdout.on('data',bytes=>{if(child!==current)return;output+=bytes;if(Buffer.byteLength(output)>1024*1024){close();return;}
       const end=output.indexOf('\n');if(end<0)return;
@@ -138,14 +145,49 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
         pending.finish(reply.ok?null:failure(typeof reply.error==='string'?reply.error:'own_v3_worker_error'),reply.result);
       }catch{close();}});
   }
-  function unchanged(selection,signal){const after=state();if(signal?.aborted||!after.manifest||after.manifestHash!==selection.manifestHash){close();throw failure(signal?.aborted?'own_v3_cancelled':after.error||'own_v3_authority_changed');}}
+  function unchanged(selection,signal){const after=state();if(signal?.aborted||!after.manifest||after.manifestHash!==selection.manifestHash){const error=failure(signal?.aborted?'own_v3_cancelled':after.error||'own_v3_authority_changed');close(error);throw error;}}
+  // A request cancellation only stops that caller's wait. The resident belongs
+  // to the service, so even with no remaining waiters preparation completes or
+  // times out. This avoids reloads when tabs close or React remounts.
+  function waitForPreparation(promise,signal){
+    if(!signal)return promise;
+    if(signal.aborted)return Promise.reject(failure('own_v3_cancelled',499));
+    return new Promise((resolve,reject)=>{
+      const abort=()=>{signal.removeEventListener('abort',abort);reject(failure('own_v3_cancelled',499));};
+      signal.addEventListener('abort',abort,{once:true});
+      promise.then(value=>{signal.removeEventListener('abort',abort);resolve(value);},error=>{signal.removeEventListener('abort',abort);reject(error);});
+    });
+  }
   async function load({signal}={}){
+    if(signal?.aborted)throw failure('own_v3_cancelled',499);
     const selected=state();if(!selected.manifest)throw failure(selected.error);
-    if(signal?.aborted)throw failure('own_v3_cancelled');if(pending)throw failure('own_v3_busy',429);
-    if(child&&loadedHash===selected.manifestHash)return capabilities();close();startWorker();const current=child;
-    try{const ack=await rpc({op:'load',repo_root:repoRoot,manifest_path:manifestPath,manifest_sha256:selected.manifestHash},signal);
-      requireValue(child===current&&ack?.loaded===true&&ack.forwards===0&&ack.members_loaded===3,'own_v3_load_response');unchanged(selected,signal);loadedHash=selected.manifestHash;session=null;return capabilities();
-    }catch(error){if(child===current)close();throw error;}
+    // A running prediction does not invalidate the already confirmed resident.
+    // In particular, load never changes or reopens a hot session.
+    if(child&&loadedHash===selected.manifestHash)return capabilities();
+    if(preparation){
+      requireValue(preparation.manifestHash===selected.manifestHash,'own_v3_preparation_identity_conflict');
+      return waitForPreparation(preparation.promise,signal);
+    }
+    if(loadedHash&&(session?.status==='ACTIVE'||starting||pending))throw failure('own_v3_preparation_identity_conflict',409);
+    if(pending)throw failure('own_v3_busy',429);
+    close();preparationError=null;
+    const task={manifestHash:selected.manifestHash,promise:null};preparation=task;
+    task.promise=(async()=>{
+      let current;
+      try{
+        startWorker();current=child;
+        const ack=await rpc({op:'load',repo_root:repoRoot,manifest_path:manifestPath,manifest_sha256:selected.manifestHash});
+        requireValue(preparation===task&&child===current&&ack?.model_id===ID&&ack.loaded===true&&ack.forwards===0&&ack.members_loaded===3,'own_v3_load_response');
+        unchanged(selected);loadedHash=selected.manifestHash;preparationError=null;
+        return capabilities();
+      }catch(error){
+        // Older completions must never close a replacement worker or change its
+        // preparation state after timeout/close followed by an explicit retry.
+        if(preparation===task&&(!current||child===current))close(error);
+        throw error;
+      }finally{if(preparation===task)preparation=null;}
+    })();
+    return waitForPreparation(task.promise,signal);
   }
   async function startSession(input,{signal}={}){
     requireValue(!starting,'own_v3_busy');starting=true;
