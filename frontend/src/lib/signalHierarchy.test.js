@@ -4,6 +4,7 @@ import test from "node:test";
 import { transformSync } from "rolldown/utils";
 import { INITIAL_MONITOR_STATS, LIVE_PLAYOUT_DELAY_MS } from "./ecgStream.js";
 import { parseEcgCsv } from "./ecgCsv.js";
+import { FC_COLOR_LEGEND } from "./heartRatePresentation.js";
 
 // Productive JSX/pure presentation, artificial hook/platform doubles. Browser
 // geometry/focus evidence is collected separately by the Chrome checks.
@@ -14,7 +15,16 @@ export const useId=()=>"hierarchy-fixture-file";
 export const useState=initial=>[globalThis.${KEY}.initialStates?.length ? globalThis.${KEY}.initialStates.shift() : initial,()=>{}];
 export const useRef=initial=>({current:initial});
 export const useEffect=effect=>globalThis.${KEY}.effects.push(effect);
+export const useMemo=factory=>factory();
 `);
+// Static markup checks use an immediate, validity-aware snapshot. They do not
+// provide cadence/lifecycle evidence; the dedicated retention suites do that.
+const retentionUrl = moduleUrl(`
+import {resolveFcValidity} from ${JSON.stringify(new URL('./fcVisualRetention.js', import.meta.url).href)};
+export function useFcVisualRetention(input, _period, checkedAt){
+  globalThis.${KEY}.retentionPeriods.push(_period);
+  return {snapshot:resolveFcValidity(input,checkedAt).valid ? input.snapshot : null,checkedAt};
+}`);
 const elementModule = moduleUrl(`export function AppDialog(props){return {type:"dialog",attributes:props,children:props.children};}
 export function InferenceTechnicalDetails(){return {type:"section",attributes:{className:"inference-technical-details"},children:["Inference metadata preserved"]};}
 export function Icon(){return null;}`);
@@ -26,6 +36,7 @@ async function component(name) {
   assert.deepEqual(result.errors, []);
   const source = result.code.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
     if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
+    if (specifier === "../hooks/useFcVisualRetention.js") return `from ${JSON.stringify(retentionUrl)}`;
     if (["./AppDialog", "./InferenceTechnicalDetails", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
     return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
   });
@@ -49,7 +60,7 @@ const stats = overrides => ({ ...INITIAL_MONITOR_STATS, ...overrides });
 const connection = { websocketConnected: true, mqttConnected: true, reconnectAttempt: 0, error: null };
 const inferenceChild = { type: "section", attributes: { className: "test-inference" }, children: ["Interval inference"] };
 function render(Component, props, initialStates = []) {
-  const fixture = { effects: [], focus: [], initialStates: [...initialStates], jsx(type, attributes = {}, ...children) {
+  const fixture = { effects: [], focus: [], retentionPeriods: [], initialStates: [...initialStates], jsx(type, attributes = {}, ...children) {
     const actual = { ...(attributes || {}), children };
     if (typeof type === "function") return type(actual);
     if (actual.ref && typeof actual.ref === "object") actual.ref.current = {
@@ -169,6 +180,9 @@ test("technical information retains import/acquisition/transport fields and exis
     "Adquisición nominal declarada", "198.5 Hz", "Mayor dt dispositivo", "55 ms", "Overflow acumulado dispositivo", "Máximo envío local dispositivo",
     "8 ms", "ADC completa 0–1023", "10 s", `${LIVE_PLAYOUT_DELAY_MS} ms`, "no latencia extremo a extremo", "Inference metadata preserved"]) assert.ok(printed.includes(expected), expected);
   assert.deepEqual(props, before);
+  assert.match(printed, /periodo visual fijo de 1 s/);
+  assert.match(printed, /Cálculo y actualización de FC/);
+  assert.doesNotMatch(printed, /Cómo se calcula la FC|0,5 s, configurable/);
 });
 
 test("capture nonzero original clock and elapsed Replay time remain separate", () => {
@@ -346,7 +360,9 @@ test("valid FC uses a fixed colour reference immediately, without settings or pa
       assert.equal(byClass(tree, `fc-${tone}`).length, 1);
       assert.match(visibleText(tree), /Referencia de color: adulto en reposo/);
       assert.doesNotMatch(text(tree), /Ajustar FC|Sin perfil|confirmado para esta fuente/);
-      assert.equal(nodes(tree).filter(n => ['button', 'select', 'dialog'].includes(n.type)).length, 0);
+      assert.equal(nodes(tree).filter(n => ['button', 'dialog'].includes(n.type)).length, 0);
+      const selectors = nodes(tree).filter(n => n.type === 'select');
+      assert.equal(selectors.length, 0);
     }
   }
 });
@@ -371,4 +387,42 @@ test('#143 C02: an explicitly unverified original clock cannot retain a valid co
  const {tree}=render(StatusPanel,statusProps({dataSourceMode:'replay',sourceKey:'a',lastSample:{value:500,time_ms:null,time_source:'unverified'},
    pulseEstimate:{pulseBpm:72,latestRrMs:800,quality:{sufficient:true}}}));
  assert.equal(byClass(tree,'fc-green').length,0);assert.match(visibleText(tree),/Tiempo no verificable/);assert.doesNotMatch(visibleText(tree),/72|800/);
+});
+
+test('E3 mosaic shows all five shared ranges permanently and highlights only the current category', () => {
+  for (const [pulseBpm, tone] of [[50, 'cyan'], [75, 'green'], [150, 'orange'], [201, 'red'], [null, 'neutral'], [NaN, 'neutral']]) {
+    const { tree } = render(StatusPanel, statusProps({ dataSourceMode: 'replay',
+      pulseEstimate: { pulseBpm, quality: { sufficient: true } } }));
+    const legend = byClass(tree, 'fc-color-legend')[0];
+    assert.equal(legend.type, 'div');
+    assert.equal(nodes(legend).filter(node => ['details', 'summary', 'button'].includes(node.type)).length, 0);
+    const cells = byClass(legend, 'fc-legend-cell');
+    assert.equal(cells.length, 5);
+    assert.deepEqual(cells.map(cell => cell.attributes['data-tone']), FC_COLOR_LEGEND.map(item => item.tone));
+    for (const item of FC_COLOR_LEGEND) {
+      assert.ok(visibleText(legend).includes(item.range));
+      assert.ok(visibleText(legend).includes(item.meaning));
+    }
+    assert.deepEqual(cells.filter(cell => cell.attributes['data-active']).map(cell => cell.attributes['data-tone']), [tone]);
+    assert.deepEqual(cells.filter(cell => cell.attributes['aria-current'] === 'true').map(cell => cell.attributes['data-tone']), [tone]);
+    assert.match(visibleText(legend), /Los colores de FC no clasifican N\/AFIB/);
+  }
+});
+
+test('E3 production cadence is fixed at 1 s without a selector or announcement per reading', () => {
+  const { tree, retentionPeriods } = render(StatusPanel, statusProps({ dataSourceMode: 'replay',
+    pulseEstimate: { pulseBpm: 118, quality: { sufficient: true } } }));
+  assert.deepEqual(retentionPeriods, [1000]);
+  assert.equal(nodes(tree).filter(node => ['select', 'option'].includes(node.type)).length, 0);
+  assert.doesNotMatch(text(tree), /0,5 s|periodo elegido/);
+  // Calculation details can be collapsed; both readings, cadence and the
+  // entire colour reference remain visible without opening anything.
+  const details = byClass(tree, 'fc-support')[0];
+  assert.equal(details.attributes.open, undefined);
+  assert.match(visibleText(details), /Cálculo y actualización de FC/);
+  assert.match(visibleText(tree), /Visual:.*1 s/);
+  assert.match(visibleText(byClass(tree, 'fc-values')[0]), /118.*lpm.*Última estimación:.*118.*lpm/);
+  assert.match(text(byClass(tree, 'fc-latest')[0]), /Última estimación:.*118.*lpm/);
+  assert.equal(nodes(byClass(tree, 'pulse-metric')[0]).filter(node => node.attributes['aria-live']
+    || ['status', 'log', 'timer'].includes(node.attributes.role)).length, 0);
 });

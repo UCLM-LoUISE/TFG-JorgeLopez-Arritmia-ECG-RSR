@@ -785,6 +785,8 @@ test('#143 F01/F03/V02/V03: productive App controls preserve original FC, RR and
     transport(app).onPause(); app.flush();
     const reading = () => app.props('StatusPanel').pulseEstimate;
     assert.equal(reading().pulseBpm,75); assert.equal(reading().latestRrMs,800);
+    const presentationContext = () => app.props('StatusPanel').presentationContext;
+    const initialFcContext = presentationContext();
     const state = JSON.stringify(inference(app).state), requests = fake.requests.length;
     const raw = app.props('EcgMonitor').sampleBufferRef.current;
     for(const seconds of [5,8,10,20]) {
@@ -793,17 +795,23 @@ test('#143 F01/F03/V02/V03: productive App controls preserve original FC, RR and
       app.props('AppHeader').onToggleColorMode(); app.flush();
       app.props('EcgToolbar').onToggleFilter(); app.flush();
       assert.equal(reading().pulseBpm,75); assert.equal(reading().latestRrMs,800);
+      assert.equal(presentationContext(), initialFcContext, 'E3 decoration cannot reset retention');
       assert.equal(JSON.stringify(inference(app).state),state); assert.equal(fake.requests.length,requests);
     }
     assert.equal(app.props('EcgMonitor').sampleBufferRef.current,raw, 'OFF returns identical RAW array');
     app.props('EcgToolbar').onClear(); app.flush(); assert.equal(reading().pulseBpm,75);
+    assert.equal(presentationContext(), initialFcContext, 'clear is visual only');
     app.props('EcgToolbar').onToggleFilter(); app.flush(); assert.equal(app.props('EcgMonitor').sampleBufferRef.current.length,0);
     assert.equal(reading().pulseBpm,75);assert.equal(JSON.stringify(inference(app).state),state);
-    for(const speed of [.5,1,2]) {transport(app).onSpeedChange(speed); app.flush();assert.equal(reading().pulseBpm,75);}
+    for(const speed of [.5,1,2]) {transport(app).onSpeedChange(speed); app.flush();assert.equal(reading().pulseBpm,75);
+      assert.equal(presentationContext(), initialFcContext);}
     transport(app).onSeek(60); await settle(app); assert.equal(reading().pulseBpm,75);
+    assert.notEqual(presentationContext(), initialFcContext, 'same file and FC, new seek execution');
     transport(app).onSeek(10); await settle(app); assert.equal(reading().pulseBpm,null);
     transport(app).onSeek(100); await settle(app); assert.equal(reading().pulseBpm,75);
+    const eofFcContext = presentationContext();
     transport(app).onRestart(); app.flush(); assert.equal(reading().pulseBpm,null);
+    assert.notEqual(presentationContext(), eofFcContext, 'restart cannot retain the previous execution');
   } finally { app.unmount(); fake.restore(); }
 });
 
@@ -830,6 +838,7 @@ test('#143 F02: productive Directo FC remains current while only the trace is fr
     }
     feed(0,2400,160);
     assert.equal(app.props('StatusPanel').pulseEstimate.pulseBpm,75);
+    const fcContext = app.props('StatusPanel').presentationContext;
     app.props('EcgToolbar').onToggleVisualization();app.flush();
     assert.equal(app.props('EcgMonitor').visualizationPaused,true);
     feed(2400,5000,200);
@@ -837,6 +846,7 @@ test('#143 F02: productive Directo FC remains current while only the trace is fr
     assert.equal(app.props('StatusPanel').pulseEstimate.pulseBpm,60);
     assert.equal(app.props('StatusPanel').pulseEstimate.latestRrMs,1000);
     assert.equal(app.props('StatusPanel').lastSample.sample_index,4999);
+    assert.equal(app.props('StatusPanel').presentationContext,fcContext, 'freezing only the trace preserves FC context');
     assert.equal(fake.requests.length,0);
   } finally { ingress?.dispose();app.unmount();fake.restore(); }
 });

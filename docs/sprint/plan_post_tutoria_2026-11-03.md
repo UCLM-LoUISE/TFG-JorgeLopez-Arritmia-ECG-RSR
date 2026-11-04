@@ -22,7 +22,7 @@ pruebas de software y carga real sin inferencia verificadas. Véase el
 En aquella revisión E1 quedó preparada en un commit local, pendiente de
 integración; E2–E7 seguían pendientes.
 
-**Estado vigente, 04/11 — E2:** `develop` contiene E1 mediante el merge
+**Corte anterior, 04/11 — E2, antes del commit:** `develop` contiene E1 mediante el merge
 PR #160 (`94575bc`, entrega `974711e`). La rama
 `feat/demo-ritmos-n-afib-e2` parte de esa base limpia. El alcance autorizado
 de E2 pasa a **tres demostraciones seleccionadas por anotaciones antes de
@@ -40,6 +40,43 @@ forwards, incluida la primera pasada parcial de A y su repetición técnica
 completa documentada.
 E3–E7 no se han iniciado. No se alteran V3, FC/R-R
 ni la política de ventanas de 10 s.
+
+**Estado vigente, 04/11 — E3:** Git local acredita que `develop` contiene
+E2 (`5f1a64a2eee96d739bb46557918857bff5343f38`) mediante el merge de PR #161,
+`6f12a8abf46ce45bf74252fb0faa0c7f6997658a`. Por tanto, «sin commit ni integración»
+describe el corte anterior, no el estado actual. No se ha podido actualizar
+la referencia remota mediante `fetch` por falta de autenticación; no se
+presupone información posterior del servidor.
+
+La rama `feat/fc-estable-mosaico-e3` parte de esa integración local limpia e
+implementa exclusivamente la retención visual de FC principal a 1000 ms, la última
+estimación en pequeño y el mosaico permanente. Se conservan cálculo, señal,
+sesiones, modelos y los tres recorridos de E2. La
+[guía técnica E3](../architecture/fc_estable_mosaico_e3.md) registra contratos,
+mediciones y verificaciones. La primera distribución completó 561/561 pruebas
+frontend, lint/build y comprobaciones de navegador. La segunda revisión
+compactó las tarjetas de FC y análisis, todavía con selector 500/1000 ms,
+y completó **564/564** pruebas, lint, build y comprobaciones de navegador
+en ambos temas a 1366×768 y 1920×1080, incluido zoom nativo al 200 % y teclado.
+En el estado medido de
+Replay pausado sin sesión de análisis, las tres tarjetas caben sin scroll;
+los detalles abiertos y las incidencias pueden requerirlo. La guía distingue
+la geometría anterior de la nueva y
+documenta ejemplos de equipos con actualización visual a 1 s, sin convertirlo
+en una norma universal ni modificar el cálculo.
+
+**Decisión vigente de cierre:** FC principal fija a **1 s**, sin selector
+0,5/1 s ni opción oculta. Se conserva «Última estimación» del mismo cálculo,
+el indicador «Visual: 1 s», el mosaico y la distribución compacta. Las pruebas
+de 500 ms siguen siendo cobertura interna del controlador. Esta interfaz pasa
+564/564 pruebas frontend, lint/build y nuevas comprobaciones de navegador:
+cuatro vistas normales, ocho fixtures de candidato/incidencia y zoom nativo
+al 200 % en aplicación y fixtures. STOP permanece accesible con desplazamiento
+cuando hace falta. La traza DOM registra 9 lecturas principales en 12,0367 s
+y un mínimo observado de 999,9 ms, con los límites de instrumentación descritos
+en la guía; el contrato monótono se prueba por separado. Estas pruebas no se
+confunden con las dos revisiones anteriores. E3 permanece sin staging final,
+commit, push, PR ni merge. **E4–E7 siguen pendientes.**
 
 Los hallazgos de partida y el encargo original siguientes son históricos.
 
@@ -225,6 +262,23 @@ guardará también errores y transiciones y no usará test para elegir la demo.
 
 ## 5. E3: FC estable y mosaico permanente
 
+**Continuidad del 04/11:** la propuesta siguiente es el diseño de partida.
+Su implementación local y comprobaciones se describen en la
+[guía técnica de E3](../architecture/fc_estable_mosaico_e3.md). La retención
+afecta solo a la cifra principal; la lectura secundaria sigue la última
+estimación y el mosaico permanece desplegado. Borrar el trazado conserva su
+semántica exclusivamente visual; pausa y EOF permiten revisión histórica
+rotulada. MIT-BIH mantiene FC no disponible. La primera verificación está
+completada; la revisión compacta, todavía con selector 500/1000 ms, pasó
+564/564 pruebas, lint/build y comprobaciones de navegador, incluido zoom y
+teclado. La cadencia y el cálculo siguen
+separados; no se afirma una mejora de CPU ni exactitud del detector.
+La decisión posterior de cierre elimina el selector y fija 1 s en producción;
+pasa 564/564 pruebas, lint/build y nuevas comprobaciones de navegador,
+incluidos estados con candidato/incidencia y STOP accesible al 200 %.
+La evidencia anterior de
+500/1000 ms se conserva como histórica. No se inician las entregas posteriores.
+
 ### Diagnóstico pendiente
 
 `useEcgReplay.js` publica estado con los frames que traen muestras: su condición
@@ -239,7 +293,7 @@ No es una media de cinco segundos y no contiene una condición especial para
 frecuencia del número visible puede mejorar lectura, pero no demuestra que
 se resuelva el coste del detector o del canvas.
 
-### Propuesta y aceptación
+### Propuesta y aceptación históricas de partida
 
 - Medir commits de React, coste del estimador, dibujo y cambios de tamaño con
   la captura aportada. Comparar cargas alrededor de 100, 120 y 150 lpm sin
@@ -429,7 +483,10 @@ La documentación histórica fechada y los artefactos científicos no se
 reescriben. Este plan y sus enlaces se guardan en Git; los pesos y capturas
 conservan sus ubicaciones locales. En el corte documental original, E1–E7
 estaban pendientes de implementación o evaluación. El estado vigente se recoge
-al comienzo del documento: E1 está integrada; E2 está implementada y verificada
-localmente, pendiente de commit e integración; E3–E7 continúan pendientes.
+al comienzo del documento: E1 y E2 están integradas en la base local verificada;
+E3 conserva las verificaciones de la revisión compacta con selector; el cierre
+vigente a 1 s fijo pasa regresiones y comprobaciones de navegador, sin commit.
+E4–E7 continúan
+pendientes.
 Los hallazgos de auditoría, intervalos anotados y resultados observados de E2
 se conservan en su protocolo y guía, sin reescribir este corte histórico.
