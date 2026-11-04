@@ -6,6 +6,7 @@ const files = [
   "./ownV3Inference.test.js",
   "./ownInference.test.js",
   "./mitbihDemo.test.js",
+  "./mitbihDemoCases.test.js",
   "./mitbihLibrary.test.js",
   "./inferencePresentation.test.js",
   "./signalHierarchy.test.js",

@@ -649,6 +649,10 @@ test("#142 hierarchy Replay loading playing paused finished have explicit distin
   assert.equal(analysisPresentation(ctx).interval, "Reproducción finalizada", "terminal state alone is not an incomplete tail");
   ctx.analyticalState.last_window = { availability: "not_ready", reason_code: "insufficient_data" };
   assert.equal(analysisPresentation(ctx).interval, "Reproducción finalizada. El intervalo final está incompleto");
+  ctx.replayState.fragmentLimited = true;
+  assert.equal(analysisPresentation(ctx).interval, 'Fragmento autorizado finalizado; el registro original continúa');
+  ctx.replayState.endReason = 'demo_range';
+  assert.equal(analysisPresentation(ctx).interval, 'Demostración finalizada; el registro original continúa');
 });
 
 test("#142 hierarchy data and load errors precede generic playback or pending messages", () => {

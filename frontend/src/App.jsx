@@ -8,7 +8,8 @@ import { useInferenceService } from "./hooks/useInferenceService";
 import { useReferenceReplay } from "./hooks/useReferenceReplay";
 import { useMitbihLibrary } from './hooks/useMitbihLibrary';
 import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
-import { fetchExample } from "./lib/apiConfig";
+import { fetchExample, requestResearchJson } from "./lib/apiConfig";
+import { MITBIH_DEMO_CASES, resolveDemoCase } from './lib/mitbihDemoCases';
 import { isOwnModelId, recognizedExampleSources } from './lib/inferenceClient';
 import { arrhythmiaContextKey, selectArrhythmiaOverlays } from './lib/arrhythmiaOverlay';
 import { OWN_V3_ID } from './lib/ownV3Contract';
@@ -39,6 +40,7 @@ function App() {
   const [referenceOrigin, setReferenceOrigin] = useState('examples');
   const [loadedExamples, setLoadedExamples] = useState({ capture: null, reference: null });
   const [exampleLoading, setExampleLoading] = useState(false);
+  const [demoError, setDemoError] = useState(null);
   const exampleAbortRef = useRef(null);
   const [colorMode, setColorMode] = useState("dark");
   const [windowSeconds, setWindowSeconds] = useState(DEFAULT_WINDOW_SECONDS);
@@ -157,8 +159,11 @@ function App() {
     });
       if (!referenceProfile) return state;
       return { ...state, shortLabel: activeReplay.replayState.status === "ready" ? "LISTO" : activeReplay.replayState.status === "idle" ? "SIN FUENTE" : state.shortLabel,
-        label: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited ? "Fragmento autorizado finalizado" : activeReplay.replayState.status === "ready" ? "Referencia preparada" : state.label.replace(/captura CSV|captura/g, "referencia"),
-        description: activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited
+        label: activeReplay.replayState.endReason === 'demo_range' ? 'Demostración finalizada'
+          : activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited ? "Fragmento autorizado finalizado" : activeReplay.replayState.status === "ready" ? "Referencia preparada" : state.label.replace(/captura CSV|captura/g, "referencia"),
+        description: activeReplay.replayState.endReason === 'demo_range'
+          ? 'Se ha completado el tramo de demostración. El registro original continúa.'
+          : activeReplay.replayState.status === "finished" && activeReplay.replayState.fragmentLimited
           ? "Se ha alcanzado el fin del alcance autorizado. El registro original continúa; no se ha alcanzado su final."
           : state.description.replace(/archivo CSV o una captura local/g, "un registro autorizado o un ejemplo de referencia").replace(/CSV/g, "registro").replace(/captura/g, "referencia") };
     },
@@ -224,6 +229,7 @@ function App() {
     libraryStream.cancelPendingLoad();
     exampleAbortRef.current?.abort();
     setExampleLoading(false);
+    setDemoError(null);
     return selectionRequestIdRef.current;
   }
 
@@ -341,6 +347,34 @@ function App() {
     return mountedRef.current && requestId === selectionRequestIdRef.current ? outcome : { status: 'stale' };
   }
 
+  async function handleLoadDemoCase(caseId) {
+    if (dataSourceMode !== 'replay' || replaySource !== 'reference') return;
+    const requestId = invalidatePendingSelection();
+    const controller = new AbortController();
+    exampleAbortRef.current = controller;
+    const current = () => mountedRef.current && requestId === selectionRequestIdRef.current && !controller.signal.aborted;
+    referenceStream.pause();
+    inference.reset('source_changed', { clearExample: true });
+    setLoadedExamples(previous => ({ ...previous, reference: null }));
+    setReferenceOrigin('library');
+    setVisualizationPaused(false);
+    setVisualFilter(false);
+    setExampleLoading(true);
+    try {
+      const catalog = await requestResearchJson('/api/replay/library/catalog', { signal: controller.signal });
+      if (!current()) return;
+      const { record, channel, range } = resolveDemoCase(catalog, caseId);
+      const outcome = await libraryStream.load(record, channel, range);
+      if (current() && outcome?.status !== 'loaded' && outcome?.status !== 'stale') {
+        setDemoError(outcome?.error || 'No se ha podido abrir el caso. Comprueba su disponibilidad.');
+      }
+    } catch (error) {
+      if (current()) setDemoError(error.message);
+    } finally {
+      if (current()) setExampleLoading(false);
+    }
+  }
+
   async function togglePresentationMode() {
     if (presentationMode) {
       setPresentationMode(false);
@@ -385,7 +419,7 @@ function App() {
 
   async function handleStartOwnSession() {
     const selection = selectionRequestIdRef.current;
-    const endTick = libraryActive ? libraryStream.record?.scope.end_tick
+    const endTick = libraryActive ? libraryStream.replayState.inferenceEndTick
       : referenceProfile ? activeExample?.visible_scope?.end_tick
         ?? activeExample?.fragments?.at(-1)?.reader_state?.data_complete_until_tick
         : activeReplayState.inferenceEndTick;
@@ -454,8 +488,13 @@ function App() {
           </header>
 
           {dataSourceMode === "replay" && <ReplaySourceControls sourceKind={replaySource} onSourceChange={handleReplaySourceChange}
-            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} onLoadLibrary={handleLoadLibrary} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection} />}
-          {libraryActive && <p className="library-source-notice">{libraryStream.record ? `Señal de referencia real (base pública) · Registro ${libraryStream.record.record_id} · ${libraryStream.record.channels[libraryStream.channel].name} · ${libraryStream.record.split}` : 'Biblioteca MIT-BIH · vista no autorizada o sin registro cargado'}</p>}
+            onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} onLoadLibrary={handleLoadLibrary} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection}
+            demoCases={MITBIH_DEMO_CASES} activeDemoCase={libraryActive ? libraryStream.demoRange?.case_id : null}
+            onLoadDemoCase={handleLoadDemoCase} demoError={demoError} />}
+          {libraryActive && <p className="library-source-notice">{libraryStream.record ? <>
+            {libraryStream.demoRange && <><strong>{libraryStream.demoRange.label}</strong> · Referencia anotada: {MITBIH_DEMO_CASES.find(item => item.id === libraryStream.demoRange.case_id)?.reference} · </>}
+            Señal real · Registro {libraryStream.record.record_id} · {libraryStream.record.channels[libraryStream.channel].name} · {libraryStream.record.split}
+          </> : 'Biblioteca MIT-BIH · vista no autorizada o sin registro cargado'}</p>}
 
           <EcgToolbar
             visualFilter={visualFilter}

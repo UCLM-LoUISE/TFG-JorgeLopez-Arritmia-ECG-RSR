@@ -19,8 +19,28 @@ commit local `105c39b` de `develop`. La rama
 `feat/precarga-v3-directo-replay` implementa la preparación automática, con
 pruebas de software y carga real sin inferencia verificadas. Véase el
 [cierre técnico de E1](../architecture/precarga_v3_directo_replay.md).
-E1 queda preparada en un commit local; la integración en `develop` requiere
-autorización posterior. E2–E7 siguen pendientes.
+En aquella revisión E1 quedó preparada en un commit local, pendiente de
+integración; E2–E7 seguían pendientes.
+
+**Estado vigente, 04/11 — E2:** `develop` contiene E1 mediante el merge
+PR #160 (`94575bc`, entrega `974711e`). La rama
+`feat/demo-ritmos-n-afib-e2` parte de esa base limpia. El alcance autorizado
+de E2 pasa a **tres demostraciones seleccionadas por anotaciones antes de
+inferir**: N estable, AFIB sostenida y un recorrido mixto del mismo participante.
+El [protocolo congelado](../ml/demo_n_afib_e2_protocolo.md) acredita el inventario
+de 36 registros permitidos / 35 grupos y fija los registros 100 [10,50) s,
+210 [1120,1160) s y 201 [450,550) s. El último incluye NOD y no se presenta
+como una transición directa AFIB→N. El registro 221 es test y queda excluido.
+La [guía y resultados de E2](../ml/demo_n_afib_e2_guia.md) recoge la ejecución
+real y las verificaciones. **E2 está implementada y verificada localmente,
+sin commit ni integración todavía**. Las 18 ventanas previstas se completaron:
+A dio cuatro N, B cuatro AFIB y C mostró ambos resultados, conservando sus tres
+ventanas mixtas y el NOD anotado. La contabilidad total es 21 operaciones / 63
+forwards, incluida la primera pasada parcial de A y su repetición técnica
+completa documentada.
+E3–E7 no se han iniciado. No se alteran V3, FC/R-R
+ni la política de ventanas de 10 s.
+
 Los hallazgos de partida y el encargo original siguientes son históricos.
 
 ## 1. Estado comprobado y nueve peticiones
@@ -122,6 +142,12 @@ Las pruebas existentes `backend/test/ownV3Inference.test.js` y
 no cambia pesos, preparación, umbral ni longitud de ventana.
 
 ## 4. E2: participante con N y AFIB
+
+**Lectura actual:** este apartado conserva la exploración inicial de la tutoría.
+La selección definitiva de los tres casos, sus límites y el presupuesto están
+en el protocolo E2 enlazado arriba; las propuestas 202/201 siguientes no son
+un permiso para cambiar el origen de las ventanas ni sustituir los casos
+después de observar sus predicciones.
 
 Se revisó el split antes de consultar las anotaciones del bundle de
 desarrollo. La fuente fueron **anotaciones de ritmo**, no el símbolo N de un
@@ -402,6 +428,8 @@ entrenamientos, nuevas inferencias, adquisiciones humanas o servicios.
 La documentación histórica fechada y los artefactos científicos no se
 reescriben. Este plan y sus enlaces se guardan en Git; los pesos y capturas
 conservan sus ubicaciones locales. En el corte documental original, E1–E7
-estaban pendientes de implementación o evaluación. El estado posterior de E1
-se recoge al comienzo del documento; E2–E7 continúan pendientes. Los hallazgos
-de auditoría y los intervalos anotados de E2 sí se han verificado.
+estaban pendientes de implementación o evaluación. El estado vigente se recoge
+al comienzo del documento: E1 está integrada; E2 está implementada y verificada
+localmente, pendiente de commit e integración; E3–E7 continúan pendientes.
+Los hallazgos de auditoría, intervalos anotados y resultados observados de E2
+se conservan en su protocolo y guía, sin reescribir este corte histórico.
