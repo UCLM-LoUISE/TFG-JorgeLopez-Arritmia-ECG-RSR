@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createLibraryReplay, validateCatalog, validatePage, referenceSummary, librarySeekTick } from './mitbihLibrary.js';
-import { requestResearchJson } from './apiConfig.js';
+import { ApiRequestError, requestResearchJson } from './apiConfig.js';
 const catalog = JSON.parse(await readFile(new URL('../../../backend/src/research/mitbihCatalog.json', import.meta.url), 'utf8'));
 const record = (id = '201', changes = {}) => ({ ...structuredClone(catalog.records.find(r => r.record_id === id)), authorized: true, annotations_authorized: true, inference_authorized: false,
   scope: { start_tick: 0, end_tick: 650000, channels: [0,1], amplitudes: true }, expires_at: '2099-01-01T00:00:00Z', ...changes });
@@ -156,4 +156,229 @@ test('percentage seek uses the authorized interval origin and never requests its
   assert.equal(librarySeekTick(NaN,r.scope),null);assert.equal(librarySeekTick(50,null),null);
   assert.ok(calls.every(q=>q.start_tick>=7200 && q.start_tick+q.count<=14400));
   c.cancel();
+});
+
+// All amplitudes below are manufactured by page(). No clinical signal, model
+// weights or predictions are loaded by these range/clock regression tests.
+test('E2 preset loads paused at original ticks, resets speed and finishes at the crop rather than source EOF',async()=>{
+  for(const [start,end] of [[3600,18000],[403200,417600],[162000,198000]]){
+    const r=record(),grant=structuredClone(r.scope),calls=[],windows=[];
+    const range={start_tick:start,end_tick:end,case_id:'clock-fixture',label:'Referencia artificial para prueba'};
+    const c=createLibraryReplay({readPage:async q=>{calls.push(q);return page(q,r);},onAnalyticalWindow:w=>windows.push(w)});
+    c.setSpeed(2);
+    assert.equal((await c.load(r,0,range)).status,'loaded');
+    const loaded=c.getState();
+    assert.equal(loaded.replayState.status,'paused');assert.equal(loaded.replayState.speed,1);
+    assert.equal(loaded.replayState.startTimeMs,start*1000/360);
+    assert.equal(loaded.replayState.currentTimeMs,start*1000/360);
+    assert.equal(loaded.replayState.durationMs,end*1000/360);
+    assert.equal(loaded.replayState.inferenceEndTick,end);
+    assert.deepEqual(loaded.playbackRange,{start_tick:start,end_tick:end});
+    assert.deepEqual(loaded.demoRange,range);assert.deepEqual(r.scope,grant);
+    assert.equal(windows.length,0);assert.equal(loaded.sampleCount,1);
+    await c.advance(1000);assert.equal(c.getState().sampleCount,1);
+    // Mutating caller-owned input or snapshots cannot extend the playback.
+    range.end_tick=650000;loaded.demoRange.end_tick=650000;loaded.playbackRange.end_tick=650000;
+    c.play();
+    for(let elapsed=0;elapsed<(end-start)/360;elapsed++){await c.advance(1000);await flush();}
+    const finished=c.getState();
+    assert.equal(finished.replayState.status,'finished');assert.equal(finished.replayState.endReason,'demo_range');
+    assert.equal(finished.replayState.currentTimeMs,end*1000/360);
+    assert.equal(finished.lastSample.time_ticks,end-1);
+    assert.deepEqual(windows.map(w=>[w.start_tick,w.end_tick]),Array.from({length:(end-start)/3600},(_,i)=>[start+i*3600,start+(i+1)*3600]));
+    assert.ok(windows.every(w=>w.timebase.grid_origin_tick===0&&w.timebase.ticks_per_second===360));
+    assert.ok(calls.every(q=>q.start_tick>=start&&q.start_tick+q.count<=end));
+    assert.ok(finished.sampleBufferRef.current.every(s=>s.time_ticks>=start&&s.time_ticks<end));
+    const requestCount=calls.length,windowCount=windows.length;
+    await c.advance(60000);assert.equal(calls.length,requestCount);assert.equal(windows.length,windowCount);
+    assert.deepEqual(r.scope,grant);c.cancel();assert.equal(c.getState().demoRange,null);
+  }
+});
+
+test('E2 non-aligned crop retains zero-origin complete windows and never pads its head or tail',async()=>{
+  const range={start_tick:4100,end_tick:13000},calls=[],windows=[];
+  const c=createLibraryReplay({readPage:async q=>{calls.push(q);return page(q);},onAnalyticalWindow:w=>windows.push(w)});
+  await c.load(record(),0,range);c.play();
+  for(let i=0;i<30;i++){await c.advance(1000);await flush();}
+  assert.equal(c.getState().replayState.status,'finished');assert.equal(c.getState().lastSample.time_ticks,12999);
+  assert.deepEqual(windows.map(w=>[w.start_tick,w.end_tick]),[[7200,10800]]);
+  assert.match(c.getState().reference.label,/Cola incompleta/);
+  assert.ok(calls.every(q=>q.start_tick>=4100&&q.start_tick+q.count<=13000));
+  assert.ok(windows[0].samples.values.every((v,i)=>v===(7200+i)%17/200));
+  c.cancel();
+});
+
+test('E2 prefetch does not expose future samples or close a window before playback reaches them',async()=>{
+  const windows=[];const c=createLibraryReplay({readPage:async q=>page(q),onAnalyticalWindow:w=>windows.push(w)});
+  await c.load(record(),0,{start_tick:3600,end_tick:14400});
+  assert.equal(c.getState().sampleCount,1);assert.equal(c.getState().lastSample.time_ticks,3600);assert.equal(windows.length,0);
+  c.play();for(let i=0;i<9;i++){await c.advance(1000);await flush();}
+  assert.equal(c.getState().lastSample.time_ticks,6840);assert.equal(windows.length,0);
+  await c.advance(1000);await flush();
+  assert.deepEqual(windows.map(w=>[w.start_tick,w.end_tick]),[[3600,7200]]);
+  c.cancel();
+});
+
+test('E2 seek, pause, restart and case replacement keep range boundaries and discard obsolete page deliveries',async()=>{
+  const calls=[],windows=[],resets=[];let resolveOld,hold=true;
+  const c=createLibraryReplay({readPage:q=>{calls.push(q);if(hold){hold=false;return new Promise(resolve=>{resolveOld=()=>resolve(page(q));});}return Promise.resolve(page(q));},
+    onAnalyticalWindow:w=>windows.push(w),onReset:reason=>resets.push(reason)});
+  const old=c.load(record(),0,{start_tick:3600,end_tick:18000,case_id:'old'});
+  await c.load(record(),0,{start_tick:7200,end_tick:19800,case_id:'current'});
+  resolveOld();await old;
+  assert.equal(c.getState().demoRange.case_id,'current');assert.equal(c.getState().lastSample.time_ticks,7200);
+  c.play();for(let i=0;i<5;i++){await c.advance(1000);await flush();}
+  c.pause();assert.equal(resets.at(-1),'pause');const paused=c.getState().lastSample.time_ticks;
+  await c.advance(1000);assert.equal(c.getState().lastSample.time_ticks,paused);
+  c.play();for(let i=0;i<30;i++){await c.advance(1000);await flush();}
+  assert.deepEqual(windows.map(w=>[w.start_tick,w.end_tick]),[[10800,14400],[14400,18000]]);
+  assert.equal(c.getState().replayState.status,'finished');
+  const count=windows.length;
+  await c.seek(0);assert.equal(c.getState().lastSample.time_ticks,7200);
+  await c.seek(650000);assert.equal(c.getState().lastSample.time_ticks,19799);
+  assert.equal(windows.length,count);assert.equal(resets.at(-1),'source_or_seek');
+  await c.play();assert.equal(c.getState().replayState.currentTimeMs,20000);assert.equal(c.getState().replayState.status,'playing');
+  assert.equal(c.getState().demoRange.case_id,'current');assert.equal(windows.length,count);
+  await c.load(record('202'),0);assert.equal(c.getState().demoRange,null);
+  assert.deepEqual(c.getState().playbackRange,{start_tick:0,end_tick:650000});
+  c.cancel();
+});
+
+test('E2 invalid crop cannot extend authorization or alter an already loaded source',async()=>{
+  const r=record('201',{scope:{start_tick:7200,end_tick:18000,channels:[0],amplitudes:true}}),calls=[];
+  const c=createLibraryReplay({readPage:async q=>{calls.push(q);return page(q,r);}});
+  await c.load(r,0,{start_tick:10800,end_tick:14400,case_id:'kept'});
+  const before=c.getState(),requestCount=calls.length;
+  for(const range of [{start_tick:0,end_tick:14400},{start_tick:10800,end_tick:18001},
+    {start_tick:10800,end_tick:10800},{start_tick:10800.5,end_tick:14400},{start_tick:NaN,end_tick:14400}]){
+    assert.equal((await c.load(r,0,range)).status,'error');
+    assert.equal(c.getState().demoRange.case_id,'kept');assert.equal(c.getState().lastSample,before.lastSample);
+  }
+  assert.equal(calls.length,requestCount);
+  assert.equal((await c.load(r,1,{start_tick:10800,end_tick:14400})).status,'error');
+  assert.equal((await c.seek(NaN)).status,'error');assert.equal(calls.length,requestCount);
+  await c.load(r,0);assert.equal(c.getState().demoRange,null);assert.equal(c.getState().replayState.startTimeMs,20000);
+  c.cancel();
+});
+
+test('E2 real library hook keeps crop-relative controls on the original record clock',async()=>{
+  // Only React scheduling, HTTP and the timer are fabricated. Exercise the
+  // production hook/controller together, without a browser or real signals.
+  const key='__e2LibraryHook',moduleUrl=text=>`data:text/javascript;base64,${Buffer.from(text).toString('base64')}`;
+  const reactUrl=moduleUrl(['useEffect','useRef','useState'].map(name=>`export const ${name}=(...args)=>globalThis.${key}.${name}(...args);`).join('\n'));
+  const hookUrl=new URL('../hooks/useMitbihLibrary.js',import.meta.url);
+  const source=(await readFile(hookUrl,'utf8')).replace(/from\s+(["'])([^"']+)\1/g,(_match,_quote,specifier)=>
+    `from ${JSON.stringify(specifier==='react'?reactUrl:new URL(specifier,hookUrl).href)}`);
+  const {useMitbihLibrary}=await import(moduleUrl(source));
+  function LibraryFixture(){return useMitbihLibrary({enabled:true});}
+  const saved=new Map(),timers=new Map(),calls=[],slots=[];
+  let cursor=0,dirty=false,effects=[],time=0,serial=0,value;
+  const set=(name,next)=>{saved.set(name,Object.getOwnPropertyDescriptor(globalThis,name));Object.defineProperty(globalThis,name,{value:next,configurable:true,writable:true});};
+  const same=(a,b)=>a?.length===b?.length&&a.every((item,i)=>Object.is(item,b[i]));
+  const scheduler={
+    useRef(initial){const i=cursor++;return slots[i]||=( {current:initial} );},
+    useState(initial){const i=cursor++;if(!slots[i])slots[i]={value:typeof initial==='function'?initial():initial};
+      return [slots[i].value,next=>{const result=typeof next==='function'?next(slots[i].value):next;if(result!==slots[i].value){slots[i].value=result;dirty=true;}}];},
+    useEffect(effect,deps){const i=cursor++;if(!slots[i]||!same(slots[i].deps,deps)){const previous=slots[i],slot={deps};slots[i]=slot;effects.push(()=>{previous?.cleanup?.();slot.cleanup=effect();});}}
+  };
+  const render=()=>{let iterations=0;do{assert.ok(++iterations<20);cursor=0;dirty=false;effects=[];value=LibraryFixture();effects.forEach(effect=>effect());}while(dirty);return value;};
+  set(key,scheduler);set('performance',{now:()=>time});
+  set('setInterval',callback=>{const id=++serial;timers.set(id,callback);return id;});set('clearInterval',id=>timers.delete(id));
+  set('fetch',async(url,options)=>{
+    if(String(url).endsWith('/api/replay/library/page')){const q=JSON.parse(options.body);calls.push(q);return new Response(JSON.stringify(page(q)),{headers:{'content-type':'application/json'}});}
+    assert.ok(String(url).endsWith('/api/inference/demo/capabilities'));
+    return new Response(JSON.stringify({available:false,reason:'fixture'}),{headers:{'content-type':'application/json'}});
+  });
+  try{
+    render();await value.load(record(),0,{start_tick:7200,end_tick:19800,case_id:'hook'});render();
+    assert.equal(value.demoRange.case_id,'hook');assert.equal(value.replayState.currentTimeMs,20000);assert.equal(value.replayState.status,'paused');
+    await value.seekToPercent(50);render();assert.equal(value.replayState.currentTimeMs,37500);
+    await value.skipByMs(-100000);render();assert.equal(value.replayState.currentTimeMs,20000);
+    await value.skipByMs(100000);render();assert.equal(value.replayState.currentTimeMs,55000);assert.equal(value.replayState.endReason,'demo_range');
+    await value.restart();render();assert.equal(value.replayState.currentTimeMs,20000);assert.equal(value.replayState.status,'paused');
+    assert.equal(value.demoRange.case_id,'hook');value.play();render();time+=1000;timers.forEach(callback=>callback());await flush();render();
+    assert.equal(value.replayState.currentTimeMs,21000);
+    assert.ok(calls.every(q=>q.start_tick>=7200&&q.start_tick+q.count<=19800));
+  }finally{slots.forEach(slot=>slot.cleanup?.());for(const [name,descriptor] of saved){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}}
+});
+
+function readerRetryClock() {
+  const originalSet=globalThis.setTimeout,originalClear=globalThis.clearTimeout,timers=new Map();
+  let serial=0;
+  globalThis.setTimeout=(callback,delay)=>{const id=++serial;timers.set(id,{callback,delay});return id;};
+  globalThis.clearTimeout=id=>timers.delete(id);
+  return {timers,
+    advance(){assert.equal(timers.size,1);const [id,timer]=timers.entries().next().value;timers.delete(id);timer.callback();return timer.delay;},
+    restore(){globalThis.setTimeout=originalSet;globalThis.clearTimeout=originalClear;}
+  };
+}
+
+for(const code of ['replay_busy','LIBRARY_BUSY']) test(`E2 transient ${code} read retries retain loading and the exact crop request`,async()=>{
+  const clock=readerRetryClock(),calls=[];let c;
+  try {
+    c=createLibraryReplay({readPage:async(q,options)=>{calls.push({q,signal:options.signal});if(calls.length<=2)throw new ApiRequestError(code,'busy',429);return page(q);}});
+    const loading=c.load(record(),0,{start_tick:7200,end_tick:18000});await flush();
+    assert.equal(c.getState().replayState.status,'loading');assert.equal(calls.length,1);assert.equal(c.getState().sampleCount,0);
+    assert.equal(clock.advance(),100);await flush();assert.equal(calls.length,2);assert.equal(c.getState().replayState.status,'loading');
+    assert.equal(clock.advance(),200);await loading;
+    assert.equal(c.getState().replayState.status,'paused');assert.equal(c.getState().lastSample.time_ticks,7200);
+    assert.equal(calls.length,3);assert.equal(c.getState().diagnostics.requests,3);assert.equal(clock.timers.size,0);
+    assert.deepEqual(calls[0].q,calls[1].q);assert.deepEqual(calls[0].q,calls[2].q);
+    assert.equal(calls[0].signal,calls[2].signal);
+  }finally{c?.cancel();clock.restore();}
+});
+
+for(const action of ['cancel','pause','seek','source']) test(`E2 ${action} during reader backoff cancels the timer and prevents stale POST`,async()=>{
+  const clock=readerRetryClock(),calls=[];let c;
+  try {
+    c=createLibraryReplay({readPage:async(q,options)=>{calls.push({q,signal:options.signal});if(calls.length===1)throw new ApiRequestError('replay_busy','busy',429);return page(q);}});
+    const old=c.load(record(),0,{start_tick:7200,end_tick:18000});await flush();assert.equal(clock.timers.size,1);
+    if(action==='cancel')c.cancel();if(action==='pause')c.pause();
+    if(action==='seek')await c.seek(14400);
+    if(action==='source')await c.load(record('202'),0,{start_tick:3600,end_tick:18000});
+    await old;await flush();
+    assert.equal(clock.timers.size,0);assert.equal(calls[0].signal.aborted,true);
+    assert.equal(calls.length,action==='seek'||action==='source'?2:1);
+    if(action==='seek')assert.equal(c.getState().lastSample.time_ticks,14400);
+    if(action==='source'){assert.equal(c.getState().record.record_id,'202');assert.equal(c.getState().lastSample.time_ticks,3600);}
+    if(action==='cancel')assert.equal(c.getState().replayState.status,'idle');
+    if(action==='pause')assert.equal(c.getState().replayState.status,'paused');
+  }finally{c?.cancel();clock.restore();}
+});
+
+test('E2 persistent reader busy stops after four delays with an actionable error and no further reads',async()=>{
+  const clock=readerRetryClock();let calls=0,c;
+  try {
+    c=createLibraryReplay({readPage:async()=>{calls++;throw new ApiRequestError('replay_busy','busy',429);}});
+    const loading=c.load(record(),0,{start_tick:7200,end_tick:18000});await flush();
+    for(const delay of [100,200,400,800]){assert.equal(clock.advance(),delay);await flush();}
+    await loading;
+    assert.equal(calls,5);assert.equal(clock.timers.size,0);
+    assert.equal(c.getState().replayState.status,'error');assert.match(c.getState().replayState.error,/sigue ocupado.*vuelve a cargar/);
+    assert.equal(c.getState().sampleCount,0);c.play();await c.advance(1000);assert.equal(calls,5);
+  }finally{c?.cancel();clock.restore();}
+});
+
+test('E2 a permission that expires during reader backoff is rechecked before another POST',async()=>{
+  const clock=readerRetryClock();let now=0,calls=0,c;
+  try {
+    c=createLibraryReplay({now:()=>now,readPage:async()=>{calls++;throw new ApiRequestError('replay_busy','busy',429);}});
+    const loading=c.load(record(),0,{start_tick:7200,end_tick:18000});await flush();
+    now=Date.parse('2100-01-01');clock.advance();await loading;
+    assert.equal(calls,1);assert.equal(clock.timers.size,0);assert.equal(c.getState().record,null);
+    assert.equal(c.getState().replayState.status,'error');assert.match(c.getState().replayState.error,/Permiso caducado/);
+  }finally{c?.cancel();clock.restore();}
+});
+
+test('E2 never retries permission, integrity, network, unrelated HTTP429 or non429 busy errors',async()=>{
+  const clock=readerRetryClock();
+  try {
+    for(const failure of [new ApiRequestError('scope_denied','denied',403),new ApiRequestError('source_changed','integrity',409),
+      new ApiRequestError('backend_unavailable','network'),new ApiRequestError('rate_limit','other',429),
+      new ApiRequestError('replay_busy','wrong status',500),new Error('busy')]){
+      let calls=0;const c=createLibraryReplay({readPage:async()=>{calls++;throw failure;}});
+      await c.load(record(),0,{start_tick:7200,end_tick:18000});
+      assert.equal(calls,1);assert.equal(clock.timers.size,0);assert.equal(c.getState().replayState.status,'error');c.cancel();
+    }
+  }finally{clock.restore();}
 });

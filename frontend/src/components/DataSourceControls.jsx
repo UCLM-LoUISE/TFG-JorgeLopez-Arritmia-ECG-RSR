@@ -8,11 +8,12 @@ function formatClock(milliseconds) {
     return "00:00.0";
   }
 
-  const totalSeconds = milliseconds / 1000;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds - minutes * 60;
+  const totalTenths = Math.round(milliseconds / 100);
+  const minutes = Math.floor(totalTenths / 600);
+  const seconds = Math.floor((totalTenths % 600) / 10);
+  const tenths = totalTenths % 10;
 
-  return `${String(minutes).padStart(2, "0")}:${seconds.toFixed(1).padStart(4, "0")}`;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenths}`;
 }
 
 function formatReplayStatus(status) {
@@ -92,7 +93,7 @@ export function DataSourceControls({
       {sourceKind === "reference" ? (
         <div className="reference-file-summary">
           {fileIdentity}
-          <span className="replay-source-status">{hasFile ? replayState.status === "finished" && replayState.fragmentLimited ? "Fin del fragmento autorizado · el registro continúa" : formatReplayStatus(replayState.status) : "Selecciona una referencia arriba"}</span>
+          <span className="replay-source-status">{hasFile ? replayState.endReason === 'demo_range' ? 'Demostración finalizada · el registro continúa' : replayState.status === "finished" && replayState.fragmentLimited ? "Fin del fragmento autorizado · el registro continúa" : formatReplayStatus(replayState.status) : "Selecciona una referencia arriba"}</span>
         </div>
       ) : <div
         className={`csv-dropzone ${hasFile ? "has-file" : ""} ${dragging ? "is-dragging" : ""} ${replayState.status === "error" ? "has-error" : ""}`}

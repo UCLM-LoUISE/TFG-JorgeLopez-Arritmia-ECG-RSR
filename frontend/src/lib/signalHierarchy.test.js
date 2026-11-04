@@ -183,6 +183,52 @@ test("capture nonzero original clock and elapsed Replay time remain separate", (
   assert.equal(state.currentTimeMs, 50);
 });
 
+// Fabricated times exercise the production footer, including its accessible
+// clock. No signal, worker or inference is needed for this display regression.
+function assertReplayClock(milliseconds, expected) {
+  const state = replay({ currentTimeMs: milliseconds, durationMs: milliseconds });
+  const before = structuredClone(state);
+  const { tree } = render(DataSourceControls, { replayState: state });
+  const timeline = byClass(tree, "replay-timeline")[0];
+  assert.deepEqual(timeline.children.filter(child => child.type === "span").map(text),
+    [expected, expected], `visible clocks at ${milliseconds} ms`);
+  assert.equal(nodes(timeline).find(node => node.type === "input").attributes["aria-valuetext"],
+    `${expected} de ${expected}`);
+  assert.deepEqual(state, before);
+}
+
+for (const [boundary, previousMinute, nextMinute] of [[60000, "00", "01"],
+  [480000, "07", "08"], [1140000, "18", "19"]]) {
+  test(`Replay clock carries rounded tenths across ${boundary} ms without seconds 60`, () => {
+    for (const [offset, expected] of [[-51, `${previousMinute}:59.9`],
+      [-50, `${nextMinute}:00.0`], [-1, `${nextMinute}:00.0`], [0, `${nextMinute}:00.0`],
+      [49, `${nextMinute}:00.0`], [50, `${nextMinute}:00.1`]]) {
+      assertReplayClock(boundary + offset, expected);
+    }
+  });
+}
+
+test("Replay clock preserves ordinary formatting and invalid-input fallback", () => {
+  for (const [milliseconds, expected] of [[0, "00:00.0"], [49, "00:00.0"], [50, "00:00.1"],
+    [12345, "00:12.3"], [451234, "07:31.2"], [1120000, "18:40.0"], [6000000, "100:00.0"],
+    [-1, "00:00.0"], [NaN, "00:00.0"], [Infinity, "00:00.0"], [-Infinity, "00:00.0"],
+    [undefined, "00:00.0"], [null, "00:00.0"], ["59950", "00:00.0"]]) {
+    assertReplayClock(milliseconds, expected);
+  }
+});
+
+test("Replay clock rounding does not round progress or change transport time", () => {
+  const state = replay({ currentTimeMs: 59950, durationMs: 60000, startTimeMs: 0 });
+  const before = structuredClone(state), seek = [];
+  const { tree } = render(DataSourceControls, { replayState: state, onSeek: value => seek.push(value) });
+  const slider = nodes(tree).find(node => node.type === "input" && node.attributes.type === "range");
+  assert.equal(slider.attributes.value, 59950 / 60000 * 100);
+  assert.ok(slider.attributes.value < 100);
+  slider.attributes.onChange({ target: { value: "99.9" } });
+  assert.deepEqual(seek, [99.9]);
+  assert.deepEqual(state, before);
+});
+
 test("rejected/loading Replay never presents unvalidated preview session metadata", () => {
   for (const status of ["loading", "error", "idle"]) {
     const { tree } = render(TechnicalPanel, technicalProps({ replayState: replay({ status }) }));

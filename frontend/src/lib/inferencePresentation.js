@@ -133,7 +133,9 @@ export function analysisPresentation(context) {
   else if (mode === "replay" && (replayState?.loading || replayState?.status === "loading")) interval = "Preparando captura o referencia";
   else if (state.pending > 0 || state.inFlight > 0) interval = "Esperando el resultado de un intervalo disponible";
   else if (!source.loaded) interval = mode === "live" ? "Esperando señal del dispositivo" : "Selecciona una captura o una referencia. Usa «Registros reales de desarrollo», «Probar con datos de ejemplo», «Seleccionar CSV» o «Capturas».";
-  else if (mode === "replay" && replayState?.status === "finished") interval = replayState.fragmentLimited
+  else if (mode === "replay" && replayState?.status === "finished") interval = replayState.endReason === 'demo_range'
+    ? 'Demostración finalizada; el registro original continúa'
+    : replayState.fragmentLimited
     ? "Fragmento autorizado finalizado; el registro original continúa"
     : analyticalState?.last_window?.reason_code === "insufficient_data"
       ? "Reproducción finalizada. El intervalo final está incompleto" : "Reproducción finalizada";

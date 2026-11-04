@@ -4,6 +4,17 @@ import { INITIAL_MONITOR_STATS } from './ecgStream.js';
 import { ownLibraryWindow } from './ownModelWindow.js';
 
 const integer = Number.isSafeInteger;
+const PAGE_BUSY_RETRY_MS = [100, 200, 400, 800];
+const isReaderBusy = error => error?.status === 429 && ['replay_busy', 'LIBRARY_BUSY'].includes(error.code);
+function waitForReader(milliseconds, signal) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const finish = ready => { clearTimeout(timer); signal.removeEventListener('abort', cancel); resolve(ready); };
+    const cancel = () => finish(false);
+    const timer = setTimeout(() => finish(true), milliseconds);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
 export function librarySeekTick(percent, scope) {
   const value=Number(percent), start=scope?.start_tick, end=scope?.end_tick;
   if(!Number.isFinite(value) || !integer(start) || !integer(end) || end<=start) return null;
@@ -90,28 +101,36 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     onAnalyticalWindow(analyticalWindow);
   });
   const bufferRef = { current: [] }, observation = createSignalObservation({ referenceLeads: ['MLII', 'V1', 'V2', 'V4', 'V5'] });
-  let record = null, channel = 0, tick = 0, status = 'idle', error = null, speed = 1, generation = 0;
+  let record = null, demoRange = null, channel = 0, tick = 0, status = 'idle', error = null, speed = 1, generation = 0;
   let pending = null, controller = null, seeking = null, cache = new Map(), intervals = [], hasAnnotations = false, lastFed = null;
   let requests = 0, maxRetained = 0;
+  // The playback range is narrower than, and never substitutes for, the
+  // catalog authorization. HTTP pages are still checked against that grant.
+  const playbackRange = () => demoRange || record?.scope || null;
   const state = () => ({ record, channel, observation: observation.getState(), sampleBufferRef: bufferRef,
+    playbackRange: record ? { start_tick: playbackRange().start_tick, end_tick: playbackRange().end_tick } : null,
+    demoRange: demoRange ? { ...demoRange } : null,
     presentationContext: presentationContext ? { ...presentationContext } : null,
     sampleCount: bufferRef.current.length, lastSample: bufferRef.current.at(-1) || null,
     monitorStats: { ...INITIAL_MONITOR_STATS, mode: 'replay' }, analyticalState: { status: 'development_windows', reason_code: 'separate_demo_authority' },
     connection: { replayConnected: Boolean(record), websocketConnected: false, mqttConnected: false },
-    reference: referenceSummary(hasAnnotations ? intervals : null, Math.floor(tick / 3600) * 3600, (Math.floor(tick / 3600) + 1) * 3600, record?.samples_per_channel),
+    reference: referenceSummary(hasAnnotations ? intervals : null, Math.floor(tick / 3600) * 3600, (Math.floor(tick / 3600) + 1) * 3600, playbackRange()?.end_tick),
     referenceInterval: [Math.floor(tick / 3600) * 3600, (Math.floor(tick / 3600) + 1) * 3600],
     diagnostics: { requests, cachePages: cache.size, retained: bufferRef.current.length, maxRetained, inFlight: Boolean(pending) },
-    replayState: { status, error, loading: status === 'loading', loadedCount: record ? record.scope.end_tick - record.scope.start_tick : 0,
-      currentTimeMs: tick * 1000 / 360, startTimeMs: record ? record.scope.start_tick * 1000 / 360 : 0,
-      durationMs: record ? record.scope.end_tick * 1000 / 360 : 0, speed,
+    replayState: { status, error, loading: status === 'loading', loadedCount: record ? playbackRange().end_tick - playbackRange().start_tick : 0,
+      currentTimeMs: tick * 1000 / 360, startTimeMs: record ? playbackRange().start_tick * 1000 / 360 : 0,
+      durationMs: record ? playbackRange().end_tick * 1000 / 360 : 0, speed,
+      inferenceEndTick: playbackRange()?.end_tick ?? null,
+      endReason: status !== 'finished' ? null : demoRange ? 'demo_range'
+        : record?.scope.end_tick < record?.samples_per_channel ? 'permission_scope' : 'source',
       fileName: record ? `MIT-BIH original · ${record.record_id} · ${record.channels[channel].name} · ${record.split}` : null,
-      fragmentLimited: Boolean(record && record.scope.end_tick < record.samples_per_channel), warnings: [] } });
+      fragmentLimited: Boolean(record && (playbackRange().start_tick > 0 || playbackRange().end_tick < record.samples_per_channel)), warnings: [] } });
   const emit = () => { onChange(state()); return state(); };
   function invalidate(reason = 'source_or_seek') { onReset(reason); windows.reset((lastFed ?? tick) + 1); generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear(); }
   function clearSignal() { bufferRef.current = []; observation.reset(); intervals = []; hasAnnotations = false; lastFed = null; presentationContext = null; }
   function valid() {
     if (!record) return false;
-    if (Date.parse(record.expires_at) <= now()) { invalidate(); clearSignal(); record = null; status = 'error'; error = 'Permiso caducado. Señal y referencia retiradas.'; emit(); return false; }
+    if (Date.parse(record.expires_at) <= now()) { invalidate(); clearSignal(); record = null; demoRange = null; status = 'error'; error = 'Permiso caducado. Señal y referencia retiradas.'; emit(); return false; }
     return true;
   }
   async function fetchPage(start, count, token) {
@@ -121,12 +140,28 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     if (pending) await pending.catch(() => {});
     if (token !== generation || !valid()) return null;
     const abort = new AbortController(); controller = abort;
-    requests++;
-    const promise = readPage({ record_id: record.record_id, channel, start_tick: start, count, annotations: record.annotations_authorized }, { signal: abort.signal });
+    const request = { record_id: record.record_id, channel, start_tick: start, count, annotations: record.annotations_authorized };
+    // An aborted browser request can settle before the backend reader process
+    // closes. Retry only that explicit busy response, retaining this request's
+    // generation and abort signal throughout the bounded wait.
+    const promise = (async () => {
+      for (let attempt = 0; ; attempt++) {
+        if (token !== generation || abort.signal.aborted || !valid()) return null;
+        requests++;
+        try { return await readPage(request, { signal: abort.signal }); }
+        catch (failure) {
+          if (!isReaderBusy(failure)) throw failure;
+          if (attempt >= PAGE_BUSY_RETRY_MS.length) {
+            throw new Error('El lector de MIT-BIH sigue ocupado. Espera un momento y vuelve a cargar el tramo.');
+          }
+          if (!await waitForReader(PAGE_BUSY_RETRY_MS[attempt], abort.signal)) return null;
+        }
+      }
+    })();
     pending = promise;
     try {
       const result = await promise;
-      if (token !== generation || abort.signal.aborted || !valid()) return null;
+      if (!result || token !== generation || abort.signal.aborted || !valid()) return null;
       const page = validatePage(result, record, channel, start, count);
       cache.set(key, page); while (cache.size > 2) cache.delete(cache.keys().next().value);
       return page;
@@ -137,8 +172,8 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
   }
   function feed(page, until) {
     const s = page.signal;
-    const first = Math.max(page.start_tick, lastFed === null ? page.start_tick : lastFed + 1);
-    const end = Math.min(page.end_tick, until + 1);
+    const first = Math.max(playbackRange().start_tick, page.start_tick, lastFed === null ? page.start_tick : lastFed + 1);
+    const end = Math.min(playbackRange().end_tick, page.end_tick, until + 1);
     if (end <= first) return;
     const a = first - page.start_tick, b = end - page.start_tick;
     const values = s.samples.values.slice(a, b), indices = s.samples.source_indices.slice(a, b);
@@ -151,9 +186,9 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     lastFed = end - 1; maxRetained = Math.max(maxRetained, bufferRef.current.length);
     hasAnnotations = page.annotations !== null;
     if (hasAnnotations) {
-      intervals = intervals.filter(r => r.start_tick < page.start_tick).concat(page.annotations).filter(r => r.end_tick > Math.max(record.scope.start_tick, until - 7200));
+      intervals = intervals.filter(r => r.start_tick < page.start_tick).concat(page.annotations).filter(r => r.end_tick > Math.max(playbackRange().start_tick, until - 7200));
     } else intervals = [];
-    windows.feed(s, first, end, (a,b) => referenceSummary(hasAnnotations ? intervals : null, a,b,record.samples_per_channel));
+    windows.feed(s, first, end, (a,b) => referenceSummary(hasAnnotations ? intervals : null, a,b,playbackRange().end_tick));
   }
   function seek(target, playing = false) {
     if (seeking && seeking.target === target && seeking.generation === generation) return seeking.promise;
@@ -164,60 +199,72 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
   }
   async function performSeek(target, playing = false) {
     if (!valid()) return { status: 'error' };
+    if (!Number.isFinite(target)) return { status: 'error', error: 'Tiempo de reproducción inválido' };
     invalidate(); clearSignal(); const token = generation;
-    tick = Math.max(record.scope.start_tick, Math.min(record.scope.end_tick, Math.floor(target)));
+    const range = playbackRange();
+    tick = Math.max(range.start_tick, Math.min(range.end_tick, Math.floor(target)));
     windows.reset(tick);
     status = 'loading'; error = null; emit();
     // Include whole current 10 s reference window, up to one previous page.
-    const end = Math.min(record.scope.end_tick, (Math.floor(Math.min(tick, record.scope.end_tick - 1) / 3600) + 1) * 3600);
-    const start = Math.max(record.scope.start_tick, end - 7200);
+    const end = Math.min(range.end_tick, (Math.floor(Math.min(tick, range.end_tick - 1) / 3600) + 1) * 3600);
+    const start = Math.max(range.start_tick, end - 7200);
     const page = await fetchPage(start, end - start, token);
     if (!page || token !== generation) return { status: 'stale' };
-    feed(page, Math.min(tick, record.scope.end_tick - 1));
-    status = tick === record.scope.end_tick ? 'finished' : playing ? 'playing' : 'paused'; emit();
+    feed(page, Math.min(tick, range.end_tick - 1));
+    status = tick === range.end_tick ? 'finished' : playing ? 'playing' : 'paused'; emit();
     return { status: 'loaded' };
   }
-  async function load(next, selectedChannel) {
+  async function load(next, selectedChannel, range = null) {
     if (!next?.authorized || !next.scope?.channels.includes(selectedChannel) || !['train', 'validation'].includes(next.split)) return { status: 'error', error: 'Vista no autorizada' };
-    invalidate(); clearSignal(); record = next; channel = selectedChannel; tick = next.scope.start_tick;
+    if (range !== null && (!integer(range?.start_tick) || !integer(range?.end_tick) ||
+      range.start_tick < next.scope.start_tick || range.end_tick > next.scope.end_tick || range.end_tick <= range.start_tick)) {
+      return { status: 'error', error: 'Tramo fuera del intervalo autorizado' };
+    }
+    invalidate(); clearSignal(); record = next; channel = selectedChannel;
+    demoRange = range === null ? null : { start_tick: range.start_tick, end_tick: range.end_tick,
+      ...(typeof range.case_id === 'string' ? { case_id: range.case_id } : {}),
+      ...(typeof range.label === 'string' ? { label: range.label } : {}) };
+    if (demoRange) speed = 1;
+    tick = playbackRange().start_tick;
     return seek(tick);
   }
   async function advance(deltaMs) {
     if (status !== 'playing' || !valid() || pending) return;
-    const token = generation, target = Math.min(record.scope.end_tick, tick + Math.max(0, Math.min(deltaMs, 1000)) * .36 * speed);
-    const need = Math.min(Math.floor(target), record.scope.end_tick - 1);
+    const range = playbackRange();
+    const token = generation, target = Math.min(range.end_tick, tick + Math.max(0, Math.min(deltaMs, 1000)) * .36 * speed);
+    const need = Math.min(Math.floor(target), range.end_tick - 1);
     let page;
     // Consume the remaining old page before crossing to its successor. A
     // frame may straddle a boundary; it must not fetch overlapping prefixes.
-    for (let pass = 0; pass < 3 && (lastFed ?? record.scope.start_tick - 1) < need; pass++) {
-      const start = Math.max(record.scope.start_tick, (lastFed ?? need - 1) + 1);
+    for (let pass = 0; pass < 3 && (lastFed ?? range.start_tick - 1) < need; pass++) {
+      const start = Math.max(range.start_tick, (lastFed ?? need - 1) + 1);
       page = [...cache.values()].find(p => p.start_tick <= start && p.end_tick > start);
-      if (!page) page = await fetchPage(start, Math.min(3600, record.scope.end_tick - start), token);
+      if (!page) page = await fetchPage(start, Math.min(3600, range.end_tick - start), token);
       if (!page || token !== generation || status !== 'playing') return;
       feed(page, need);
     }
     if (!page) {
       // The final sample may already be displayed while the clock is still
       // inside its last period. Advance to the exclusive end without padding.
-      if (lastFed === record.scope.end_tick - 1) {
+      if (lastFed === range.end_tick - 1) {
         tick = target;
-        if (tick >= record.scope.end_tick) status = 'finished';
+        if (tick >= range.end_tick) status = 'finished';
         emit();
       }
       return;
     }
     tick = Math.min(target, page.end_tick);
-    if (tick >= record.scope.end_tick) status = 'finished';
+    if (tick >= range.end_tick) status = 'finished';
     emit();
     // A single contiguous 10 s page, only when close to its boundary.
-    if (status === 'playing' && page.end_tick - tick < 720 && page.end_tick < record.scope.end_tick && !pending) {
-      void fetchPage(page.end_tick, Math.min(3600, record.scope.end_tick - page.end_tick), generation);
+    if (status === 'playing' && page.end_tick - tick < 720 && page.end_tick < range.end_tick && !pending) {
+      void fetchPage(page.end_tick, Math.min(3600, range.end_tick - page.end_tick), generation);
     }
   }
   return { getState: state, load, seek, advance,
-    play() { if (status !== 'error' && status !== 'loading' && valid()) { if (status === 'finished') return seek(record.scope.start_tick, true); status = 'playing'; emit(); } },
+    play() { if (status !== 'error' && status !== 'loading' && valid()) { if (status === 'finished') return seek(playbackRange().start_tick, true); status = 'playing'; emit(); } },
     pause() { invalidate('pause'); if (record) status = 'paused'; emit(); },
-    cancel() { invalidate(); clearSignal(); record = null; status = 'idle'; error = null; emit(); },
+    cancel() { invalidate(); clearSignal(); record = null; demoRange = null; status = 'idle'; error = null; emit(); },
     checkExpiry: valid,
     setSpeed(value) { if ([.5, 1, 2].includes(value)) { speed = value; emit(); } },
     clearVisual() { bufferRef.current = []; observation.clearVisual(); emit(); } };

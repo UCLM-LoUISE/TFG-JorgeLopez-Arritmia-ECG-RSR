@@ -34,9 +34,9 @@ export function useMitbihLibrary({ enabled, onWindow, onReset }) {
   const tick = () => ref.current.getState().replayState.currentTimeMs * .36;
   return { ...stream, demo: demoState || demoRef.current.getState(), activateDemo: demoRef.current.activate, deactivateDemo: demoRef.current.cancel, refreshDemo: demoRef.current.refresh, load: ref.current.load, cancelPendingLoad: ref.current.cancel,
     play: ref.current.play, pause: ref.current.pause, setSpeed: ref.current.setSpeed, clearSamples: ref.current.clearVisual,
-    restart: () => ref.current.seek(stream.record?.scope.start_tick || 0),
+    restart: () => ref.current.seek(ref.current.getState().playbackRange?.start_tick || 0),
     seekToPercent: value => {
-      const tick=librarySeekTick(value,stream.record?.scope);
+      const tick=librarySeekTick(value,ref.current.getState().playbackRange);
       if(tick!==null)return ref.current.seek(tick);
     },
     skipByMs: value => ref.current.seek(tick() + Number(value) * .36) };
