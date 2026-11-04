@@ -129,7 +129,13 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         STOPPED: 'Detenido · puedes iniciar otra sesión', FINISHED: 'Fuente finalizada · puedes iniciar otra sesión',
         ERROR: 'Error · sesión detenida' })[session?.status] || 'Sin iniciar · pulsa Iniciar sesión para analizar';
   const incompatible = !referenceProfile && !ownModel;
-  return <section className="inference-panel" aria-labelledby="inference-title">
+  // Keep operational incidents visible. A prepared but unstarted V3 session
+  // already has its own instruction; repeating the generic interval text below
+  // it both uses space and can imply that classification has started.
+  const showIntervalSummary = showSummary && (!v3 || sessionRunning || state.pending > 0 || state.inFlight > 0 ||
+    ['invalid_data', 'gap', 'insufficient_data'].includes(analyticalState?.reason_code) ||
+    Boolean(latest) && mode === 'replay' && ['paused', 'finished'].includes(replayState?.status));
+  return <section className="inference-panel inference-compact" aria-labelledby="inference-title">
     <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Análisis: 10 s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
     {visibleIntervals.length > 0 && <section className="candidate-panel" aria-label="Ventanas candidatas visibles">
@@ -146,44 +152,44 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         </span>
       </button>)}</div>
     </section>}
-    {v3 && <p className="rhythm-support">Aprendizaje profundo · 3 redes convolucionales</p>}
     {v3 ? <><p className="rhythm-state" role="status">{preparation.label}</p>
       {preparation.detail && <p className="rhythm-support">{preparation.detail}</p>}
       {preparation.retry && <button className="tool-button" onClick={inference.loadOwnModel}>Reintentar preparación</button>}
-      <p className="rhythm-support">{sourcePreparation.label}</p></>
+      {!sourcePreparation.canStart && <p className="rhythm-support">{sourcePreparation.label}</p>}</>
       : <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>}
-    {ownModel && <p className="rhythm-support">Clasificación experimental N/AFIB. Transferencia al dispositivo sin eficacia evaluada; N no descarta otras alteraciones.</p>}
+    {ownModel && <p className="inference-scope-note">Experimental N/AFIB · {referenceProfile ? 'sin validación clínica' : 'sin validar en dispositivo'}.
+      {' '}N no descarta otras alteraciones.</p>}
     {v3 && <><p className="rhythm-support" role="status">{sessionLabel}</p>
-      <p className="rhythm-support">{mode === 'replay' ? replayState?.fileName || 'Selecciona una grabación o un registro permitido' : 'Directo · sesiones delimitadas a 30 min'}</p>
       {inference.stopWarning && <p className="replay-error" role="alert">{inference.stopWarning}</p>}
       {session?.error && <p className="replay-error" role="alert">{session.error}</p>}
-      <div className="rhythm-actions"><button className="tool-button" disabled={operation?.busy || !preparation.ready || !ownModel?.available ||
-        !sourcePreparation.canStart || !!inference.stopWarning || sessionRunning} onClick={onStartOwnSession}>Iniciar sesión</button>
-        <button className="tool-button session-stop" disabled={!sessionRunning} onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button></div>
       {session?.status === 'ARMED' && mode === 'replay' && replayState?.status !== 'playing' && <p className="rhythm-support">Pulsa Reproducir para aportar las ventanas de esta sesión.</p>}</>}
     {ownBudgetPresentation(ownModel) && <p className="rhythm-support" role="status">{ownBudgetPresentation(ownModel)}</p>}
     {presentation.service.retry && <p className="inference-service-state has-error" role="status">{presentation.service.label} <button className="tool-button" onClick={refresh}>Reintentar conexión</button></p>}
-    {showSummary && <p className="rhythm-support">{presentation.interval}</p>}
+    {showIntervalSummary && <p className="rhythm-support">{presentation.interval}</p>}
+    <div className={`inference-action-bar${v3 ? ' inference-action-bar-session' : ''}`}>
+      {v3 && (sessionRunning
+        ? <button className="tool-button session-stop" onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button>
+        : <button className="tool-button" disabled={operation?.busy || !preparation.ready || !ownModel?.available ||
+          !sourcePreparation.canStart || !!inference.stopWarning} onClick={onStartOwnSession}>Iniciar sesión</button>)}
+      <button className="tool-button" aria-label="Configurar análisis" onClick={() => setDialog("configuration")}>Configurar</button>
+      <button className="tool-button" onClick={() => setDialog("history")}>Historial</button>
+    </div>
     {view && !incompatible && <div className="rhythm-result" data-window-id={latest.window.window_id}>
       <p className="rhythm-support">Último recibido: <strong>{view.interval}</strong> · {view.heading}</p>
-      {v3 && <p className="rhythm-support">{latest.model_version} · {session?.source_label || 'Fuente de la sesión'} · sesión {latest.session_id?.slice(0, 8)}</p>}
       <dl><div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>
         <div><dt>{view.outputLabel}</dt><dd>{view.output}</dd></div></dl>
       {view.eof && <p className="rhythm-support">{view.eof}</p>}
     </div>}
     {state.dropped > 0 && <p role="status" className="replay-error">Cola llena: {state.dropped} intervalos no procesados.</p>}
-    <div className="rhythm-actions"><button className="tool-button" onClick={() => setDialog("configuration")}>Configurar análisis</button>
-      <button className="tool-button" onClick={() => setDialog("history")}>Historial</button></div>
-    {overlaySelection && <details className="candidate-legend"><summary>Sobre el resaltado</summary>
-      <p>Los recuadros señalan ventanas candidatas a AFIB, no el inicio y final de un episodio clínico.
-        Los bordes abiertos indican que parte del intervalo queda fuera de la vista.
-        Sin resaltado no significa ritmo normal ni análisis realizado.</p>
-      <p>Las vistas de 5, 8, 10 y 20 s solo cambian lo que ves: el modelo sigue analizando ventanas de 10 s.
-        Cada barra lateral representa un intervalo completo; la parte coloreada corresponde a la señal visible.
-        Los huecos se conservan. La barra no expresa probabilidad ni duración de una arritmia.</p></details>}
     <AppDialog open={dialog === "configuration"} title="Configurar análisis" onClose={() => setDialog(null)} className="analysis-dialog">
       <p className="inference-service-state">{presentation.service.label}</p>
       <p>{presentation.note}</p>
+      {v3 && <div className="inference-source-details">
+        <p>Aprendizaje profundo · 3 redes convolucionales</p>
+        <p>{sourcePreparation.label}</p>
+        <p>{mode === 'replay' ? replayState?.fileName || 'Selecciona una grabación o un registro permitido' : 'Directo · sesiones delimitadas a 30 min'}</p>
+        {latest && <p>{latest.model_version} · {session?.source_label || 'Fuente de la sesión'} · sesión {latest.session_id?.slice(0, 8)}</p>}
+      </div>}
       <label className="inference-model-select">Análisis seleccionado
         <select aria-label="Análisis seleccionado" value={modelId || ""} disabled={!models.length} onChange={event => setModelId(event.target.value)}>
           {!models.length && <option value="">Pendiente del servicio</option>}
@@ -211,6 +217,13 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         {ownModel?.decision_policy_id && <p>Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}.
           {' '}Servicio: {ownModel.service_revision}.</p>}
       </details>}
+      {overlaySelection && <details className="candidate-legend"><summary>Sobre el resaltado</summary>
+        <p>Los recuadros señalan ventanas candidatas a AFIB, no el inicio y final de un episodio clínico.
+          Los bordes abiertos indican que parte del intervalo queda fuera de la vista.
+          Sin resaltado no significa ritmo normal ni análisis realizado.</p>
+        <p>Las vistas de 5, 8, 10 y 20 s solo cambian lo que ves: el modelo sigue analizando ventanas de 10 s.
+          Cada barra lateral representa un intervalo completo; la parte coloreada corresponde a la señal visible.
+          Los huecos se conservan. La barra no expresa probabilidad ni duración de una arritmia.</p></details>}
       {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || (v3 ? !preparation.retry : !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false)}
         onClick={inference.loadOwnModel}>{v3 ? preparation.ready ? 'V3 preparada' : preparation.busy ? 'Preparando V3…' : 'Reintentar preparación'
           : ownModel.loaded ? 'Modelo cargado' : 'Cargar modelo'}</button>

@@ -371,8 +371,130 @@ test('E1 a lost resident describes interruption while preserving the explicit ST
   assert.match(html, /Análisis interrumpido · comprueba el modelo y detén la sesión/);
   assert.doesNotMatch(html, /Sesión activa · esperando/);
   assert.match(html, /<button class="tool-button session-stop">Detener sesión/);
-  assert.match(html, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
+  assert.doesNotMatch(html, /<button[^>]*>Iniciar sesión/);
   assert.equal(JSON.stringify(ctx.inference.state), before);
+});
+
+test('compact V3 panel keeps warnings and operating controls visible while moving repeated metadata to configuration', () => {
+  const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true, loaded: true,
+    available: true, preparation_state: 'READY' };
+  const ctx = context({ referenceProfile: false,
+    replayState: { loadedCount: 9000, status: 'ready', inferenceEndTick: 7200, fileName: 'ARTIFICIAL-SOURCE-DETAIL.csv' },
+    overlaySelection: { entries: [], intervals: [] } });
+  ctx.inference = { ...ctx.inference, modelId: model.id,
+    serviceState: { status: 'ready', capabilities: { models: [model] } },
+    state: { results: [], v3Session: { status: 'IDLE' } } };
+  const before = JSON.stringify(ctx);
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const [main, configuration] = html.split('<dialog class="app-dialog analysis-dialog"');
+  assert.match(main, /V3 preparada/);
+  assert.match(main, /Sin iniciar/);
+  assert.match(main, /Experimental N\/AFIB/);
+  assert.match(main, /sin validar en dispositivo/);
+  assert.match(main, /N no descarta otras alteraciones/);
+  assert.doesNotMatch(main, /ARTIFICIAL-SOURCE-DETAIL|3 redes convolucionales|Sobre el resaltado|Fuente disponible/);
+  assert.match(configuration, /ARTIFICIAL-SOURCE-DETAIL/);
+  assert.match(configuration, /3 redes convolucionales/);
+  assert.match(configuration, /Sobre el resaltado/);
+  assert.equal((main.match(/<button\b/g) || []).length, 3);
+  assert.match(main, /<button class="tool-button">Iniciar sesión/);
+  assert.match(main, /aria-label="Configurar análisis">Configurar/);
+  assert.match(main, />Historial<\/button>/);
+  assert.equal(JSON.stringify(ctx), before);
+});
+
+test('compact V3 session action preserves explicit start/STOP and opening dialogs performs no analysis', () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, INTERACTION_KEY);
+  const calls = [], model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true, loaded: true,
+    available: true, preparation_state: 'READY' };
+  const ctx = context({ replayState: { loadedCount: 9000, status: 'ready', inferenceEndTick: 7200 },
+    onStartOwnSession: () => calls.push('start') });
+  ctx.inference = { ...ctx.inference, modelId: model.id,
+    serviceState: { status: 'ready', capabilities: { models: [model] } },
+    state: { results: [], v3Session: { status: 'IDLE' } },
+    stopOwnSession: reason => calls.push(['stop', reason]) };
+  let panel;
+  try {
+    panel = interactionHarness(InteractivePanel, ctx);
+    const button = label => findElement(panel.tree, node => node.type === 'button' && node.props.children === label);
+    assert.deepEqual(calls, []);
+    assert.equal(Boolean(button('Iniciar sesión').props.disabled), false);
+    assert.equal(button('Detener sesión'), null);
+    button('Configurar').props.onClick(); panel.render();
+    assert.equal(findElement(panel.tree, node => node.props?.title === 'Configurar análisis').props.open, true);
+    button('Historial').props.onClick(); panel.render();
+    assert.equal(findElement(panel.tree, node => node.props?.title === 'Historial de intervalos').props.open, true);
+    assert.deepEqual(calls, []);
+    button('Iniciar sesión').props.onClick();
+    assert.deepEqual(calls, ['start']);
+    for (const status of ['ARMED', 'STARTING', 'ACTIVE']) {
+      panel.render({ inference: { ...ctx.inference, state: { results: [], v3Session: { status } } } });
+      assert.equal(button('Iniciar sesión'), null, status);
+      assert.equal(Boolean(button('Detener sesión').props.disabled), false, status);
+    }
+    button('Detener sesión').props.onClick();
+    assert.deepEqual(calls, ['start', ['stop', 'author_stop']]);
+  } finally {
+    panel?.unmount();
+    if (previous) Object.defineProperty(globalThis, INTERACTION_KEY, previous);
+    else delete globalThis[INTERACTION_KEY];
+  }
+});
+
+test('compact V3 panel never folds preparation, STOP, session or data failure notices into configuration', () => {
+  const model = { id: OWN_V3_ID, kind: 'own_experimental', authorized: true, loaded: false,
+    available: false, preparation_state: 'ERROR', preparation_error: 'own_v3_worker_timeout' };
+  const ctx = context({ referenceProfile: true, analyticalState: { ...window, reason_code: 'invalid_data' } });
+  ctx.inference = { ...ctx.inference, modelId: model.id,
+    serviceState: { status: 'ready', capabilities: { models: [model] } },
+    stopWarning: 'ARTIFICIAL-STOP-NO-CONFIRMADO', state: { results: [], dropped: 2,
+      v3Session: { status: 'ERROR', error: 'ARTIFICIAL-ERROR-DE-SESIÓN' } } };
+  const main = renderToStaticMarkup(React.createElement(InferencePanel, ctx)).split('<dialog')[0];
+  assert.match(main, /La preparación tardó demasiado/);
+  assert.match(main, /Reintentar preparación/);
+  assert.match(main, /ARTIFICIAL-STOP-NO-CONFIRMADO/);
+  assert.match(main, /ARTIFICIAL-ERROR-DE-SESIÓN/);
+  assert.match(main, /No se puede verificar el tiempo original/);
+  assert.match(main, /Cola llena: 2 intervalos no procesados/);
+  assert.match(main, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
+  const ready = { ...model, loaded: true, available: true, preparation_state: 'READY', preparation_error: null };
+  ctx.inference = { ...ctx.inference, serviceState: { status: 'ready', capabilities: { models: [ready] } },
+    stopWarning: null, state: { results: [], dropped: 0, v3Session: { status: 'STOPPED' } } };
+  ctx.analyticalState = { ...window, pending_sample_count: 10 };
+  for (const [status, expected] of [['loading', /Preparando la fuente/], ['error', /ARTIFICIAL-ERROR-CSV/]]) {
+    ctx.replayState = { status, loadedCount: 0,
+      error: status === 'error' ? 'ARTIFICIAL-ERROR-CSV' : null };
+    const visible = renderToStaticMarkup(React.createElement(InferencePanel, ctx)).split('<dialog')[0];
+    assert.match(visible, expected, status);
+    assert.match(visible, /Detenido · puedes iniciar otra sesión/, status);
+    assert.doesNotMatch(visible, /<button[^>]*>Detener sesión/, status);
+    assert.match(visible, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
+  }
+  for (const status of ['IDLE', 'STOPPED', 'FINISHED']) {
+    ctx.inference.state.v3Session.status = status;
+    for (const replayStatus of ['paused', 'finished']) {
+      ctx.replayState = { status: replayStatus, loadedCount: 9000 };
+      const visible = renderToStaticMarkup(React.createElement(InferencePanel, ctx)).split('<dialog')[0];
+      assert.doesNotMatch(visible, /Reproducción pausada|Reproducción finalizada|Intervalo todavía incompleto/,
+        `${status}/${replayStatus}: no analysis started, pending or retained`);
+      assert.match(visible, /sin validación clínica/);
+    }
+  }
+  const retained = candidateContext();
+  retained.replayState = { status: 'paused', loadedCount: 9000 };
+  retained.analyticalState.pending_sample_count = 10;
+  let visible = renderToStaticMarkup(React.createElement(InferencePanel, retained)).split('<dialog')[0];
+  assert.match(visible, /Reproducción pausada\. Intervalo todavía incompleto/,
+    'a stopped V3 session retains the summary for its existing result');
+  retained.replayState.status = 'finished';
+  visible = renderToStaticMarkup(React.createElement(InferencePanel, retained)).split('<dialog')[0];
+  assert.match(visible, /Reproducción finalizada/);
+  retained.inference.state.results = [];
+  retained.inference.state.v3Session.status = 'ACTIVE';
+  retained.replayState.status = 'paused';
+  visible = renderToStaticMarkup(React.createElement(InferencePanel, retained)).split('<dialog')[0];
+  assert.match(visible, /Reproducción pausada\. Intervalo todavía incompleto/,
+    'an active V3 session keeps its paused incomplete-window summary');
 });
 
 test('E1 recovered READY keeps the stopped-session message and requires explicit start; an unconfirmed STOP still blocks it', () => {

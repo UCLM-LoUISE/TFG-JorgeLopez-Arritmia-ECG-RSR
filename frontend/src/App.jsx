@@ -24,6 +24,7 @@ import { useEcgReplay } from "./hooks/useEcgReplay";
 import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
 import { estimateExperimentalPulse } from "./lib/ecgPulse";
 import { resolveObservationPulse } from "./lib/signalObservation";
+import { fcPresentationContext } from "./lib/fcVisualRetention";
 import { deriveRuntimeState } from "./lib/ecgStatus";
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -567,6 +568,8 @@ function App() {
         <StatusPanel
           key={`${dataSourceMode}:${profileSource}`}
           referenceProfile={referenceProfile}
+          presentationContext={fcPresentationContext({ mode: dataSourceMode, referenceProfile, observation,
+            analyticalState: activeStream.analyticalState, pulseEstimate })}
           sourceLabel={activeReplayState.fileName}
           connection={activeStream.connection}
           dataSourceMode={dataSourceMode}

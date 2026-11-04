@@ -5,6 +5,7 @@ import { transformSync } from 'rolldown/utils';
 import { resolveEventOverlay, resolveFcSupport } from './eventPresentation.js';
 import { selectArrhythmiaOverlays } from './arrhythmiaOverlay.js';
 import { normalizeSample } from './ecgStream.js';
+import { createFcSnapshot, resolveFcValidity } from './fcVisualRetention.js';
 
 // Independently specified event times. These fixtures test presentation and
 // identity linkage, not the physiological accuracy of a detector.
@@ -67,19 +68,22 @@ test('FC support rejects altered identities, nonconsecutive intervals and mismat
   const p = fixture(); p.pulseBpm = 150; assert.equal(resolveFcSupport(p), null);
 });
 
-// Minimal CPU lifecycle/canvas adapter, not browser evidence. It executes the
-// production component bodies. Only the unrelated settings dialog is stubbed.
+// Minimal CPU lifecycle/canvas adapter, not browser evidence. The FC hook below
+// supplies immediate or explicitly retained snapshots for markup assertions;
+// cadence/StrictMode use their dedicated retention suites, not this adapter.
 const KEY = '__ecgEventPresentationFixture';
 const data = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
-const react = data(['useRef', 'useState', 'useEffect'].map(name =>
+const react = data(['useRef', 'useState', 'useEffect', 'useMemo'].map(name =>
   `export const ${name}=(...args)=>globalThis.${KEY}.${name}(...args);`).join('\n'));
+const retention = data(`export const useFcVisualRetention=(...args)=>globalThis.${KEY}.useFcVisualRetention(...args);`);
 async function loadComponent(relative) {
   const url = new URL(relative, import.meta.url);
   let source = await readFile(url, 'utf8');
   source = source.replace(/import \{ AppDialog \} from [^;]+;/, 'const AppDialog = () => null;');
   source = transformSync(url.pathname, source, { lang: 'jsx', jsx: { runtime: 'classic', pragma: 'fixtureJsx', pragmaFrag: 'fixtureFragment' } }).code;
   source = source.replace(/from\s+(["'])([^"']+)\1/g, (_, quote, specifier) =>
-    `from ${JSON.stringify(specifier === 'react' ? react : new URL(specifier.endsWith('.js') ? specifier : `${specifier}.js`, url).href)}`);
+    `from ${JSON.stringify(specifier === 'react' ? react : specifier === '../hooks/useFcVisualRetention.js' ? retention
+      : new URL(specifier.endsWith('.js') ? specifier : `${specifier}.js`, url).href)}`);
   return import(data(`const fixtureFragment='fragment'; const fixtureJsx=(...args)=>globalThis.${KEY}.jsx(...args);\n${source}`));
 }
 const { EcgMonitor } = await loadComponent('../components/EcgMonitor.jsx');
@@ -102,7 +106,7 @@ function environment() {
     resize() { resizes.forEach(callback => callback()); },
     restore() { for (const [key, descriptor] of descriptors) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } } };
 }
-function harness(Component, initial, canvas = null) {
+function harness(Component, initial, canvas = null, options = {}) {
   let props = initial, cursor = 0, dirty = false, effects = []; const slots = [];
   const instance = {
     useRef(value) { const i = cursor++; return slots[i] ||= { current: value }; },
@@ -113,6 +117,15 @@ function harness(Component, initial, canvas = null) {
       if (!previous || deps.some((dep, index) => dep !== previous.deps[index])) {
         slots[i] = { deps, cleanup: previous?.cleanup }; effects.push(() => { slots[i].cleanup?.(); slots[i].cleanup = effect(); });
       } },
+    useMemo(factory, deps) { const i = cursor++, previous = slots[i];
+      if (!previous || deps.some((dep, index) => dep !== previous.deps[index]))
+        slots[i] = { deps, value: factory() };
+      return slots[i].value; },
+    useFcVisualRetention(input, _period, checkedAt) {
+      const snapshot = Object.hasOwn(options, 'retainedSnapshot') ? options.retainedSnapshot : input.snapshot;
+      return { snapshot: resolveFcValidity(input, checkedAt).valid && snapshot?.contextKey === input.contextKey
+        ? snapshot : null, checkedAt };
+    },
     jsx(type, attributes, ...children) { if (type === 'canvas') attributes.ref.current = canvas; return { type, attributes, children }; },
     render(next = {}) { props = { ...props, ...next }; let guard = 0;
       do { assert.ok(guard++ < 20); cursor = 0; dirty = false; effects = []; globalThis[KEY] = instance;
@@ -428,7 +441,7 @@ test('production card exposes the exact IDs used by 75 lpm and distinguishes ins
     assert.match(textOf(ui.value), /R no identificada/);
     ui.render({ pulseEstimate: { ...p, pulseBpm: null, fcSupport: null, latestIntervalMs: 800, instantaneousBpm: 75 } });
     assert.match(textOf(ui.value), /cuatro eventos consecutivos.*tres intervalos válidos/);
-    assert.match(textOf(ui.value), /Último intervalo:.*800/);
+    assert.match(textOf(ui.value), /Último intervalo recibido.*800/);
     assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 0);
     ui.render({ pulseEstimate: { ...p, pulseBpm: null, latestIntervalMs: null, instantaneousBpm: null,
       fcSupport: null, availability: { state: 'no_recent_event', reason: 'Último evento no reciente' } } });
@@ -459,5 +472,42 @@ test('production card hides stale/current disconnected evidence but labels Repla
     assert.match(textOf(ui.value), /Reproducción pausada/);
     assert.match(textOf(ui.value), /Los tiempos corresponden a la grabación/);
     assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 3);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+test('E3 retained main, colour and support stay together while latest FC and interval remain independent', () => {
+  const env = environment(); let ui;
+  const heldEstimate = fixture(800, 1), latestEstimate = fixture(400, 2);
+  const before = structuredClone({ heldEstimate, latestEstimate });
+  const props = { dataSourceMode: 'replay', presentationContext: 'artificial-ADC-context',
+    pulseEstimate: latestEstimate, connection: { websocketConnected: true, mqttConnected: true },
+    monitorStats: { lastReceivedAt: '2026-10-28T12:00:00Z' }, now: Date.parse('2026-10-28T12:00:00Z'),
+    lastSample: { value: 500, time_ms: 3000, time_source: 'recorded' } };
+  const held = createFcSnapshot({ ...props, contextKey: props.presentationContext, pulseEstimate: heldEstimate });
+  const byClass = name => nodesOf(ui.value, node => node.attributes?.className?.split(' ').includes(name));
+  try {
+    ui = harness(StatusPanel, props, null, { retainedSnapshot: held });
+    assert.match(textOf(byClass('fc-reading')[0]), /^75\s+lpm$/);
+    assert.match(textOf(byClass('fc-latest')[0]), /Última estimación:.*150.*lpm/);
+    assert.match(textOf(byClass('fc-state')[0]), /Dentro de referencia/);
+    assert.equal(byClass('fc-green').length, 1);
+    assert.equal(byClass('fc-orange').length, 0);
+    assert.deepEqual(byClass('fc-legend-cell').filter(node => node.attributes['data-active'])
+      .map(node => node.attributes['data-tone']), ['green']);
+    const supportText = textOf(byClass('fc-support')[0]);
+    assert.match(supportText, /cifra principal usa la media de estos tres intervalos:.*800/);
+    assert.match(supportText, /revisión.*1/);
+    assert.match(supportText, /Último intervalo recibido.*400.*FC de ese intervalo:.*150/);
+    const supportedIntervals = nodesOf(byClass('fc-support-intervals')[0], node => node.type === 'strong');
+    assert.equal(supportedIntervals.length, 3);
+    supportedIntervals.forEach(node => assert.match(textOf(node), /^800\s+ms$/));
+    assert.match(textOf(byClass('paired-metrics')[0]), /Último intervalo.*400/);
+    assert.deepEqual({ heldEstimate, latestEstimate }, before);
+
+    ui.render({ pulseEstimate: { ...latestEstimate, quality: { sufficient: false, reason: 'Calidad insuficiente' } } });
+    assert.match(textOf(byClass('fc-reading')[0]), /—/);
+    assert.equal(byClass('fc-support-intervals').length, 0);
+    assert.deepEqual(byClass('fc-legend-cell').filter(node => node.attributes['data-active'])
+      .map(node => node.attributes['data-tone']), ['neutral']);
   } finally { ui?.unmount(); env.restore(); }
 });

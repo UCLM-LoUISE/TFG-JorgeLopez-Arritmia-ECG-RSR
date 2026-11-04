@@ -37,6 +37,13 @@ export function isPulseEstimateStale(lastReceivedAt, now) {
     now - receivedAt > DEFAULT_OPTIONS.maxRrIntervalMs;
 }
 
+// Expose the existing receipt policy to presentation timers; no detector change.
+export function pulseReceiptExpiryAt(lastReceivedAt) {
+  const receivedAt = typeof lastReceivedAt === "string" && lastReceivedAt.trim()
+    ? Date.parse(lastReceivedAt) : NaN;
+  return Number.isFinite(receivedAt) ? receivedAt + DEFAULT_OPTIONS.maxRrIntervalMs + 1 : null;
+}
+
 function getRecentTimedSamples(samples, options) {
   if (!Array.isArray(samples) || !isValidSample(samples[samples.length - 1])) return [];
   const minTimeMs = samples[samples.length - 1].time_ms - options.lookbackMs;
