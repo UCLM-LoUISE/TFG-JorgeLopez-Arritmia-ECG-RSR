@@ -80,7 +80,7 @@ function makeInitialStreamState() {
   };
 }
 
-export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
+export function useEcgReplay({ enabled = true, onWindow, onReset, temporalPolicyRef } = {}) {
   const callbacksRef = useRef({ onWindow, onReset });
   callbacksRef.current = { onWindow, onReset };
   const reconstructionRef = useRef(false);
@@ -91,6 +91,10 @@ export function useEcgReplay({ enabled = true, onWindow, onReset } = {}) {
       onWindow: (window) => callbacksRef.current.onWindow?.(window, { reconstruction: reconstructionRef.current }) });
   }
   const [analyticalState, setAnalyticalState] = useState(() => ingestionRef.current.getState());
+  useEffect(() => {
+    if (temporalPolicyRef && ingestionRef.current.getConsumer().setTemporalPolicy(temporalPolicyRef))
+      setAnalyticalState(ingestionRef.current.getState());
+  }, [temporalPolicyRef]);
   const samplesRef = useRef([]);
   const timelineRef = useRef([]);
   const receivedCountRef = useRef(0);

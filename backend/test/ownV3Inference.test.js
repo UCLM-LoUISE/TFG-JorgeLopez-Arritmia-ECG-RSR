@@ -300,3 +300,121 @@ test('E1 missing Python environment and worker rejection keep ERROR without pois
   const retry=executor.load();workers[2].answer(readyAck());await retry;
   assert.equal(executor.capabilities().preparation_state,'READY');assert.deepEqual(workers.flatMap(w=>w.writes).map(w=>w.op),['load','load','load']);
 });
+
+// E4-B timing extends the runtime, never the trained preparation or decision.
+const temporal=require('../src/research/v3TemporalPolicy');
+const overlapRef=temporal.contract.policies.find(p=>p.stride_seconds===5).ref;
+function withRuntime(t){const fixture=preparationFixture(t);
+  for(const name of temporal.RUNTIME_FILES)write(fixture.root,name,name==='shared/v3TemporalPolicies.json'?fs.readFileSync(path.join(repoRoot,name)):'ARTIFICIAL TEMPORAL CODE '+name);
+  fixture.runtime=temporal.runtimeIdentity(fixture.root);return fixture;}
+function runtimeEvidence(runtime){return{temporal_runtime_revision:runtime.revision,temporal_runtime_sha256:runtime.sha256,temporal_contract_sha256:runtime.contract_sha256};}
+async function loadRuntime(fixture){const loading=fixture.executor.load();fixture.workers.at(-1).answer({...readyAck(),...runtimeEvidence(fixture.runtime)});return loading;}
+function cadenceWindow(window,ref=overlapRef,start=window.start_tick){const w=structuredClone(window),offset=start-w.start_tick;
+  w.start_tick=start;w.end_tick+=offset;w.decision_time=w.end_tick;w.temporal_policy_ref=ref;
+  w.samples.time_ticks=w.samples.time_ticks.map(t=>t+offset);
+  w.window_policy.temporal_policy_ref=ref;w.window_policy.stride_ticks=temporal.policyFor(ref).stride_seconds*w.timebase.ticks_per_second;
+  const{ref:_ref,sha256:_hash,...content}=w.window_policy,hash=sha256(canonical(content));
+  w.window_policy.sha256=hash;w.window_policy.ref=`${content.window_policy_id}/${content.revision}/sha256:${hash}`;
+  w.window_policy_ref=w.window_policy.ref;w.window_id+=':'+ref+':'+start;return w;}
+function timingScope(window,end=window.end_tick,ref=overlapRef){return{...scope(window),end_tick:end,temporal_policy_ref:ref,grid_origin_tick:window.timebase.grid_origin_tick};}
+
+test('E4-B exact eligible budgets preserve legacy ceil and original zero grid for all E2 ranges',()=>{
+  const base={source_type:'annotated_reference',source_ref:'mitbih_original/1.0.0/100',record_id:'100',signal_epoch_id:'epoch',clock_id:'clock',channel_ref:'MLII',execution_id:'run',ticks_per_second:360};
+  for(const[start,end,count10,count5]of[[10,50,4,7],[1120,1160,4,7],[450,550,10,19],[11,51,3,6],[0,25,2,4]]){
+    for(const[ref,count]of[[temporal.contract.default_ref,count10],[overlapRef,count5]]){
+      const normalized=v3.normalizeScope({...base,start_tick:start*360,end_tick:end*360,temporal_policy_ref:ref,grid_origin_tick:0});
+      assert.equal(normalized.max_windows,count);assert.equal(normalized.grid_origin_tick,0);assert.equal(normalized.temporal_policy_ref,ref);
+    }
+  }
+  assert.equal(v3.normalizeScope({...base,start_tick:11*360,end_tick:51*360}).max_windows,4);
+});
+test('E4-B scope rejects partial, unsupported, reanchored and empty timing contracts',()=>{
+  const base={source_type:'annotated_reference',source_ref:'mitbih_original/1.0.0/100',record_id:'100',signal_epoch_id:'epoch',clock_id:'clock',channel_ref:'MLII',execution_id:'run',ticks_per_second:360,start_tick:360,end_tick:3960,temporal_policy_ref:overlapRef,grid_origin_tick:0};
+  for(const modify of [s=>delete s.temporal_policy_ref,s=>delete s.grid_origin_tick,s=>s.temporal_policy_ref='unsupported',s=>s.grid_origin_tick=360,s=>s.grid_origin_tick=-1,s=>s.ticks_per_second=1000]){
+    const s=structuredClone(base);modify(s);assert.throws(()=>v3.normalizeScope(s));
+  }
+  assert.throws(()=>v3.normalizeScope(base),/own_v3_scope_no_eligible_windows/);
+});
+test('E4-B live keeps 1800 second scope and exact overlapping budget instead of doubling a historic quota',async()=>{
+  const w=await windowFixture(),s={...timingScope(w,1800000),source_type:'live'};
+  assert.equal(v3.normalizeScope(s).max_windows,359);
+  assert.equal(v3.normalizeScope({...s,start_tick:1000}).max_windows,358);
+  assert.throws(()=>v3.normalizeScope({...s,end_tick:1800001}),/own_v3_scope_duration/);
+});
+test('E4-B capabilities acknowledge per-source timing only with the complete checked runtime',async t=>{
+  const fixture=withRuntime(t),{executor,workers,runtime}=fixture;
+  const capabilities=executor.capabilities();assert.deepEqual(capabilities.temporal_policies,temporal.contract.policies);
+  for(const type of ['annotated_reference','capture_replay','live'])assert.deepEqual(capabilities.temporal_policy_sources[type],temporal.contract.policies.map(p=>p.ref));
+  await loadRuntime(fixture);const message=workers[0].writes[0];
+  assert.deepEqual(message.runtime_implementation,runtime.implementation);assert.equal(executor.capabilities().loaded,true);
+  assert.deepEqual(workers[0].writes.map(r=>r.op),['load']);
+});
+test('E4-B legacy installations keep 10/10 and reject an overlapping session without spawning a replacement',async t=>{
+  const fixture=preparationFixture(t),{executor,workers}=fixture;await load(executor,workers);
+  assert.equal(executor.capabilities().temporal_runtime_revision,null);assert.deepEqual(executor.capabilities().temporal_policies,[temporal.policyFor(temporal.contract.default_ref)]);
+  const w=await windowFixture();await assert.rejects(executor.startSession(timingScope(w,30000)),/own_v3_temporal_runtime_required/);
+  assert.deepEqual(workers[0].writes.map(r=>r.op),['load']);
+});
+test('E4-B incomplete or false runtime ACK cannot publish READY or classify',async t=>{
+  const fixture=withRuntime(t),{executor,workers,runtime}=fixture;
+  for(const change of [r=>delete r.temporal_runtime_sha256,r=>r.temporal_contract_sha256='0'.repeat(64),r=>r.temporal_runtime_revision='wrong']){
+    const loading=assert.rejects(executor.load(),/own_v3_temporal_runtime_response/),ack={...readyAck(),...runtimeEvidence(runtime)};change(ack);workers.at(-1).answer(ack);await loading;
+    assert.equal(executor.capabilities().loaded,false);
+  }
+  assert.equal(workers.flatMap(w=>w.writes).some(w=>w.op==='predict'),false);
+});
+test('E4-B temporal runtime changes invalidate readiness and preserve E1 stopped-session recovery',async t=>{
+  const fixture=withRuntime(t),{executor,workers,root}=fixture;await loadRuntime(fixture);
+  const w=await windowFixture(),active=await start(executor,workers[0],timingScope(w,30000));
+  const stopPath=path.join(root,v3.SESSION_DIRECTORY,active.session_id,'STOP');
+  workers[0].emit('exit',1);assert.equal(fs.existsSync(stopPath),true);
+  write(root,temporal.RUNTIME_FILES[0],'ARTIFICIAL NEW TEMPORAL VERSION');fixture.runtime=temporal.runtimeIdentity(root);
+  await loadRuntime(fixture);assert.equal(executor.capabilities().session.status,'STOPPED');
+  assert.equal(executor.capabilities().session.scope.temporal_policy_ref,overlapRef);assert.equal(fs.existsSync(stopPath),true);
+  assert.equal(workers.flatMap(w=>w.writes).some(w=>w.op==='predict'),false);
+});
+test('E4-B binds the accepted cadence and origin before dispatch and preserves that scope on reply',async t=>{
+  const fixture=withRuntime(t),{executor,workers,runtime}=fixture;await loadRuntime(fixture);
+  const w=cadenceWindow(await windowFixture(),overlapRef,5000),active=await start(executor,workers[0],timingScope(w,30000));
+  await assert.rejects(executor.execute(cadenceWindow(w,temporal.contract.default_ref,10000),{session_id:active.session_id}),/own_v3_session_temporal_policy/);
+  const badOrigin=structuredClone(w);badOrigin.timebase.grid_origin_tick=5000;
+  await assert.rejects(executor.execute(badOrigin,{session_id:active.session_id}),/own_v3_session_temporal_policy/);
+  const prediction=executor.execute(w,{session_id:active.session_id});
+  workers[0].answer({...output(w),temporal_policy_ref:overlapRef,...runtimeEvidence(runtime),session:{...active,member_forwards:3,operations:1}});
+  const completed=await prediction;assert.equal(completed.temporal_policy_ref,overlapRef);assert.equal(executor.capabilities().session.scope.max_windows,4);
+  assert.equal(workers[0].writes.filter(r=>r.op==='predict').length,1);
+});
+test('E4-B a worker cannot mutate the accepted scope through its response',async t=>{
+  const fixture=withRuntime(t),{executor,workers,runtime}=fixture;await loadRuntime(fixture);
+  const w=cadenceWindow(await windowFixture()),active=await start(executor,workers[0],timingScope(w,30000));
+  const prediction=assert.rejects(executor.execute(w,{session_id:active.session_id}),/own_v3_session_response/);
+  workers[0].answer({...output(w),temporal_policy_ref:overlapRef,...runtimeEvidence(runtime),session:{...active,scope:{...active.scope,temporal_policy_ref:temporal.contract.default_ref}}});await prediction;
+  assert.equal(executor.capabilities().session.scope.temporal_policy_ref,overlapRef);
+});
+test('E4-B API accepts overlapping RAW and returns the applied temporal identity without exposing reference to the predictor',async()=>{
+  const w=cadenceWindow(await windowFixture(),overlapRef,5000),own=fakeExecutor(w),runtimeHash='8'.repeat(64);
+  const m={...model,temporal_runtime_revision:temporal.RUNTIME_REVISION,temporal_runtime_sha256:runtimeHash,temporal_policies:temporal.contract.policies,
+    temporal_policy_sources:{[w.identity.source_type]:temporal.contract.policies.map(p=>p.ref)}};
+  own.capabilities=()=>m;own.execute=async(input)=>{assert.equal(input.expected,undefined);assert.equal(input.annotations,undefined);
+    return{...output(input),temporal_policy_ref:overlapRef,temporal_runtime_revision:temporal.RUNTIME_REVISION,temporal_runtime_sha256:runtimeHash};};
+  const service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});w.expected={label:'N'};
+  try{const response=await service.infer(request(w));assert.equal(response.temporal_policy_ref,overlapRef);assert.equal(response.result.temporal_policy_ref,overlapRef);assert.equal(response.result.predicted_class,'AFIB');}
+  finally{service.close();}
+});
+test('E4-B API rejects unsupported cadence, inconsistent hashes and manipulated raw/window contracts before dispatch',async()=>{
+  const w=cadenceWindow(await windowFixture(),overlapRef,5000),own=fakeExecutor(w);
+  own.capabilities=()=>({...model,temporal_policy_sources:{[w.identity.source_type]:[temporal.contract.default_ref,overlapRef]}});
+  const service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});
+  try{for(const change of [x=>x.window_policy.stride_ticks=10000,x=>x.window_policy.duration_ticks=5000,x=>x.temporal_policy_ref='arbitrary',x=>x.window_policy.grid_origin_tick=5000,x=>x.decision_time--]){
+      const bad=structuredClone(w);change(bad);await assert.rejects(service.infer(request(bad)));}
+    const contradictory={...request(w),temporal_policy_ref:temporal.contract.default_ref};await assert.rejects(service.infer(contradictory));
+    assert.equal(own.calls,0);
+  }finally{service.close();}
+});
+test('E4-B unavailable input still validates timing and never becomes N',async()=>{
+  const w=cadenceWindow(await windowFixture()),own=fakeExecutor(w);own.capabilities=()=>({...model,temporal_policy_sources:{[w.identity.source_type]:[temporal.contract.default_ref,overlapRef]}});
+  const service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});w.availability='not_ready';w.reason_code='gap';
+  try{const result=await service.infer(request(w));assert.equal(result.result.status,'unavailable');assert.equal(result.result.predicted_class,null);assert.equal(result.result.temporal_policy_ref,overlapRef);assert.equal(own.calls,0);
+    w.window_policy.stride_ticks=10000;await assert.rejects(service.infer(request(w)));assert.equal(own.calls,0);
+  }finally{service.close();}
+});

@@ -5,6 +5,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { transformSync } from "rolldown/utils";
 import { sha256Hex } from "./analyticalIdentity.js";
+import { V3_TEMPORAL_POLICIES, temporalPolicyForStride } from './v3TemporalPolicy.js';
 import { OWN_V3_ID } from "./ownV3Contract.js";
 import { arrhythmiaEntryKey, selectArrhythmiaOverlays } from './arrhythmiaOverlay.js';
 import { analysisPresentation, expectedPresentation, formatOriginalInterval, intervalPresentation,
@@ -104,7 +105,7 @@ test('production sidebar rail adapts to 5, 8, 10 and 20 second views while its a
     const ctx=candidateContext(windowSeconds,[{startMs,endMs:20000}]),before=JSON.stringify(ctx);freeze(ctx);
     const html=renderToStaticMarkup(React.createElement(InferencePanel,ctx)),buttons=candidateButtons(html);
     assert.equal(buttons.length,1);assert.match(html,new RegExp(`class="candidate-view-label">Vista ${windowSeconds} s`));
-    assert.match(html,/Análisis: 10 s/);assert.match(buttons[0],/10,00–20,00 s/);
+    assert.match(html,/Ventana: 10 s/);assert.match(buttons[0],/10,00–20,00 s/);
     assert.match(buttons[0],new RegExp(`class="candidate-coverage-label">Visible: ≈${visibleSeconds} de 10 s`));
     assert.match(buttons[0],/class="candidate-coverage-track" aria-hidden="true"/);
     assert.deepEqual(railFragments(buttons[0]),[{startMs,endMs:20000,left:(startMs-10000)/100,width:visibleSeconds*10}]);
@@ -854,4 +855,84 @@ test("#142 hierarchy long unknown model name remains complete outside the select
   const [main] = html.split('<dialog class="app-dialog analysis-dialog"');
   assert.ok(main.includes(label)); assert.match(main, /Pendiente de habilitación/);
   assert.doesNotMatch(main, /long-model/);
+});
+
+
+test('E4-B cadence selector offers exclusively 10/10 and 10/5 while the panel reports server-confirmed policy', () => {
+  const ctx = candidateContext(), model = ctx.inference.serviceState.capabilities.models[0];
+  Object.assign(model, { temporal_policies: V3_TEMPORAL_POLICIES,
+    temporal_policy_sources: { annotated_reference: V3_TEMPORAL_POLICIES.map(p => p.ref) } });
+  ctx.inference.temporalPolicyRef = temporalPolicyForStride(5).ref;
+  ctx.inference.state.v3Session = { status: 'ACTIVE', session: { scope: { temporal_policy_ref: temporalPolicyForStride(10).ref } } };
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const [main, configuration] = html.split('<dialog class="app-dialog analysis-dialog"');
+  assert.match(main, /Ventana: 10 s · Análisis cada 10 s/);
+  assert.doesNotMatch(main, /Ventana: 10 s · Análisis cada 5 s/);
+  assert.match(configuration, /Frecuencia de análisis/);
+  assert.match(configuration, /Cada 10 s · referencia/); assert.match(configuration, /Cada 5 s · experimental/);
+  assert.match(configuration, /no garantiza detectar un cambio de ritmo en 5 s/);
+  assert.match(configuration, /aria-label="Frecuencia de análisis"[^>]*disabled/);
+});
+for (const flags of [{ v3StopPending: true }, { v3StopUnconfirmed: true }]) {
+  test(`E4-B cadence change is disabled during ${Object.keys(flags)[0]}`, () => {
+    const ctx = candidateContext(); Object.assign(ctx.inference.state, flags);
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    assert.match(html, /aria-label="Frecuencia de análisis"[^>]*disabled/);
+    assert.match(html, /espera la confirmación de parada/);
+  });
+}
+test('E4-B history retains distinct overlapping windows and their confirmed policies without assigning episodes', () => {
+  const ctx = candidateContext(), first = ctx.inference.state.results[0];
+  first.temporal_policy_ref = temporalPolicyForStride(5).ref; first.received_at_unix_ms = 1700000000000;
+  const second = structuredClone(first); second.window.window_id = 'overlap-N'; second.window.start_tick += 1800; second.window.end_tick += 1800;
+  second.result.predicted_class = 'N'; ctx.inference.state.results.push(second);
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.match(html, /Ventana: 10 s · Análisis cada 5 s/);
+  assert.match(html, /Respuesta recibida en el navegador/);
+  assert.match(html, /Las ventanas solapadas pueden discrepar/);
+  assert.match(html, /Posible AFIB/); assert.match(html, /overlap-N/);
+});
+
+
+for (const unsupported of ['canal V1', 'captura sin reloj acreditado', 'Directo sin señal']) {
+  test(`E4-B five-second option is disabled with a reason for ${unsupported}, while ten-second reference remains selectable`, () => {
+    const ctx = candidateContext(), model = ctx.inference.serviceState.capabilities.models[0];
+    Object.assign(model, { temporal_policies: V3_TEMPORAL_POLICIES,
+      temporal_policy_sources: { annotated_reference: V3_TEMPORAL_POLICIES.map(p => p.ref),
+        capture_replay: V3_TEMPORAL_POLICIES.map(p => p.ref), live: V3_TEMPORAL_POLICIES.map(p => p.ref) } });
+    ctx.inference.temporalPolicyRef = temporalPolicyForStride(10).ref;
+    if (unsupported === 'canal V1') ctx.cadenceSourceIssue = 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.';
+    if (unsupported === 'captura sin reloj acreditado') { ctx.referenceProfile = false; ctx.sourceKind = 'capture'; }
+    if (unsupported === 'Directo sin señal') { ctx.mode = 'live'; ctx.referenceProfile = false; ctx.sampleCount = 0; ctx.analyticalState = {}; }
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    const cadence = html.match(/<select aria-label="Frecuencia de análisis"[\s\S]*?<\/select>/)[0];
+    const ten = cadence.match(/<option[^>]*>Cada 10 s · referencia<\/option>/)[0];
+    const five = cadence.match(/<option[^>]*>Cada 5 s · experimental<\/option>/)[0];
+    assert.doesNotMatch(ten, /disabled/); assert.match(five, /disabled/);
+    assert.match(html, unsupported === 'canal V1' ? /requiere el canal MLII/ : unsupported === 'Directo sin señal'
+      ? /Esperando señal del dispositivo/ : /La captura no acredita sus tiempos originales/);
+  });
+}
+test('E4-B verified MLII keeps overlap selectable and a stale five-second preference cannot start on V1', () => {
+  const ctx = candidateContext(), model = ctx.inference.serviceState.capabilities.models[0];
+  Object.assign(model, { temporal_policies: V3_TEMPORAL_POLICIES,
+    temporal_policy_sources: { annotated_reference: V3_TEMPORAL_POLICIES.map(p => p.ref) } });
+  ctx.inference.temporalPolicyRef = temporalPolicyForStride(5).ref;
+  let html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.doesNotMatch(html.match(/<option[^>]*>Cada 5 s · experimental<\/option>/)[0], /disabled/);
+  ctx.cadenceSourceIssue = 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.';
+  html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  assert.match(html, /frecuencia elegida no es compatible con esta fuente/);
+  assert.match(html, /<button class="tool-button" disabled="">Iniciar sesión<\/button>/);
+});
+test('E4-B App derives the overlap channel issue from the currently selected library channel only', async () => {
+  const app = await readFile(new URL('../App.jsx', import.meta.url), 'utf8');
+  const expression = app.match(/cadenceSourceIssue=\{([\s\S]*?)\}/)?.[1];
+  assert.ok(expression);
+  const issue = new Function('libraryActive', 'libraryStream', `return (${expression});`);
+  const library = { record: { channels: [{ name: 'MLII' }, { name: 'V1' }] }, channel: 0 };
+  assert.equal(issue(true, library), null);
+  library.channel = 1; assert.match(issue(true, library), /requiere el canal MLII/);
+  assert.equal(issue(false, library), null);
+  assert.equal(issue(true, { record: null }), null);
 });

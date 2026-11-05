@@ -1,17 +1,30 @@
 /** Original-clock, bounded window builder. Seek discards partial support; no
  * virtual prefix, resampling or visual-filter input. References never enter X. */
-export function createDemoWindows(onWindow) {
-  let values=[],start=null,next=0,generation=0;
+import { temporalPolicy, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
+export function createDemoWindows(onWindow, { temporalPolicyRef = V3_DEFAULT_TEMPORAL_REF } = {}) {
+  let values=[], start=null, next=0, generation=0, temporalRef=temporalPolicyRef;
+  const stride = () => temporalPolicy(temporalRef).stride_seconds * 360;
+  if (!temporalPolicy(temporalRef)) throw new TypeError('Unsupported temporal policy');
   return {
-    reset(tick=0) {values=[];start=null;next=Math.ceil(tick/3600)*3600;generation++;},
+    reset(tick=0) { values=[]; start=null; next=Math.ceil(tick/stride())*stride(); generation++; },
+    setTemporalPolicy(ref, tick=0) {
+      if (!temporalPolicy(ref)) throw new TypeError('Unsupported temporal policy');
+      if (ref===temporalRef) return false;
+      temporalRef=ref; generation++;
+      const aligned=Math.ceil(tick/stride())*stride();
+      if (start!==null && aligned>=start && aligned<=start+values.length) {
+        values=values.slice(aligned-start); start=values.length?aligned:null;
+      } else { values=[]; start=null; }
+      next=aligned; return true;
+    },
     feed(signal,first,end,referenceFor) {
       const s=signal.samples;
       for(let tick=first;tick<end;tick++) {
         if(tick<next)continue;
-        if(start===null) {if(tick%3600!==0){next=Math.ceil(tick/3600)*3600;continue;}start=tick;}
+        if(start===null) { if(tick%stride()!==0){next=Math.ceil(tick/stride())*stride();continue;}start=tick; }
         const i=tick-s.time_ticks[0];
         if(s.time_ticks[i]!==tick || s.source_indices[i]!==tick || tick!==start+values.length) {
-          values=[];start=null;next=Math.ceil((tick+1)/3600)*3600;continue;
+          values=[];start=null;next=Math.ceil((tick+1)/stride())*stride();continue;
         }
         values.push(s.values[i]);
         if(values.length===3600) {
@@ -19,9 +32,9 @@ export function createDemoWindows(onWindow) {
           const compatible=signal.channel.name==='MLII' && signal.channel.unit==='mV' && signal.timebase.grid_origin_tick===0 && signal.timebase.ticks_per_second===360;
           const valid=compatible && values.every(v=>typeof v==='number'&&Number.isFinite(v)) && values.some(v=>v!==values[0]);
           onWindow({record_id:signal.identity.record_id,channel:signal.channel.index,start_tick:start,end_tick:start+3600,generation,
-            X:valid?values.slice():null,reference,eligible:valid,
+            temporal_policy_ref:temporalRef, X:valid?values.slice():null,reference,eligible:valid,
             reason:!compatible?'Derivación incompatible':!valid?'Datos incompletos o no válidos':null}, signal);
-          values=[];next=start+3600;start=null;
+          next=start+stride();values=values.slice(stride());start=values.length?next:null;
         }
       }
     },

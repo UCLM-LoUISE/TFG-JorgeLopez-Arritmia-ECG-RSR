@@ -6,12 +6,16 @@ const INITIAL_REPLAY = { status: "idle", loading: false, fileName: null, fileSiz
   loadedCount: 0, ignoredRows: 0, headers: [], recognizedFields: [], warnings: [], durationMs: 0,
   detectedSamplingRateHz: 360, previewSample: null, currentTimeMs: 0, playedCount: 0, speed: 1, error: null };
 
-export function useReferenceReplay({ enabled = false, onWindow, onReset, onExample, onExpired } = {}) {
+export function useReferenceReplay({ enabled = false, onWindow, onReset, onExample, onExpired, temporalPolicyRef } = {}) {
   const callbacks = useRef({ onWindow, onReset, onExample, onExpired }); callbacks.current = { onWindow, onReset, onExample, onExpired };
   const sampleBufferRef = useRef([]), controllerRef = useRef(null), requestIdRef = useRef(0), loadControllerRef = useRef(null);
   if (!controllerRef.current) controllerRef.current = createReferenceReplay({ bufferRef: sampleBufferRef,
     onWindow: (window) => callbacks.current.onWindow?.(window), onReset: (reason) => callbacks.current.onReset?.(reason) });
   const [stream, setStream] = useState(() => controllerRef.current.getState());
+  useEffect(() => {
+    if (temporalPolicyRef && controllerRef.current.getConsumer().setTemporalPolicy(temporalPolicyRef))
+      setStream(controllerRef.current.getState());
+  }, [temporalPolicyRef]);
   const [replayState, setReplayState] = useState(INITIAL_REPLAY);
   const replayRef = useRef(replayState); replayRef.current = replayState;
   const playbackClockRef = useRef(null);

@@ -1,7 +1,8 @@
 import { canonicalJson, sha256Hex } from "./analyticalIdentity.js";
 import { ANALYTICAL_CONTRACT_VERSION } from "./analyticalConsumer.js";
 import { requestResearchJson } from "./apiConfig.js";
-import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS, validateOwnV3Response, v3SessionScope, windowMatchesV3Session } from './ownV3Contract.js';
+import { temporalPolicy, temporalPolicyAllowed, eligibleTemporalWindows, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
+import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS, validateOwnV3Response, v3SessionScope, windowMatchesV3Session, validV3TemporalWindow, v3EofTailMatchesScope } from './ownV3Contract.js';
 
 export const INFERENCE_LIMITS = Object.freeze({ queue: 8, history: 30, timeoutMs: 8000 });
 const BINDING_FIELDS = ["execution_id", "window_id", "source_ref", "signal_epoch_id", "clock_id", "channel_ref",
@@ -14,7 +15,7 @@ const isFcn = model => ["real", "fixture_fcn"].includes(model?.kind);
 export const isOwnModelId = id => ['own-nafib-multiscale-v1','own-nafib-multiscale-v2',OWN_V3_ID].includes(id);
 const isOwn = model => model?.kind === "own_experimental" && isOwnModelId(model.id);
 const OWN_DECISION_FIELDS = ['decision_policy_id','decision_policy_sha256','service_revision','preparation_sha256'];
-const MODEL_IDENTITY_FIELDS = ['id','version','hash','manifest_sha256','ensemble_sha256',...OWN_DECISION_FIELDS];
+const MODEL_IDENTITY_FIELDS = ['id','version','hash','manifest_sha256','ensemble_sha256',...OWN_DECISION_FIELDS,'temporal_runtime_revision','temporal_runtime_sha256'];
 const decisionIdentity = model => model?.id === OWN_V3_ID
   ? Object.fromEntries(OWN_V3_IDENTITY_FIELDS.map(key=>[key,model[key]])) : model?.id === 'own-nafib-multiscale-v2'
   ? Object.fromEntries(OWN_DECISION_FIELDS.map(key=>[key,model[key]])) : {};
@@ -169,7 +170,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   let queue = [], results = [], active = null, dropped = 0, discardedHistory = 0;
   let exampleSources = new Set(), annotations = null, campaignContext = null;
   let v3Session = { status: 'IDLE', session: null, error: null, source_label: null }, v3Plan = null;
-  let previousResults = [], finishing = false;
+  let previousResults = [], eofTail = null, finishing = false, v3StopsPending = 0, v3RemoteStartsPending = 0, v3StopUnconfirmed = false;
   let v3Transition = Promise.resolve();
   const serializeV3 = work => {
     const operation = v3Transition.then(work, work);
@@ -179,7 +180,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   const seen = new Set(), deliveredFrontiers = new Map();
   const snapshot = () => ({ generation, results: [...results], pending: queue.length,
     inFlight: active ? 1 : 0, dropped, discardedHistory, limits: INFERENCE_LIMITS,
-    v3Session: { ...v3Session }, previousResults: [...previousResults] });
+    v3Session: { ...v3Session }, v3StopPending: v3StopsPending > 0 || v3RemoteStartsPending > 0 && !['ARMED','STARTING','ACTIVE'].includes(v3Session.status), v3StopUnconfirmed, previousResults: [...previousResults], eofTail });
   const publish = () => { if (!disposed) onChange(snapshot()); };
   function captureV3Observation() {
     return { generation, modelIdentity: canonicalJson(MODEL_IDENTITY_FIELDS.map(key => model?.[key] ?? null)),
@@ -226,9 +227,12 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   }
   async function stopRemoteSession(session, reason) {
     if (!session?.session_id) return;
-    try { await request('/api/inference/session/stop', { method: 'POST', keepalive: true,
-      body: JSON.stringify({ model_id: OWN_V3_ID, session_id: session.session_id, reason }) }); }
-    catch (error) { if (!disposed) onServiceError({ code: 'own_v3_stop_unconfirmed',
+    try { const reply = await request('/api/inference/session/stop', { method: 'POST', keepalive: true,
+      body: JSON.stringify({ model_id: OWN_V3_ID, session_id: session.session_id, reason }) });
+      if (session.scope?.temporal_policy_ref && (reply?.session?.session_id !== session.session_id ||
+          !['STOPPED','COMPLETED','CANCELLED'].includes(reply?.session?.status))) throw new Error('La identidad de la confirmación de parada no coincide.');
+    }
+    catch (error) { v3StopUnconfirmed = true; if (!disposed) onServiceError({ code: 'own_v3_stop_unconfirmed',
       message: `La parada local está aplicada; el servidor no confirmó el cierre: ${error.message}` }); }
     // An interrupted member can close the resident process. Observe that fact
     // only after STOP settles; never reload weights or resume inference here.
@@ -248,15 +252,17 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     v3Session = { ...v3Session, status: 'STARTING' }; publish();
     // Do not abandon a start reply: if cancellation wins, close the newly
     // created durable session rather than leaving it available unattended.
-    const response = await request('/api/inference/session/start', { method: 'POST',
-      body: JSON.stringify({ model_id: OWN_V3_ID, scope }) });
+    let response; v3RemoteStartsPending += 1;
+    try { response = await request('/api/inference/session/start', { method: 'POST',
+      body: JSON.stringify({ model_id: OWN_V3_ID, scope }) }); }
+    finally { v3RemoteStartsPending -= 1; }
     const session = response?.session;
     if (disposed || token.generation !== generation || active !== token || token.controller.signal.aborted) {
       await stopRemoteSession(session, 'stale_session_start');
       throw Object.assign(new Error('Sesión cancelada antes de iniciar.'), { code: 'cancelled' });
     }
     if (!/^[a-f0-9]{32}$/.test(session?.session_id || '') || Object.keys(scope).some(k => session.scope?.[k] !== scope[k]) ||
-        session.scope.max_windows !== Math.ceil((scope.end_tick - scope.start_tick) / scope.ticks_per_second / 10) ||
+        session.scope.max_windows !== (scope.temporal_policy_ref ? eligibleTemporalWindows(scope)?.count : Math.ceil((scope.end_tick - scope.start_tick) / scope.ticks_per_second / 10)) ||
         !Number.isSafeInteger(session.scope.expires_at_unix_ms) || session.scope.expires_at_unix_ms <= now() ||
         session.scope.purpose !== 'manual_demo' ||
         session.status !== 'ACTIVE' || MODEL_IDENTITY_FIELDS.some(k => response.model?.[k] !== item.model[k])) {
@@ -330,7 +336,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
         if (isFcn(item.model)) { ready = false; await Promise.resolve(onProtocolError("fcn_invalid_web_response")).catch(() => {}); }
         if (isOwn(item.model)) {ready=false;onServiceError({code:'own_invalid_response',message:'La respuesta del modelo propio no supera las comprobaciones de identidad.'});}
         if (item.model.id === OWN_V3_ID) stopV3Session('invalid_response', { preserveCurrent: true, error: 'Respuesta v3 descartada por identidad o coherencia.' });
-      } else { retain({ ...response, expected: item.expected,
+      } else { retain({ ...response, received_at_unix_ms: now(), expected: item.expected,
         window: { ...response.binding, ticks_per_second: item.request.window.timebase.ticks_per_second,
           availability: item.request.window.availability, reason_code: item.request.window.reason_code } });
         if (item.model.id === OWN_V3_ID && response.result.status === 'unavailable' &&
@@ -374,14 +380,17 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   }
   function reset(_reason = "reset", { clearExample = false, preserveCurrent = false } = {}) {
     if (model?.id === OWN_V3_ID || v3Session.session || ['ARMED','STARTING'].includes(v3Session.status)) {
-      const session = v3Session.session;
+      const session = v3Session.session, previousStatus = v3Session.status;
       v3Session = { ...v3Session, status: _reason === 'source_finished' ? 'FINISHED' : 'STOPPED', session: null };
       v3Plan = null; finishing = false;
-      void serializeV3(() => stopRemoteSession(session, _reason));
+      if (session?.session_id || previousStatus === 'STARTING' || active?.request) {
+        v3StopsPending += 1;
+        void serializeV3(() => stopRemoteSession(session, _reason)).finally(() => { v3StopsPending -= 1; publish(); });
+      }
       if (!preserveCurrent && results.length) previousResults = [...previousResults, ...results].slice(-historyLimit);
     }
     generation += 1; active?.controller.abort(); active?.cancel?.(); active = null; queue = [];
-    if (!preserveCurrent) results = [];
+    if (!preserveCurrent) { results = []; eofTail = null; }
     seen.clear(); deliveredFrontiers.clear(); dropped = 0; discardedHistory = 0;
     if (clearExample) { exampleSources.clear(); annotations = null; }
     publish();
@@ -392,24 +401,55 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     publish();
   }
   function armV3Session(plan = {}) {
-    if (model?.id !== OWN_V3_ID || !ready || !model.authorized || !model.loaded || model.available === false) return false;
+    if (model?.id !== OWN_V3_ID || !ready || !model.authorized || !model.loaded || model.available === false ||
+        ['ARMED','STARTING','ACTIVE'].includes(v3Session.status) || v3StopsPending > 0 || v3StopUnconfirmed) return false;
+    if (plan.temporal_policy_ref != null && (!temporalPolicy(plan.temporal_policy_ref) ||
+        !temporalPolicyAllowed(model, plan.source_type || 'annotated_reference', plan.temporal_policy_ref))) return false;
     reset('new_session');
-    v3Plan = clone(plan); finishing = false;
+    v3Plan = clone({ ...plan, ...(model.temporal_runtime_revision && plan.temporal_policy_ref == null
+      ? { temporal_policy_ref: V3_DEFAULT_TEMPORAL_REF } : {}) }); finishing = false;
     v3Session = { status: 'ARMED', session: null, error: null, source_label: plan.source_label || null };
     publish(); return true;
   }
   function submitWindow(window, context = {}) {
     if (disposed) return false;
     if (model?.id === OWN_V3_ID && (!['ARMED','STARTING','ACTIVE'].includes(v3Session.status) || finishing)) return false;
+    if (model?.id === OWN_V3_ID && ready && model.authorized && model.loaded && model.available !== false && window.source_end) {
+      const first = active?.request.window ?? queue[0]?.request.window;
+      let scope = v3Session.session?.scope;
+      if (!scope && first) {
+        try { scope = v3SessionScope(first, v3Plan); } catch { /* Ordinary strict rejection below. */ }
+      } else if (!scope && v3Session.status === 'ARMED') {
+        // A file shorter than the context never opens a remote session. There
+        // is no accepted request to bind, so use the same explicit source plan.
+        scope = { ...windowBinding(window), source_type: v3Plan?.source_type, start_tick: window.start_tick,
+          end_tick: v3Plan?.end_tick, ticks_per_second: window.timebase?.ticks_per_second,
+          temporal_policy_ref: v3Plan?.temporal_policy_ref ?? V3_DEFAULT_TEMPORAL_REF,
+          grid_origin_tick: window.timebase?.grid_origin_tick };
+      }
+      if (v3EofTailMatchesScope(window, scope, now()) &&
+          temporalPolicyAllowed(model, window.identity?.source_type, window.temporal_policy_ref)) {
+        if (eofTail?.binding.window_id === window.window_id) return false;
+        // Keep the unclassifiable tail separate from accepted predictions: it
+        // cannot replace the latest valid output, reserve work or cancel FIFO.
+        eofTail = localResult(window, { expected_label: null, eligible: false, reason: 'incomplete_eof' }, 'source_finished_incomplete_tail');
+        publish(); return true;
+      }
+    }
     if (model?.id === OWN_V3_ID && v3Session.status === 'ACTIVE' && !windowMatchesV3Session(window, v3Session.session)) {
       reset('source_or_clock_changed'); return false;
     }
+    if (model?.id === OWN_V3_ID && Array.isArray(model.temporal_policies) &&
+        !validV3TemporalWindow(window, v3Plan?.temporal_policy_ref ?? V3_DEFAULT_TEMPORAL_REF)) return false;
+    if (model?.id === OWN_V3_ID && v3Plan?.temporal_policy_ref &&
+        (window.temporal_policy_ref !== v3Plan.temporal_policy_ref ||
+          !temporalPolicyAllowed(model, window.identity?.source_type, window.temporal_policy_ref))) return false;
     const identity=MODEL_IDENTITY_FIELDS.map(key=>model?.[key] ?? null);
     const key = canonicalJson([generation, identity, window.execution_id, window.window_id]);
     if (seen.has(key)) return false;
     const scope = canonicalJson([generation, identity, window.execution_id, window.source_ref,
       window.signal_epoch_id, window.clock_id, window.channel_ref]);
-    // The production consumer emits monotonically ordered nonoverlapping
+    // The production consumer emits monotonically ordered (possibly overlapping)
     // windows. Remember its frontier even after UI history/dedup eviction.
     if (deliveredFrontiers.has(scope) && window.start_tick <= deliveredFrontiers.get(scope)) return false;
     if (deliveredFrontiers.size >= 32 && !deliveredFrontiers.has(scope)) {

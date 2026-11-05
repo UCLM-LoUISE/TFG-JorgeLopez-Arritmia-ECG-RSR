@@ -1,3 +1,4 @@
+import { temporalPolicy, eligibleTemporalWindows, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
 export const OWN_V3_ID = 'own-nafib-c1-mean3-v3';
 export const OWN_V3_LABEL = 'CNN 1D multiescala · ensemble v3';
 export const OWN_V3_IDENTITY_FIELDS = ['decision_policy_id', 'decision_policy_sha256', 'service_revision',
@@ -13,6 +14,8 @@ const BINDING = ['execution_id', 'window_id', 'source_ref', 'signal_epoch_id', '
 // it never makes a second classification or interprets scores clinically.
 export function validateOwnV3Response(response, request, model) {
   const r = response.result, p = r.execution_evidence, w = request.window;
+  if (Array.isArray(model.temporal_policies) && (response.temporal_policy_ref !== w.temporal_policy_ref ||
+      r.temporal_policy_ref !== w.temporal_policy_ref || !temporalPolicy(w.temporal_policy_ref))) return false;
   if (!/^[a-f0-9]{32}$/.test(request.session_id || '') || response.session_id !== request.session_id ||
       r.session_id !== request.session_id || OWN_V3_IDENTITY_FIELDS.some(k =>
         request[k] !== model[k] || response[k] !== model[k] || r[k] !== model[k])) return false;
@@ -71,16 +74,75 @@ export function v3SessionScope(window, plan) {
       !['live', 'capture_replay', 'annotated_reference'].includes(window.identity?.source_type)) {
     throw new Error('No se puede delimitar la fuente con su reloj original.');
   }
-  return { source_type: window.identity.source_type, source_ref: window.source_ref,
+  const scope = { source_type: window.identity.source_type, source_ref: window.source_ref,
     signal_epoch_id: window.signal_epoch_id, clock_id: window.clock_id, channel_ref: window.channel_ref,
     execution_id: window.execution_id, start_tick: window.start_tick, end_tick: end, ticks_per_second: ticks,
     ...(window.identity.source_type === 'annotated_reference' ? { record_id: window.identity.record_id } : {}) };
+  if (plan?.temporal_policy_ref != null) {
+    const ref = plan.temporal_policy_ref, origin = window.timebase?.grid_origin_tick ?? window.window_policy?.grid_origin_tick;
+    if (!temporalPolicy(ref) || window.temporal_policy_ref !== ref || !Number.isSafeInteger(origin) ||
+        scope.source_type === 'annotated_reference' && origin !== 0) throw new Error('La política o su reloj original no coincide.');
+    Object.assign(scope, { temporal_policy_ref: ref, grid_origin_tick: origin });
+    if (!eligibleTemporalWindows(scope)?.count) throw new Error('El alcance no contiene una ventana completa alineada.');
+  }
+  return scope;
+}
+
+export function validV3TemporalWindow(window, ref) {
+  const policy = temporalPolicy(ref), scale = window?.timebase?.ticks_per_second;
+  const origin = window?.timebase?.grid_origin_tick, materialized = window?.window_policy;
+  return !!policy && [scale, origin, window.start_tick, window.end_tick].every(Number.isSafeInteger) && scale > 0 &&
+    window.temporal_policy_ref === ref && materialized?.temporal_policy_ref === ref &&
+    materialized.grid_origin_tick === origin && materialized.ticks_per_second === scale &&
+    materialized.duration_ticks === policy.context_seconds * scale && materialized.stride_ticks === policy.stride_seconds * scale &&
+    materialized.first_decision_tick === origin + policy.context_seconds * scale &&
+    (window.identity?.source_type !== 'annotated_reference' || origin === 0) &&
+    window.start_tick >= origin && window.end_tick - window.start_tick === policy.context_seconds * scale &&
+    (window.start_tick - origin) % (policy.stride_seconds * scale) === 0;
+}
+
+function sameSessionSource(window, scope) {
+  return scope && ['source_ref', 'signal_epoch_id', 'clock_id', 'channel_ref', 'execution_id']
+    .every(k => window[k] === scope[k]) && window.identity?.source_type === scope.source_type &&
+    window.timebase?.ticks_per_second === scope.ticks_per_second;
+}
+
+// This is NOT a relaxed inference scope. It recognizes only the nonclassifiable
+// EOF record from the original reader, at the actual declared file boundary.
+// The nominal end remains outside the scope and is never posted or reserved.
+export function v3EofTailMatchesScope(window, scope, now = Date.now()) {
+  const end = window?.source_end, ref = scope?.temporal_policy_ref ?? V3_DEFAULT_TEMPORAL_REF;
+  const times = window?.samples?.time_ticks, values = window?.samples?.values;
+  return sameSessionSource(window, scope) && ['capture_replay', 'annotated_reference'].includes(scope.source_type) &&
+    window.availability === 'not_ready' && ['insufficient_data', 'gap', 'invalid_data'].includes(window.reason_code) &&
+    window.decision_time === null && window.X === null && window.prepared_sample_count === null &&
+    end?.kind === 'incomplete_eof/1.0.0' &&
+    [end.data_complete_until_tick, end.last_sample_tick, scope.end_tick].every(Number.isSafeInteger) &&
+    validV3TemporalWindow(window, ref) && window.window_policy.clock_id === window.clock_id &&
+    window.window_policy.signal_epoch_id === window.signal_epoch_id &&
+    (scope.grid_origin_tick == null || window.timebase.grid_origin_tick === scope.grid_origin_tick) &&
+    window.start_tick >= scope.start_tick && window.start_tick < scope.end_tick &&
+    end.last_sample_tick >= window.start_tick && end.last_sample_tick < window.end_tick &&
+    end.data_complete_until_tick >= end.last_sample_tick &&
+    end.data_complete_until_tick <= end.last_sample_tick + (window.timebase.uniform_period_ticks ?? 0) &&
+    end.data_complete_until_tick < window.end_tick &&
+    scope.end_tick >= end.data_complete_until_tick && scope.end_tick - end.data_complete_until_tick <= 1 &&
+    (scope.expires_at_unix_ms == null || Number.isSafeInteger(scope.expires_at_unix_ms) && scope.expires_at_unix_ms > now) &&
+    (scope.max_windows == null || scope.max_windows === (scope.temporal_policy_ref ? eligibleTemporalWindows(scope)?.count
+      : Math.ceil((scope.end_tick - scope.start_tick) / scope.ticks_per_second / 10))) &&
+    Array.isArray(times) && times.length > 0 && times.length === window.raw_sample_count &&
+    Array.isArray(values) && values.length === times.length && times.at(-1) === end.last_sample_tick &&
+    times.every((tick, index) => Number.isSafeInteger(tick) && tick >= window.start_tick && tick < window.end_tick &&
+      (index === 0 || tick > times[index - 1]));
 }
 
 export function windowMatchesV3Session(window, session) {
   const scope = session?.scope;
-  return session?.status === 'ACTIVE' && scope && ['source_ref', 'signal_epoch_id', 'clock_id', 'channel_ref', 'execution_id']
-    .every(k => window[k] === scope[k]) && window.identity?.source_type === scope.source_type &&
-    window.timebase?.ticks_per_second === scope.ticks_per_second &&
-    window.start_tick >= scope.start_tick && window.end_tick <= scope.end_tick;
+  return session?.status === 'ACTIVE' && sameSessionSource(window, scope) &&
+    window.start_tick >= scope.start_tick && window.end_tick <= scope.end_tick &&
+    (scope.temporal_policy_ref == null || window.temporal_policy_ref === scope.temporal_policy_ref &&
+      (window.timebase?.grid_origin_tick ?? window.window_policy?.grid_origin_tick) === scope.grid_origin_tick &&
+      window.end_tick - window.start_tick === temporalPolicy(scope.temporal_policy_ref)?.context_seconds * scope.ticks_per_second &&
+      (window.start_tick - scope.grid_origin_tick) % (temporalPolicy(scope.temporal_policy_ref)?.stride_seconds * scope.ticks_per_second) === 0) &&
+    (scope.temporal_policy_ref != null || window.temporal_policy_ref === V3_DEFAULT_TEMPORAL_REF || !temporalPolicy(window.temporal_policy_ref));
 }

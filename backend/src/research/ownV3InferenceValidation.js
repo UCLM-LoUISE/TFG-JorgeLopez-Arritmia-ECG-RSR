@@ -1,6 +1,7 @@
 // V3 has member logits and a combined score, never invented ensemble logits.
 const {isDeepStrictEqual}=require('node:util');
 const {ID,VERSION,SERVICE,CAMPAIGN,TAU}=require('./ownModelV3Executor');
+const {contract}=require('./v3TemporalPolicy');
 const HASH=/^[a-f0-9]{64}$/,UUID=/^[a-f0-9]{32}$/;
 const BINDING=['execution_id','window_id','source_ref','signal_epoch_id','clock_id','channel_ref','start_tick','end_tick','window_policy_ref','temporal_policy_ref'];
 const invalid=()=>Object.assign(new Error('own_v3_worker_output_invalid'),{code:'own_v3_worker_output_invalid',statusCode:502});
@@ -25,6 +26,9 @@ function validateV3Output(output,model,window,sessionId){
     output.decision_policy_id===model.decision_policy_id&&output.decision_policy_sha256===model.decision_policy_sha256&&
     output.preparation_ref===model.preparation_ref&&output.preparation_sha256===model.preparation_sha256&&output.session_id===sessionId;
   if(!identity||Object.hasOwn(output,'logits')||Object.hasOwn(output,'checkpoint_sha256'))throw invalid();
+  if((model.temporal_runtime_revision||window.temporal_policy_ref!==contract.default_ref)&&
+    (output.temporal_policy_ref!==window.temporal_policy_ref||output.temporal_runtime_revision!==model.temporal_runtime_revision||
+      output.temporal_runtime_sha256!==model.temporal_runtime_sha256))throw invalid();
   if(output.status==='UNAVAILABLE'){
     if(typeof output.reason!=='string'||!/^[a-z][a-z0-9_]{0,100}$/.test(output.reason)||output.predicted_class!=null||output.scores!=null||output.ensemble_score!=null||
       !Number.isInteger(output.member_forwards)||output.member_forwards<0||output.member_forwards>3)throw invalid();

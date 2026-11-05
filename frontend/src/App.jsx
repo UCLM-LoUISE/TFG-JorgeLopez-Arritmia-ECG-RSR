@@ -13,6 +13,7 @@ import { MITBIH_DEMO_CASES, resolveDemoCase } from './lib/mitbihDemoCases';
 import { isOwnModelId, recognizedExampleSources } from './lib/inferenceClient';
 import { arrhythmiaContextKey, selectArrhythmiaOverlays } from './lib/arrhythmiaOverlay';
 import { OWN_V3_ID } from './lib/ownV3Contract';
+import { V3_DEFAULT_TEMPORAL_REF } from './lib/v3TemporalPolicy';
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
 import { EcgToolbar } from "./components/EcgToolbar";
@@ -57,16 +58,17 @@ function App() {
   const [now, setNow] = useState(() => Date.now());
 
   const inference = useInferenceService();
+  const temporalPolicyRef = inference.modelId === OWN_V3_ID ? inference.temporalPolicyRef : V3_DEFAULT_TEMPORAL_REF;
   const capture = useEcgCapture();
-  const liveStream = useEcgWebSocket({ enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
-  const replayStream = useEcgReplay({ enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: (window, context) => { if (dataSourceMode === "replay" && replaySource === "capture" &&
+  const liveStream = useEcgWebSocket({ temporalPolicyRef, enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
+  const replayStream = useEcgReplay({ temporalPolicyRef, enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: (window, context) => { if (dataSourceMode === "replay" && replaySource === "capture" &&
     !(isOwnModelId(inference.modelId) && context?.reconstruction)) inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
   const libraryActive = dataSourceMode === 'replay' && replaySource === 'reference' && referenceOrigin === 'library';
   const ownModelSelected = isOwnModelId(inference.modelId);
-  const libraryStream = useMitbihLibrary({ enabled: libraryActive,
+  const libraryStream = useMitbihLibrary({ temporalPolicyRef, enabled: libraryActive,
     onWindow: window => {if(libraryActive && ownModelSelected)inference.submitWindow(window);},
     onReset: reason => {if(libraryActive && ownModelSelected)inference.reset(reason);} });
-  const referenceStream = useReferenceReplay({ enabled: dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library', onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
+  const referenceStream = useReferenceReplay({ temporalPolicyRef, enabled: dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library', onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
   const activeReplay = replaySource === "reference" ? referenceOrigin === 'library' ? libraryStream : referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
   const activeReplayState = dataSourceMode === "replay" ? activeReplay.replayState : {};
@@ -429,7 +431,7 @@ function App() {
       await activeReplay.restart();
       if (!mountedRef.current || selection !== selectionRequestIdRef.current) return false;
     }
-    return inference.startOwnSession({ ...(dataSourceMode === 'live' ? { duration_seconds: 1800 } : { end_tick: endTick }),
+    return inference.startOwnSession({ source_type: dataSourceMode === 'live' ? 'live' : referenceProfile ? 'annotated_reference' : 'capture_replay', ...(dataSourceMode === 'live' ? { duration_seconds: 1800 } : { end_tick: endTick }),
       source_label: dataSourceMode === 'live' ? 'Directo · sesión delimitada a 30 min'
         : activeReplayState.fileName || 'Grabación archivada' });
   }
@@ -580,6 +582,8 @@ function App() {
             : inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
               ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
+            cadenceSourceIssue={libraryActive && libraryStream.record && libraryStream.record.channels[libraryStream.channel]?.name !== 'MLII'
+              ? 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.' : null}
             overlaySelection={overlaySelection} visibleCandidates={visibleCandidates}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} onStartOwnSession={handleStartOwnSession} />}
         </StatusPanel>

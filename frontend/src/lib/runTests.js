@@ -4,6 +4,8 @@ const files = [
   "./arrhythmiaOverlay.test.js",
   "./arrhythmiaVisibility.test.js",
   "./ownV3Inference.test.js",
+  "./v3Cadence.test.js",
+  "./v3ReplayEof.test.js",
   "./ownInference.test.js",
   "./mitbihDemo.test.js",
   "./mitbihDemoCases.test.js",

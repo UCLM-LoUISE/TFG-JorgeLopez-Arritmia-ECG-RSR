@@ -3,9 +3,10 @@
  * The temporal identity is a NEW documentary proposal; this module does not approve it.
  */
 import {canonicalJson, sha256Hex} from "./analyticalIdentity.js";
+import { temporalPolicy, V3_DEFAULT_TEMPORAL_REF } from "./v3TemporalPolicy.js";
 
 export const ANALYTICAL_CONTRACT_VERSION = "ecg_signal_inference/1.0.0";
-export const TEMPORAL_POLICY_REF = "rhythm_nonoverlap_10s/1.0.0/sha256:00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731";
+export const TEMPORAL_POLICY_REF = V3_DEFAULT_TEMPORAL_REF;
 export const ANALYTICAL_QUALITY_POLICY_REF = "issue94_conservative_raw_window_v1";
 const MAX_RETAINED_EVENTS = 12000;
 const MAX_WINDOWS_PER_DELIVERY = 256;
@@ -85,13 +86,14 @@ function contextFrom(signal) {
   return result;
 }
 
-function materializeWindowPolicy(context, purpose) {
+function materializeWindowPolicy(context, purpose, temporalRef) {
+  const temporal = temporalPolicy(temporalRef);
   const policy = {
     window_policy_id: `window-policy/${encodeURIComponent(context.identity.source_id)}/${encodeURIComponent(context.signal_epoch_id)}/${encodeURIComponent(context.channel.channel_id)}/${encodeURIComponent(context.timebase.clock_id)}`,
-    revision: "1.0.0", temporal_policy_ref: TEMPORAL_POLICY_REF,
+    revision: "1.0.0", temporal_policy_ref: temporalRef,
     clock_id: context.timebase.clock_id, signal_epoch_id: context.signal_epoch_id,
     ticks_per_second: context.timebase.ticks_per_second,
-    duration_ticks: context.duration, stride_ticks: context.duration,
+    duration_ticks: context.duration, stride_ticks: temporal.stride_seconds * context.timebase.ticks_per_second,
     grid_origin_tick: context.timebase.grid_origin_tick,
     first_decision_tick: context.timebase.grid_origin_tick + context.duration,
     purpose, quality_policy_ref: ANALYTICAL_QUALITY_POLICY_REF,
@@ -103,7 +105,9 @@ function materializeWindowPolicy(context, purpose) {
     ref: `${policy.window_policy_id}/${policy.revision}/sha256:${hash}`};
 }
 
-export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000, purpose = "application"} = {}) {
+export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000, purpose = "application", temporalPolicyRef = V3_DEFAULT_TEMPORAL_REF} = {}) {
+  if (!temporalPolicy(temporalPolicyRef)) throw new TypeError("Unsupported temporal policy");
+  let temporalRef = temporalPolicyRef, awaitingPolicyStart = false;
   if (!integer(maxSamples) || maxSamples < 1) throw new TypeError("maxSamples must be a positive safe integer");
   if (!["application", "benchmark_native", "development_duration_comparison"].includes(purpose)) throw new TypeError("Invalid WindowPolicy purpose");
   let execution = 0, executionId = "analytical-execution-0", context = null;
@@ -119,7 +123,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     channel_ref: context?.channel.channel_id ?? null,
     ticks_per_second: context?.timebase.ticks_per_second ?? null,
     window_policy_ref: context?.windowPolicy.ref ?? null,
-    temporal_policy_ref: context ? TEMPORAL_POLICY_REF : null,
+    temporal_policy_ref: context ? temporalRef : null,
     data_complete_until_tick: frontier, end_of_source: ended, windows_emitted: emitted,
     total_samples_received: total, retained_samples: pending.length, pending_sample_count: pendingCount,
     maximum_retained_samples: maxSamples, retained_events: issues.length, maximum_retained_events: MAX_RETAINED_EVENTS, evicted_samples: evicted,
@@ -130,7 +134,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
   const setState = (nextReason, nextFlags = []) => { reason = nextReason; flags = [...new Set(nextFlags)]; };
   function clear() {
     context = null; pending = []; pendingCount = 0; issues = []; last = null; ordinal = 0; precedingWindowSample = null;
-    nextEnd = null; frontier = null; anchored = false; blocked = false; ended = false;
+    nextEnd = null; frontier = null; anchored = false; blocked = false; ended = false; awaitingPolicyStart = false;
     emitted = 0; total = 0; evicted = 0; lastWindow = null;
     rejectedContext = false; rejectedScope = null;
   }
@@ -153,7 +157,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     return stable([context.identity.source_id, context.signal_epoch_id, context.channel.channel_id,
       sample.index == null ? "raw_position" : "source_index", sample.index ?? sample.ordinal]);
   }
-  function emitWindow(complete, output, annotations) {
+  function emitWindow(complete, output, annotations, sourceEnd = null) {
     const start = startTick(), end = nextEnd;
     const selected = pending.filter((sample) => finite(sample.tick) && sample.tick >= start && sample.tick < end);
     const related = issues.filter((item) => overlaps(item, start, end));
@@ -180,14 +184,14 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     }));
     const window = {
       contract_version: ANALYTICAL_CONTRACT_VERSION,
-      window_id: `window:${stable([context.key, start, end, TEMPORAL_POLICY_REF])}`,
+      window_id: `window:${stable([context.key, start, end, temporalRef])}`,
       execution_id: executionId, source_ref: context.identity.source_id,
       identity: clone(context.identity), signal_epoch_id: context.signal_epoch_id,
       channel_ref: context.channel.channel_id, channel: clone(context.channel),
       clock_id: context.timebase.clock_id, timebase: clone(context.timebase),
       start_tick: start, end_tick: end, decision_time: complete ? end : null,
       window_policy_ref: context.windowPolicy.ref, window_policy: clone(context.windowPolicy),
-      temporal_policy_ref: TEMPORAL_POLICY_REF,
+      temporal_policy_ref: temporalRef,
       first_sample_ref: sampleRef(selected[0]), last_sample_ref: sampleRef(selected.at(-1)),
       raw_sample_count: pendingCount, prepared_sample_count: code ? null : values.length,
       raw_support_refs: selected.map(sampleRef), context_support_refs: [],
@@ -201,6 +205,9 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
       continuity_events: continuityEvents, provenance: clone(context.provenance), raw_ref: context.raw_ref,
       annotations: clone(annotations ?? null), expected: null
     };
+    // Only finishInto can attest a genuine reader EOF. The nominal ten-second
+    // support stays unchanged; this incomplete tail must never enter a model.
+    if (sourceEnd && !complete && code) window.source_end = sourceEnd;
     // Explicit optional input to the NEW own-model preparation only. Historical
     // #141 X/context_support_refs and policy remain context-free. Retained from
     // original ingestion, never from completed inference or the future successor.
@@ -217,11 +224,12 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     lastWindow = {window_id: window.window_id, start_tick: start, end_tick: end,
       availability: window.availability, reason_code: window.reason_code};
     if (typeof onWindow === "function") onWindow(window);
-    precedingWindowSample = selected.at(-1) ?? null;
-    pending = pending.filter((sample) => sample.tick >= end);
+    const nextStart = start + context.windowPolicy.stride_ticks;
+    precedingWindowSample = selected.filter(sample => sample.tick < nextStart).at(-1) ?? precedingWindowSample;
+    pending = pending.filter((sample) => sample.tick >= nextStart);
     pendingCount = pending.length;
-    issues = issues.filter((item) => (item.point != null ? item.point >= end : item.right > end));
-    nextEnd += context.duration;
+    issues = issues.filter((item) => (item.point != null ? item.point >= nextStart : item.right > nextStart));
+    nextEnd += context.windowPolicy.stride_ticks;
     setState(code ?? "warming_up", ownFlags);
   }
   function advance(until, output, annotations) {
@@ -256,7 +264,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
       beginExecution({reason: "source_changed", reconstruction: "from_origin"});
     }
     if (!context) {
-      context = incoming; context.windowPolicy = materializeWindowPolicy(context, purpose);
+      context = incoming; context.windowPolicy = materializeWindowPolicy(context, purpose, temporalRef);
       nextEnd = incoming.timebase.grid_origin_tick + incoming.duration;
       frontier = incoming.timebase.grid_origin_tick;
       setState("warming_up");
@@ -303,7 +311,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
         blocked = true; issue("invalid_timestamp", {point: Math.max(startTick(), sample.tick), flag: sample.tick === last.tick ? "duplicate_timestamp" : "out_of_order_timestamp"});
         setState("invalid_data", [sample.tick === last.tick ? "duplicate_timestamp" : "out_of_order_timestamp"]); continue;
       }
-      if (sample.tick < startTick()) {blocked = true; setState("invalid_data", ["late_data_after_finalization"]); continue;}
+      if (sample.tick < startTick() && !awaitingPolicyStart) {blocked = true; setState("invalid_data", ["late_data_after_finalization"]); continue;}
       if (last) {
         if ((last.index == null) !== (sample.index == null)) issue("invalid_sample", {point: sample.tick, flag: "source_index_presence_changed"});
         if (last.index != null && sample.index != null && sample.index !== last.index + 1) {
@@ -316,6 +324,12 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
       }
       if (context.reference && sample.index !== sample.tick) issue("invalid_sample", {point: sample.tick, flag: "reference_index_tick_mismatch"});
       if (!finite(sample.value)) issue("invalid_sample", {point: sample.tick});
+      // A policy selected while idle keeps the original origin. Wait for the
+      // next aligned complete support; never repair earlier missing samples.
+      if (awaitingPolicyStart && sample.tick < startTick()) {
+        precedingWindowSample = sample; last = sample; continue;
+      }
+      awaitingPolicyStart = false;
       // The successor establishes the boundary, but its VALUE is excluded from the previous support.
       advance(sample.tick, windows, annotations);
       if (blocked) continue;
@@ -354,7 +368,9 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
       if (!finite(claimed) || claimed < frontier || claimed > maximum) {blocked = true; setState("invalid_data", [...flags, "unverified_or_regressed_data_frontier"]);}
       else advance(claimed, windows, annotations);
     } else advance(frontier, windows, annotations);
-    if (pendingCount > 0) emitWindow(false, windows, annotations);
+    if (pendingCount > 0) emitWindow(false, windows, annotations, !blocked && last ? {
+      kind: "incomplete_eof/1.0.0", data_complete_until_tick: frontier, last_sample_tick: last.tick
+    } : null);
     ended = true;
     if (!blocked) setState("insufficient_data", ["end_of_source"]);
   }
@@ -367,7 +383,24 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     clear(); disposed = true; execution += 1; executionId = `analytical-execution-${execution}`;
     setState("reset", ["disposed"]); notify();
   }
-  return {beginExecution, reset: beginExecution, ingest,
+  function setTemporalPolicy(ref) {
+    if (!temporalPolicy(ref)) throw new TypeError("Unsupported temporal policy");
+    if (ref === temporalRef) return false;
+    temporalRef = ref;
+    if (context && !ended && !blocked) {
+      context.windowPolicy = materializeWindowPolicy(context, purpose, temporalRef);
+      const origin = context.timebase.grid_origin_tick, stride = context.windowPolicy.stride_ticks;
+      const first = origin + Math.ceil(((last?.tick ?? origin) - origin) / stride) * stride;
+      precedingWindowSample = pending.filter(sample => sample.tick < first).at(-1) ?? precedingWindowSample;
+      pending = pending.filter(sample => sample.tick >= first); pendingCount = pending.length;
+      issues = issues.filter(item => item.point != null ? item.point >= first : item.right > first);
+      nextEnd = first + context.duration; awaitingPolicyStart = true;
+      execution += 1; executionId = `analytical-execution-${execution}`;
+      emitted = 0; lastWindow = null; setState("warming_up");
+    }
+    notify(); return true;
+  }
+  return {beginExecution, reset: beginExecution, ingest, setTemporalPolicy,
     ingestFragment: (signal, readerState = {}, options = {}) => ingest({signal, reader_state: readerState}, options),
     finish, getState: summary, getSnapshot: summary, dispose};
 }

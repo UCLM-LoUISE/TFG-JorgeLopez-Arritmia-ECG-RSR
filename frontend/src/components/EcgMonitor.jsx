@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { advanceLivePlayout, expectedSampleIntervalMs, isSampleDiscontinuity, latestTimelineStart } from "../lib/ecgStream";
 import { traceClockLabel } from "../lib/monitorPresentation.js";
 import { resolveEventOverlay } from "../lib/eventPresentation.js";
-import { projectSignalArrhythmiaOverlays } from "../lib/arrhythmiaOverlay.js";
+import { projectSignalArrhythmiaOverlays, candidateFillRanges } from "../lib/arrhythmiaOverlay.js";
 import { summarizeArrhythmiaVisibility, visibilitySignature } from "../lib/arrhythmiaVisibility.js";
 
 const EMPTY_CANDIDATES = [];
@@ -450,11 +450,11 @@ function drawMonitor(ctx, width, height, samples, options) {
 
 function drawCandidateWindows(ctx, plot, candidates, palette) {
   ctx.save();
+  ctx.fillStyle = palette.candidate;
+  ctx.globalAlpha = 0.08;
+  for (const range of candidateFillRanges(candidates)) ctx.fillRect(range.x, plot.y, range.width, plot.height);
+  ctx.globalAlpha = 1;
   for (const item of candidates) {
-    ctx.fillStyle = palette.candidate;
-    ctx.globalAlpha = 0.08;
-    ctx.fillRect(item.x, plot.y, item.width, plot.height);
-    ctx.globalAlpha = 1;
     ctx.strokeStyle = palette.candidate;
     ctx.lineWidth = 1.5;
     ctx.setLineDash([5, 4]);
