@@ -8,6 +8,7 @@ const files = [
   "./mitbihDemo.test.js",
   "./mitbihDemoCases.test.js",
   "./mitbihLibrary.test.js",
+  "./mitbihLibrarySelector.test.js",
   "./inferencePresentation.test.js",
   "./signalHierarchy.test.js",
   "./heartRatePresentation.test.js",

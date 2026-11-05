@@ -1,7 +1,8 @@
 # Uso local de la CNN 1D multiescala · ensemble v3
 
-Actualizado el 03/11/2026 para E1: preparación automática con inicio de análisis
-explícito. Integración académica local autorizada por el
+Actualizado el 05/11/2026: acceso a las demostraciones desde la biblioteca;
+se conserva la preparación automática de E1 y el inicio de análisis explícito.
+Integración académica local autorizada por el
 prompt 05 y ajuste de presentación solicitado después por el autor.
 La opción es **CNN 1D multiescala · ensemble v3**. Es aprendizaje profundo:
 combina tres redes convolucionales residuales OwnRhythmNet C1 completas,
@@ -105,6 +106,35 @@ página no inician clasificaciones automáticamente.
 
 ## Biblioteca MIT-BIH
 
+Abre **Replay → MIT-BIH → Elegir registro (48)**. El diálogo empieza en
+**Disponibles**; el mismo grupo permite cambiar a **Todos** o **Demostraciones**.
+Solo se muestra el listado de la vista elegida. Busca por número de registro
+dentro de esa vista; **Demostraciones** también admite nombre, canal, referencia
+o intervalo. Para visualizar un registro completo, selecciónalo en
+**Disponibles** o **Todos**, elige su canal y pulsa
+**Abrir registro**. Esto también abre completos los registros 100, 210 y 201;
+sus filas normales no aplican el recorte de una demostración.
+
+Para un recorrido de E2, entra en **Demostraciones**, selecciona una fila de
+**Tramos de demostración · Referencia anotada** y confirma con **Abrir tramo**.
+El pie del diálogo permite
+comprobar el registro, el canal MLII y el intervalo antes de abrirlo:
+
+| Referencia del tramo | Registro | Intervalo original, final excluido |
+|---|---|---|
+| Ritmo N | 100 | 00:10–00:50 · [10, 50) s |
+| AFIB | 210 | 18:40–19:20 · [1120, 1160) s |
+| Mixto: N → AFIB → nodal → N | 201 | 07:30–09:10 · [450, 550) s |
+
+Son referencias anotadas de entrenamiento; no garantizan la salida del modelo
+ni describen todo el registro. Seleccionar una fila es provisional: cerrar con
+**Cancelar**, la cruz o **Escape** sin confirmar conserva la fuente y la sesión.
+Cambiar de vista, modificar la búsqueda o reabrir el diálogo exige seleccionar
+otra vez una fila visible: no se abre una selección oculta de la vista anterior.
+La apertura carga el tramo en pausa, con su reloj original, y lo identifica en
+el monitor. Pulsa **Iniciar sesión** y **Reanudar** por separado para analizarlo
+y reproducirlo. El recorrido termina en el límite del tramo.
+
 **Disponibles (36)** limita el listado a los registros que pueden abrirse
 localmente. **Todos (48)** permite consultar también los metadatos del test
 reservado y de los excluidos: sus controles de apertura siguen deshabilitados.
@@ -114,8 +144,8 @@ reservados y para hacer visible la separación experimental ante el tribunal.
 
 La base tiene 48 registros de 47 participantes: registro y participante no son
 sinónimos. Esa información aparece como metadato discreto. La búsqueda, el
-refresco y el filtro se agrupan; la selección y **Abrir registro** permanecen
-visibles mientras se desplaza el catálogo, con una sola barra vertical.
+refresco y las tres vistas se agrupan. Con poca altura o zoom elevado, desplaza
+el contenido hasta la selección y la acción de apertura; el pie no tapa las filas.
 
 ## Qué se conserva y qué se ha comprobado
 
