@@ -2250,12 +2250,20 @@ dd {
 .library-dialog .dialog-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .library-catalog-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 16px; }
 .library-catalog-summary { color: var(--color-text-muted); font-size: .82rem; }
+.library-demos { margin-top: 16px; }
+.library-demos h3 { margin: 0 0 6px; font-size: .9rem; }
+.library-demos h3 span { color: var(--color-text-muted); font-weight: 400; }
+.library-demos > p { margin: 0 0 10px; color: var(--color-text-soft); font-size: .8rem; line-height: 1.45; }
+.library-demo-identity, .library-demo-reference { display: grid; gap: 3px; }
+.library-demo-identity small, .library-demo-reference small { color: var(--color-text-muted); font-size: .78rem; }
+.library-demo-range { font-variant-numeric: tabular-nums; }
+.library-demo-reference { color: var(--color-text-soft); font-size: .8rem; }
 .library-search { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin: 18px 0 10px; }
 .library-search label, .library-selection label { display: grid; gap: 6px; min-width: 0; color: var(--color-text-soft); font-size: .8rem; }
 .library-search-field { flex: 1 1 220px; }
 .library-search input[type="search"], .library-selection select { width: 100%; min-width: 0; min-height: 44px; max-width: 100%; background: var(--color-bg-deep); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); padding: 8px 10px; font-size: .85rem; }
-.library-filter { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg-deep); }
-.library-filter button { min-height: 44px; padding: 8px 12px; border: 0; background: transparent; color: var(--color-text-muted); font-size: .82rem; font-weight: 600; cursor: pointer; }
+.library-filter { display: flex; flex-wrap: wrap; max-width: 100%; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-bg-deep); }
+.library-filter button { flex: 1 1 auto; min-height: 44px; padding: 8px 12px; border: 0; background: transparent; color: var(--color-text-muted); font-size: .82rem; font-weight: 600; cursor: pointer; }
 .library-filter button:first-child { border-radius: 5px 0 0 5px; }
 .library-filter button:last-child { border-radius: 0 5px 5px 0; }
 .library-filter button + button { border-left: 1px solid var(--color-border); }
@@ -2270,6 +2278,7 @@ dd {
 .library-empty { padding: 24px 12px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-sm); color: var(--color-text-muted); font-size: .85rem; }
 .library-table { display: grid; gap: 4px; }
 .library-row { display: grid; grid-template-columns: 20px 48px minmax(88px, .7fr) minmax(120px, 1fr) minmax(140px, 1.2fr); align-items: center; min-height: 48px; gap: 10px; border: 1px solid var(--color-border); padding: 9px 12px; border-radius: var(--radius-sm); font-size: .85rem; cursor: pointer; }
+.library-demo-row { grid-template-columns: 20px minmax(140px, 1fr) minmax(100px, .7fr) minmax(180px, 1.4fr); }
 .library-row:not(.is-unavailable):hover { background: var(--color-surface-raised); border-color: var(--color-border-strong); }
 .library-row.is-selected { border-color: var(--color-info); background: var(--color-info-soft); }
 .library-row.is-unavailable { cursor: not-allowed; }
@@ -2284,36 +2293,41 @@ dd {
 .library-selected-record > span, .library-selected-record > p { color: var(--color-text-muted); font-size: .75rem; }
 .library-selected-record h3 { margin: 3px 0; font-size: .95rem; }
 .library-selection .primary { align-self: end; min-height: 44px; }
+.library-selection-actions { display: flex; gap: 8px; align-self: end; }
+.library-fixed-channel { display: flex; align-items: center; min-height: 44px; color: var(--color-text); font-size: .85rem; }
 .library-selection-note { grid-column: 1 / -1; color: var(--color-text-muted); font-size: .75rem; line-height: 1.4; }
 .library-source-notice { margin: 0; padding: 4px 12px; font-size: .8rem; }
-.library-demo-presets { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
-.library-demo-presets > span { color:var(--color-text-muted); font-size:.8rem; }
-.library-demo-presets button[aria-pressed="true"] { box-shadow:inset 0 -2px var(--color-info); }
-.library-demo-error { flex-basis:100%; margin:0; }
 @media (max-width:1450px) {
   .replay-source-controls { flex-wrap:wrap; }
-  .library-demo-presets > span { display:none; }
 }
 .library-reference { display: grid; gap: 8px; margin: 12px 0; }
 .library-reference dt { color: var(--color-text-muted); font-size: .8rem; }
 .library-reference dd { margin: 3px 0 0; font-weight: 600; }
 @media (max-width: 650px) {
   .library-catalog-scroll { padding: 12px; }
-  .library-search { gap: 8px; }
-  .library-search-field { flex-basis: 100%; }
-  .library-filter { flex: 1 1 auto; }
-  .library-filter button { flex: 1; padding-inline: 10px; }
-  .library-refresh { min-width: 44px; padding-inline: 10px; }
+  .library-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .library-search-field { grid-column: 1; }
+  .library-filter { grid-column: 1 / -1; grid-row: 2; }
+  .library-filter button { padding-inline: 10px; }
+  .library-refresh { grid-column: 2; grid-row: 1; min-width: 44px; padding-inline: 10px; }
   .library-refresh span { display: none; }
   .library-row { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1.3fr); gap: 6px 8px; padding: 10px; }
   .library-row-split { grid-column: 2 / 3; font-size: .7rem; }
   .library-row-availability { grid-column: 3 / 4; font-size: .7rem; }
+  .library-demo-row { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .library-demo-reference { grid-column: 2 / -1; }
   .library-selection { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); padding: 12px; gap: 10px; }
-  .library-selection .primary { grid-column: 1 / -1; width: 100%; }
+  .library-selection-actions { grid-column: 1 / -1; }
+  .library-selection-actions button { flex: 1; }
   .library-selection-note { font-size: .7rem; }
 }
 @media (max-height: 600px) and (min-width: 651px) {
   .library-selection { gap: 6px 16px; padding-block: 10px; }
+}
+/* At high zoom, let the whole body scroll so the footer never covers choices. */
+@media (max-height: 600px) {
+  .library-dialog .dialog-body { display: block; overflow-y: auto; overscroll-behavior: contain; }
+  .library-catalog-scroll { overflow: visible; }
 }
 
 .library-demo-actions { display: flex; flex-wrap: wrap; gap: 6px; }

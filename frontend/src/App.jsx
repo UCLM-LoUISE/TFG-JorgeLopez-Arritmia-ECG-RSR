@@ -41,7 +41,6 @@ function App() {
   const [referenceOrigin, setReferenceOrigin] = useState('examples');
   const [loadedExamples, setLoadedExamples] = useState({ capture: null, reference: null });
   const [exampleLoading, setExampleLoading] = useState(false);
-  const [demoError, setDemoError] = useState(null);
   const exampleAbortRef = useRef(null);
   const [colorMode, setColorMode] = useState("dark");
   const [windowSeconds, setWindowSeconds] = useState(DEFAULT_WINDOW_SECONDS);
@@ -230,7 +229,6 @@ function App() {
     libraryStream.cancelPendingLoad();
     exampleAbortRef.current?.abort();
     setExampleLoading(false);
-    setDemoError(null);
     return selectionRequestIdRef.current;
   }
 
@@ -349,7 +347,7 @@ function App() {
   }
 
   async function handleLoadDemoCase(caseId) {
-    if (dataSourceMode !== 'replay' || replaySource !== 'reference') return;
+    if (dataSourceMode !== 'replay' || replaySource !== 'reference') return { status: 'stale' };
     const requestId = invalidatePendingSelection();
     const controller = new AbortController();
     exampleAbortRef.current = controller;
@@ -363,14 +361,13 @@ function App() {
     setExampleLoading(true);
     try {
       const catalog = await requestResearchJson('/api/replay/library/catalog', { signal: controller.signal });
-      if (!current()) return;
+      if (!current()) return { status: 'stale' };
       const { record, channel, range } = resolveDemoCase(catalog, caseId);
       const outcome = await libraryStream.load(record, channel, range);
-      if (current() && outcome?.status !== 'loaded' && outcome?.status !== 'stale') {
-        setDemoError(outcome?.error || 'No se ha podido abrir el caso. Comprueba su disponibilidad.');
-      }
+      if (!current()) return { status: 'stale' };
+      return outcome || { status: 'error', error: 'No se ha podido abrir el caso. Comprueba su disponibilidad.' };
     } catch (error) {
-      if (current()) setDemoError(error.message);
+      return current() ? { status: 'error', error: error.message } : { status: 'stale' };
     } finally {
       if (current()) setExampleLoading(false);
     }
@@ -490,8 +487,7 @@ function App() {
 
           {dataSourceMode === "replay" && <ReplaySourceControls sourceKind={replaySource} onSourceChange={handleReplaySourceChange}
             onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} onLoadLibrary={handleLoadLibrary} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection}
-            demoCases={MITBIH_DEMO_CASES} activeDemoCase={libraryActive ? libraryStream.demoRange?.case_id : null}
-            onLoadDemoCase={handleLoadDemoCase} demoError={demoError} />}
+            demoCases={MITBIH_DEMO_CASES} onLoadDemoCase={handleLoadDemoCase} />}
           {libraryActive && <p className="library-source-notice">{libraryStream.record ? <>
             {libraryStream.demoRange && <><strong>{libraryStream.demoRange.label}</strong> · Referencia anotada: {MITBIH_DEMO_CASES.find(item => item.id === libraryStream.demoRange.case_id)?.reference} · </>}
             Señal real · Registro {libraryStream.record.record_id} · {libraryStream.record.channels[libraryStream.channel].name} · {libraryStream.record.split}

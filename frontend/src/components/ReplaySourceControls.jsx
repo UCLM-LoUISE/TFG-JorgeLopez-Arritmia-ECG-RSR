@@ -51,7 +51,7 @@ function catalogError(error, development = false) {
 // Only metadata is requested here. Reading samples is always an explicit action
 // delegated to App, whose generation/cancellation guards remain authoritative.
 export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample, onLoadDevelopment, onLoadLibrary,
-  onCancelPendingLoad, example, loading, demoCases = [], activeDemoCase, onLoadDemoCase, demoError }) {
+  onCancelPendingLoad, example, loading, demoCases = [], onLoadDemoCase }) {
   const [open, setOpen] = useState(false);
   const [previewFc, setPreviewFc] = useState(null);
   const [dialogKind, setDialogKind] = useState("examples");
@@ -190,18 +190,11 @@ export function ReplaySourceControls({ sourceKind, onSourceChange, onLoadExample
             aria-pressed={sourceKind === "reference"} onClick={() => changeSource("reference")}>MIT-BIH</button>
         </div>
 
-        {sourceKind === "reference" && <MitbihLibrarySelector onLoad={onLoadLibrary} onCancel={onCancelPendingLoad} />}
-        {sourceKind === 'reference' && demoCases.length > 0 && <div className="library-demo-presets" role="group" aria-label="Casos con referencia anotada">
-          <span>Demostraciones</span>
-          {demoCases.map(item => <button key={item.id} type="button" className={`tool-button${activeDemoCase === item.id ? ' is-active' : ''}`}
-            aria-pressed={activeDemoCase === item.id} disabled={loading}
-            title={`Referencia anotada: ${item.reference} · Registro ${item.record_id} · ${item.rangeLabel}. Carga en pausa; el análisis se inicia por separado.`}
-            onClick={() => onLoadDemoCase(item.id)}>{item.name}</button>)}
-        </div>}
+        {sourceKind === "reference" && <MitbihLibrarySelector onLoad={onLoadLibrary} onCancel={onCancelPendingLoad}
+          demoCases={demoCases} onLoadDemoCase={onLoadDemoCase} loading={loading} />}
         <button className="tool-button replay-example-action" type="button" onClick={() => { setDialogKind("examples"); setOpen(true); }}>
           Probar con datos de ejemplo
         </button>
-        {sourceKind === 'reference' && demoError && <p role="alert" className="replay-error library-demo-error">{demoError}</p>}
         {example?.manifest?.artificial === true && <p className="artificial-source-notice" role="status">
           <strong>Datos artificiales</strong>
 

@@ -317,7 +317,7 @@ test("real source notice never claims artificial data and a real loading denial 
   } finally { h.dispose(); }
 });
 
-test('E2 presets request a case only on explicit click and keep reference separate from model actions', async () => {
+test('E2 demonstrations are delegated to the library and have no duplicate or hidden toolbar action', async () => {
   const h = fixture(), selected = [];
   try {
     h.props.demoCases = MITBIH_DEMO_CASES;
@@ -325,34 +325,31 @@ test('E2 presets request a case only on explicit click and keep reference separa
     h.flush(); await settle(h);
     assert.deepEqual(selected, []); assert.deepEqual(h.calls, []);
     assert.deepEqual(h.loads, []); assert.deepEqual(h.realLoads, []);
-    assert.ok(nodes(h.tree).some(node => node.attributes.role === 'group' && node.attributes['aria-label'] === 'Casos con referencia anotada'));
-    for (const preset of MITBIH_DEMO_CASES) {
-      const button = h.button(preset.name);
-      assert.match(button.attributes.title, /Referencia anotada:/);
-      assert.match(button.attributes.title, /Carga en pausa; el análisis se inicia por separado/);
-      assert.equal(button.attributes['aria-pressed'], false);
-      h.click(preset.name);
-    }
-    assert.deepEqual(selected, ['A', 'B', 'C']);
+    assert.ok(!nodes(h.tree).some(node => node.attributes.role === 'group' && node.attributes['aria-label'] === 'Casos con referencia anotada'));
+    assert.ok(!nodes(h.tree).some(node => node.type === 'button' && MITBIH_DEMO_CASES.some(item => item.name === text(node).trim())));
+    assert.doesNotMatch(text(h.tree), /Demostraciones/);
+    const library = nodes(h.tree).find(node => node.type?.name === 'MitbihLibrarySelector');
+    assert.ok(library);
+    assert.equal(library.attributes.demoCases, MITBIH_DEMO_CASES);
+    assert.equal(library.attributes.onLoadDemoCase, h.props.onLoadDemoCase);
+    assert.equal(library.attributes.onLoad, h.props.onLoadLibrary);
+    assert.equal(library.attributes.onCancel, h.props.onCancelPendingLoad);
+    assert.deepEqual(selected, []);
     assert.deepEqual(h.calls, []); assert.deepEqual(h.loads, []); assert.deepEqual(h.realLoads, []);
-    h.props.activeDemoCase = 'B'; h.flush();
-    assert.equal(h.button('Caso AFIB').attributes['aria-pressed'], true);
-    assert.equal(h.button('Caso N').attributes['aria-pressed'], false);
-    assert.equal(h.button('Caso mixto').attributes['aria-pressed'], false);
   } finally { h.dispose(); }
 });
 
-test('E2 loading disables preset actions and source switch hides presets and their failure', () => {
+test('E2 parent loading reaches the library and source switch unmounts it without invoking a demonstration', () => {
   const h = fixture(), selected = [];
   try {
     h.props.demoCases = MITBIH_DEMO_CASES;
     h.props.onLoadDemoCase = id => { selected.push(id); };
     h.props.loading = true; h.props.demoError = 'El catálogo ha cambiado.'; h.flush();
-    for (const preset of MITBIH_DEMO_CASES) assert.equal(h.button(preset.name).attributes.disabled, true);
-    const alerts = nodes(h.tree).filter(node => node.attributes.role === 'alert');
-    assert.ok(alerts.some(node => text(node).includes('El catálogo ha cambiado.')));
+    assert.equal(nodes(h.tree).find(node => node.type?.name === 'MitbihLibrarySelector').attributes.loading, true);
+    assert.ok(!nodes(h.tree).some(node => node.type === 'button' && /^Caso /.test(text(node))));
     h.props.sourceKind = 'capture'; h.flush();
     assert.ok(!nodes(h.tree).some(node => node.type === 'button' && /^Caso /.test(text(node))));
+    assert.ok(!nodes(h.tree).some(node => node.type?.name === 'MitbihLibrarySelector'));
     assert.doesNotMatch(text(h.tree), /El catálogo ha cambiado/);
     assert.deepEqual(selected, []); assert.deepEqual(h.calls, []);
   } finally { h.dispose(); }
