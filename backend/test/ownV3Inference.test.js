@@ -418,3 +418,165 @@ test('E4-B unavailable input still validates timing and never becomes N',async()
     w.window_policy.stride_ticks=10000;await assert.rejects(service.infer(request(w)));assert.equal(own.calls,0);
   }finally{service.close();}
 });
+
+// E4-C2: deterministic RAW fixtures and subprocess doubles, never trained forwards.
+const contexts=require('../src/research/v3ContextPolicy');
+const shortRefs=contexts.contract.policies.filter(p=>p.context_seconds!==10).map(p=>p.ref);
+function withContexts(t){const fixture=withRuntime(t);
+  for(const name of contexts.RUNTIME_FILES)write(fixture.root,name,name.startsWith('shared/')?fs.readFileSync(path.join(repoRoot,name)):'ARTIFICIAL CONTEXT CODE '+name);
+  fixture.runtime=contexts.runtimeIdentity(fixture.root);return fixture;}
+function contextWindow(original,ref){
+  const w=structuredClone(original),p=contexts.policyFor(ref),f=w.timebase.ticks_per_second,o=w.timebase.grid_origin_tick;
+  const end=o+Math.ceil(p.context_seconds/p.stride_seconds)*p.stride_seconds*f,start=end-p.context_seconds*f;
+  const selected=w.samples.time_ticks.map((tick,i)=>({tick,i})).filter(({tick})=>tick>=start&&tick<end).map(({i})=>i);
+  for(const field of ['time_ticks','source_indices','values'])w.samples[field]=selected.map(i=>original.samples[field][i]);
+  w.X=[...w.samples.values];w.raw_sample_count=w.X.length;w.start_tick=start;w.end_tick=end;w.decision_time=end;
+  w.temporal_policy_ref=ref;Object.assign(w,contexts.profileBinding(ref,model));
+  Object.assign(w.window_policy,{duration_ticks:p.context_seconds*f,stride_ticks:p.stride_seconds*f,first_decision_tick:end,temporal_policy_ref:ref});
+  const{ref:_ref,sha256:_hash,...content}=w.window_policy,hash=sha256(canonical(content));
+  w.window_policy.sha256=hash;w.window_policy.ref=`${content.window_policy_id}/${content.revision}/sha256:${hash}`;
+  w.window_policy_ref=w.window_policy.ref;w.window_id+=':'+ref;return w;
+}
+function contextRequest(w){return{...request(w),...Object.fromEntries(contexts.PROFILE_KEYS.map(k=>[k,w[k]]))};}
+function contextModel(w){return{...model,temporal_runtime_revision:contexts.RUNTIME_REVISION,temporal_runtime_sha256:'8'.repeat(64),
+  context_profiles:contexts.contract.policies.map(p=>contexts.profileFor(p.ref,model)),
+  temporal_policy_sources:{[w.identity.source_type]:contexts.contract.policies.map(p=>p.ref)}};}
+function contextOutput(w){const result=output(w),profile=contexts.profileFor(w.temporal_policy_ref,model);
+  Object.assign(result,contexts.profileBinding(w.temporal_policy_ref,model),{
+    preparation_ref:profile.profile_preparation_ref,representation_ref:profile.profile_representation_ref,
+    tensor_shape:[1,profile.context_seconds*360,1],temporal_policy_ref:w.temporal_policy_ref,temporal_runtime_revision:contexts.RUNTIME_REVISION,temporal_runtime_sha256:'8'.repeat(64)});
+  Object.assign(result.binding,contexts.profileBinding(w.temporal_policy_ref,model));
+  Object.assign(result.preparation,{output_shape:[profile.context_seconds*360,1],preparation_sha256:profile.profile_preparation_sha256,
+    start_tick:w.start_tick,end_tick:w.end_tick});return result;}
+function contextScope(w,end=w.end_tick){return{...timingScope(w,end,w.temporal_policy_ref),...Object.fromEntries(contexts.PROFILE_KEYS.map(k=>[k,w[k]]))};}
+
+test('E4-C2 declares exactly four explicit profiles and preserves both historical temporal identities',()=>{
+  assert.deepEqual(contexts.contract.policies.map(p=>[p.context_seconds,p.stride_seconds]),[[10,10],[10,5],[7,5],[5,5]]);
+  assert.deepEqual(contexts.contract.policies.slice(0,2).map(({alignment_rule:_alignment,...p})=>p),temporal.contract.policies);
+  for(const value of [null,'5/10','7/10','arbitrary'])assert.throws(()=>contexts.policyFor(value));
+  const ids=contexts.contract.policies.map(p=>contexts.profileFor(p.ref,model));
+  assert.equal(ids[0].profile_preparation_sha256,model.preparation_sha256);
+  assert.equal(ids[1].profile_preparation_sha256,ids[0].profile_preparation_sha256);
+  assert.equal(new Set(ids.map(p=>p.profile_preparation_sha256)).size,3);
+  assert.equal(new Set(ids.map(p=>p.profile_representation_ref)).size,3);
+});
+test('E4-C2 end-grid exact budgets match historical grids for nonzero origins and arbitrary allowed cuts',()=>{
+  for(const frequency of [360,1000])for(const origin of frequency===360?[0]:[0,137000])for(let offset=0;offset<15000;offset+=237){
+    const s={source_type:frequency===360?'annotated_reference':'capture_replay',ticks_per_second:frequency,
+      start_tick:origin+offset,end_tick:origin+offset+40000,grid_origin_tick:origin};
+    for(const p of temporal.contract.policies){s.temporal_policy_ref=p.ref;assert.equal(contexts.eligibleWindows(s),temporal.eligibleWindows(s));}
+    for(const p of contexts.contract.policies){s.temporal_policy_ref=p.ref;let count=0;
+      for(let end=origin+p.stride_seconds*frequency;end<=s.end_tick;end+=p.stride_seconds*frequency)
+        if(end-p.context_seconds*frequency>=s.start_tick)count++;
+      assert.equal(contexts.eligibleWindows(s),count);
+    }
+  }
+});
+test('E4-C2 scopes allow initial five-second support, end-align seven seconds and keep exact finite limits',async()=>{
+  const original=await windowFixture(),five=contextWindow(original,shortRefs[1]),seven=contextWindow(original,shortRefs[0]);
+  assert.equal(v3.normalizeScope(contextScope(five)).max_windows,1);
+  assert.equal(v3.normalizeScope({...contextScope(seven),start_tick:0}).max_windows,1);
+  assert.equal(v3.normalizeScope({...contextScope(five,1800000),source_type:'live'}).max_windows,360);
+  assert.throws(()=>v3.normalizeScope(contextScope(seven,9999)),/own_v3_scope_duration/);
+  assert.throws(()=>v3.normalizeScope({...contextScope(five),max_windows:10000}));
+  for(const key of contexts.PROFILE_KEYS){const bad=contextScope(five);delete bad[key];assert.throws(()=>v3.normalizeScope(bad));}
+  for(const key of ['context_seconds','stride_seconds','alignment_rule','adapter_revision']){
+    const bad=contextScope(five);bad[key]='tampered';assert.throws(()=>v3.normalizeScope(bad));}
+});
+test('E4-C2 short supports end on the original five-second grid without using the old start alignment',async()=>{
+  const original=await windowFixture();
+  for(const ref of shortRefs){const w=contextWindow(original,ref);contexts.validateTemporalWindow(w);
+    if(w.context_seconds===7){assert.equal(w.start_tick,3000);assert.equal(w.end_tick,10000);assert.notEqual(w.start_tick%5000,0);}
+    else{assert.equal(w.start_tick,0);assert.equal(w.end_tick,5000);}
+    for(const change of [x=>x.start_tick=0,x=>x.end_tick++,x=>x.window_policy.first_decision_tick=7000,x=>x.timebase.grid_origin_tick=1]){
+      const bad=structuredClone(w);change(bad);if(JSON.stringify(bad)!==JSON.stringify(w))assert.throws(()=>contexts.validateTemporalWindow(bad));}
+  }
+});
+test('E4-C2 capabilities advertise verified profile identities and checked input constraints; preload executes no predictions',async t=>{
+  const fixture=withContexts(t),{executor,workers,runtime}=fixture;
+  assert.equal(executor.capabilities().context_profiles.length,4);
+  assert.equal(executor.capabilities().context_profile_inputs.annotated_reference.name,'MLII');
+  assert.equal(executor.capabilities().context_profile_inputs.live.unit,'ADC_count');
+  await loadRuntime(fixture);
+  assert.deepEqual(workers[0].writes[0].runtime_implementation,runtime.implementation);
+  assert.equal(executor.capabilities().temporal_runtime_revision,contexts.RUNTIME_REVISION);
+  assert.deepEqual(workers[0].writes.map(r=>r.op),['load']);
+});
+test('E4-C2 sessions bind complete profile identity, reject changed metadata before RPC and confirm no history rewrite',async t=>{
+  const fixture=withContexts(t),{executor,workers,runtime}=fixture;await loadRuntime(fixture);
+  const w=contextWindow(await windowFixture(),shortRefs[0]);
+  // The artificial manifest has its own preparation identity; use its capability.
+  Object.assign(w,contexts.profileBinding(w.temporal_policy_ref,executor.capabilities()));
+  const input=contextScope(w,30000),active=await start(executor,workers[0],input),before=JSON.stringify(active);
+  for(const key of contexts.PROFILE_KEYS){const changed=structuredClone(w);changed[key]='tampered';
+    await assert.rejects(executor.execute(changed,{session_id:active.session_id}),/own_v3_session_context_profile/);}
+  const prediction=executor.execute(w,{session_id:active.session_id});
+  workers[0].answer({...contextOutput(w),...runtimeEvidence(runtime),session:{...active,operations:1,member_forwards:3}});await prediction;
+  assert.equal(JSON.stringify(active),before);assert.equal(workers[0].writes.filter(r=>r.op==='predict').length,1);
+  assert.equal(executor.capabilities().session.scope.context_seconds,7);
+});
+test('E4-C2 a mismatched preparation or unavailable runtime rejects session start before creating a journal',async t=>{
+  const fixture=withRuntime(t),{executor,workers}=fixture;await loadRuntime(fixture);
+  const w=contextWindow(await windowFixture(),shortRefs[1]);
+  await assert.rejects(executor.startSession(contextScope(w)),/own_v3_context_runtime_required/);
+  assert.deepEqual(workers[0].writes.map(r=>r.op),['load']);
+});
+test('E4-C2 API accepts each real support size and returns its own preparation and interval with annotations stripped',async()=>{
+  for(const p of contexts.contract.policies){const w=contextWindow(await windowFixture(),p.ref);let calls=0;
+    const own={...fakeExecutor(w),capabilities:()=>contextModel(w),execute:async input=>{calls++;assert.equal(input.expected,undefined);assert.equal(input.annotations,undefined);return contextOutput(input);}};
+    const service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});w.expected={label:'AFIB'};w.annotations=[{label:'AFIB'}];
+    try{const r=await service.infer(contextRequest(w));assert.equal(r.result.status,'available');assert.equal(calls,1);
+      assert.equal(r.result.context_seconds,p.context_seconds);assert.equal(r.result.preparation_sha256,model.preparation_sha256);
+      assert.equal(r.result.preparation_ref,w.profile_preparation_ref);assert.equal(r.result.representation_ref,w.profile_representation_ref);
+      assert.deepEqual(r.result.interval,{start_tick:w.start_tick,end_tick:w.end_tick,ticks_per_second:1000});
+    }finally{service.close();}
+  }
+});
+test('E4-C2 API rejects changed, partial and unsupported profiles and source channels before predictor dispatch',async()=>{
+  const w=contextWindow(await windowFixture(),shortRefs[0]);let calls=0;
+  const m=contextModel(w),own={...fakeExecutor(w),capabilities:()=>m,execute:async()=>{calls++;throw Error('should not dispatch');}};
+  const service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});
+  try{
+    for(const key of contexts.PROFILE_KEYS){const bad=contextRequest(structuredClone(w));delete bad.window[key];await assert.rejects(service.infer(bad));
+      const badRequest=contextRequest(structuredClone(w));delete badRequest[key];await assert.rejects(service.infer(badRequest));}
+    for(const change of [x=>x.window.channel.name='V5',x=>x.window.channel.unit='mV',x=>x.window.profile_preparation_sha256='0'.repeat(64),
+      x=>x.window.X[0]++,x=>x.window.window_policy.first_decision_tick=7000]){const bad=contextRequest(structuredClone(w));change(bad);await assert.rejects(service.infer(bad));}
+    m.temporal_policy_sources[w.identity.source_type]=[temporal.contract.default_ref];await assert.rejects(service.infer(contextRequest(w)));
+    assert.equal(calls,0);
+  }finally{service.close();}
+});
+test('E4-C2 response verification refuses cross-length cache evidence, incorrect tensors and missing members',async()=>{
+  const w=contextWindow(await windowFixture(),shortRefs[1]),m=contextModel(w);validateV3Output(contextOutput(w),m,w,sessionId);
+  for(const change of [r=>r.context_seconds=7,r=>r.profile_preparation_sha256='0'.repeat(64),r=>r.representation_ref='own_sequence/derived360Hz/3600/float32',
+    r=>r.preparation.output_shape=[2520,1],r=>r.tensor_shape=[1,3600,1],r=>r.binding.context_seconds=7,
+    r=>{r.predicted_class='N';r.decision_certificate.predicted_class='N';},
+    r=>r.preparation.start_tick++,r=>r.members.pop(),r=>r.preparation_ref=model.preparation_ref]){
+    const bad=contextOutput(w);change(bad);assert.throws(()=>validateV3Output(bad,m,w,sessionId),/own_v3_worker_output_invalid/);}
+});
+
+test('E4-C2 new runtime refuses incomplete session metadata and a substituted preparation before start RPC',async t=>{
+  const fixture=withContexts(t),{executor,workers}=fixture;await loadRuntime(fixture);
+  const w=contextWindow(await windowFixture(),contexts.contract.default_ref);
+  Object.assign(w,contexts.profileBinding(w.temporal_policy_ref,executor.capabilities()));
+  const s=contextScope(w,30000);
+  for(const key of contexts.PROFILE_KEYS){const bad={...s};delete bad[key];await assert.rejects(executor.startSession(bad));}
+  await assert.rejects(executor.startSession({...s,profile_preparation_sha256:'0'.repeat(64)}),/own_v3_context_profile_binding/);
+  await assert.rejects(executor.startSession(timingScope(w,30000)),/own_v3_context_profile_binding/);
+  assert.deepEqual(workers[0].writes.map(r=>r.op),['load']);assert.equal(executor.capabilities().session,null);
+});
+test('E4-C2 native MLII projections preserve 1800/2520/3600 original samples through API and enforce channel compatibility',async()=>{
+  const {ownLibraryWindow}=await import('../../frontend/src/lib/ownModelWindow.js');
+  const signal={identity:{source_type:'annotated_reference',source_id:'mitbih_original/1.0.0/100',record_id:'100'},
+    signal_epoch_id:'native-record-100',channel:{channel_id:'MLII',name:'MLII',lead:'MLII',unit:'mV',index:0},
+    timebase:{ticks_per_second:360,grid_origin_tick:0,clock_id:'native360',uniform_period_ticks:1,resolution_ticks:1,timestamp_origin:'uniform_source_reconstructed'},split:'train'};
+  for(const policy of contexts.contract.policies){const duration=policy.context_seconds*360,end=Math.ceil(policy.context_seconds/policy.stride_seconds)*policy.stride_seconds*360;
+    const w=ownLibraryWindow({record_id:'100',channel:0,start_tick:end-duration,end_tick:end,generation:1,
+      temporal_policy_ref:policy.ref,eligible:true,X:Array.from({length:duration},(_,i)=>Math.sin(i/30))},signal);
+    Object.assign(w,contexts.profileBinding(policy.ref,model));let count=0;
+    const own={...fakeExecutor(w),capabilities:()=>contextModel(w),execute:async input=>{count++;assert.equal(input.X.length,duration);return contextOutput(input);}};
+    const service=createResearchService({repoRoot,isolated:true,ownV3Executor:own});
+    try{const response=await service.infer(contextRequest(w));assert.equal(response.result.status,'available');assert.equal(count,1);
+      const bad=contextRequest(structuredClone(w));bad.window.channel.name='V1';await assert.rejects(service.infer(bad));assert.equal(count,1);
+    }finally{service.close();}
+  }
+});

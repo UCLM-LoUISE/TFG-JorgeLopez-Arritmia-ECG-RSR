@@ -3,7 +3,7 @@
  * The temporal identity is a NEW documentary proposal; this module does not approve it.
  */
 import {canonicalJson, sha256Hex} from "./analyticalIdentity.js";
-import { temporalPolicy, V3_DEFAULT_TEMPORAL_REF } from "./v3TemporalPolicy.js";
+import { temporalPolicy, eligibleTemporalWindows, V3_DEFAULT_TEMPORAL_REF } from "./v3TemporalPolicy.js";
 
 export const ANALYTICAL_CONTRACT_VERSION = "ecg_signal_inference/1.0.0";
 export const TEMPORAL_POLICY_REF = V3_DEFAULT_TEMPORAL_REF;
@@ -34,7 +34,7 @@ function sourceEpochScope(signal) {
   return stable([IDENTITY_FIELDS.map((field) => signal.identity[field] ?? null), signal.signal_epoch_id]);
 }
 
-function contextFrom(signal) {
+function contextFrom(signal, temporalRef) {
   if (!signal || signal.contract_version !== ANALYTICAL_CONTRACT_VERSION || !nonempty(signal.fragment_id)) return {error: "invalid_data", flag: "invalid_contract"};
   const {identity, channel, timebase, provenance} = signal;
   if (!identity || IDENTITY_FIELDS.some((key) => !Object.hasOwn(identity, key)) || !SOURCES.has(identity.source_type) || !nonempty(identity.source_id) || !nonempty(signal.signal_epoch_id)
@@ -52,7 +52,7 @@ function contextFrom(signal) {
   if (signal.representation !== "raw" || signal.processing_ref != null) return {error: "incompatible_input", flag: "original_raw_required"};
   if (!["source_observed", "uniform_source_reconstructed"].includes(timebase.timestamp_origin)) return {error: "invalid_data", flag: "unverified_source_time"};
   if (!finite(timebase.grid_origin_tick)) return {error: "invalid_data", flag: "reconstruction_not_verified"};
-  const duration = 10 * timebase.ticks_per_second;
+  const duration = temporalPolicy(temporalRef).context_seconds * timebase.ticks_per_second;
   if (!integer(duration) || !integer(timebase.grid_origin_tick) || !integer(timebase.grid_origin_tick + duration)) return {error: "invalid_data", flag: "nonexact_temporal_materialization"};
   const nominal = signal.nominal_sampling_rate_hz;
   if (!Object.hasOwn(signal, "nominal_sampling_rate_hz") || (nominal !== null && (!finite(nominal) || nominal <= 0))
@@ -95,7 +95,7 @@ function materializeWindowPolicy(context, purpose, temporalRef) {
     ticks_per_second: context.timebase.ticks_per_second,
     duration_ticks: context.duration, stride_ticks: temporal.stride_seconds * context.timebase.ticks_per_second,
     grid_origin_tick: context.timebase.grid_origin_tick,
-    first_decision_tick: context.timebase.grid_origin_tick + context.duration,
+    first_decision_tick: context.timebase.grid_origin_tick + Math.ceil(context.duration / (temporal.stride_seconds * context.timebase.ticks_per_second)) * temporal.stride_seconds * context.timebase.ticks_per_second,
     purpose, quality_policy_ref: ANALYTICAL_QUALITY_POLICY_REF,
     context_before_ticks: 0, context_after_ticks: 0, warmup_ticks: 0,
     context_policy: "raw_collection_without_external_context_or_stateful_preparation"
@@ -168,7 +168,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     else if (related.some((item) => !["index_gap", "time_gap"].includes(item.kind))) code = "invalid_data";
     else if (related.some((item) => ["index_gap", "time_gap"].includes(item.kind))) code = "gap";
     else if (!complete || selected.length < 2) code = "insufficient_data";
-    if (!code && context.reference && (selected.length !== 3600 || selected[0].tick !== start || selected.at(-1).tick !== end - 1
+    if (!code && context.reference && (selected.length !== context.duration || selected[0].tick !== start || selected.at(-1).tick !== end - 1
       || selected.some((sample, index) => sample.tick !== start + index))) {code = "insufficient_data"; ownFlags.push("incomplete_uniform_support");}
     if (!code && selected.some((sample) => !finite(sample.value))) {code = "invalid_data"; ownFlags.push("invalid_sample");}
     if (!code && selected.every((sample) => sample.value === selected[0].value)) {code = "invalid_data"; ownFlags.push("constant_signal");}
@@ -246,7 +246,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     if (disposed) return {windows, state: {...summary(), reason_code: "reset", flags: ["disposed"]}};
     if (expectedExecution != null && expectedExecution !== executionId) return {windows, state: {...summary(), reason_code: "reset", flags: ["stale_execution"]}};
     const signal = delivery?.signal;
-    const incoming = contextFrom(signal);
+    const incoming = contextFrom(signal, temporalRef);
     const incomingScope = sourceEpochScope(signal);
     if (incoming.error) {
       if (context && incomingScope !== null && incomingScope !== sourceEpochScope(context)) {
@@ -265,7 +265,8 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     }
     if (!context) {
       context = incoming; context.windowPolicy = materializeWindowPolicy(context, purpose, temporalRef);
-      nextEnd = incoming.timebase.grid_origin_tick + incoming.duration;
+      nextEnd = context.windowPolicy.first_decision_tick;
+      awaitingPolicyStart = nextEnd - context.duration > incoming.timebase.grid_origin_tick;
       frontier = incoming.timebase.grid_origin_tick;
       setState("warming_up");
     }
@@ -388,9 +389,12 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     if (ref === temporalRef) return false;
     temporalRef = ref;
     if (context && !ended && !blocked) {
+      context.duration = temporalPolicy(ref).context_seconds * context.timebase.ticks_per_second;
       context.windowPolicy = materializeWindowPolicy(context, purpose, temporalRef);
-      const origin = context.timebase.grid_origin_tick, stride = context.windowPolicy.stride_ticks;
-      const first = origin + Math.ceil(((last?.tick ?? origin) - origin) / stride) * stride;
+      const origin = context.timebase.grid_origin_tick;
+      const first = eligibleTemporalWindows({ start_tick: last?.tick ?? origin, end_tick: last?.tick ?? origin,
+        ticks_per_second: context.timebase.ticks_per_second, grid_origin_tick: origin,
+        temporal_policy_ref: ref }).first_start_tick;
       precedingWindowSample = pending.filter(sample => sample.tick < first).at(-1) ?? precedingWindowSample;
       pending = pending.filter(sample => sample.tick >= first); pendingCount = pending.length;
       issues = issues.filter(item => item.point != null ? item.point >= first : item.right > first);

@@ -2,7 +2,7 @@ import { AppDialog } from "./AppDialog";
 import { memo, useEffect, useRef, useState } from "react";
 import { analysisPresentation, formatOriginalInterval, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
 import { OWN_V3_ID } from '../lib/ownV3Contract.js';
-import { V3_DEFAULT_TEMPORAL_REF, V3_TEMPORAL_POLICIES, temporalPolicy, temporalPolicyAllowed, temporalPolicyText } from '../lib/v3TemporalPolicy.js';
+import { V3_DEFAULT_TEMPORAL_REF, V3_TEMPORAL_POLICIES, V3_CONTEXT_PROFILES, temporalPolicy, temporalPolicyAllowed, temporalPolicyText } from '../lib/v3TemporalPolicy.js';
 import { arrhythmiaEntryKey } from '../lib/arrhythmiaOverlay.js';
 import { preparationPresentation, preparationSourcePresentation } from '../lib/inferencePreparation.js';
 const EMPTY_RESULTS = [];
@@ -129,6 +129,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
   const confirmedTemporal = session?.session?.scope?.temporal_policy_ref ?? latest?.temporal_policy_ref ?? latest?.result?.temporal_policy_ref
     ?? (temporalPolicy(latest?.window?.temporal_policy_ref) ? latest.window.temporal_policy_ref : null);
   const preference = inference.temporalPolicyRef ?? V3_DEFAULT_TEMPORAL_REF;
+  const segmentSeconds = temporalPolicy(confirmedTemporal ?? preference)?.context_seconds ?? 10;
   const overlapSourceCompatible = sourcePreparation.canStart && !cadenceSourceIssue;
   const overlapUnavailable = cadenceSourceIssue || (!sourcePreparation.canStart ? sourcePreparation.label :
     !temporalPolicyAllowed(ownModel, sourceType, V3_TEMPORAL_POLICIES.find(policy => policy.stride_seconds === 5).ref)
@@ -138,7 +139,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
   const sessionLabel = sessionRunning && !preparation.ready && !preparation.busy
     ? 'Análisis interrumpido · comprueba el modelo y detén la sesión'
     : state.inFlight > 0 ? 'Ejecutando ventana completa'
-      : ({ IDLE: 'Sin iniciar · pulsa Iniciar sesión para analizar', ARMED: 'Sesión preparada · esperando una ventana completa de 10 s',
+      : ({ IDLE: 'Sin iniciar · pulsa Iniciar sesión para analizar', ARMED: `Sesión preparada · esperando una ventana completa de ${temporalPolicy(preference)?.context_seconds ?? 10} s`,
         STARTING: 'Iniciando sesión', ACTIVE: 'Sesión activa · esperando la siguiente ventana',
         STOPPED: 'Detenido · puedes iniciar otra sesión', FINISHED: 'Fuente finalizada · puedes iniciar otra sesión',
         ERROR: 'Error · sesión detenida' })[session?.status] || 'Sin iniciar · pulsa Iniciar sesión para analizar';
@@ -150,7 +151,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     ['invalid_data', 'gap', 'insufficient_data'].includes(analyticalState?.reason_code) ||
     Boolean(latest) && mode === 'replay' && ['paused', 'finished'].includes(replayState?.status));
   return <section className="inference-panel inference-compact" aria-labelledby="inference-title">
-    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Ventana: 10 s</span></div>
+    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Segmento: {v3 ? segmentSeconds : 10} s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
     {v3 && <p className="rhythm-support" data-temporal-policy-ref={confirmedTemporal || undefined}>{confirmedTemporal
       ? temporalPolicyText(confirmedTemporal) : 'Cadencia pendiente de confirmar al iniciar la sesión'}</p>}
@@ -214,25 +215,27 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         </select>
       </label>
       {v3 && <div className="inference-cadence-select">
-        <label>Frecuencia de análisis
-          <select aria-label="Frecuencia de análisis" value={preference} disabled={temporalLocked}
+        <label>Perfil de análisis
+          <select aria-label="Perfil de análisis" value={preference} disabled={temporalLocked}
             onChange={event => inference.setTemporalPolicyRef?.(event.target.value, sourceType)}>
-            {V3_TEMPORAL_POLICIES.map(policy => <option key={policy.ref} value={policy.ref}
+            {V3_CONTEXT_PROFILES.map(policy => <option key={policy.ref} value={policy.ref}
               disabled={!temporalPolicyAllowed(ownModel, sourceType, policy.ref) || policy.stride_seconds === 5 && !overlapSourceCompatible}>
-              Cada {policy.stride_seconds} s · {policy.stride_seconds === 10 ? 'referencia' : 'experimental'}
+              Segmento {policy.context_seconds} s · Cada {policy.stride_seconds} s · {policy.stride_seconds === 10 ? 'referencia' : 'experimental'}
             </option>)}
           </select>
         </label>
-        <p>Cada decisión analiza 10 s de ECG. La opción de 5 s utiliza ventanas solapadas y no garantiza detectar un cambio de ritmo en 5 s.</p>
-        {temporalLocked && <p role="status">Detén la sesión y espera la confirmación de parada antes de cambiar la frecuencia.</p>}
+        <p>Un perfil por sesión. Los mismos pesos se entrenaron con 10 s; los segmentos de 5 y 7 s son transferencia experimental. La duración y la cadencia no garantizan un tiempo de detección.</p>
+        {temporalPolicy(preference)?.context_seconds === 7 && <p>Con origen cero, el primer soporte es de 3 a 10 s; después, de 8 a 15 s. Un inicio posterior espera al siguiente soporte completo de la rejilla original.</p>}
+        {temporalLocked && <p role="status">Detén la sesión y espera la confirmación de parada antes de cambiar el perfil.</p>}
         {overlapUnavailable && <p role="status">{overlapUnavailable}</p>}
-        {!cadenceAvailable && <p role="alert">La frecuencia elegida no es compatible con esta fuente. Selecciona una opción disponible antes de iniciar.</p>}
+        {!cadenceAvailable && <p role="alert">El perfil elegido no es compatible con esta fuente. Selecciona una opción disponible antes de iniciar.</p>}
       </div>}
       {v3 && <details className="inference-analysis-note">
         <summary>Modelo y límites</summary>
         <p><strong>OwnRhythmNet C1</strong>: red neuronal convolucional 1D residual
-          multiescala, desarrollada en PyTorch para clasificar ventanas completas
-          de 10 s en N o AFIB.</p>
+          multiescala, desarrollada en PyTorch para clasificar segmentos de ECG
+          en N o AFIB. Los pesos se entrenaron con segmentos de 10 s.
+          Los segmentos de 5 y 7 s son transferencia experimental de esos mismos pesos.</p>
         <p>El ensemble combina tres redes entrenadas con semillas 42, 43 y 44
           (épocas 6, 5 y 13). Cada red tiene 54.634 parámetros; el conjunto,
           163.902. Las tres reciben la misma señal preparada y se promedian sus
@@ -245,7 +248,8 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         <p>En la evaluación de desarrollo, 28 ventanas anotadas como N se
           clasificaron como AFIB: no se alcanzó el objetivo de un máximo de
           20 falsos positivos. Los datos se reutilizaron durante el desarrollo;
-          no constituyen una evaluación independiente de test.</p>
+          no constituyen una evaluación independiente de test.
+          Estas cifras históricas de desarrollo no son una evaluación de eficacia de cada perfil nuevo.</p>
         {ownModel?.decision_policy_id && <p>Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}.
           {' '}Servicio: {ownModel.service_revision}.</p>}
       </details>}
@@ -254,7 +258,8 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           Las ventanas pueden solaparse; cada salida se conserva por separado y no cuenta como un episodio nuevo.
           Los bordes abiertos indican que parte del intervalo queda fuera de la vista.
           Sin resaltado no significa ritmo normal ni análisis realizado.</p>
-        <p>Las vistas de 5, 8, 10 y 20 s solo cambian lo que ves: el modelo sigue analizando ventanas de 10 s.
+        <p>Las vistas de 5, 8, 10 y 20 s solo cambian el tramo visible.
+          El análisis utiliza la duración y la cadencia del perfil confirmado para cada sesión.
           Cada barra lateral representa un intervalo completo; la parte coloreada corresponde a la señal visible.
           Los huecos se conservan. La barra no expresa probabilidad ni duración de una arritmia.</p></details>}
       {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || (v3 ? !preparation.retry : !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false)}

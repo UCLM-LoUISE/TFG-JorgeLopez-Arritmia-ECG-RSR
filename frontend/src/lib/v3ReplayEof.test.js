@@ -8,7 +8,7 @@ import { MITBIH_DEMO_CASES } from './mitbihDemoCases.js';
 import { ownLibraryWindow } from './ownModelWindow.js';
 import { createInferenceClient, windowBinding } from './inferenceClient.js';
 import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS } from './ownV3Contract.js';
-import { eligibleTemporalWindows, temporalPolicyForStride, V3_TEMPORAL_POLICIES } from './v3TemporalPolicy.js';
+import { eligibleTemporalWindows, temporalPolicyForStride, V3_TEMPORAL_POLICIES, V3_CONTEXT_PROFILES, contextProfile } from './v3TemporalPolicy.js';
 
 // The committed suite uses manufactured amplitudes only. An explicit local
 // E4B_EOF_ADC_CSV can reproduce the archived input through these SAME original
@@ -30,12 +30,13 @@ const model = { id: OWN_V3_ID, version: 'controlled-eof-fixture', kind: 'own_exp
   authorized: true, loaded: true, available: true,
   members: [42, 43, 44].map((seed, i) => ({ configuration: 'C1', seed, epoch: [6, 5, 13][i], checkpoint_sha256: 'd'.repeat(64) })) };
 const identity = Object.fromEntries(OWN_V3_IDENTITY_FIELDS.map(key => [key, model[key]]));
-function response(request) {
-  const w = request.window, binding = windowBinding(w), scores = [0.75, 0.25];
+function response(request, selectedModel = model) {
+  const profile = contextProfile(selectedModel, request.window.temporal_policy_ref);
+  const w = request.window, binding = { ...windowBinding(w), ...(profile || {}) }, scores = [0.75, 0.25];
   const proof = { status: 'COMPLETED', model_id: model.id, model_version: model.version, ...identity,
     campaign_id: 'own-nafib-v3-local-20261030', session_id: request.session_id, request_id: 'e'.repeat(32),
     operation_id: 'f'.repeat(32), tensor_sha256: '0'.repeat(64), binding,
-    preparation_ref: model.preparation_ref, preparation: { raw_preserved: true, tensor_sha256: '0'.repeat(64) },
+    preparation_ref: profile?.profile_preparation_ref ?? model.preparation_ref, ...(profile || {}), tensor_shape: [1, (profile?.context_seconds ?? 10) * 360, 1], preparation: { raw_preserved: true, tensor_sha256: '0'.repeat(64), preparation_sha256: profile?.profile_preparation_sha256, output_shape: [(profile?.context_seconds ?? 10)*360,1], start_tick: w.start_tick, end_tick: w.end_tick },
     members: model.members.map(member => ({ ...member, tensor_sha256: '0'.repeat(64), logits: scores.map(Math.log), scores })),
     scores, ensemble_score: 0.25, scores_kind: 'complement_and_mean_of_member_AFIB_softmax', predicted_class: 'AFIB',
     decision_certificate: { rule: 'math_fsum_cpu_afib_scores_mean3_strict_gt', member_seeds: [42, 43, 44],
@@ -43,21 +44,26 @@ function response(request) {
     member_forwards: 3, route: 'web', class_order: ['N', 'AFIB'], device: 'cpu', precision: 'float32', batch: 1, threads: 4,
     model_state_unchanged: true, clinical_confidence: false };
   return { request_id: request.request_id, generation: request.generation, model_id: model.id, model_version: model.version,
-    model_hash: model.hash, session_id: request.session_id, ...identity, temporal_policy_ref: w.temporal_policy_ref, binding,
+    model_hash: model.hash, session_id: request.session_id, ...identity, ...(profile || {}), temporal_policy_ref: w.temporal_policy_ref, binding,
     result: { contract_version: w.contract_version, result_id: request.request_id, execution_id: w.execution_id,
       window_ref: w.window_id, source_ref: w.source_ref, signal_epoch_id: w.signal_epoch_id, clock_id: w.clock_id,
       channel_ref: w.channel_ref, interval: { start_tick: w.start_tick, end_tick: w.end_tick, ticks_per_second: w.timebase.ticks_per_second },
       decision_time: w.decision_time, model_ref: `${model.id}/${model.version}/sha256:${model.hash}`,
       status: 'available', reason_code: null, technical_label: null, result_kind: 'model', predicted_class: 'AFIB', scores,
-      session_id: request.session_id, ...identity, preparation_ref: model.preparation_ref,
-      temporal_policy_ref: w.temporal_policy_ref, representation_ref: 'own_sequence/derived360Hz/3600/float32',
+      session_id: request.session_id, ...identity, ...(profile || {}), preparation_ref: profile?.profile_preparation_ref ?? model.preparation_ref,
+      temporal_policy_ref: w.temporal_policy_ref, representation_ref: profile?.profile_representation_ref ?? 'own_sequence/derived360Hz/3600/float32',
       clinical_confidence: false, detail_code: 'simulated_transport_eof_regression', execution_evidence: proof } };
 }
-function harness(stride, { holdStart = false, holdAt = finalStart, input = parsed, legacy = false, sessionPlan = {} } = {}) {
-  const ref = temporalPolicyForStride(stride).ref, calls = [], emitted = [], releases = [];
+function harness(stride, { holdStart = false, holdAt = finalStart, input = parsed, legacy = false, sessionPlan = {}, contextSeconds = null } = {}) {
+  const ref = (contextSeconds === null ? temporalPolicyForStride(stride) : V3_CONTEXT_PROFILES.find(p => p.context_seconds === contextSeconds && p.stride_seconds === stride)).ref, calls = [], emitted = [], releases = [];
   let releaseStart;
+  const contextualModel = contextSeconds === null ? model : { ...model,
+    context_profiles: V3_CONTEXT_PROFILES.map(p => ({ ...p,
+      adapter_revision: 'own-v3-context-adapter-e4c2/1.0.0', profile_preparation_ref: `manufactured-${p.context_seconds}s`,
+      profile_preparation_sha256: '7'.repeat(64), profile_representation_ref: `own_sequence/derived360Hz/${p.context_seconds*360}/float32` })),
+    context_profile_sources: Object.fromEntries(['capture_replay','live','annotated_reference'].map(source => [source,V3_CONTEXT_PROFILES.map(p => p.ref)])) };
   const selectedModel = legacy ? Object.fromEntries(Object.entries(model).filter(([key]) =>
-    !['temporal_runtime_revision', 'temporal_runtime_sha256', 'temporal_policies', 'temporal_policy_sources'].includes(key))) : model;
+    !['temporal_runtime_revision', 'temporal_runtime_sha256', 'temporal_policies', 'temporal_policy_sources'].includes(key))) : contextualModel;
   const client = createInferenceClient({ request: async (path, options) => {
     const body = JSON.parse(options.body); calls.push({ path, body, signal: options.signal });
     if (path.endsWith('/start')) {
@@ -69,8 +75,8 @@ function harness(stride, { holdStart = false, holdAt = finalStart, input = parse
       return answer;
     }
     if (path.endsWith('/stop')) return { session: { session_id: body.session_id, status: 'STOPPED' } };
-    if (body.window.start_tick >= holdAt) return new Promise(resolve => { releases.push(() => resolve(response(body))); });
-    return response(body);
+    if (body.window.start_tick >= holdAt) return new Promise(resolve => { releases.push(() => resolve(response(body, selectedModel))); });
+    return response(body, selectedModel);
   } });
   const ingestion = createEcgIngestion({ sourceType: 'capture_replay', sourceId: 'controlled-eof-csv',
     consumerOptions: { temporalPolicyRef: ref }, onWindow: window => { emitted.push(window); client.submitWindow(window); } });
@@ -292,5 +298,51 @@ for (const stride of [10, 5]) {
       assert.equal(h.calls.filter(call => call.path.endsWith('/stop')).length, 1);
       h.releases[0](); await flush(); assert.equal(h.client.getState().results.length, expected);
     } finally { await h.close(); }
+  });
+}
+
+// E4-C2: same production parser, ingestion and client, explicitly simulated HTTP.
+for (const [seconds, stride, expected] of [[10,10,3],[10,5,5],[7,5,5],[5,5,6]]) {
+  test(`E4-C2 ${seconds}/${stride} drains a held penultimate response and queued final support at ADC EOF`, async () => {
+    const h = harness(stride, { contextSeconds: seconds, holdAt: firstTick + (stride===10?10000:25000-seconds*1000) });
+    try {
+      await h.feed(); h.ingestion.finishReplay(); h.client.finishV3Session();
+      assert.equal(h.client.getState().inFlight, 1);
+      assert.equal(h.client.getState().pending, 1);
+      for (let i=0;i<2;i++) { assert.ok(h.releases[i]); h.releases[i](); await flush(); }
+      const state=h.client.getState();
+      assert.equal(state.results.length,expected);assert.equal(state.v3Session.status,'FINISHED');
+      assert.equal(state.inFlight,0);assert.equal(state.pending,0);
+      assert.equal(state.results.at(-1).binding.end_tick,firstTick+30000);
+      assert.ok(state.results.every(r=>r.window.end_tick-r.window.start_tick===seconds*1000));
+      assert.equal(h.calls.filter(c=>c.path.endsWith('/windows')).length,expected);
+      assert.equal(h.calls.filter(c=>c.path.endsWith('/stop')).length,1);
+    } finally { await h.close(); }
+  });
+  test(`E4-C2 ${seconds}/${stride} STOP during EOF drain cancels queued support and rejects late reply`, async () => {
+    const h=harness(stride,{contextSeconds:seconds,holdAt:firstTick+(stride===10?10000:25000-seconds*1000)});
+    try {
+      await h.feed();h.ingestion.finishReplay();h.client.finishV3Session();
+      const accepted=h.client.getState().results.length;
+      h.client.stopV3Session('author_stop');h.releases[0]();await flush();
+      assert.equal(h.client.getState().results.length,accepted);
+      assert.equal(h.client.getState().pending,0);assert.equal(h.client.getState().v3Session.status,'STOPPED');
+      assert.equal(h.calls.filter(c=>c.path.endsWith('/windows')).length,expected-1);
+    } finally {await h.close();}
+  });
+}
+for (const seconds of [5,7]) for (const ending of ['insufficient','exact','tail']) {
+  test(`E4-C2 ${seconds}/5 ${ending} EOF never invents support or class N`, async () => {
+    const endOffset=ending==='insufficient'?4000:seconds===5?5000:10000;
+    const input=manufacturedCsv(firstTick+endOffset+(ending==='tail'?2000:0));
+    const h=harness(5,{contextSeconds:seconds,input,holdAt:Infinity});
+    try{
+      await h.feed();h.ingestion.finishReplay();h.client.finishV3Session();await flush();
+      const windows=h.calls.filter(c=>c.path.endsWith('/windows'));
+      assert.equal(windows.length,ending==='insufficient'?0:1);
+      if(windows.length)assert.equal(windows[0].body.window.end_tick,firstTick+endOffset);
+      assert.equal(h.client.getState().pending,0);assert.equal(h.client.getState().inFlight,0);
+      assert.ok(h.client.getState().results.every(r=>r.result.status==='available'));
+    }finally{await h.close();}
   });
 }

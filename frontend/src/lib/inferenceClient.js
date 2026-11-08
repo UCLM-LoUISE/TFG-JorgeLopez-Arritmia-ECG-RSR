@@ -1,7 +1,7 @@
 import { canonicalJson, sha256Hex } from "./analyticalIdentity.js";
 import { ANALYTICAL_CONTRACT_VERSION } from "./analyticalConsumer.js";
 import { requestResearchJson } from "./apiConfig.js";
-import { temporalPolicy, temporalPolicyAllowed, eligibleTemporalWindows, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
+import { temporalPolicy, temporalPolicyAllowed, eligibleTemporalWindows, contextProfile, CONTEXT_BINDING_FIELDS, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
 import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS, validateOwnV3Response, v3SessionScope, windowMatchesV3Session, validV3TemporalWindow, v3EofTailMatchesScope } from './ownV3Contract.js';
 
 export const INFERENCE_LIMITS = Object.freeze({ queue: 8, history: 30, timeoutMs: 8000 });
@@ -16,6 +16,7 @@ export const isOwnModelId = id => ['own-nafib-multiscale-v1','own-nafib-multisca
 const isOwn = model => model?.kind === "own_experimental" && isOwnModelId(model.id);
 const OWN_DECISION_FIELDS = ['decision_policy_id','decision_policy_sha256','service_revision','preparation_sha256'];
 const MODEL_IDENTITY_FIELDS = ['id','version','hash','manifest_sha256','ensemble_sha256',...OWN_DECISION_FIELDS,'temporal_runtime_revision','temporal_runtime_sha256'];
+const retainedContext = window => Object.fromEntries(CONTEXT_BINDING_FIELDS.filter(key => Object.hasOwn(window, key)).map(key => [key, window[key]]));
 const decisionIdentity = model => model?.id === OWN_V3_ID
   ? Object.fromEntries(OWN_V3_IDENTITY_FIELDS.map(key=>[key,model[key]])) : model?.id === 'own-nafib-multiscale-v2'
   ? Object.fromEntries(OWN_DECISION_FIELDS.map(key=>[key,model[key]])) : {};
@@ -218,11 +219,11 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     publish();
   }
   function localResult(window, expected, detailCode) {
-    return { binding: windowBinding(window), window: { ...windowBinding(window),
+    return { binding: windowBinding(window), ...retainedContext(window), window: { ...windowBinding(window), ...retainedContext(window),
       ticks_per_second: window.timebase.ticks_per_second, availability: window.availability,
       reason_code: window.reason_code }, expected, model_id: model?.id || null,
       model_version: model?.version, session_id: v3Session.session?.session_id, ...decisionIdentity(model),
-      result: { status: "unavailable", reason_code: window.reason_code || "incompatible_input",
+      result: { ...retainedContext(window), status: "unavailable", reason_code: window.reason_code || "incompatible_input",
         predicted_class: null, scores: null, technical_label: null, detail_code: detailCode, ...decisionIdentity(model) } };
   }
   async function stopRemoteSession(session, reason) {
@@ -337,7 +338,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
         if (isOwn(item.model)) {ready=false;onServiceError({code:'own_invalid_response',message:'La respuesta del modelo propio no supera las comprobaciones de identidad.'});}
         if (item.model.id === OWN_V3_ID) stopV3Session('invalid_response', { preserveCurrent: true, error: 'Respuesta v3 descartada por identidad o coherencia.' });
       } else { retain({ ...response, received_at_unix_ms: now(), expected: item.expected,
-        window: { ...response.binding, ticks_per_second: item.request.window.timebase.ticks_per_second,
+        window: { ...response.binding, ...retainedContext(item.request.window), ticks_per_second: item.request.window.timebase.ticks_per_second,
           availability: item.request.window.availability, reason_code: item.request.window.reason_code } });
         if (item.model.id === OWN_V3_ID && response.result.status === 'unavailable' &&
           (response.result.reason_code === 'inference_error' || response.result.execution_evidence?.member_forwards > 0 ||
@@ -408,12 +409,17 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     reset('new_session');
     v3Plan = clone({ ...plan, ...(model.temporal_runtime_revision && plan.temporal_policy_ref == null
       ? { temporal_policy_ref: V3_DEFAULT_TEMPORAL_REF } : {}) }); finishing = false;
+    const profile = contextProfile(model, v3Plan.temporal_policy_ref ?? V3_DEFAULT_TEMPORAL_REF);
+    if (Array.isArray(model.context_profiles) && !profile) return false;
+    if (profile) v3Plan.context_profile = profile;
     v3Session = { status: 'ARMED', session: null, error: null, source_label: plan.source_label || null };
     publish(); return true;
   }
   function submitWindow(window, context = {}) {
     if (disposed) return false;
     if (model?.id === OWN_V3_ID && (!['ARMED','STARTING','ACTIVE'].includes(v3Session.status) || finishing)) return false;
+    if (model?.id === OWN_V3_ID && Number.isSafeInteger(v3Plan?.start_tick) && window.start_tick < v3Plan.start_tick) return false;
+    if (model?.id === OWN_V3_ID && v3Plan?.context_profile) window = { ...window, ...v3Plan.context_profile };
     if (model?.id === OWN_V3_ID && ready && model.authorized && model.loaded && model.available !== false && window.source_end) {
       const first = active?.request.window ?? queue[0]?.request.window;
       let scope = v3Session.session?.scope;
@@ -483,7 +489,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
       retain(local); return true;
     }
     const requestEnvelope = { request_id: `web-${generation}-${++serial}`, generation, model_id: model.id,
-      ...decisionIdentity(model), window: projectWindow(window) };
+      ...decisionIdentity(model), ...(model.id === OWN_V3_ID ? v3Plan?.context_profile : {}), window: projectWindow(window) };
     queue.push({ request: requestEnvelope, expected, model: { ...model }, fixedWindow }); publish(); void pump(); return true;
   }
   return {

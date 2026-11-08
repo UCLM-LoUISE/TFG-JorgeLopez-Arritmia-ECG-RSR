@@ -431,7 +431,13 @@ function App() {
       await activeReplay.restart();
       if (!mountedRef.current || selection !== selectionRequestIdRef.current) return false;
     }
+    // Classify only supports acquired after this manual start. Library pages
+    // may be prefetched, so its playback clock (not the page end) is the gate.
+    const prospectiveTick = activeReplayState.status === 'finished' && dataSourceMode === 'replay' ? null
+      : libraryActive ? Math.ceil(activeReplayState.currentTimeMs * 360 / 1000)
+        : activeStream.analyticalState?.data_complete_until_tick;
     return inference.startOwnSession({ source_type: dataSourceMode === 'live' ? 'live' : referenceProfile ? 'annotated_reference' : 'capture_replay', ...(dataSourceMode === 'live' ? { duration_seconds: 1800 } : { end_tick: endTick }),
+      ...(Number.isSafeInteger(prospectiveTick) ? { start_tick: prospectiveTick } : {}),
       source_label: dataSourceMode === 'live' ? 'Directo · sesión delimitada a 30 min'
         : activeReplayState.fileName || 'Grabación archivada' });
   }

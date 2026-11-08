@@ -1,3 +1,4 @@
+import { temporalPolicy } from './v3TemporalPolicy.js';
 import { sha256Hex } from "./analyticalIdentity.js";
 import { recognizedExampleSources } from "./inferenceClient.js";
 import { OWN_V3_ID, OWN_V3_LABEL } from './ownV3Contract.js';
@@ -117,11 +118,12 @@ export function analysisPresentation(context) {
   const model = modelPresentation(selected);
   const source = sourcePresentation(context);
   const state = inference?.state || {};
+  const segmentSeconds = selected.id === OWN_V3_ID ? temporalPolicy(state.v3Session?.session?.scope?.temporal_policy_ref ?? inference?.temporalPolicyRef)?.context_seconds ?? 10 : 10;
   let note;
   if (service.key === "loading") note = "La consulta comprueba el servicio; todavía no confirma permisos de análisis.";
   else if (source.artificial && model.kind === "model" && model.permission === "blocked") note = "Datos de ejemplo · modelo real no habilitado. La señal se puede reproducir; no hay un resultado del modelo.";
   else if (source.artificial && model.kind === "simulator" && model.permission === "enabled" && referenceProfile) note = "Prueba de integración: resultados A/B técnicos, sin clasificación clínica.";
-  else if (selected.kind === 'own_experimental') note = 'Clasificación experimental N/AFIB por intervalos de 10 s. N no descarta otras alteraciones. La eficacia sobre el dispositivo no está evaluada con etiquetas independientes.';
+  else if (selected.kind === 'own_experimental') note = `Clasificación experimental N/AFIB por segmentos de ${segmentSeconds} s. N no descarta otras alteraciones. La eficacia sobre el dispositivo no está evaluada con etiquetas independientes.`;
   else if (source.loaded && !referenceProfile) note = "Clasificación no habilitada para estas capturas. Puedes visualizar la señal original.";
   else if (model.permission === "blocked") note = "El análisis seleccionado está pendiente de habilitación.";
   else if (source.loaded && model.kind === "simulator") note = "El simulador solo admite ejemplos artificiales registrados.";
@@ -144,8 +146,8 @@ export function analysisPresentation(context) {
   else if (analyticalState?.reason_code === "insufficient_data") interval = REASONS.insufficient_data;
   else if (mode === "replay" && replayState?.status === "ready") interval = `${referenceProfile ? "Referencia" : "Captura"} preparada. Pulsa Reproducir`;
   else if (state.results?.length) interval = "Intervalos recibidos; consulta su resultado y disponibilidad";
-  else if (mode === "replay" && replayState?.status === "playing") interval = "Reuniendo muestras para el primer intervalo de 10 s";
-  else if (mode === "live") interval = "Reuniendo muestras para un intervalo de 10 s";
+  else if (mode === "replay" && replayState?.status === "playing") interval = `Reuniendo muestras para el primer intervalo de ${segmentSeconds} s`;
+  else if (mode === "live") interval = `Reuniendo muestras para un intervalo de ${segmentSeconds} s`;
   else interval = "Reproducción pendiente de iniciar";
   const fixture = models.find(item => item.kind === "fixture" && item.authorized === true);
   const canUseSimulator = service.key === "ready" && source.artificial && referenceProfile &&

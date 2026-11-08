@@ -7,6 +7,7 @@ const {isDeepStrictEqual} = require('node:util');
 const {safeFile} = require('./ownModelExecutor');
 const {canonical,sha256} = require('./artifactRegistry');
 const temporal=require('./v3TemporalPolicy');
+const contexts=require('./v3ContextPolicy');
 const ID='own-nafib-c1-mean3-v3', VERSION='20261030-v3-local', SERVICE='own-nafib-service/3.0.0';
 const CAMPAIGN='own-nafib-v3-local-20261030';
 const DIRECTORY='ml/models/rhythm_v1/own_nafib_20261030_v3_local';
@@ -74,17 +75,23 @@ function selectedArtifactV3(root,manifestPath=DEFAULT_MANIFEST){
   return {manifest:m,manifestHash:sha256(bytes),manifestPath,policy};
 }
 function normalizeScope(scope,{now=Date.now(),purpose='manual_demo'}={}){
-  const allowed=['source_type','source_ref','signal_epoch_id','clock_id','channel_ref','execution_id','start_tick','end_tick','ticks_per_second','record_id','temporal_policy_ref','grid_origin_tick'];
+  const allowed=['source_type','source_ref','signal_epoch_id','clock_id','channel_ref','execution_id','start_tick','end_tick','ticks_per_second','record_id','temporal_policy_ref','grid_origin_tick',...contexts.PROFILE_KEYS];
   requireValue(scope&&typeof scope==='object'&&!Array.isArray(scope)&&Object.keys(scope).every(key=>allowed.includes(key)),'own_v3_scope_invalid');
   for(const key of ['source_ref','signal_epoch_id','clock_id','channel_ref','execution_id'])requireValue(typeof scope[key]==='string'&&scope[key].length>0&&scope[key].length<=512&&!scope[key].includes('\0'),'own_v3_scope_invalid');
   requireValue(['annotated_reference','capture_replay','live'].includes(scope.source_type)&&
     ['start_tick','end_tick','ticks_per_second'].every(key=>Number.isSafeInteger(scope[key])&&scope[key]>=0)&&scope.ticks_per_second>0&&scope.ticks_per_second<=1000000&&
     scope.end_tick>scope.start_tick,'own_v3_scope_invalid');
   const seconds=(scope.end_tick-scope.start_tick)/scope.ticks_per_second;
-  requireValue(seconds>=10&&seconds<=(scope.source_type==='live'?1800:86400),'own_v3_scope_duration');
+  const profile=temporal.hasTemporalScope(scope)?contexts.policyFor(scope.temporal_policy_ref):null;
+  if(contexts.hasProfile(scope)||profile?.context_seconds!==10&&profile)
+    requireValue(contexts.PROFILE_KEYS.every(key=>Object.hasOwn(scope,key))&&scope.context_seconds===profile?.context_seconds&&
+      scope.stride_seconds===profile?.stride_seconds&&scope.alignment_rule==='end_original_grid'&&
+      scope.adapter_revision===contexts.contract.adapter_revision&&HASH.test(scope.profile_preparation_sha256||''),
+    'own_v3_context_profile_binding');
+  requireValue(seconds>=(profile?.context_seconds||10)&&seconds<=(scope.source_type==='live'?1800:86400),'own_v3_scope_duration');
   if(scope.source_type==='annotated_reference')requireValue(DEVELOPMENT.has(scope.record_id)&&scope.source_ref===`mitbih_original/1.0.0/${scope.record_id}`,'own_reserved_or_excluded_record');
   else requireValue(!Object.hasOwn(scope,'record_id'),'own_v3_scope_invalid');
-  const max_windows=temporal.hasTemporalScope(scope)?temporal.eligibleWindows(scope):Math.ceil(seconds/10);
+  const max_windows=temporal.hasTemporalScope(scope)?contexts.eligibleWindows(scope):Math.ceil(seconds/10);
   requireValue(max_windows>0,'own_v3_scope_no_eligible_windows');
   return {...scope,max_windows,expires_at_unix_ms:now+(scope.source_type==='live'?1800:86400)*1000,purpose};
 }
@@ -106,10 +113,13 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
   let child=null,pending=null,loadedHash=null,output='',session=null,starting=false;
   let preparation=null,preparationError=null;
   const residentIdentity=selected=>`${selected.manifestHash}:${selected.runtime?.sha256||'legacy'}`;
-  function state(){try{if(isolated)throw failure('own_isolated_fixture_only');return{...readArtifact(repoRoot,manifestPath),runtime:temporal.runtimeIdentity(repoRoot)};}catch(error){return{error:error.code||'own_v3_artifact_unavailable'};}}
+  function state(){try{if(isolated)throw failure('own_isolated_fixture_only');return{...readArtifact(repoRoot,manifestPath),runtime:contexts.runtimeIdentity(repoRoot)||temporal.runtimeIdentity(repoRoot)};}catch(error){return{error:error.code||'own_v3_artifact_unavailable'};}}
   function capabilities(){const selected=state(),m=selected.manifest,identity=residentIdentity(selected),loaded=Boolean(m&&child&&loadedHash===identity);
     const identityConflict=Boolean(m&&((preparation&&preparation.manifestHash!==identity)||(loadedHash&&loadedHash!==identity)));
     const temporal_policies=m?(selected.runtime?temporal.contract.policies:[temporal.policyFor(temporal.contract.default_ref)]):[];
+    const context_profiles=m&&selected.runtime?.revision===contexts.RUNTIME_REVISION?contexts.contract.policies.map(p=>contexts.profileFor(p.ref,m)):[];
+    const sourcePolicies=Object.fromEntries(['annotated_reference','capture_replay','live'].map(source=>[source,
+      (m?.source_profiles?.includes(source==='annotated_reference'?'mitbih_mlii':'device_adc')?(context_profiles.length?context_profiles:temporal_policies):[]).map(p=>p.ref)]));
     const preparation_state=!m?'ERROR':loaded?'READY':identityConflict?'ERROR':preparation?'PREPARING':preparationError?'ERROR':'NOT_PREPARED';
     const preparation_error=preparation_state!=='ERROR'?null:!m?selected.error:identityConflict?'own_v3_preparation_identity_conflict':preparationError;
     return{id:ID,version:VERSION,service_revision:SERVICE,kind:'own_experimental',label:'CNN 1D multiescala · ensemble v3',
@@ -117,7 +127,11 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
       manifest_sha256:selected.manifestHash||null,campaign_id:CAMPAIGN,authorized:Boolean(m),loaded,available:Boolean(m&&loaded),load_allowed:Boolean(m),
       preparation_state,preparation_error,
       temporal_policies:structuredClone(temporal_policies),
-      temporal_policy_sources:Object.fromEntries(['annotated_reference','capture_replay','live'].map(source=>[source,temporal_policies.map(policy=>policy.ref)])),
+      temporal_policy_sources:sourcePolicies,
+      ...(context_profiles.length?{context_profiles:structuredClone(context_profiles),context_profile_sources:sourcePolicies,context_profile_inputs:{
+        annotated_reference:{name:'MLII',lead:'MLII',unit:'mV',ticks_per_second:360},
+        capture_replay:{name:'A0',lead:'unknown',unit:'ADC_count',ticks_per_second:1000},
+        live:{name:'A0',lead:'unknown',unit:'ADC_count',ticks_per_second:1000}}}:{}),
       temporal_runtime_revision:selected.runtime?.revision||null,temporal_runtime_sha256:selected.runtime?.sha256||null,
       state:!m?selected.error:pending?'BUSY':!loaded?'EXPLICIT_LOAD_REQUIRED':session?.status==='ACTIVE'?'SESSION_ACTIVE':'SESSION_REQUIRED',
       class_order:['N','AFIB'],source_profiles:m?.source_profiles||[],preparation_ref:m?.preparation?.version||null,preparation_sha256:m?.preparation?.sha256||null,
@@ -142,7 +156,7 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
       current.stdin.write(JSON.stringify(message)+'\n',error=>{if(error&&child===current&&pending===token)close();});
     });token.promise=promise;return promise;
   }
-  function startWorker(runtime){child=spawnWorker(path.join(repoRoot,'.venv-ritmos/bin/python'),['-B','-m',runtime?'rhythm.own_worker_e4b':'rhythm.own_worker_v3'],{
+  function startWorker(runtime){child=spawnWorker(path.join(repoRoot,'.venv-ritmos/bin/python'),['-B','-m',runtime?.revision===contexts.RUNTIME_REVISION?'rhythm.own_worker_e4c2':runtime?'rhythm.own_worker_e4b':'rhythm.own_worker_v3'],{
     cwd:repoRoot,stdio:['pipe','pipe','pipe'],env:{...process.env,PYTHONPATH:path.join(repoRoot,'ml/src'),PYTHONDONTWRITEBYTECODE:'1',CUDA_VISIBLE_DEVICES:'',OMP_NUM_THREADS:'4',OPENBLAS_NUM_THREADS:'4',MKL_NUM_THREADS:'4'}});
     const current=child;child.stderr.resume();
     for(const emitter of [child,child.stdin])emitter.on('error',error=>{if(child===current)close(failure(error.code==='ENOENT'?'own_v3_environment_unavailable':'own_v3_worker_closed'));});
@@ -207,6 +221,14 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
       requireValue(child&&loadedHash===residentIdentity(selected),'own_explicit_load_required');
       const scope=normalizeScope(input,{now:now(),purpose});
       if(temporal.hasTemporalScope(scope))requireValue(Boolean(selected.runtime),'own_v3_temporal_runtime_required');
+      if(selected.runtime?.revision===contexts.RUNTIME_REVISION)
+        contexts.validateProfile(scope,selected.manifest,{required:true});
+      if(contexts.hasProfile(scope)||contexts.policyFor(scope.temporal_policy_ref||temporal.contract.default_ref).context_seconds!==10){
+        requireValue(selected.runtime?.revision===contexts.RUNTIME_REVISION,'own_v3_context_runtime_required');
+        contexts.validateProfile(scope,selected.manifest,{required:true});
+      }
+      requireValue(capabilities().temporal_policy_sources[scope.source_type]?.includes(scope.temporal_policy_ref||temporal.contract.default_ref),
+        'own_v3_temporal_policy_unsupported');
       // This is an explicit new-session POST. It stops an older session retained
       // after a page refresh; GET/load never reopen or resume that old session.
       if(session?.status==='ACTIVE')await stopSession(session.session_id);
@@ -235,8 +257,10 @@ function createOwnModelV3Executor({repoRoot,isolated=false,manifestPath=DEFAULT_
     requireValue(child&&loadedHash===residentIdentity(selected),'own_explicit_load_required');
     requireValue(UUID.test(session_id||'')&&session?.session_id===session_id&&session.status==='ACTIVE','own_v3_session_required');
     const scope=session.scope;
-    temporal.bindTemporalScope(scope,window);
-    temporal.validateTemporalWindow(window,{supportedRefs:capabilities().temporal_policy_sources[scope.source_type]});
+    contexts.bindTemporalScope(scope,window);
+    contexts.validateTemporalWindow(window,{supportedRefs:capabilities().temporal_policy_sources[scope.source_type]});
+    contexts.validateProfile(window,selected.manifest,{required:contexts.hasProfile(scope)});
+    contexts.validateSource(window);
     requireValue(scope.expires_at_unix_ms>now(),'own_v3_session_expired');
     requireValue(['source_ref','signal_epoch_id','clock_id','channel_ref','execution_id'].every(key=>window[key]===scope[key])&&
       window.identity?.source_type===scope.source_type&&window.timebase?.ticks_per_second===scope.ticks_per_second&&

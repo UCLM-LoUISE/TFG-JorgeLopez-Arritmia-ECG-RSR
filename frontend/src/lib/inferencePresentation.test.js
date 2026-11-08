@@ -5,7 +5,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { transformSync } from "rolldown/utils";
 import { sha256Hex } from "./analyticalIdentity.js";
-import { V3_TEMPORAL_POLICIES, temporalPolicyForStride } from './v3TemporalPolicy.js';
+import { V3_TEMPORAL_POLICIES, V3_CONTEXT_PROFILES, temporalPolicyForStride } from './v3TemporalPolicy.js';
 import { OWN_V3_ID } from "./ownV3Contract.js";
 import { arrhythmiaEntryKey, selectArrhythmiaOverlays } from './arrhythmiaOverlay.js';
 import { analysisPresentation, expectedPresentation, formatOriginalInterval, intervalPresentation,
@@ -105,7 +105,7 @@ test('production sidebar rail adapts to 5, 8, 10 and 20 second views while its a
     const ctx=candidateContext(windowSeconds,[{startMs,endMs:20000}]),before=JSON.stringify(ctx);freeze(ctx);
     const html=renderToStaticMarkup(React.createElement(InferencePanel,ctx)),buttons=candidateButtons(html);
     assert.equal(buttons.length,1);assert.match(html,new RegExp(`class="candidate-view-label">Vista ${windowSeconds} s`));
-    assert.match(html,/Ventana: 10 s/);assert.match(buttons[0],/10,00–20,00 s/);
+    assert.match(html,/Segmento: 10 s/);assert.match(buttons[0],/10,00–20,00 s/);
     assert.match(buttons[0],new RegExp(`class="candidate-coverage-label">Visible: ≈${visibleSeconds} de 10 s`));
     assert.match(buttons[0],/class="candidate-coverage-track" aria-hidden="true"/);
     assert.deepEqual(railFragments(buttons[0]),[{startMs,endMs:20000,left:(startMs-10000)/100,width:visibleSeconds*10}]);
@@ -866,18 +866,18 @@ test('E4-B cadence selector offers exclusively 10/10 and 10/5 while the panel re
   ctx.inference.state.v3Session = { status: 'ACTIVE', session: { scope: { temporal_policy_ref: temporalPolicyForStride(10).ref } } };
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   const [main, configuration] = html.split('<dialog class="app-dialog analysis-dialog"');
-  assert.match(main, /Ventana: 10 s · Análisis cada 10 s/);
-  assert.doesNotMatch(main, /Ventana: 10 s · Análisis cada 5 s/);
-  assert.match(configuration, /Frecuencia de análisis/);
+  assert.match(main, /Segmento: 10 s · Análisis cada 10 s/);
+  assert.doesNotMatch(main, /Segmento: 10 s · Análisis cada 5 s/);
+  assert.match(configuration, /Perfil de análisis/);
   assert.match(configuration, /Cada 10 s · referencia/); assert.match(configuration, /Cada 5 s · experimental/);
-  assert.match(configuration, /no garantiza detectar un cambio de ritmo en 5 s/);
-  assert.match(configuration, /aria-label="Frecuencia de análisis"[^>]*disabled/);
+  assert.match(configuration, /no garantizan un tiempo de detección/);
+  assert.match(configuration, /aria-label="Perfil de análisis"[^>]*disabled/);
 });
 for (const flags of [{ v3StopPending: true }, { v3StopUnconfirmed: true }]) {
   test(`E4-B cadence change is disabled during ${Object.keys(flags)[0]}`, () => {
     const ctx = candidateContext(); Object.assign(ctx.inference.state, flags);
     const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-    assert.match(html, /aria-label="Frecuencia de análisis"[^>]*disabled/);
+    assert.match(html, /aria-label="Perfil de análisis"[^>]*disabled/);
     assert.match(html, /espera la confirmación de parada/);
   });
 }
@@ -887,7 +887,7 @@ test('E4-B history retains distinct overlapping windows and their confirmed poli
   const second = structuredClone(first); second.window.window_id = 'overlap-N'; second.window.start_tick += 1800; second.window.end_tick += 1800;
   second.result.predicted_class = 'N'; ctx.inference.state.results.push(second);
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-  assert.match(html, /Ventana: 10 s · Análisis cada 5 s/);
+  assert.match(html, /Segmento: 10 s · Análisis cada 5 s/);
   assert.match(html, /Respuesta recibida en el navegador/);
   assert.match(html, /Las ventanas solapadas pueden discrepar/);
   assert.match(html, /Posible AFIB/); assert.match(html, /overlap-N/);
@@ -905,9 +905,9 @@ for (const unsupported of ['canal V1', 'captura sin reloj acreditado', 'Directo 
     if (unsupported === 'captura sin reloj acreditado') { ctx.referenceProfile = false; ctx.sourceKind = 'capture'; }
     if (unsupported === 'Directo sin señal') { ctx.mode = 'live'; ctx.referenceProfile = false; ctx.sampleCount = 0; ctx.analyticalState = {}; }
     const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-    const cadence = html.match(/<select aria-label="Frecuencia de análisis"[\s\S]*?<\/select>/)[0];
-    const ten = cadence.match(/<option[^>]*>Cada 10 s · referencia<\/option>/)[0];
-    const five = cadence.match(/<option[^>]*>Cada 5 s · experimental<\/option>/)[0];
+    const cadence = html.match(/<select aria-label="Perfil de análisis"[\s\S]*?<\/select>/)[0];
+    const ten = cadence.match(/<option[^>]*>Segmento 10 s · Cada 10 s · referencia<\/option>/)[0];
+    const five = cadence.match(/<option[^>]*>Segmento 10 s · Cada 5 s · experimental<\/option>/)[0];
     assert.doesNotMatch(ten, /disabled/); assert.match(five, /disabled/);
     assert.match(html, unsupported === 'canal V1' ? /requiere el canal MLII/ : unsupported === 'Directo sin señal'
       ? /Esperando señal del dispositivo/ : /La captura no acredita sus tiempos originales/);
@@ -919,10 +919,10 @@ test('E4-B verified MLII keeps overlap selectable and a stale five-second prefer
     temporal_policy_sources: { annotated_reference: V3_TEMPORAL_POLICIES.map(p => p.ref) } });
   ctx.inference.temporalPolicyRef = temporalPolicyForStride(5).ref;
   let html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-  assert.doesNotMatch(html.match(/<option[^>]*>Cada 5 s · experimental<\/option>/)[0], /disabled/);
+  assert.doesNotMatch(html.match(/<option[^>]*>Segmento 10 s · Cada 5 s · experimental<\/option>/)[0], /disabled/);
   ctx.cadenceSourceIssue = 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.';
   html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-  assert.match(html, /frecuencia elegida no es compatible con esta fuente/);
+  assert.match(html, /perfil elegido no es compatible con esta fuente/);
   assert.match(html, /<button class="tool-button" disabled="">Iniciar sesión<\/button>/);
 });
 test('E4-B App derives the overlap channel issue from the currently selected library channel only', async () => {
@@ -935,4 +935,97 @@ test('E4-B App derives the overlap channel issue from the currently selected lib
   library.channel = 1; assert.match(issue(true, library), /requiere el canal MLII/);
   assert.equal(issue(false, library), null);
   assert.equal(issue(true, { record: null }), null);
+});
+
+for (const seconds of [5,7]) test(`E4-C2 ${seconds}s shows complete profiles, confirmed own support and preserves historical10s results`,()=>{
+  const ctx=candidateContext(),model=ctx.inference.serviceState.capabilities.models[0];
+  model.context_profiles=V3_CONTEXT_PROFILES.map(p=>({...p,adapter_revision:'own-v3-context-adapter-e4c2/1.0.0',profile_preparation_ref:`fixture-${p.context_seconds}`,
+    profile_preparation_sha256:'a'.repeat(64),profile_representation_ref:`own_sequence/derived360Hz/${p.context_seconds*360}/float32`}));
+  model.context_profile_sources={annotated_reference:V3_CONTEXT_PROFILES.map(p=>p.ref)};
+  const profile=V3_CONTEXT_PROFILES.find(p=>p.context_seconds===seconds);
+  ctx.inference.temporalPolicyRef=profile.ref;
+  ctx.inference.state.v3Session={status:'ACTIVE',session:{scope:{temporal_policy_ref:profile.ref}}};
+  ctx.inference.state.results[0].temporal_policy_ref=temporalPolicyForStride(10).ref;
+  const html=renderToStaticMarkup(React.createElement(InferencePanel,ctx));
+  const [main,configuration]=html.split('<dialog class="app-dialog analysis-dialog"');
+  assert.match(main,new RegExp(`Segmento: ${seconds} s · Análisis cada 5 s`));
+  assert.match(configuration,/Segmento: 10 s · Análisis cada 10 s/);
+  const select=configuration.match(/<select aria-label="Perfil de análisis"[\s\S]*?<\/select>/)[0];
+  assert.equal((select.match(/<option /g)||[]).length,4);
+  assert.match(select,/disabled/);assert.match(configuration,/mismos pesos se entrenaron con 10 s/);
+  assert.match(configuration,/transferencia experimental/);
+});
+
+function completeContextProfiles(ctx) {
+  const model = ctx.inference.serviceState.capabilities.models[0];
+  model.context_profiles = V3_CONTEXT_PROFILES.map(profile => ({ ...profile,
+    adapter_revision: 'own-v3-context-adapter-e4c2/1.0.0',
+    profile_preparation_ref: `presentation-fixture-${profile.context_seconds}`,
+    profile_preparation_sha256: 'a'.repeat(64),
+    profile_representation_ref: `own_sequence/derived360Hz/${profile.context_seconds * 360}/float32` }));
+  model.context_profile_sources = { annotated_reference: V3_CONTEXT_PROFILES.map(profile => profile.ref) };
+  return ctx;
+}
+
+for (const seconds of [5, 7]) test(`E4-C2 closure ${seconds}s help distinguishes training, input, cadence and visible scale`, () => {
+  const ctx = completeContextProfiles(candidateContext());
+  const profile = V3_CONTEXT_PROFILES.find(item => item.context_seconds === seconds);
+  ctx.inference.temporalPolicyRef = profile.ref;
+  ctx.inference.state.v3Session = { status: 'ACTIVE', session: { scope: { temporal_policy_ref: profile.ref } } };
+  const before = JSON.stringify(ctx); freeze(ctx);
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const help = html.match(/<details class="candidate-legend">[\s\S]*?<\/details>/)?.[0];
+  const limits = html.match(/<details class="inference-analysis-note">[\s\S]*?<\/details>/)?.[0];
+  assert.ok(help); assert.ok(limits);
+  assert.match(html, new RegExp(`Segmento: ${seconds} s · Análisis cada 5 s`));
+  assert.match(help, /Las vistas de 5, 8, 10 y 20 s solo cambian el tramo visible/);
+  assert.match(help, /El análisis utiliza la duración y la cadencia del perfil confirmado para cada sesión/);
+  assert.doesNotMatch(help, /modelo sigue analizando ventanas de 10 s|entrada fija|siempre.{0,30}10 s/);
+  assert.match(help, /ventanas candidatas a AFIB, no el inicio y final de un episodio clínico/);
+  assert.match(help, /Sin resaltado no significa ritmo normal ni análisis realizado/);
+  assert.match(limits, /Los pesos se entrenaron con segmentos de 10 s/);
+  assert.match(limits, /Los segmentos de 5 y 7 s son transferencia experimental de esos mismos pesos/);
+  assert.match(limits, /cifras históricas de desarrollo no son una evaluación de eficacia de cada perfil nuevo/);
+  assert.match(limits, /28 ventanas anotadas como N/); assert.match(limits, /20 falsos positivos/);
+  assert.match(limits, /no constituyen una evaluación independiente de test/);
+  assert.equal(JSON.stringify(ctx), before);
+});
+
+test('E4-C2 closure accessible profile selector retains exactly four options and initial 10/10', () => {
+  const ctx = completeContextProfiles(candidateContext());
+  ctx.inference.state.v3Session = { status: 'IDLE' };
+  delete ctx.inference.temporalPolicyRef;
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const select = html.match(/<select aria-label="Perfil de análisis"[\s\S]*?<\/select>/)?.[0];
+  assert.ok(select); assert.match(html, /<label>Perfil de análisis/);
+  assert.doesNotMatch(html, /aria-label="Frecuencia de análisis"/);
+  assert.doesNotMatch(select, /disabled/);
+  const options = [...select.matchAll(/<option value="([^"]+)"([^>]*)>([^<]+)<\/option>/g)];
+  assert.deepEqual(options.map(item => [item[1], item[3]]), V3_CONTEXT_PROFILES.map(profile => [profile.ref,
+    `Segmento ${profile.context_seconds} s · Cada ${profile.stride_seconds} s · ${profile.stride_seconds === 10 ? 'referencia' : 'experimental'}`]));
+  assert.equal(options.length, 4);
+  assert.deepEqual(options.filter(item => /selected/.test(item[2])).map(item => item[1]), [temporalPolicyForStride(10).ref]);
+});
+
+test('E4-C2 closure every profile stays locked through session start, activity and unconfirmed stop', () => {
+  const locks = [
+    { status: 'ARMED' }, { status: 'STARTING' }, { status: 'ACTIVE' },
+    { status: 'STOPPED', state: { v3StopPending: true } },
+    { status: 'STOPPED', state: { v3StopUnconfirmed: true } },
+    { status: 'STOPPED', stopWarning: 'Confirmación de parada pendiente' }
+  ];
+  for (const profile of V3_CONTEXT_PROFILES) for (const lock of locks) {
+    const ctx = completeContextProfiles(candidateContext());
+    ctx.inference.temporalPolicyRef = profile.ref;
+    ctx.inference.state.v3Session = { status: lock.status, session: { scope: { temporal_policy_ref: profile.ref } } };
+    Object.assign(ctx.inference.state, lock.state);
+    ctx.inference.stopWarning = lock.stopWarning;
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    const select = html.match(/<select aria-label="Perfil de análisis"[\s\S]*?<\/select>/)?.[0];
+    assert.ok(select, `${profile.ref}: ${lock.status}`);
+    assert.match(select, /^<select[^>]*disabled=""/);
+    assert.equal((select.match(/<option /g) || []).length, 4);
+    assert.match(select, new RegExp(`<option value="${profile.ref}"[^>]*selected=""`));
+    assert.match(html, /espera la confirmación de parada antes de cambiar el perfil/);
+  }
 });

@@ -8,6 +8,7 @@ const { createOwnModelV2Executor } = require('./ownModelV2Executor');
 const { createOwnModelV3Executor, ID: OWN_V3_ID, SERVICE: OWN_V3_SERVICE } = require('./ownModelV3Executor');
 const { validateV3Output } = require('./ownV3InferenceValidation');
 const v3Temporal=require('./v3TemporalPolicy');
+const v3Context=require('./v3ContextPolicy');
 const { validateOwnOutput } = require('./ownInferenceValidation');
 const { createEquivalenceCoordinator } = require('./equivalenceCoordinator');
 const { CONTRACT, TEMPORAL_POLICY, FIXTURE_MODEL, FCN_MODEL, canonical, sha256, predictFixture } = require('./artifactRegistry');
@@ -215,7 +216,8 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
       ...(model.id===OWN_V3_ID?{ensemble_sha256:model.ensemble_sha256,manifest_sha256:model.manifest_sha256,session_id:request.session_id}:{})} : {};
     if (versionedOwn && Object.entries(decisionIdentity).some(([key,value])=>request[key]!==value))
       throw problem('own_decision_identity_mismatch',403);
-    const temporalIdentity=model.id===OWN_V3_ID?{temporal_policy_ref:w.temporal_policy_ref}:{};
+    const temporalIdentity=model.id===OWN_V3_ID?{temporal_policy_ref:w.temporal_policy_ref,
+      ...(v3Context.hasProfile(w)?Object.fromEntries(v3Context.PROFILE_KEYS.map(key=>[key,w[key]])): {})}:{};
     const response = (status, reason, detail, label = null) => ({
       contract_version: CONTRACT, request_id: request.request_id, generation: request.generation,
       model_id: model.id, model_version: model.version, model_hash: model.hash, ...decisionIdentity, ...temporalIdentity, binding,
@@ -240,8 +242,15 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
     if(model.id===OWN_V3_ID){
       const supported=model.temporal_policy_sources?.[w.identity?.source_type]||[v3Temporal.contract.default_ref];
       if(Object.hasOwn(request,'temporal_policy_ref')&&request.temporal_policy_ref!==w.temporal_policy_ref)throw problem('own_v3_temporal_window_invalid',403);
-      v3Temporal.validateTemporalWindow(w,{supportedRefs:supported});
-      if(model.session?.session_id===request.session_id)v3Temporal.bindTemporalScope(model.session.scope,w);
+      v3Context.validateTemporalWindow(w,{supportedRefs:supported});
+      const hasContext=v3Context.hasProfile(w)||v3Context.hasProfile(request)||v3Context.policyFor(w.temporal_policy_ref).context_seconds!==10;
+      if(hasContext){
+        if(!model.context_profiles?.some(p=>p.ref===w.temporal_policy_ref))throw problem('own_v3_context_profile_unsupported',403);
+        v3Context.validateProfile(w,model,{required:true});
+        if(v3Context.PROFILE_KEYS.some(key=>request[key]!==w[key]))throw problem('own_v3_context_profile_binding',403);
+        v3Context.validateSource(w);
+      }
+      if(model.session?.session_id===request.session_id)v3Context.bindTemporalScope(model.session.scope,w);
     }
     if (w.availability !== 'ready') {
       if (w.availability !== 'not_ready' || !REASONS.has(w.reason_code)) throw problem('invalid_window_availability');
@@ -255,12 +264,14 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
       const native = w.identity?.source_type === 'annotated_reference';
       if (native && !Object.values(DEVELOPMENT_RECORDS).some(records => records.has(w.identity.record_id))) throw problem('own_reserved_or_excluded_record',403);
       if (!native && !['capture_replay','live'].includes(w.identity?.source_type)) throw problem('own_source_profile',403);
-      if (w.decision_time !== w.end_tick || w.end_tick - w.start_tick !== 10 * w.timebase.ticks_per_second ||
+      const durationSeconds=model.id===OWN_V3_ID?v3Context.policyFor(w.temporal_policy_ref).context_seconds:10;
+      const endAligned=model.id===OWN_V3_ID&&durationSeconds!==10;
+      if (w.decision_time !== w.end_tick || w.end_tick - w.start_tick !== durationSeconds * w.timebase.ticks_per_second ||
           policy.duration_ticks !== w.end_tick - w.start_tick || (model.id!==OWN_V3_ID&&policy.stride_ticks !== policy.duration_ticks) ||
           policy.ticks_per_second !== w.timebase.ticks_per_second || !Number.isSafeInteger(policy.grid_origin_tick) ||
-          policy.first_decision_tick !== policy.grid_origin_tick + policy.duration_ticks ||
+          policy.first_decision_tick !== policy.grid_origin_tick + (endAligned?Math.ceil(policy.duration_ticks/policy.stride_ticks)*policy.stride_ticks:policy.duration_ticks) ||
           policy.context_before_ticks !== 0 || policy.context_after_ticks !== 0 || policy.warmup_ticks !== 0 ||
-          policy.grid_origin_tick !== w.timebase.grid_origin_tick || (w.start_tick - policy.grid_origin_tick) % (model.id===OWN_V3_ID?policy.stride_ticks:policy.duration_ticks) !== 0 ||
+          policy.grid_origin_tick !== w.timebase.grid_origin_tick || ((endAligned?w.end_tick:w.start_tick) - policy.grid_origin_tick) % (model.id===OWN_V3_ID?policy.stride_ticks:policy.duration_ticks) !== 0 ||
           w.technical_quality?.status !== 'pass' || w.continuity_events?.length !== 0 ||
           w.preparation_ref !== null || w.representation_ref !== null || !Array.isArray(w.X) || w.X.length < 2 || w.X.length > 12000 ||
           canonical(w.X) !== canonical(w.samples?.values) || w.raw_sample_count !== w.X.length ||
@@ -279,8 +290,8 @@ function createResearchService({ repoRoot, isolated = false, now = Date.now,
       }
       const envelope = response('available',null,'own_experimental_inference',output.predicted_class);
       envelope.result.scores = output.scores;
-      envelope.result.preparation_ref = model.preparation_ref;
-      envelope.result.representation_ref = 'own_sequence/derived360Hz/3600/float32';
+      envelope.result.preparation_ref = output.preparation_ref||model.preparation_ref;
+      envelope.result.representation_ref = `own_sequence/derived360Hz/${durationSeconds*360}/float32`;
       envelope.result.technical_label = null;
       envelope.result.execution_evidence = output;
       envelope.result.clinical_confidence = false;
