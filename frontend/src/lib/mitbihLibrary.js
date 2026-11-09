@@ -2,6 +2,7 @@ import { createDemoWindows } from './mitbihDemo.js';
 import { createSignalObservation } from './signalObservation.js';
 import { INITIAL_MONITOR_STATS } from './ecgStream.js';
 import { ownLibraryWindow } from './ownModelWindow.js';
+import { temporalPolicy, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
 
 const integer = Number.isSafeInteger;
 const PAGE_BUSY_RETRY_MS = [100, 200, 400, 800];
@@ -80,8 +81,8 @@ export function referenceSummary(intervals, start, end, supportEnd) {
  * RAW visible retention <=7200, up to two 3600-sample pages including prefetch.
  * Seek reads at most 7200 values independently of distance, never the prefix.
  */
-export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onAnalyticalWindow = () => {}, onReset = () => {} } = {}) {
-  let presentationContext = null;
+export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onAnalyticalWindow = () => {}, onReset = () => {}, temporalPolicyRef = V3_DEFAULT_TEMPORAL_REF } = {}) {
+  let presentationContext = null, temporalRef = temporalPolicyRef;
   const windows = createDemoWindows((window,signal) => {
     onWindow(window);
     const analyticalWindow = ownLibraryWindow(window,signal,hasAnnotations?intervals:null);
@@ -99,7 +100,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
       temporal_policy_ref: analyticalWindow.temporal_policy_ref
     };
     onAnalyticalWindow(analyticalWindow);
-  });
+  }, { temporalPolicyRef });
   const bufferRef = { current: [] }, observation = createSignalObservation({ referenceLeads: ['MLII', 'V1', 'V2', 'V4', 'V5'] });
   let record = null, demoRange = null, channel = 0, tick = 0, status = 'idle', error = null, speed = 1, generation = 0;
   let pending = null, controller = null, seeking = null, cache = new Map(), intervals = [], hasAnnotations = false, lastFed = null;
@@ -262,6 +263,12 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     }
   }
   return { getState: state, load, seek, advance,
+    setTemporalPolicy(ref) {
+      if (!temporalPolicy(ref)) throw new TypeError('Unsupported temporal policy');
+      if (ref === temporalRef) return false;
+      temporalRef = ref; windows.setTemporalPolicy(ref, lastFed ?? Math.floor(tick));
+      presentationContext = null; emit(); return true;
+    },
     play() { if (status !== 'error' && status !== 'loading' && valid()) { if (status === 'finished') return seek(playbackRange().start_tick, true); status = 'playing'; emit(); } },
     pause() { invalidate('pause'); if (record) status = 'paused'; emit(); },
     cancel() { invalidate(); clearSignal(); record = null; demoRange = null; status = 'idle'; error = null; emit(); },

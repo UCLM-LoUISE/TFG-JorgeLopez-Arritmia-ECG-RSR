@@ -2342,3 +2342,8 @@ dd {
 .inference-action-bar > button { min-width:0; min-height:44px; padding-inline:5px; font-size:.875rem; }
 .inference-source-details { margin:10px 0; color:var(--color-text-soft); font-size:.875rem; overflow-wrap:anywhere; }
 .inference-source-details p { margin:5px 0; }
+
+.inference-cadence-select { margin-block: 14px; font-size: .875rem; color: var(--color-text-soft); }
+.inference-cadence-select label { display: grid; gap: 6px; }
+.inference-cadence-select select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); padding: 9px; color: var(--color-text); background: var(--color-bg-deep); }
+.inference-cadence-select p { margin-block: 8px; overflow-wrap: anywhere; }

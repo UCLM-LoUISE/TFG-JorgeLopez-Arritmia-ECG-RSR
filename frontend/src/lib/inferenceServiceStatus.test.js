@@ -4,6 +4,7 @@ import test from "node:test";
 import { ApiRequestError } from "./apiConfig.js";
 import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS } from './ownV3Contract.js';
 import { windowBinding } from './inferenceClient.js';
+import { V3_TEMPORAL_POLICIES, temporalPolicyForStride } from './v3TemporalPolicy.js';
 import { preparationPresentation, preparationSourcePresentation } from './inferencePreparation.js';
 
 // Production hook/client/API with a deterministic CPU hook scheduler and
@@ -79,7 +80,7 @@ function harness() {
   h.flush(); return h;
 }
 
-async function fixture(run, {withOwnModel = false, ownModelId = 'own-nafib-multiscale-v1', withV3 = false, v3Loaded = false, autoSessionStops = false} = {}) {
+async function fixture(run, {withOwnModel = false, ownModelId = 'own-nafib-multiscale-v1', withV3 = false, v3Loaded = false, autoSessionStops = false, withCadence = false} = {}) {
   const savedFetch = globalThis.fetch, savedFixture = globalThis[KEY];
   const savedInterval = globalThis.setInterval, savedClearInterval = globalThis.clearInterval;
   const intervals = new Map(); let intervalId = 0;
@@ -100,7 +101,10 @@ async function fixture(run, {withOwnModel = false, ownModelId = 'own-nafib-multi
     authorized: true, loaded: loadedV3, available: loadedV3, load_allowed: true,
     preparation_state: stateV3 || (loadedV3 ? 'READY' : 'NOT_PREPARED'),
     preparation_error: stateV3 === 'ERROR' ? 'own_v3_worker_closed' : null,
-    session: remoteSession, state: legacyStateV3 });
+    session: remoteSession, state: legacyStateV3, ...(withCadence ? { temporal_runtime_revision: 'manufactured-runtime',
+      temporal_runtime_sha256: '3'.repeat(64), temporal_policies: V3_TEMPORAL_POLICIES,
+      temporal_policy_sources: { annotated_reference: V3_TEMPORAL_POLICIES.map(p => p.ref),
+        capture_replay: [temporalPolicyForStride(10).ref], live: [temporalPolicyForStride(10).ref] } } : {}) });
   const currentCapabilities = () => withV3 ? { ...capabilities(), default_model_id: OWN_V3_ID, models: [model, v3Model(), ...(withOwnModel ? [ownModel()] : [])] }
     : withOwnModel ? {...capabilities(),models:[...capabilities().models,ownModel()]} : capabilities();
   globalThis[KEY] = { current: null };
@@ -688,3 +692,28 @@ test('E1 recovery: returning from V1 to V3 accepts the delayed selection GET wit
   assert.equal(preparationPresentation(env.h.value).retry, true);
   assert.ok(!env.requests.some(request => /\/session\/|\/windows$|\/model\/load$/.test(request.path)));
 }, { withOwnModel: true, withV3: true, v3Loaded: true }));
+
+
+test('E4-B selecting a supported cadence is inert and is blocked while the explicit session is ARMED', async () => fixture(async env => {
+  await env.boot(notStarted());
+  const ten = temporalPolicyForStride(10).ref, five = temporalPolicyForStride(5).ref;
+  assert.equal(env.h.value.temporalPolicyRef, ten);
+  assert.equal(env.h.value.setTemporalPolicyRef(five, 'annotated_reference'), true); env.h.flush();
+  assert.equal(env.h.value.temporalPolicyRef, five);
+  assert.equal(sessionAndWindowRequests(env), 0);
+  assert.equal(env.h.value.setTemporalPolicyRef(five, 'live'), false);
+  assert.equal(env.h.value.startOwnSession({ end_tick: 18000, source_type: 'annotated_reference' }), true); env.h.flush();
+  assert.equal(env.h.value.state.v3Session.status, 'ARMED');
+  assert.equal(env.h.value.setTemporalPolicyRef(ten, 'annotated_reference'), false);
+  assert.equal(env.h.value.temporalPolicyRef, five);
+  env.h.value.stopOwnSession(); await drain(); env.h.flush();
+  assert.equal(env.h.value.setTemporalPolicyRef(ten, 'annotated_reference'), true); env.h.flush();
+  assert.equal(env.h.value.temporalPolicyRef, ten); assert.equal(sessionAndWindowRequests(env), 0);
+}, { withV3: true, v3Loaded: true, withCadence: true }));
+
+test('E4-B an older service retains ten-second reference and cannot enable five seconds', async () => fixture(async env => {
+  await env.boot(notStarted());
+  assert.equal(env.h.value.setTemporalPolicyRef(temporalPolicyForStride(5).ref, 'annotated_reference'), false);
+  assert.equal(env.h.value.temporalPolicyRef, temporalPolicyForStride(10).ref);
+  assert.equal(sessionAndWindowRequests(env), 0);
+}, { withV3: true, v3Loaded: true }));

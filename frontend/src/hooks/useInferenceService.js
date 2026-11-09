@@ -3,6 +3,7 @@ import { createInferenceClient, isOwnModelId } from "../lib/inferenceClient.js";
 import { requestResearchJson } from "../lib/apiConfig.js";
 import { ANALYTICAL_CONTRACT_VERSION } from "../lib/analyticalConsumer.js";
 import { OWN_V3_ID } from '../lib/ownV3Contract.js';
+import { V3_DEFAULT_TEMPORAL_REF, temporalPolicy, temporalPolicyAllowed } from '../lib/v3TemporalPolicy.js';
 import { configuredInferenceModel, initialInferenceModel, preparationIdentity } from '../lib/inferencePreparation.js';
 
 export function useInferenceService() {
@@ -10,6 +11,8 @@ export function useInferenceService() {
   const [modelId, setModelIdState] = useState(initialInferenceModel);
   const [ownPreparation, setOwnPreparation] = useState({ status: 'NOT_PREPARED', identity: null, error: null });
   const [stopWarning, setStopWarning] = useState(null);
+  const [temporalPolicyRef, setTemporalPolicyState] = useState(V3_DEFAULT_TEMPORAL_REF);
+  const temporalSelectionRef = useRef(V3_DEFAULT_TEMPORAL_REF);
   const [state, setState] = useState({ results: [], pending: 0, inFlight: 0, dropped: 0, discardedHistory: 0 });
   const [comparison, setComparison] = useState({ descriptor: null, campaign: { status: "NOT_PREPARED" }, activated: false, sources: [], model: null });
   const [comparisonOperation, setComparisonOperation] = useState({ busy: false, error: null, action: null });
@@ -158,8 +161,18 @@ export function useInferenceService() {
   const startOwnSession = useCallback(plan => {
     const selected = serviceState.capabilities?.models?.find(item => item.id === selectionRef.current);
     return !stopWarningRef.current && serviceState.status === 'ready' && selected?.id === OWN_V3_ID &&
-      selected.preparation_state === 'READY' && clientRef.current.armV3Session(plan);
+      selected.preparation_state === 'READY' && temporalPolicyAllowed(selected, plan?.source_type || 'annotated_reference', temporalSelectionRef.current) &&
+      clientRef.current.armV3Session({ ...plan, ...(selected.temporal_runtime_revision
+        ? { temporal_policy_ref: temporalSelectionRef.current } : {}) });
   }, [serviceState]);
+  const setTemporalPolicyRef = useCallback((ref, sourceType) => {
+    const current = clientRef.current.getState();
+    const model = serviceState.capabilities?.models?.find(item => item.id === selectionRef.current);
+    if (selectionRef.current !== OWN_V3_ID || !temporalPolicy(ref) ||
+        ['ARMED','STARTING','ACTIVE'].includes(current.v3Session?.status) || current.v3StopPending ||
+        current.v3StopUnconfirmed || stopWarningRef.current || !temporalPolicyAllowed(model, sourceType, ref)) return false;
+    temporalSelectionRef.current = ref; setTemporalPolicyState(ref); return true;
+  }, [serviceState.capabilities]);
   const stopOwnSession = useCallback((reason, options) => clientRef.current.stopV3Session(reason, options), []);
   const finishOwnSession = useCallback(() => clientRef.current.finishV3Session(), []);
   const setModelId = useCallback((id) => {
@@ -253,7 +266,7 @@ export function useInferenceService() {
   const loadOwnModel = () => modelId === OWN_V3_ID ? prepareV3()
     : isOwnModelId(modelId) && comparisonAction("load-own", "/api/inference/model/load", {model_id:modelId}, 60000);
   return { serviceState, modelId, setModelId, refresh, state, submitWindow, reset, setExample,
-    ownPreparation, stopWarning,
+    ownPreparation, stopWarning, temporalPolicyRef, setTemporalPolicyRef,
     comparison, comparisonOperation, prepareComparison, loadComparisonModel, loadOwnModel, startOwnSession, stopOwnSession, finishOwnSession,
     runOfflineComparison, stopComparison, refreshComparison };
 }

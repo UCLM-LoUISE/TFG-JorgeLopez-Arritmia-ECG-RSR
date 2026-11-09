@@ -339,7 +339,7 @@ test('production canvas keeps three intersecting analyses in a 20 second view an
       dataSourceMode:'replay',scaleMode:'full',showGrid:false,windowSeconds:20,overlaySelection:selection,
       onVisibleCandidatesChange:value=>visible.push(value)},canvas);
     env.frame();ui.render();
-    assert.equal(visible.at(-1).keys.length,3);assert.equal(afibRects(canvas).length,3);
+    assert.equal(visible.at(-1).keys.length,3);assert.equal(afibRects(canvas).length,1,'adjacent supports use one tint while retaining three inspection identities');
     const coverage=visible.at(-1).coverage.slice().sort((a,b)=>a.startMs-b.startMs);
     assert.deepEqual(coverage.map(item=>[item.startMs,item.endMs,item.visibleDurationMs,item.fragments]),[
       [0,10000,8000,[{startMs:2000,endMs:10000}]],
@@ -347,7 +347,7 @@ test('production canvas keeps three intersecting analyses in a 20 second view an
       [20000,30000,2000,[{startMs:20000,endMs:22000}]]]);
     ref.current=arrhythmiaSamples(12000);canvas.calls.length=0;
     ui.render({windowSeconds:5,sampleCount:ref.current.length,lastSample:ref.current.at(-1)});env.frame();ui.render();
-    assert.equal(visible.at(-1).keys.length,2);assert.equal(afibRects(canvas).length,2);
+    assert.equal(visible.at(-1).keys.length,2);assert.equal(afibRects(canvas).length,1,'the shared tint does not duplicate temporal coverage');
     assert.deepEqual(visible.at(-1).coverage.slice().sort((a,b)=>a.startMs-b.startMs)
       .map(item=>[item.startMs,item.endMs,item.visibleDurationMs]),[[0,10000,3000],[10000,20000,2000]]);
   }finally{ui?.unmount();env.restore();}

@@ -1,0 +1,20 @@
+{
+  "schema": "own_v3_temporal_contract/1.0.0",
+  "default_ref": "rhythm_nonoverlap_10s/1.0.0/sha256:00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731",
+  "policies": [
+    {
+      "ref": "rhythm_nonoverlap_10s/1.0.0/sha256:00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731",
+      "context_seconds": 10,
+      "stride_seconds": 10,
+      "revision": "1.0.0",
+      "grid_origin_rule": "reference_zero_device_original_clock"
+    },
+    {
+      "ref": "rhythm_overlap_10s_stride5s/1.0.0/sha256:a4ee48abdaedae3158d24b82f80cd0d887adcbfbec679f4ce82e7cd61e1ffd00",
+      "context_seconds": 10,
+      "stride_seconds": 5,
+      "revision": "1.0.0",
+      "grid_origin_rule": "reference_zero_device_original_clock"
+    }
+  ]
+}

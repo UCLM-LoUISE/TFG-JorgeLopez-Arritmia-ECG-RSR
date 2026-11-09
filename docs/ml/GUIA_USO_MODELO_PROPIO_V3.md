@@ -89,6 +89,45 @@ sin confirmar continúa bloqueando el inicio hasta resolver esa situación.
 
 ## Iniciar otra sesión
 
+### Frecuencia de análisis
+
+En **Configurar análisis**, V3 ofrece **Cada 10 s · referencia** como opción
+inicial y **Cada 5 s · experimental** cuando el servicio y la fuente lo
+admiten. Cada decisión utiliza diez segundos completos de ECG. La opción de
+cinco segundos utiliza ventanas solapadas y no garantiza detectar un cambio
+de ritmo en cinco segundos. Esta elección es independiente de la actualización
+visual de FC a un segundo y de la anchura visible de la gráfica.
+
+Elige antes de iniciar la sesión. Para cambiar durante el uso, detén la sesión,
+espera la confirmación y crea una nueva. Una parada remota pendiente bloquea el
+cambio. El panel identifica la cadencia confirmada por el servidor; los
+resultados anteriores conservan su política y su intervalo exacto.
+
+La rejilla de MIT-BIH mantiene el origen cero. En un recorte no alineado, la
+primera salida necesita el primer intervalo completo elegible, que puede
+terminar después de los diez primeros segundos del recorte. En ADC se mantiene
+el reloj original y sus verificaciones de continuidad. Un aviso de fuente
+incompatible explica por qué no puede elegirse la opción de cinco segundos.
+
+Para el contrato, presupuesto y comprobaciones por fuente, consulta
+[cadencia opcional de V3](../architecture/cadencia_v3_5_10_e4b.md).
+
+El final del archivo puede contener menos de diez segundos para la siguiente
+ventana. Ese tramo incompleto no debe clasificarse ni convertirse en N; los
+intervalos completos ya enviados deben terminar de recibirse antes del cierre
+normal. **Detener sesión** es una acción diferente: cancela inmediatamente la
+sesión y rechaza sus respuestas tardías.
+
+La evidencia E4-B original separa 51 operaciones MIT-BIH mediante Chrome de 16
+ADC dirigidas desde módulos; estas últimas no acreditan el EOF por la interfaz
+ni una adquisición física. Las comprobaciones de EOF con respuestas controladas
+son pruebas de integración del programa, sin ejecutar las redes. Ni estas ni
+el WebSocket local comprobado con mensajes archivados acreditan eficacia clínica
+o MQTT físico. Se ha comprobado por separado que ese transporte local de
+Directo recibe las muestras y respeta STOP en ambas cadencias, con respuestas
+de inferencia simuladas. La [nota de trazabilidad](../architecture/cadencia_v3_5_10_e4b.md#fe-de-erratas-identidad-del-protocolo-y-límites-de-la-evidencia)
+explica los dos hashes del protocolo y el alcance de los recibos históricos.
+
 Pulsa **Iniciar sesión** de nuevo y aporta nuevas ventanas mediante
 **Reproducir**. No necesitas borrar archivos ni reiniciar presupuestos.
 Si la fuente terminó, ese inicio reinicia el Replay antes de prepararlo.

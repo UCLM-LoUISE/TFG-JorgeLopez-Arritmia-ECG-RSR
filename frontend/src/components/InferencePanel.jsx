@@ -2,6 +2,7 @@ import { AppDialog } from "./AppDialog";
 import { memo, useEffect, useRef, useState } from "react";
 import { analysisPresentation, formatOriginalInterval, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
 import { OWN_V3_ID } from '../lib/ownV3Contract.js';
+import { V3_DEFAULT_TEMPORAL_REF, V3_TEMPORAL_POLICIES, V3_CONTEXT_PROFILES, temporalPolicy, temporalPolicyAllowed, temporalPolicyText } from '../lib/v3TemporalPolicy.js';
 import { arrhythmiaEntryKey } from '../lib/arrhythmiaOverlay.js';
 import { preparationPresentation, preparationSourcePresentation } from '../lib/inferencePreparation.js';
 const EMPTY_RESULTS = [];
@@ -62,6 +63,8 @@ function IntervalResult({ entry, example, analyticalState, models, overlay, insp
       {entry.model_id === OWN_V3_ID && <><div><dt>Versión</dt><dd>{entry.model_version}</dd></div>
         <div><dt>Fuente</dt><dd>{entry.binding?.source_ref}</dd></div>
         <div><dt>Sesión</dt><dd>{entry.session_id}</dd></div></>}
+      {entry.model_id === OWN_V3_ID && <div><dt>Política temporal</dt><dd>{temporalPolicyText(entry.temporal_policy_ref ?? entry.result?.temporal_policy_ref ?? entry.window.temporal_policy_ref)}</dd></div>}
+      {Number.isFinite(entry.received_at_unix_ms) && <div><dt>Respuesta recibida en el navegador</dt><dd>{new Date(entry.received_at_unix_ms).toLocaleTimeString('es-ES')} · reloj local, distinto del soporte ECG</dd></div>}
       {entry.decision_policy_id && <div><dt>Política de decisión</dt><dd>{entry.decision_policy_id} · {entry.decision_policy_sha256?.slice(0,12)}</dd></div>}
       <div><dt>{view.outputLabel}</dt><dd>{view.output}</dd></div>
     </dl>
@@ -85,7 +88,7 @@ const RetainedHistory = memo(function RetainedHistory({ results, example, models
 });
 
 export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example,
-  analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession, overlaySelection, visibleCandidates }) {
+  analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession, overlaySelection, visibleCandidates, cadenceSourceIssue = null }) {
   const [dialog, setDialog] = useState(null);
   const [inspectionRequest, setInspectionRequest] = useState(null);
   const { serviceState, state, modelId, setModelId, refresh } = inference;
@@ -121,10 +124,22 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
   const preparation = preparationPresentation(inference);
   const sourcePreparation = preparationSourcePresentation({ mode, replayState, analyticalState, referenceProfile, sampleCount });
   const sessionRunning = ['ARMED', 'STARTING', 'ACTIVE'].includes(session?.status);
+  const sourceType = mode === 'live' ? 'live' : referenceProfile ? 'annotated_reference' : 'capture_replay';
+  const temporalLocked = sessionRunning || state.v3StopPending || state.v3StopUnconfirmed || !!inference.stopWarning;
+  const confirmedTemporal = session?.session?.scope?.temporal_policy_ref ?? latest?.temporal_policy_ref ?? latest?.result?.temporal_policy_ref
+    ?? (temporalPolicy(latest?.window?.temporal_policy_ref) ? latest.window.temporal_policy_ref : null);
+  const preference = inference.temporalPolicyRef ?? V3_DEFAULT_TEMPORAL_REF;
+  const segmentSeconds = temporalPolicy(confirmedTemporal ?? preference)?.context_seconds ?? 10;
+  const overlapSourceCompatible = sourcePreparation.canStart && !cadenceSourceIssue;
+  const overlapUnavailable = cadenceSourceIssue || (!sourcePreparation.canStart ? sourcePreparation.label :
+    !temporalPolicyAllowed(ownModel, sourceType, V3_TEMPORAL_POLICIES.find(policy => policy.stride_seconds === 5).ref)
+      ? 'La opción de 5 s no está disponible para esta fuente o versión del servicio.' : null);
+  const cadenceAvailable = temporalPolicyAllowed(ownModel, sourceType, preference) &&
+    (temporalPolicy(preference)?.stride_seconds !== 5 || overlapSourceCompatible);
   const sessionLabel = sessionRunning && !preparation.ready && !preparation.busy
     ? 'Análisis interrumpido · comprueba el modelo y detén la sesión'
     : state.inFlight > 0 ? 'Ejecutando ventana completa'
-      : ({ IDLE: 'Sin iniciar · pulsa Iniciar sesión para analizar', ARMED: 'Sesión preparada · esperando una ventana completa de 10 s',
+      : ({ IDLE: 'Sin iniciar · pulsa Iniciar sesión para analizar', ARMED: `Sesión preparada · esperando una ventana completa de ${temporalPolicy(preference)?.context_seconds ?? 10} s`,
         STARTING: 'Iniciando sesión', ACTIVE: 'Sesión activa · esperando la siguiente ventana',
         STOPPED: 'Detenido · puedes iniciar otra sesión', FINISHED: 'Fuente finalizada · puedes iniciar otra sesión',
         ERROR: 'Error · sesión detenida' })[session?.status] || 'Sin iniciar · pulsa Iniciar sesión para analizar';
@@ -136,8 +151,10 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     ['invalid_data', 'gap', 'insufficient_data'].includes(analyticalState?.reason_code) ||
     Boolean(latest) && mode === 'replay' && ['paused', 'finished'].includes(replayState?.status));
   return <section className="inference-panel inference-compact" aria-labelledby="inference-title">
-    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Análisis: 10 s</span></div>
+    <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2><span className="fc-tag">Segmento: {v3 ? segmentSeconds : 10} s</span></div>
     <strong className="inference-model-name">{presentation.model.name}</strong>
+    {v3 && <p className="rhythm-support" data-temporal-policy-ref={confirmedTemporal || undefined}>{confirmedTemporal
+      ? temporalPolicyText(confirmedTemporal) : 'Cadencia pendiente de confirmar al iniciar la sesión'}</p>}
     {visibleIntervals.length > 0 && <section className="candidate-panel" aria-label="Ventanas candidatas visibles">
       <div className="candidate-panel-heading"><h3>En la gráfica</h3>
         {Number.isFinite(visibleCandidates.windowSeconds) && <span className="candidate-view-label">Vista {visibleCandidates.windowSeconds} s</span>}</div>
@@ -155,7 +172,8 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     {v3 ? <><p className="rhythm-state" role="status">{preparation.label}</p>
       {preparation.detail && <p className="rhythm-support">{preparation.detail}</p>}
       {preparation.retry && <button className="tool-button" onClick={inference.loadOwnModel}>Reintentar preparación</button>}
-      {!sourcePreparation.canStart && <p className="rhythm-support">{sourcePreparation.label}</p>}</>
+      {!sourcePreparation.canStart && <p className="rhythm-support">{sourcePreparation.label}</p>}
+      {cadenceSourceIssue && <p className="rhythm-support" role="status">{cadenceSourceIssue}</p>}</>
       : <p className="rhythm-state">{incompatible ? "Sin clasificación · Perfil ADC no compatible" : presentation.model.permissionLabel}</p>}
     {ownModel && <p className="inference-scope-note">Experimental N/AFIB · {referenceProfile ? 'sin validación clínica' : 'sin validar en dispositivo'}.
       {' '}N no descarta otras alteraciones.</p>}
@@ -170,7 +188,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       {v3 && (sessionRunning
         ? <button className="tool-button session-stop" onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button>
         : <button className="tool-button" disabled={operation?.busy || !preparation.ready || !ownModel?.available ||
-          !sourcePreparation.canStart || !!inference.stopWarning} onClick={onStartOwnSession}>Iniciar sesión</button>)}
+          !sourcePreparation.canStart || !cadenceAvailable || temporalLocked} onClick={onStartOwnSession}>Iniciar sesión</button>)}
       <button className="tool-button" aria-label="Configurar análisis" onClick={() => setDialog("configuration")}>Configurar</button>
       <button className="tool-button" onClick={() => setDialog("history")}>Historial</button>
     </div>
@@ -196,11 +214,28 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           {models.map(model => <option value={model.id} key={model.id}>{modelPresentation(model).name}</option>)}
         </select>
       </label>
+      {v3 && <div className="inference-cadence-select">
+        <label>Perfil de análisis
+          <select aria-label="Perfil de análisis" value={preference} disabled={temporalLocked}
+            onChange={event => inference.setTemporalPolicyRef?.(event.target.value, sourceType)}>
+            {V3_CONTEXT_PROFILES.map(policy => <option key={policy.ref} value={policy.ref}
+              disabled={!temporalPolicyAllowed(ownModel, sourceType, policy.ref) || policy.stride_seconds === 5 && !overlapSourceCompatible}>
+              Segmento {policy.context_seconds} s · Cada {policy.stride_seconds} s · {policy.stride_seconds === 10 ? 'referencia' : 'experimental'}
+            </option>)}
+          </select>
+        </label>
+        <p>Un perfil por sesión. Los mismos pesos se entrenaron con 10 s; los segmentos de 5 y 7 s son transferencia experimental. La duración y la cadencia no garantizan un tiempo de detección.</p>
+        {temporalPolicy(preference)?.context_seconds === 7 && <p>Con origen cero, el primer soporte es de 3 a 10 s; después, de 8 a 15 s. Un inicio posterior espera al siguiente soporte completo de la rejilla original.</p>}
+        {temporalLocked && <p role="status">Detén la sesión y espera la confirmación de parada antes de cambiar el perfil.</p>}
+        {overlapUnavailable && <p role="status">{overlapUnavailable}</p>}
+        {!cadenceAvailable && <p role="alert">El perfil elegido no es compatible con esta fuente. Selecciona una opción disponible antes de iniciar.</p>}
+      </div>}
       {v3 && <details className="inference-analysis-note">
         <summary>Modelo y límites</summary>
         <p><strong>OwnRhythmNet C1</strong>: red neuronal convolucional 1D residual
-          multiescala, desarrollada en PyTorch para clasificar ventanas completas
-          de 10 s en N o AFIB.</p>
+          multiescala, desarrollada en PyTorch para clasificar segmentos de ECG
+          en N o AFIB. Los pesos se entrenaron con segmentos de 10 s.
+          Los segmentos de 5 y 7 s son transferencia experimental de esos mismos pesos.</p>
         <p>El ensemble combina tres redes entrenadas con semillas 42, 43 y 44
           (épocas 6, 5 y 13). Cada red tiene 54.634 parámetros; el conjunto,
           163.902. Las tres reciben la misma señal preparada y se promedian sus
@@ -213,15 +248,18 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         <p>En la evaluación de desarrollo, 28 ventanas anotadas como N se
           clasificaron como AFIB: no se alcanzó el objetivo de un máximo de
           20 falsos positivos. Los datos se reutilizaron durante el desarrollo;
-          no constituyen una evaluación independiente de test.</p>
+          no constituyen una evaluación independiente de test.
+          Estas cifras históricas de desarrollo no son una evaluación de eficacia de cada perfil nuevo.</p>
         {ownModel?.decision_policy_id && <p>Política: {ownModel.decision_policy_id} · {ownModel.decision_policy_sha256?.slice(0,12)}.
           {' '}Servicio: {ownModel.service_revision}.</p>}
       </details>}
       {overlaySelection && <details className="candidate-legend"><summary>Sobre el resaltado</summary>
         <p>Los recuadros señalan ventanas candidatas a AFIB, no el inicio y final de un episodio clínico.
+          Las ventanas pueden solaparse; cada salida se conserva por separado y no cuenta como un episodio nuevo.
           Los bordes abiertos indican que parte del intervalo queda fuera de la vista.
           Sin resaltado no significa ritmo normal ni análisis realizado.</p>
-        <p>Las vistas de 5, 8, 10 y 20 s solo cambian lo que ves: el modelo sigue analizando ventanas de 10 s.
+        <p>Las vistas de 5, 8, 10 y 20 s solo cambian el tramo visible.
+          El análisis utiliza la duración y la cadencia del perfil confirmado para cada sesión.
           Cada barra lateral representa un intervalo completo; la parte coloreada corresponde a la señal visible.
           Los huecos se conservan. La barra no expresa probabilidad ni duración de una arritmia.</p></details>}
       {ownModel && <><button type="button" className="tool-button" disabled={operation?.busy || (v3 ? !preparation.retry : !ownModel.authorized || ownModel.loaded || ownModel.load_allowed === false)}
@@ -266,7 +304,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       </>}
     </AppDialog>
     <AppDialog open={dialog === "history"} title="Historial de intervalos" onClose={() => setDialog(null)} className="history-dialog">
-      <p>Por orden de llegada, conservando el tiempo original. Intervalos anteriores no representan el estado actual.</p>
+      <p>Por orden de llegada, conservando el tiempo original y la política de cada resultado. Las ventanas solapadas pueden discrepar; no son episodios independientes. Intervalos anteriores no representan el estado actual.</p>
       {latest && <p>Último intervalo recibido</p>}
       {latest && <ol className="interval-results"><IntervalResult entry={latest} example={example} analyticalState={analyticalState} models={models}
         overlay={overlaySelection?.entries.find(item => item.key === arrhythmiaEntryKey(latest))}

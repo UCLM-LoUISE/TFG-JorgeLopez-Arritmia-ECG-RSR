@@ -3,7 +3,7 @@ import { createLibraryReplay, librarySeekTick } from '../lib/mitbihLibrary.js';
 import { createDemoController } from '../lib/mitbihDemo.js';
 import { requestResearchJson } from '../lib/apiConfig.js';
 
-export function useMitbihLibrary({ enabled, onWindow, onReset }) {
+export function useMitbihLibrary({ enabled, onWindow, onReset, temporalPolicyRef }) {
   const callbacks = useRef({onWindow,onReset}); callbacks.current={onWindow,onReset};
   const mounted = useRef(false), ref = useRef(null);
   const demoRef = useRef(null);
@@ -23,6 +23,7 @@ export function useMitbihLibrary({ enabled, onWindow, onReset }) {
     onChange: state => { if (mounted.current) setSnapshot(state); }
   });
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; ref.current.cancel(); }; }, []);
+  useEffect(() => { if (temporalPolicyRef) ref.current.setTemporalPolicy(temporalPolicyRef); }, [temporalPolicyRef]);
   useEffect(() => {
     if (!enabled) { ref.current.pause(); return undefined; }
     void demoRef.current.refresh();

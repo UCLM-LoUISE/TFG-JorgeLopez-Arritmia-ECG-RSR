@@ -140,6 +140,20 @@ export function projectArrhythmiaOverlays(intervals, { startMs, endMs, signalSta
   return projected;
 }
 
+// Paint the union once so overlapping positive windows keep the same tint.
+// Individual projected windows remain intact for borders and inspection.
+export function candidateFillRanges(projected) {
+  const ranges = (projected || []).filter(item => finite(item?.x) && finite(item?.width) && item.width > 0)
+    .map(item => ({ x: item.x, end: item.x + item.width })).sort((a, b) => a.x - b.x || a.end - b.end);
+  const merged = [];
+  for (const range of ranges) {
+    const previous = merged.at(-1);
+    if (previous && range.x <= previous.end) previous.end = Math.max(previous.end, range.end);
+    else merged.push({ ...range });
+  }
+  return merged.map(range => ({ x: range.x, width: range.end - range.x }));
+}
+
 function originalSampleTime(sample, ticksPerSecond) {
   if (!finite(sample?.value) || !finite(sample?.time_ms) ||
       ['adjusted', 'generated', 'unverified'].includes(sample.time_source) ||
