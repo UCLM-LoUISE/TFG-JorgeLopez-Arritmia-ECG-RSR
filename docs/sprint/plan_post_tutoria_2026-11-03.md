@@ -490,3 +490,77 @@ E4–E7 continúan
 pendientes.
 Los hallazgos de auditoría, intervalos anotados y resultados observados de E2
 se conservan en su protocolo y guía, sin reescribir este corte histórico.
+
+## 12. Nota de continuidad · 09/11/2026 · E5-A
+
+Este apunte conserva los cortes históricos anteriores. La base local verificada
+es `develop`, commit `715c0a0781f67caaf4ad614fe5709dc511dec96a`, merge de la
+PR #166. Contiene E4-B, E4-C1, E4-C2, E4-C3 y la corrección de rutas; se han
+comprobado sus ancestros, incluidos `d34831632b9f230f57bc206ca972c1c717faa766`
+y `2f95aab1a510a05de1aae0036587418ea25d855d`. La referencia local
+`origin/develop` coincide con esa base. El acceso remoto autenticado no está
+disponible: esto acredita la integración local, no el estado actual del servidor.
+
+E5-A se desarrolla en `feat/ensemble-ritmos-e5a`, sin commit ni publicación.
+La auditoría documenta 30 entradas y 27 artefactos entrenados distintos, con
+duplicaciones V1/V2/C1 identificadas. El diagnóstico utiliza exclusivamente
+predicciones archivadas, con 1.154 soportes comunes de validación: ocho
+participantes, solo dos con AFIB. No demuestra superioridad de una combinación
+nueva. C2/42 corrige 22 errores de V3 pero introduce 21, incluidos 19 AFIB
+clasificados como N; esa contrapartida se conserva en el análisis.
+
+La [comparación E5-B propuesta](../ml/e5b_protocolo_propuesto.md) contempla V3,
+individuales, pesos iguales, proporcionales a Macro-F1 y una búsqueda acotada
+de pesos sobre el mismo conjunto. Es exploratoria, declara la reutilización
+de validación y sigue **NO EJECUTADA**: no se han ajustado nuevos pesos,
+calibradores ni umbrales.
+
+Se reconstruyen cuatro decisiones archivadas de V3 —TN, TP, FP y FN— con su
+aritmética original. La [preparación de explicabilidad](../ml/e5a_explicabilidad_y_criterio_experto.md)
+separa cálculo, atribución al ECG e interpretación sanitaria. El
+[protocolo E6](../ml/e6_protocolo_explicabilidad_propuesto.md) y la
+[ficha para revisión experta](../ml/e6_ficha_revision_experta.md) son propuestas:
+atribuciones no calculadas, mediciones fisiológicas no disponibles y revisión
+de Carlos pendiente. No se atribuye a Carlos ninguna regla o aprobación.
+
+El [inventario](../ml/e5a_inventario_modelos_ritmo.md) y la
+[compatibilidad/complementariedad](../ml/e5a_compatibilidad_y_complementariedad.md)
+recogen fuentes, límites y reproducción. Las evidencias quedan fuera de Git en
+`private/e5a-auditoria-ensemble/revision-20261109-01/`; el informe y las fichas,
+en `artifacts/tfg/e5a_ensemble_explicabilidad/revision-20261109-01/`.
+E5-A no carga modelos, ejecuta inferencias o atribuciones, abre test reservado
+ni modifica la aplicación, FC/R-R o las evidencias congeladas de E4. E5-B y E6
+quedan pendientes de autorización; E7 no se ha iniciado.
+
+## 13. Continuidad · 09/11/2026 · cierre E5-A y alcance E5-B ampliado
+
+Este apunte se añade sin reescribir el corte anterior. E5-A se prepara para
+conservar íntegramente en un único commit local de `feat/ensemble-ritmos-e5a`,
+con base `715c0a0781f67caaf4ad614fe5709dc511dec96a`; la integración local E4
+mediante PR #166 sigue acreditada. No se publica ni se crea una PR en este paso.
+
+El inventario de 30 entradas/27 artefactos, los 14 comparadores sobre 1.154 soportes
+y las cuatro fichas TN/TP/FP/FN conservan sus evidencias. La revisión02 del informe
+lee metadatos desde recibos y se conserva junto a la 01; las 96 regresiones son
+pruebas únicas de software, no inferencias nuevas. Las comprobaciones de este
+cierre se archivan aparte en `private/e5a-auditoria-ensemble/revision-20261109-03/`.
+
+El [protocolo E5-B](../ml/e5b_protocolo_propuesto.md) sustituye prospectivamente
+el alcance mínimo anterior por tres niveles: **A**, V3+C2/42; **B**, una
+representación por familia compatible; **C**, todos los checkpoints elegibles,
+con contraste plano/jerárquico. Hasta 14 checkpoints de ocho familias, 13 con
+scores/márgenes archivados y RF10 condicionado. V3 no se suma a sus propios
+miembros C1. Elegibilidad, elección de conjunto, calibración y ponderación se
+distinguen, con controles individuales y tres reglas de pesos comparables.
+
+Los límites de ajuste y de predicciones adicionales se fijan por nivel antes
+de ejecutar. La próxima autorización propuesta es solo A, desde scores
+archivados: máximo 16 calibradores, ocho vectores proporcionales y 88 evaluaciones
+de rejilla incluyendo sensibilidad, cero inferencias base y cero búsqueda de
+umbral. B/C no dependen de que A mejore a V3; requieren una autorización posterior.
+
+E5-B y E6 siguen **NO EJECUTADOS**. La muestra de validación reutilizada, con
+solo dos participantes AFIB, no acredita generalización clínica. La explicabilidad
+futura debe enlazar expertos, señal y revisión sanitaria real; no se atribuyen
+a Carlos dictámenes pendientes. Aplicación, FC/R-R, pesos, umbral y evidencias
+congeladas E4 no cambian; tampoco se abre test reservado ni se inicia E7.
