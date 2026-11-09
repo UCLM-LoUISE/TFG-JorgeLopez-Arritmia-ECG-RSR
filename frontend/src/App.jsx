@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppDialog } from "./components/AppDialog";
 import { AppHeader } from "./components/AppHeader";
 import { CaptureControls } from "./components/CaptureControls";
@@ -32,6 +32,7 @@ import "./styles/app.css";
 
 const DEFAULT_WINDOW_SECONDS = 8;
 const EMPTY_VISUAL_BUFFER = { current: [] };
+const CommitteeArchiveDialog = lazy(() => import('./components/CommitteeArchiveDialog').then(module => ({ default: module.CommitteeArchiveDialog })));
 
 function App() {
   const appRef = useRef(null);
@@ -54,6 +55,7 @@ function App() {
   const [presentationMode, setPresentationMode] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
+  const [committeeArchiveOpen, setCommitteeArchiveOpen] = useState(false);
   const [technicalSection, setTechnicalSection] = useState(null);
   const [now, setNow] = useState(() => Date.now());
 
@@ -591,9 +593,12 @@ function App() {
             cadenceSourceIssue={libraryActive && libraryStream.record && libraryStream.record.channels[libraryStream.channel]?.name !== 'MLII'
               ? 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.' : null}
             overlaySelection={overlaySelection} visibleCandidates={visibleCandidates}
+            onOpenCommitteeArchive={() => setCommitteeArchiveOpen(true)}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} onStartOwnSession={handleStartOwnSession} />}
         </StatusPanel>
       </main>
+
+      <Suspense fallback={null}><CommitteeArchiveDialog open={committeeArchiveOpen} onClose={() => setCommitteeArchiveOpen(false)} /></Suspense>
 
       <AppDialog
         className="capture-dialog"

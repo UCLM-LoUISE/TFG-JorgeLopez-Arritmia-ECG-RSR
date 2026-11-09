@@ -11,7 +11,8 @@ import { transformSync } from "rolldown/utils";
 const KEY = "__issue142ModeFixture";
 const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
-  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
+  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n") +
+  '\nexport function Suspense(){}; export function lazy(){function ArchivedDialogFixture(){} ArchivedDialogFixture.fixtureName="CommitteeArchiveDialog";return ArchivedDialogFixture;}');
 
 async function productionUrl(relativePath, { jsx = false, bindings = {}, sourceText } = {}) {
   const url = new URL(relativePath, import.meta.url);
@@ -317,6 +318,23 @@ test("#142 App/Header preserves a pending prediction and its original binding on
     assert.equal(inference(app).state.results.length, 1);
     assert.equal(inference(app).state.results[0].result.execution_id, pending.request.window.execution_id);
     assert.equal(inference(app).state.generation, before.generation);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('E5-B archive dialog opening and closing preserves Replay, pending inference and original source binding', async () => {
+  const fake = platform({ holdInference: true }), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
+    const before = inference(app).state, replayBefore = transport(app).replayState, pending = fake.requests[0];
+    assert.equal(app.props('CommitteeArchiveDialog').open, false);
+    app.props('InferencePanel').onOpenCommitteeArchive(); app.flush();
+    assert.equal(app.props('CommitteeArchiveDialog').open, true);
+    assert.deepEqual(inference(app).state, before); assert.deepEqual(transport(app).replayState, replayBefore);
+    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 1);
+    app.props('CommitteeArchiveDialog').onClose(); app.flush();
+    assert.equal(app.props('CommitteeArchiveDialog').open, false);
+    assert.deepEqual(inference(app).state, before); assert.deepEqual(transport(app).replayState, replayBefore);
+    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 1);
   } finally { app.unmount(); fake.restore(); }
 });
 

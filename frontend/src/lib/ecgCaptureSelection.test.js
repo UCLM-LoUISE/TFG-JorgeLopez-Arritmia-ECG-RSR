@@ -10,7 +10,8 @@ import { deriveEmptyContextDisplay } from "./ecgUiPolicy.js";
 const KEY = "__issue141CaptureSelectionFixture";
 const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
-  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
+  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n") +
+  '\nexport function Suspense(){}; export function lazy(){function ArchivedDialogFixture(){} ArchivedDialogFixture.fixtureName="CommitteeArchiveDialog";return ArchivedDialogFixture;}');
 
 async function productionUrl(relativePath, { jsx = false, bindings = {} } = {}) {
   const url = new URL(relativePath, import.meta.url);

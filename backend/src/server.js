@@ -9,6 +9,7 @@ const { config } = require("./config/env");
 const { createMqttBridge } = require("./mqtt/mqttClient");
 const { createEcgWebSocketServer } = require("./websocket/websocketServer");
 const { createResearchRouter } = require("./research/researchRouter");
+const { createCommitteeArchiveRouter } = require("./research/committeeArchive");
 
 const app = express();
 const repoRoot = path.resolve(__dirname, "../..");
@@ -25,6 +26,7 @@ app.use(cors({ origin: (origin, callback) => callback(null, !origin || config.se
 app.use(express.json({ limit: "4mb" }));
 const researchRouter = createResearchRouter({ repoRoot, isolated: config.isolated });
 app.use("/api", researchRouter);
+app.use("/api/research/committee-archive", createCommitteeArchiveRouter({ repoRoot }));
 // Isolation is process-local and never changes the author's .env or library.
 app.use("/api/captures", (req, res, next) => {
   if (captureIsolation && !(req.method === "GET" && ["/", "/active"].includes(req.path))) {
