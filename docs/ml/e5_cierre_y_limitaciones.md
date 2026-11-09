@@ -20,6 +20,12 @@ resultados de los ocho participantes. La [comparación de ponderaciones](e5b_com
 expone pesos y sensibilidad. El [contrato del visor](../architecture/comite_expertos_archivo.md)
 describe identidad, API, conservación de sesiones y estados de indisponibilidad.
 
+El [cierre de integridad posterior](e5b_cierre_integridad.md) añade separación
+exacta de participantes, anclaje del archivo, lectura en worker, auditoría de
+todas las decisiones y distinción entre votos descriptivos y pesos efectivos.
+Sus recibos y pruebas están separados de la campaña original; no sustituyen
+sus resultados ni repiten el estudio científico.
+
 ## Qué se ha ejecutado
 
 Una única campaña con scores históricos de 1.154 soportes MIT-BIH MLII de diez
@@ -171,9 +177,9 @@ E5-A `bd2faf43b0a6fa094136bc1afe5bd5bacc7ec728`; `develop` local apunta a
 falta de autenticación. La integración debe comprobar esa dependencia antes de
 publicar. No se ha hecho push, PR, merge, amend ni rebase.
 
-## Comprobaciones y alcance de las evidencias
+## Comprobaciones de la entrega original
 
-La verificación final ejecuta **1.360 pruebas distintas**: 230 Python
+La verificación original ejecutó **1.360 pruebas distintas**: 230 Python
 (96 de E5-A y 134 de E5-B), 739 frontend en sus 36 archivos y 391 backend.
 El recuento utiliza los casos reales de cada archivo; no añade de nuevo los
 subconjuntos del comité ni los reintentos. Lint y build frontend pasan.
@@ -208,3 +214,9 @@ del diálogo en `private/e5b-comite-expertos/ui-verification-20261109/`.
 Los recibos de esas carpetas distinguen cada intento, sus dimensiones y el
 archivo utilizado. Los SHA del cierre permiten reutilizar resultados de pruebas
 solo mientras los archivos implicados permanezcan idénticos.
+
+El recuento y las mediciones vigentes del cierre posterior se documentan en
+[Integridad y cierre técnico](e5b_cierre_integridad.md), junto a los límites de
+confianza de los hashes, las incidencias conservadas y las nuevas regresiones.
+Las 1.360 pruebas anteriores son un registro histórico, no se suman otra vez
+a las suites del cierre.

@@ -198,7 +198,7 @@ function inferenceResponse(request) {
 function platform({ holdInference = false, holdExample = false, fixedClock = false, developmentPayload = null, holdDevelopment = false, controlledTimers = false, capturePayload = null, comparisonFixture = null } = {}) {
   const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [], developmentRequests = [];
   let timer = 0, now = 0;
-  const timers = new Map(), comparisonRequests = [];
+  const timers = new Map(), comparisonRequests = [], httpRequests = [];
   let comparisonActive = false, comparisonLoaded = false;
   const set = (name, value) => {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
@@ -227,6 +227,7 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
     return pending.promise;
   };
   set("fetch", (url, options = {}) => {
+    httpRequests.push({url,method:options.method || 'GET'});
     if (url.endsWith("/api/inference/capabilities")) return Promise.resolve(json({ contract_version: "ecg_signal_inference/1.0.0",
       // These historical integration cases deliberately use the simulator;
       // production defaults to V3, whose cold-start behavior has its own tests.
@@ -264,7 +265,7 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
   });
   set(KEY, { current: null, liveOptions: null, stream: { sampleBufferRef: { current: [] }, sampleCount: 2,
     lastSample: null, analyticalState: {}, monitorStats: { receivedCount: 2, lastReceivedAt: null }, connection: {}, clearSamples() {} } });
-  return { requests, exampleRequests, captureRequests, developmentRequests, comparisonRequests, json, timers,
+  return { requests, exampleRequests, captureRequests, developmentRequests, comparisonRequests, httpRequests, json, timers,
     expire() { for (const [id, item] of [...timers]) if (item.due <= now) { timers.delete(id); item.callback(); } },
     frame(milliseconds) { now += milliseconds; const callbacks = [...rafs.values()]; rafs.clear(); for (const callback of callbacks) callback(now); },
     restore() { for (const [name, descriptor] of saved) {
@@ -325,16 +326,28 @@ test('E5-B archive dialog opening and closing preserves Replay, pending inferenc
   const fake = platform({ holdInference: true }), app = hookHarness(App);
   try {
     await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
-    const before = inference(app).state, replayBefore = transport(app).replayState, pending = fake.requests[0];
+    fake.requests[0].resolve(fake.json(inferenceResponse(fake.requests[0].request))); await settle(app);
+    advance(fake, app, 9000); await settle(app);
+    const before = structuredClone(inference(app).state), replayBefore = structuredClone(transport(app).replayState), pending = fake.requests[1];
+    const stop = inference(app).stopOwnSession, callsBefore = fake.httpRequests.length;
+    assert.equal(before.results.length,1,'a retained operational result exists before opening');
     assert.equal(app.props('CommitteeArchiveDialog').open, false);
     app.props('InferencePanel').onOpenCommitteeArchive(); app.flush();
     assert.equal(app.props('CommitteeArchiveDialog').open, true);
     assert.deepEqual(inference(app).state, before); assert.deepEqual(transport(app).replayState, replayBefore);
-    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 1);
+    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 2);
+    assert.equal(fake.httpRequests.length,callsBefore,'opening makes no model load, start or other operational HTTP request');
+    assert.equal(inference(app).stopOwnSession,stop,'the operational STOP callback is retained');
     app.props('CommitteeArchiveDialog').onClose(); app.flush();
     assert.equal(app.props('CommitteeArchiveDialog').open, false);
     assert.deepEqual(inference(app).state, before); assert.deepEqual(transport(app).replayState, replayBefore);
-    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 1);
+    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 2);
+    assert.equal(fake.httpRequests.length,callsBefore,'closing makes no operational HTTP request');
+    assert.deepEqual(inference(app).state.results,before.results,'retained history is unchanged');
+    inference(app).stopOwnSession('author_stop'); app.flush();
+    assert.equal(pending.signal.aborted,true,'explicit STOP remains callable after closing');
+    assert.equal(inference(app).state.v3Session.status,'STOPPED');
+    assert.deepEqual(inference(app).state.results,before.results,'explicit STOP preserves accepted history');
   } finally { app.unmount(); fake.restore(); }
 });
 

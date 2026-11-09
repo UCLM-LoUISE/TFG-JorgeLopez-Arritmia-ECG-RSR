@@ -13,7 +13,27 @@ export function archiveDecisions(filters, options) {
   return requestResearchJson(`${BASE}/decisions?${query}`, options);
 }
 export const archiveDecision = (configuration, id, options) => requestResearchJson(`${BASE}/decisions/${encodeURIComponent(configuration)}/${encodeURIComponent(id)}`, options);
-export const archiveNumber = value => Number.isFinite(value) ? value.toLocaleString('es-ES', { maximumFractionDigits: 4 }) : 'No disponible';
+export function archiveNumber(value) {
+  if (!Number.isFinite(value)) return 'No disponible';
+  if (value === 0) return '0';
+  return value.toLocaleString('es-ES', Math.abs(value) < 0.0001
+    ? { notation: 'scientific', maximumFractionDigits: 4 }
+    : { maximumFractionDigits: 4 });
+}
+// Describe the archived inventory, never recompute a vote or a decision.
+export function archiveInfluence(experts) {
+  const count = items => ({
+    total: items.length,
+    available: items.filter(item => item.status === 'available' && Number.isFinite(item.transformed_score) && ['N', 'AFIB'].includes(item.vote)).length,
+    positive: items.filter(item => item.effective_weight > 0).length,
+    availablePositive: items.filter(item => item.status === 'available' && Number.isFinite(item.transformed_score) && ['N', 'AFIB'].includes(item.vote) && item.effective_weight > 0).length,
+    zero: items.filter(item => item.effective_weight === 0).length,
+  });
+  const families = experts.filter(item => item.leaves?.length > 0);
+  const leaves = items => items.flatMap(item => item.leaves?.length ? leaves(item.leaves) : [item]);
+  return { ...count(experts), families: families.length, individuals: experts.length - families.length,
+    leaves: families.length ? count(leaves(experts)) : null };
+}
 export function archiveInterval(identity) {
   if (!Number.isFinite(identity?.sample_rate) || identity.sample_rate <= 0) return 'Intervalo no disponible';
   return `${archiveNumber(identity.start_tick / identity.sample_rate)}–${archiveNumber(identity.end_tick / identity.sample_rate)} s`;

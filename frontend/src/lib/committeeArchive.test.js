@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { transformSync } from 'rolldown/utils';
-import { ARCHIVE_TITLE, AGREEMENT_LABELS, archiveInterval, archiveNumber, disagreementNote } from './committeeArchive.js';
+import { ARCHIVE_TITLE, AGREEMENT_LABELS, archiveInterval, archiveNumber, archiveInfluence, disagreementNote } from './committeeArchive.js';
 
 const KEY = '__committeeArchiveTest';
 const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
@@ -59,6 +59,9 @@ test('closed inspector makes zero requests; opening reads catalog only, with exp
 test('selecting a configuration and segment uses exact read-only endpoints, no ECG source or session changes',async()=>{
   const h=fixture();try{await open(h);await selectConfiguration(h);h.click('Registro 116');await settle(h);assert.equal(h.calls.length,3);assert.equal(h.calls[1].url.searchParams.get('configuration'),configuration.id);assert.equal(h.calls[2].url.pathname,`/api/research/committee-archive/decisions/${configuration.id}/${row.id}`);assert.deepEqual(h.detail().attributes.decision,full);}finally{h.dispose();}
 });
+test('clicking the selected segment again preserves its detail without another request',async()=>{
+  const h=fixture();try{await open(h);await selectConfiguration(h);h.click('Registro 116');await settle(h);const before=h.detail().attributes.decision;h.click('Registro 116');await settle(h);assert.equal(h.detail().attributes.decision,before);assert.equal(h.calls.length,3);}finally{h.dispose();}
+});
 test('changing a view clears the old detail and requires explicit configuration selection',async()=>{
   const h=fixture();try{await open(h);await selectConfiguration(h);h.click('Registro 116');await settle(h);h.change('Conjunto','B');await settle(h);assert.equal(h.detail(),undefined);assert.equal(h.calls.length,3);const selects=nodes(h.tree).filter(node=>node.type==='select');assert.equal(selects[2].attributes.value,'');assert.match(text(selects[2]),/B · conjunto/);assert.doesNotMatch(text(selects[2]),/A · iguales/);}finally{h.dispose();}
 });
@@ -91,7 +94,7 @@ test('exact numerical display and vote/weighted-decision discrepancy do not recl
 });
 test('detail separates annotation, aggregate, agreement, exact values and E6 pending state',()=>{
   globalThis[KEY]={useRef:()=>({current:null}),useEffect:()=>{}};
-  try{const tree=DecisionDetails({decision:full});const display=text(tree);assert.match(display,/Referencia anotada · independiente/);assert.match(display,/Decisión del ensemble/);assert.match(display,/mayoría de votos difiere/);assert.match(display,/Carlos: pendiente/);assert.match(display,/Atribución a la señal: no disponible/);assert.match(display,/no muestra ni reproduce/);assert.match(display,/'?signal_attribution"?: "not_calculated"/);}finally{delete globalThis[KEY];}
+  try{const tree=DecisionDetails({decision:full});const display=text(tree);assert.match(display,/Referencia anotada · independiente/);assert.match(display,/Decisión ponderada del ensemble/);assert.match(display,/mayoría de votos difiere/);assert.match(display,/Revisión sanitaria pendiente/);assert.match(display,/Carlos no ha revisado/);assert.match(display,/Atribución a la señal no calculada/);assert.match(display,/no validado clínicamente/);assert.match(display,/no muestra ni reproduce/);assert.match(display,/'?signal_attribution"?: "not_calculated"/);}finally{delete globalThis[KEY];}
 });
 test('hierarchy exposes leaves, zero effective weight and provenance without adding family votes',()=>{
   const leaf={id:'leaf',label:'Semilla 42',family:'C2',vote:'AFIB',native_score:.7,native_kind:'bounded_score',transformed_score:.8,
@@ -114,4 +117,57 @@ test('weight justification shows fit metrics and bounded-search evidence separat
 });
 test('production inspector has no inference, replay, MQTT or source-changing imports',()=>{
   assert.doesNotMatch(productionSource,/useInferenceService|submitWindow|loadOwnModel|startOwnSession|useEcgReplay|useEcgWebSocket|fetchDevelopment|onLoadDemoCase/);
+});
+const expert = (id, weight, score = .6) => ({id,label:id,family:'fixture',status:'available',effective_weight:weight,nominal_weight:weight,transformed_score:score,native_score:score,native_kind:'afib_score',vote:'AFIB',contribution:weight*score});
+const renderDetail = decision => {
+  globalThis[KEY]={useRef:()=>({current:null}),useEffect:()=>{}};
+  try{return DecisionDetails({decision});}finally{delete globalThis[KEY];}
+};
+test('inventory counts all archived predictions but only positive weights have effective influence',()=>{
+  const experts=Array.from({length:13},(_,i)=>expert(`fixture-${i}`,i===4?1:0));
+  assert.deepEqual(archiveInfluence(experts),{total:13,available:13,positive:1,availablePositive:1,zero:12,families:0,individuals:13,leaves:null});
+  const changed=experts.map((item,i)=>({...item,effective_weight:i<3?1/3:0}));
+  assert.equal(archiveInfluence(changed).positive,3);
+});
+test('hierarchical counts distinguish blocks and leaves without counting atomic V3 checkpoints as extra votes',()=>{
+  const family={...expert('family:C2',1),leaves:[1,2,3].map(i=>expert(`C2_${i}`,1/3))};
+  const zeroFamily={...expert('family:C1',0),leaves:[1,2,3].map(i=>expert(`C1_${i}`,0))};
+  const counts=archiveInfluence([family,zeroFamily,expert('TCN',0)]);
+  assert.equal(counts.total,3);assert.equal(counts.families,2);assert.equal(counts.individuals,1);assert.equal(counts.positive,1);
+  assert.deepEqual(counts.leaves,{total:7,available:7,positive:3,availablePositive:3,zero:4});
+  assert.equal(archiveInfluence([{...expert('V3',1),checkpoint_sha256s:['a','b','c']}]).total,1);
+  assert.equal(archiveInfluence([{...expert('V3',1),checkpoint_sha256s:['a','b','c']}]).leaves,null);
+});
+test('single-positive-weight display keeps zero-weight opinions and explains their selection without claiming uselessness',()=>{
+  const experts=Array.from({length:13},(_,i)=>expert(`fixture-${i}`,i===4?1:0));
+  const decision={...full,experts,weighting:{...full.weighting,method:'joint'}};
+  const display=text(renderDetail(decision)).replace(/\s+/g,' ');
+  assert.match(display,/13 modelos evaluados/);assert.match(display,/13 de 13 disponibles/);assert.match(display,/1 modelo con peso positivo/);
+  assert.match(display,/12 con peso cero/);assert.match(display,/Solo un modelo/);assert.match(display,/regla de rendimiento conjunto/);assert.match(display,/No demuestran que esos modelos carezcan de utilidad/);
+  const table=ExpertRows({experts});assert.equal(nodes(table).filter(node=>node.type==='tbody').length,13);
+  assert.match(text(table),/Solo descriptivo/);assert.match(text(table),/Peso cero · sin influencia en la suma/);
+});
+test('unavailable expert remains in configured and positive-weight counts without fabricating an aggregate or a vote',()=>{
+  const missing={...expert('missing',.5),status:'unavailable',vote:null,transformed_score:null,native_score:null,contribution:null};
+  const experts=[expert('present',.5),missing],counts=archiveInfluence(experts);
+  assert.deepEqual(counts,{total:2,available:1,positive:2,availablePositive:1,zero:0,families:0,individuals:2,leaves:null});
+  const decision={...full,experts,result:{...full.result,status:'unavailable',score:null,decision:null,missing:['missing']},agreement:{status:'not_estimable',counts:{N:0,AFIB:1,unavailable:1},weight_mass:{N:0,AFIB:.5}}};
+  const display=text(renderDetail(decision)).replace(/\s+/g,' ');
+  assert.match(display,/1 modelo evaluado/);assert.match(display,/1 de 2 disponibles/);assert.match(display,/2 modelos con peso positivo/);
+  assert.match(display,/No se reconstruye una decisión/);assert.match(display,/Decisión no disponible/);assert.match(display,/Acuerdo no estimable/);assert.match(display,/No se redistribuyen sus pesos/);
+});
+test('extremely small nonzero scores, weights and contributions remain visible and retain full precision',()=>{
+  for(const value of [1e-12,-1e-12,Number.MIN_VALUE])assert.notEqual(archiveNumber(value),'0');
+  assert.equal(archiveNumber(0),'0');assert.equal(archiveNumber(-0),'0');assert.match(archiveNumber(1e-12),/E-12/);
+  const tiny=expert('tiny',1e-12,.75);assert.equal(archiveInfluence([tiny]).positive,1);
+  const tree=ExpertRows({experts:[tiny]});assert.match(text(tree),/E-12/);assert.match(text(tree),/E-13/);assert.doesNotMatch(text(tree),/Peso cero/);
+  assert.ok(nodes(tree).some(node=>node.type==='td'&&node.attributes.title==='1e-12'));
+  assert.match(text(renderDetail({...full,experts:[tiny]})),/"effective_weight": 1e-12/);
+});
+test('all agreement categories preserve archived descriptions, vote mass and weighted result independently',()=>{
+  for(const [status,label] of Object.entries(AGREEMENT_LABELS)){
+    const data={...full,experts:[expert('example',1)],agreement:{...full.agreement,status}};
+    const display=text(renderDetail(data));assert.match(display,new RegExp(label));assert.match(display,/Acuerdo descriptivo/);assert.match(display,/Votos sin ponderar/);assert.match(display,/Masa ponderada por voto/);
+    assert.equal(data.result.decision,'N');assert.equal(data.agreement.counts.AFIB,2,'presentation does not reclassify or replace archived votes');
+  }
 });
