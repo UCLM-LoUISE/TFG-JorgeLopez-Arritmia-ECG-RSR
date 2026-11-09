@@ -40,13 +40,17 @@ def replace_snapshot(path,value):
 
 
 def campaign_directory(root,path):
+    """Accept absolute or process-CWD-relative paths inside the campaign tree."""
     root=Path(root).resolve();candidate=Path(path).absolute()
+    current=Path(candidate.anchor)
+    # Check links before '..' or resolve can hide the component traversed.
+    for part in candidate.parts[1:]:
+        current=current.parent if part=='..'else current/part
+        require(not current.is_symlink(),'e4c3_campaign_symlink')
+    candidate=candidate.resolve()
     require(candidate.is_relative_to(root/'private/e4c3-mitbih-completo'),'e4c3_private_directory_required')
-    for parent in [candidate,*candidate.parents]:
-        if parent==root:break
-        require(not parent.is_symlink(),'e4c3_campaign_symlink')
     candidate.mkdir(parents=True,exist_ok=True)
-    return candidate.resolve()
+    return candidate
 
 
 def environment():
