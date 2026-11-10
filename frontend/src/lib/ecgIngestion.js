@@ -1,5 +1,6 @@
 import { createSignalObservation } from "./signalObservation.js";
 import { createAnalyticalConsumer } from "./analyticalConsumer.js";
+import { createExpertDeviceProducer } from "./expertDeviceProducer.js";
 import { MAX_BUFFER_SIZE, samplesFromMessage } from "./ecgStream.js";
 
 const ADAPTER_REF = "issue141_original_ingestion/1.0.0";
@@ -25,12 +26,13 @@ export async function csvTextSha256(csvText) {
  * retention. The consumer never reads bufferRef, canvas or presentation time. */
 export function createEcgIngestion({
   bufferRef = { current: [] }, visualCapacity = MAX_BUFFER_SIZE,
-  sourceType = "live", sourceId = null, onWindow, consumerOptions = {}
+  sourceType = "live", sourceId = null, onWindow, onExpertWindow, consumerOptions = {}
 } = {}) {
   if (!Number.isSafeInteger(visualCapacity) || visualCapacity < 1) throw new TypeError("Invalid visual capacity");
   const observation = createSignalObservation();
   const ingressId = `local-ingestion-${++nextLocalIngressId}`;
   const consumer = createAnalyticalConsumer({ ...consumerOptions, onWindow });
+  const expert = onExpertWindow ? createExpertDeviceProducer({ onWindow: onExpertWindow }) : null;
   let context = { sourceType, sourceId: sourceId || ingressId };
   let segment = null;
   let segmentOrdinal = 0;
@@ -48,6 +50,7 @@ export function createEcgIngestion({
     // A transport reset is not evidence of a new original epoch or origin.
     // Local observed segment names remain unique over reconnects; explicit
     // original epochs retain their previously observed/declared anchor.
+    expert?.beginExecution(options);
     return consumer.beginExecution(options);
   }
 
@@ -189,8 +192,10 @@ export function createEcgIngestion({
         // transition marks its reconstruction unverified instead of repairing
         // the clock or accepting a replacement anchor for the same epoch.
         consumer.beginExecution({ reason: "reset", reconstruction: "unverified" });
+        expert?.beginExecution({ reason: "reset", reconstruction: "unverified" });
       }
       const result = consumer.ingest(delivery, { annotations: options.annotations });
+      if (row.retained !== true) expert?.ingest(delivery);
       windows.push(...result.windows);
       observation.ingest(delivery.signal, { originalRow: row });
     }
@@ -206,6 +211,7 @@ export function createEcgIngestion({
     if (message?.signal) {
       // Contractual adapter deliveries (#125), not a reinterpretation of CSV.
       analytical = consumer.ingest(message, options);
+      if (message.retained !== true) expert?.ingest(message);
       observation.ingest(message.signal, { visibleEndTick: options.visibleEndTick });
       analytical = { windows: analytical.windows, analysis: analytical.state };
     } else {
@@ -265,10 +271,12 @@ export function createEcgIngestion({
   function finishReplay() {
     if (!parsed || replayFinished) return { windows: [], state: consumer.getState() };
     replayFinished = true;
+    expert?.finish({ data_complete_until_tick: segment?.lastTick ?? null, end_of_source: true });
     return consumer.finish({ data_complete_until_tick: segment?.lastTick ?? null, end_of_source: true });
   }
 
   return { ingestMessage, ingestRows, loadReplay, deliverReplayThrough, rebuildReplay,
     finishReplay, beginExecution, observation, getState: () => consumer.getState(),
-    getConsumer: () => consumer, dispose: () => consumer.dispose(), bufferRef };
+    getExpertSource: () => expert?.getSource() ?? null, getExpertState: () => expert?.getState() ?? null,
+    getConsumer: () => consumer, dispose: () => { consumer.dispose(); expert?.dispose(); }, bufferRef };
 }

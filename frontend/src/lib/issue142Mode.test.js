@@ -11,7 +11,8 @@ import { transformSync } from "rolldown/utils";
 const KEY = "__issue142ModeFixture";
 const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
-  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
+  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n") +
+  '\nexport function Suspense(){}; export function lazy(){function ArchivedDialogFixture(){} ArchivedDialogFixture.fixtureName="CommitteeArchiveDialog";return ArchivedDialogFixture;}');
 
 async function productionUrl(relativePath, { jsx = false, bindings = {}, sourceText } = {}) {
   const url = new URL(relativePath, import.meta.url);
@@ -19,10 +20,10 @@ async function productionUrl(relativePath, { jsx = false, bindings = {}, sourceT
   source = source.replace(/^import\s+["'][^"']+\.css["'];?\s*$/gm, "");
   if (jsx) {
     const transformed = transformSync(url.pathname, source, {
-      lang: "jsx", jsx: { runtime: "classic", pragma: "fixtureJsx" }
+      lang: "jsx", jsx: { runtime: "classic", pragma: "fixtureJsx", pragmaFrag: "fixtureFragment" }
     });
     assert.deepEqual(transformed.errors, []);
-    source = `const fixtureJsx = (...args) => globalThis.${KEY}.current.jsx(...args);\n${transformed.code}`;
+    source = `const fixtureFragment = 'fragment'; const fixtureJsx = (...args) => globalThis.${KEY}.current.jsx(...args);\n${transformed.code}`;
   }
   source = source.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
     if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
@@ -44,6 +45,13 @@ const replayUrl = await productionUrl("../hooks/useEcgReplay.js");
 const referenceUrl = await productionUrl("../hooks/useReferenceReplay.js");
 const libraryUrl = await productionUrl("../hooks/useMitbihLibrary.js");
 const inferenceUrl = await productionUrl("../hooks/useInferenceService.js");
+const expertImplementationUrl = await productionUrl("../hooks/useExpertCriterion.js");
+// Observe the real lifecycle independently of whether its product card exists.
+// This is test instrumentation, never a hidden operational UI control.
+const expertUrl = dataModule(`import {useExpertCriterion as realHook} from ${JSON.stringify(expertImplementationUrl)};
+export function useExpertCriterion(){const value=realHook();globalThis.${KEY}.expert=value;return value;}`);
+const readinessUrl = await productionUrl("../hooks/useExpertSourceReadiness.js");
+const automaticUrl = await productionUrl("../hooks/useAutomaticAnalysis.js");
 const webSocketUrl = dataModule(`export const useEcgWebSocket = (options) => { globalThis.${KEY}.liveOptions = options; return globalThis.${KEY}.stream; };`);
 const headerUrl = await productionUrl("../components/AppHeader.jsx", { jsx: true, bindings: {
   "./BrandMark": dataModule("export function BrandMark() {}"),
@@ -57,6 +65,9 @@ const appBindings = {
   "./hooks/useEcgWebSocket": webSocketUrl,
   "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl
   , "./hooks/useMitbihLibrary": libraryUrl
+  , "./hooks/useExpertCriterion": expertUrl
+  , "./hooks/useExpertSourceReadiness": readinessUrl
+  , "./hooks/useAutomaticAnalysis": automaticUrl
 };
 const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: appBindings });
 const { default: App } = await import(appUrl);
@@ -118,14 +129,17 @@ function hookHarness(component) {
       return instance.value;
     },
     props(name) {
+      const found = instance.components(name);
+      assert.equal(found.length, 1, `${name} is rendered exactly once`);
+      return found[0];
+    },
+    components(name) {
       const visit = (node) => {
         if (Array.isArray(node)) return node.flatMap(visit);
         if (!node || typeof node !== "object") return [];
         return [...(node.type?.fixtureName === name ? [node.attributes] : []), ...visit(node.children)];
       };
-      const found = visit(instance.value);
-      assert.equal(found.length, 1, `${name} is rendered exactly once`);
-      return found[0];
+      return visit(instance.value);
     },
     clickMode(name) {
       globalThis[KEY].current = instance;
@@ -194,15 +208,63 @@ function inferenceResponse(request) {
       predicted_class: ready ? "FIXTURE_A" : null, technical_label: ready ? "FIXTURE_A" : null, scores: null } };
 }
 
-function platform({ holdInference = false, holdExample = false, fixedClock = false, developmentPayload = null, holdDevelopment = false, controlledTimers = false, capturePayload = null, comparisonFixture = null } = {}) {
+// Only canonical catalog metadata is read. The following amplitudes, labels,
+// permissions and expert responses are manufactured inside this CPU fixture.
+const libraryCatalog = JSON.parse(await readFile(new URL('../../../backend/src/research/mitbihCatalog.json', import.meta.url), 'utf8'));
+function libraryRecord(id = '203') {
+  return { ...structuredClone(libraryCatalog.records.find(item => item.record_id === id)),
+    authorized: true, annotations_authorized: true, inference_authorized: false,
+    scope: { start_tick: 0, end_tick: 650000, channels: [0, 1], amplitudes: true }, expires_at: '2099-01-01T00:00:00Z' };
+}
+function artificialLibraryPage(query) {
+  const record = libraryRecord(query.record_id), start = query.start_tick, end = start + query.count;
+  const source = `mitbih_original/1.0.0/${record.record_id}`;
+  // artificial:false is required by the production library transport contract;
+  // it does not claim these manufactured unit-test samples are real ECG.
+  return { kind: 'library_page', artificial: false, inference_authorized: false,
+    start_tick: start, end_tick: end, scope: record.scope, source_end_tick: 650000, expires_at: record.expires_at,
+    end_of_page: true, end_of_scope: end === record.scope.end_tick, end_of_source: end === 650000,
+    signal: { identity: { source_type: 'annotated_reference', source_id: source, record_id: record.record_id, group_id: record.group_id },
+      signal_epoch_id: `${source}/epoch/0`, split: record.split,
+      channel: { ...record.channels[query.channel], lead: record.channels[query.channel].name, channel_id: record.channels[query.channel].name },
+      nominal_sampling_rate_hz: 360, representation: 'raw',
+      timebase: { clock_id: `${source}/clock/source-index`, timestamp_origin: 'uniform_source_reconstructed', ticks_per_second: 360, uniform_period_ticks: 1, grid_origin_tick: 0 },
+      samples: { values: Array.from({ length: query.count }, (_, index) => (start + index) % 17 / 200),
+        time_ticks: Array.from({ length: query.count }, (_, index) => start + index),
+        source_indices: Array.from({ length: query.count }, (_, index) => start + index) } },
+    annotations: query.annotations ? [{ start_tick: start, end_tick: end, label: '(N' }] : null };
+}
+const artificialExpertPolicy = { id: 'app-artificial-policy', sha256: 'a'.repeat(64), context_seconds: 10, stride_seconds: 10,
+  members: [{ id: 'app-fixture-one', weight: 0.75 }, { id: 'app-fixture-two', weight: 0.25 }] };
+function artificialExpertResponse(request, session) {
+  const keys = ['window_id', 'execution_id', 'source_ref', 'signal_epoch_id', 'clock_id', 'channel_ref', 'start_tick', 'end_tick', 'window_policy_ref', 'temporal_policy_ref'];
+  const binding = Object.fromEntries(keys.map(key => [key, request.window[key]]));
+  return { request_id: request.request_id, generation: request.generation, session_id: session.session_id, binding,
+    result: { result_id: request.request_id, session_id: session.session_id, policy_id: artificialExpertPolicy.id,
+      policy_sha256: artificialExpertPolicy.sha256, binding, status: 'available', decision: 'N',
+      interval: { start_tick: binding.start_tick, end_tick: binding.end_tick, ticks_per_second: 360 },
+      experts: artificialExpertPolicy.members.map(member => ({ ...member, vote: 'N', native_score: 0.2,
+        contribution_N: member.weight, contribution_AFIB: 0, status: 'available' })),
+      vote_mass: { N: 1, AFIB: 0 }, agreement: { N: 2, AFIB: 0, unavailable: 0 }, disagreement: false,
+      execution: { kind: 'real', receipt_ref: 'ARTIFICIAL-APP-HTTP-NO-INFERENCE', checkpoint_forwards: 0 } } };
+}
+
+function platform({ holdInference = false, holdExample = false, fixedClock = false, developmentPayload = null, holdDevelopment = false, controlledTimers = false, capturePayload = null, comparisonFixture = null, libraryFixture = false, holdExpertStop = false } = {}) {
   const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [], developmentRequests = [];
+  const pageListeners = new Map();
   let timer = 0, now = 0;
-  const timers = new Map(), comparisonRequests = [];
+  const timers = new Map(), intervals = new Map(), comparisonRequests = [], httpRequests = [], expertRequests = [];
+  let expertSession = null;
   let comparisonActive = false, comparisonLoaded = false;
   const set = (name, value) => {
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
   };
+  set('addEventListener', (name, listener) => {
+    if (!pageListeners.has(name)) pageListeners.set(name, new Set());
+    pageListeners.get(name).add(listener);
+  });
+  set('removeEventListener', (name, listener) => pageListeners.get(name)?.delete(listener));
   set("performance", { now: () => now });
   if (fixedClock) {
     const OriginalDate = Date;
@@ -215,17 +277,44 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
     set("setTimeout", (callback, delay) => { const id = ++timer; timers.set(id, { callback, due: now + delay }); return id; });
     set("clearTimeout", id => timers.delete(id));
   }
+  if (libraryFixture) {
+    set('setInterval', callback => { const id = ++timer; intervals.set(id, callback); return id; });
+    set('clearInterval', id => intervals.delete(id));
+  }
   set("window", { setInterval: () => ++timer, clearInterval() {}, setTimeout, clearTimeout,
     requestAnimationFrame(callback) { const id = ++timer; rafs.set(id, callback); return id; },
     cancelAnimationFrame(id) { rafs.delete(id); }, addEventListener() {}, removeEventListener() {} });
   set("document", { documentElement: { classList: { toggle() {}, remove() {} } },
     querySelector: () => null, addEventListener() {}, removeEventListener() {}, fullscreenElement: null });
-  const json = (value) => ({ ok: true, status: 200, json: async () => value });
+  const json = (value) => ({ ok: true, status: 200, json: async () => value,
+    body: { getReader() { let read = false; return {
+      async read() { if (read) return { done: true }; read = true; return { done: false, value: new TextEncoder().encode(JSON.stringify(value)) }; },
+      async cancel() {}, releaseLock() {}
+    }; } } });
   const waitForResponse = (pending, signal) => {
     signal?.addEventListener("abort", () => pending.reject(Object.assign(new Error("Artificial request aborted"), { name: "AbortError" })), { once: true });
     return pending.promise;
   };
   set("fetch", (url, options = {}) => {
+    httpRequests.push({url,method:options.method || 'GET'});
+    if (url.endsWith('/api/research/expert-criterion/source-readiness')) return Promise.resolve(json({schema:'expert_source_readiness/1.0.0',context_seconds:10,stride_seconds:10,model_readiness:'not_checked',inference_executed:false,status:'blocked',blockers:[{code:'adc_calibration_unverified'}]}));
+    if (libraryFixture && url.endsWith('/api/replay/library/page')) return Promise.resolve(json(artificialLibraryPage(JSON.parse(options.body))));
+    if (libraryFixture && url.endsWith('/api/inference/demo/capabilities')) return Promise.resolve(json({ available: false, reason: 'ARTIFICIAL CPU fixture; no model' }));
+    if (libraryFixture && url.includes('/api/research/expert-criterion/')) {
+      const route = url.split('/api/research/expert-criterion')[1], body = options.body ? JSON.parse(options.body) : null;
+      const item = { route, method: options.method || 'GET', body, keepalive: options.keepalive }; expertRequests.push(item);
+      if (route === '/prepare') return Promise.resolve(json({ state: 'READY', policy: artificialExpertPolicy }));
+      if (route === '/sessions') {
+        expertSession = { session_id: `artificial-app-${expertRequests.length}`, status: 'ACTIVE', scope: body.scope };
+        return Promise.resolve(json({ state: 'ACTIVE', session: expertSession, policy: artificialExpertPolicy }));
+      }
+      if (route.endsWith('/windows')) return Promise.resolve(json(artificialExpertResponse(body, expertSession)));
+      const stopped = { session: { session_id: route.split('/')[2], status: options.method === 'DELETE' ? 'STOPPED' : 'COMPLETED' } };
+      if (holdExpertStop && options.method === 'DELETE') {
+        const pending = deferred(); Object.assign(item, pending, { stopped }); return pending.promise;
+      }
+      return Promise.resolve(json(stopped));
+    }
     if (url.endsWith("/api/inference/capabilities")) return Promise.resolve(json({ contract_version: "ecg_signal_inference/1.0.0",
       // These historical integration cases deliberately use the simulator;
       // production defaults to V3, whose cold-start behavior has its own tests.
@@ -263,9 +352,11 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
   });
   set(KEY, { current: null, liveOptions: null, stream: { sampleBufferRef: { current: [] }, sampleCount: 2,
     lastSample: null, analyticalState: {}, monitorStats: { receivedCount: 2, lastReceivedAt: null }, connection: {}, clearSamples() {} } });
-  return { requests, exampleRequests, captureRequests, developmentRequests, comparisonRequests, json, timers,
+  return { requests, exampleRequests, captureRequests, developmentRequests, comparisonRequests, httpRequests, expertRequests, json, timers,
+    pageEvent(name) { for (const listener of [...(pageListeners.get(name) || [])]) listener({ type: name }); },
+    pageListenerCount(name) { return pageListeners.get(name)?.size || 0; },
     expire() { for (const [id, item] of [...timers]) if (item.due <= now) { timers.delete(id); item.callback(); } },
-    frame(milliseconds) { now += milliseconds; const callbacks = [...rafs.values()]; rafs.clear(); for (const callback of callbacks) callback(now); },
+    frame(milliseconds) { now += milliseconds; const callbacks = [...rafs.values()]; rafs.clear(); for (const callback of callbacks) callback(now); for (const callback of [...intervals.values()]) callback(); },
     restore() { for (const [name, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor); else delete globalThis[name];
     } }
@@ -284,6 +375,284 @@ async function readyReference(app) {
   await app.props("ReplaySourceControls").onLoadExample("reference-mode-fixture"); await settle(app);
   assert.equal(transport(app).replayState.status, "ready");
 }
+const expertPanel = app => app.props('ExpertCriterionPanel');
+const expertState = () => globalThis[KEY].expert;
+function assertNoDeviceCommittee(app) {
+  assert.equal(app.components('ExpertCriterionPanel').length, 0);
+  assert.equal(app.props('TechnicalPanel').expertCriterion, null);
+  assert.deepEqual(app.props('InferencePanel').criterionRows, []);
+  assert.equal(globalThis[KEY].liveOptions.onExpertWindow, undefined);
+}
+async function readyLibrary(app, id = '203', channel = 0) {
+  await settle(app); app.clickMode('replay');
+  app.props('ReplaySourceControls').onSourceChange('reference'); await settle(app);
+  assert.equal((await app.props('ReplaySourceControls').onLoadLibrary(libraryRecord(id), channel)).status, 'loaded');
+  await settle(app);
+  assert.equal(expertPanel(app).visibleSourceRef, `mitbih_original/1.0.0/${id}`);
+  assert.equal(transport(app).replayState.currentTimeMs, 0);
+}
+async function oneExpertResult(fake, app) {
+  await settle(app); await settle(app);
+  assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, 0);
+  transport(app).onPlay(); app.flush(); await settle(app); await settle(app);
+  for (let second = 0; second < 10; second++) { advance(fake, app, 1000); await settle(app); }
+  assert.equal(expertPanel(app).criterion.rows.length, 1);
+  assert.equal(expertPanel(app).criterion.rows[0].result.decision, 'N');
+  assert.equal(expertPanel(app).criterion.rows[0].result.execution.checkpoint_forwards, 0);
+}
+test('E5 final pagehide closes the exact committee session with a small keepalive STOP only', async () => {
+  const fake = platform({ libraryFixture: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); await oneExpertResult(fake, app);
+    const id = expertPanel(app).criterion.session.session_id;
+    const replay = transport(app).replayState.status;
+    fake.pageEvent('pagehide'); await settle(app); await settle(app);
+    const stops = fake.expertRequests.filter(item => item.method === 'DELETE');
+    assert.equal(stops.length, 1); assert.equal(stops[0].route, `/sessions/${id}`);
+    assert.deepEqual(stops[0].body, { reason: 'closed' }); assert.equal(stops[0].keepalive, true);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, 1,
+      'the departing document cannot auto-start a replacement session');
+    assert.equal(transport(app).replayState.status, replay, 'committee STOP does not pause the transport');
+    assert.ok(fake.expertRequests.filter(item => item.method !== 'DELETE').every(item => item.keepalive === false),
+      'signal windows and model preparation must not outlive the page');
+  } finally { app.unmount(); fake.restore(); }
+});
+test('E5 final repeated pagehide and unmount share pending exact-ID STOP and retire the listener', async () => {
+  const fake = platform({ libraryFixture: true, holdExpertStop: true }), app = hookHarness(App);
+  let unmounted = false;
+  try {
+    await readyLibrary(app); await oneExpertResult(fake, app);
+    fake.pageEvent('pagehide'); await settle(app);
+    const stop = fake.expertRequests.find(item => item.method === 'DELETE'); assert.ok(stop);
+    fake.pageEvent('pagehide'); app.unmount(); unmounted = true;
+    assert.equal(fake.pageListenerCount('pagehide'), 0);
+    stop.resolve(fake.json(stop.stopped)); for (let i = 0; i < 30; i++) await Promise.resolve();
+    assert.equal(fake.expertRequests.filter(item => item.method === 'DELETE').length, 1);
+    assert.equal(app.updatesAfterUnmount, 0);
+  } finally { if (!unmounted) app.unmount(); fake.restore(); }
+});
+test('E5 final pagehide without an admitted committee session sends no expert requests', async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app); fake.pageEvent('pagehide'); await settle(app);
+    assert.equal(fake.expertRequests.length, 0); assertNoDeviceCommittee(app);
+  } finally { app.unmount(); fake.restore(); }
+});
+test('E5-C correction App null-to-null mode changes retire context; repeated active mode and capture tab are no-ops', async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app);
+    const original = expertState();
+    assertNoDeviceCommittee(app);
+    app.clickMode('live'); await settle(app);
+    assert.equal(expertState().resetGeneration, original.resetGeneration);
+    app.clickMode('replay'); await settle(app);
+    const replay = expertState();
+    assertNoDeviceCommittee(app);
+    assert.ok(replay.resetGeneration > original.resetGeneration);
+    app.clickMode('replay'); app.props('ReplaySourceControls').onSourceChange('capture'); await settle(app);
+    assert.equal(expertState().resetGeneration, replay.resetGeneration);
+    app.clickMode('live'); await settle(app);
+    assertNoDeviceCommittee(app);
+    assert.ok(expertState().resetGeneration > replay.resetGeneration);
+    assert.equal(fake.httpRequests.some(item => item.url.includes('/expert-criterion/')), false);
+  } finally { app.unmount(); fake.restore(); }
+});
+test('E5-C correction App 203 to 108 and channel replacement reset the actual committee and compatibility', async () => {
+  const fake = platform({ libraryFixture: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); assert.equal(expertPanel(app).sourceCompatible, true);
+    await oneExpertResult(fake, app);
+    const original = expertPanel(app), calls = fake.expertRequests.length;
+    app.clickMode('replay'); app.props('ReplaySourceControls').onSourceChange('reference'); await settle(app);
+    assert.deepEqual(expertPanel(app).criterion, original.criterion);
+    assert.equal(fake.expertRequests.length, calls, 'same-tab selections do not even stop the session');
+    assert.equal((await app.props('ReplaySourceControls').onLoadLibrary(libraryRecord('108'), 0)).status, 'loaded'); await settle(app);
+    const replacement = expertPanel(app);
+    assert.equal(replacement.sourceCompatible, true); assert.equal(replacement.visibleSourceIdentity.record_id, '108');
+    assert.notEqual(replacement.visibleSourceKey, original.visibleSourceKey);
+    assert.ok(replacement.criterion.resetGeneration > original.criterion.resetGeneration);
+    assert.deepEqual(replacement.criterion.rows, []); assert.equal(replacement.criterion.session, null);
+    assert.equal(fake.expertRequests.filter(item => item.method === 'DELETE').length, 1);
+    assert.equal((await app.props('ReplaySourceControls').onLoadLibrary(libraryRecord('108'), 1)).status, 'loaded'); await settle(app);
+    assert.equal(expertPanel(app).sourceCompatible, false);
+    assert.notEqual(expertPanel(app).visibleSourceKey, replacement.visibleSourceKey);
+    assert.ok(expertPanel(app).criterion.resetGeneration > replacement.criterion.resetGeneration);
+    assert.equal(await expertPanel(app).onStart(), false); await settle(app);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/prepare').length, 2, 'only the two eligible selected records prepare models');
+    assert.equal(fake.expertRequests.filter(item => item.route.endsWith('/windows')).length, 1, 'all source changes remain manual');
+  } finally { app.unmount(); fake.restore(); }
+});
+test('E5-C correction App pause preserves source history despite producer execution change; seek and restart retire it', async () => {
+  const fake = platform({ libraryFixture: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); await oneExpertResult(fake, app);
+    const original = expertPanel(app);
+    transport(app).onPause(); await settle(app);
+    const paused = expertPanel(app);
+    assert.equal(transport(app).replayState.status, 'paused');
+    assert.notEqual(paused.visibleSourceIdentity.execution_id, original.visibleSourceIdentity.execution_id);
+    assert.equal(paused.visibleSourceKey, original.visibleSourceKey);
+    assert.equal(paused.criterion.resetGeneration, original.criterion.resetGeneration);
+    assert.deepEqual(paused.criterion.rows, original.criterion.rows);
+    assert.ok(['STOPPED', 'PREPARING', 'READY'].includes(paused.criterion.state));
+    transport(app).onSeek(1); await settle(app);
+    const sought = expertPanel(app);
+    assert.ok(sought.criterion.resetGeneration > paused.criterion.resetGeneration);
+    assert.deepEqual(sought.criterion.rows, []); assert.equal(sought.criterion.session, null);
+    assert.ok(transport(app).replayState.currentTimeMs > 10000);
+    transport(app).onRestart(); await settle(app);
+    assert.ok(expertPanel(app).criterion.resetGeneration > sought.criterion.resetGeneration);
+    assert.equal(transport(app).replayState.currentTimeMs, 0);
+    assert.deepEqual(expertPanel(app).criterion.rows, []);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, 1);
+    assert.equal(fake.expertRequests.filter(item => item.route.endsWith('/windows')).length, 1);
+  } finally { app.unmount(); fake.restore(); }
+});
+for (const target of ['capture', 'live']) test(`E5-D decision B MIT-BIH to ${target} unmounts the card before STOP; return waits for new playback`, async () => {
+  const fake = platform({ libraryFixture: true, holdExpertStop: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); await oneExpertResult(fake, app);
+    const old = expertPanel(app);
+    if (target === 'capture') app.props('ReplaySourceControls').onSourceChange('capture');
+    else app.clickMode('live');
+    app.flush();
+    assertNoDeviceCommittee(app);
+    const changed = expertState();
+    assert.equal(changed.state, 'STOPPING');
+    assert.equal(changed.session, null); assert.deepEqual(changed.rows, []);
+    assert.equal(changed.policy, null);
+    assert.ok(changed.resetGeneration > old.criterion.resetGeneration);
+    await readyLibrary(app);
+    assert.equal(expertPanel(app).sourceCompatible, true);
+    assert.deepEqual(expertPanel(app).criterion.rows, []); assert.equal(expertPanel(app).criterion.state, 'STOPPING');
+    assert.equal(await expertPanel(app).onStart(), false);
+    const stops = fake.expertRequests.filter(item => item.method === 'DELETE'); assert.equal(stops.length, 1);
+    stops[0].resolve(fake.json(stops[0].stopped)); await settle(app);
+    assert.ok(['STOPPED', 'PREPARING', 'READY'].includes(expertPanel(app).criterion.state));
+    assert.deepEqual(expertPanel(app).criterion.rows, []);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, 1, 'returning never restarts the old or a new committee');
+    assert.equal(fake.expertRequests.filter(item => item.route.endsWith('/windows')).length, 1);
+    transport(app).onPlay(); await settle(app); await settle(app);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, 2);
+    assert.notEqual(expertPanel(app).criterion.session.session_id, old.criterion.session.session_id);
+    assert.deepEqual(expertPanel(app).criterion.rows, []);
+  } finally { app.unmount(); fake.restore(); }
+});
+for (const target of ['capture', 'live']) test(`E5-D decision B manual STOP survives MIT-BIH → ${target} → MIT-BIH`, async () => {
+  const fake = platform({ libraryFixture: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); await oneExpertResult(fake, app);
+    await expertPanel(app).automation.stop(); await settle(app);
+    const starts = fake.expertRequests.filter(item => item.route === '/sessions').length;
+    if (target === 'capture') app.props('ReplaySourceControls').onSourceChange('capture');
+    else app.clickMode('live');
+    await settle(app); assertNoDeviceCommittee(app);
+    await readyLibrary(app); transport(app).onPlay(); await settle(app); await settle(app);
+    assert.equal(expertPanel(app).automation.manualSuspended, true);
+    assert.deepEqual(expertPanel(app).criterion.rows, []);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, starts);
+    expertPanel(app).automation.resume(); await settle(app); await settle(app); await settle(app);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, starts + 1);
+  } finally { app.unmount(); fake.restore(); }
+});
+test('E5-D decision B CSV playback through EOF cannot prepare the committee or expose hidden dialogs', async () => {
+  const fake = platform(), app = hookHarness(App);
+  const csv = 'value,time_ms,sample_index,source,lead,acquisition_sampling_rate_hz\n' +
+    Array.from({length: 4401}, (_, i) => `${450 + i % 41},${i * 5},${i},A0,unknown,200`).join('\n');
+  try {
+    await settle(app); app.clickMode('replay'); await settle(app);
+    await transport(app).onLoadCsv({name:'ARTIFICIAL-decision-B.csv',text:async()=>csv});await settle(app);
+    transport(app).onPlay();await settle(app);
+    advance(fake,app,23000);await settle(app);
+    assert.equal(transport(app).replayState.status,'finished');
+    assertNoDeviceCommittee(app);
+    assert.equal(fake.httpRequests.filter(item=>item.url.includes('/expert-criterion/')).length,0);
+    assert.equal(app.props('StatusPanel').libraryActive,false);
+    assert.ok(inference(app));
+  } finally { app.unmount();fake.restore(); }
+});
+test('automatic App prepares selected MIT-BIH without START; play, pause, manual latch and source replacement', async () => {
+  const fake = platform({ libraryFixture: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); await settle(app); await settle(app);
+    assert.equal(expertPanel(app).criterion.state, 'READY');
+    assert.equal(fake.expertRequests.filter(x => x.route === '/sessions').length, 0);
+    await oneExpertResult(fake, app);
+    transport(app).onPause(); await settle(app); await settle(app);
+    const old = fake.expertRequests.filter(x => x.route === '/sessions').length;
+    transport(app).onPlay(); await settle(app); await settle(app);
+    assert.equal(fake.expertRequests.filter(x => x.route === '/sessions').length, old + 1);
+    await expertPanel(app).automation.stop(); await settle(app);
+    assert.equal(expertPanel(app).automation.manualSuspended, true);
+    transport(app).onPause(); await settle(app); transport(app).onPlay(); await settle(app);
+    for (let i = 0; i < 5; i++) { advance(fake, app, 1000); await settle(app); }
+    assert.equal(fake.expertRequests.filter(x => x.route === '/sessions').length, old + 1);
+    await app.props('ReplaySourceControls').onLoadLibrary(libraryRecord('108'), 0); await settle(app);
+    transport(app).onPlay(); await settle(app); await settle(app);
+    assert.equal(expertPanel(app).automation.manualSuspended, true);
+    assert.equal(fake.expertRequests.filter(x => x.route === '/sessions').length, old + 1);
+    expertPanel(app).automation.resume(); await settle(app); await settle(app); await settle(app);
+    assert.equal(fake.expertRequests.filter(x => x.route === '/sessions').length, old + 2);
+  } finally { app.unmount(); fake.restore(); }
+});
+test('E5-C correction App replacing CSV and seeking/restarting capture reset context even with null committee source', async () => {
+  const fake = platform(), app = hookHarness(App);
+  const csv = 'value,time_ms,sample_index,source,lead,acquisition_sampling_rate_hz\n400,0,0,A0,unknown,200\n401,5,1,A0,unknown,200\n402,10,2,A0,unknown,200';
+  try {
+    await settle(app); app.clickMode('replay'); await settle(app);
+    let generation = expertState().resetGeneration;
+    await transport(app).onLoadCsv(null); await settle(app);
+    assert.equal(expertState().resetGeneration, generation, 'cancelled picker is not a source change');
+    for (const name of ['artificial-first.csv', 'artificial-second.csv']) {
+      await transport(app).onLoadCsv({ name, text: async () => csv }); await settle(app);
+      assert.equal(transport(app).replayState.status, 'ready'); assert.equal(transport(app).replayState.fileName, name);
+      assertNoDeviceCommittee(app);
+      assert.ok(expertState().resetGeneration > generation); generation = expertState().resetGeneration;
+    }
+    transport(app).onSeek(50); await settle(app);
+    assert.ok(expertState().resetGeneration > generation); generation = expertState().resetGeneration;
+    transport(app).onRestart(); await settle(app);
+    assert.ok(expertState().resetGeneration > generation);
+    assert.equal(fake.httpRequests.some(item => item.url.includes('/expert-criterion/')), false);
+    assertNoDeviceCommittee(app);
+  } finally { app.unmount(); fake.restore(); }
+});
+test('E5-C UX production source choice scopes FC visibility to the MIT-BIH library and resets on source/mode change', async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app);
+    assert.equal(app.props('StatusPanel').libraryActive, false);
+    app.clickMode('replay'); await settle(app);
+    assert.equal(app.props('StatusPanel').libraryActive, false);
+    app.props('ReplaySourceControls').onSourceChange('reference'); await settle(app);
+    assert.equal(app.props('StatusPanel').libraryActive, false, 'reference examples are not library records');
+    // Deliberately unavailable fixture: entering the library does not invent FC
+    // even when the selected record cannot load. The browser also checks a real archived source.
+    await app.props('ReplaySourceControls').onLoadLibrary({ authorized: false }, 0); await settle(app);
+    assert.equal(app.props('StatusPanel').libraryActive, true);
+    app.props('ReplaySourceControls').onSourceChange('capture'); await settle(app);
+    assert.equal(app.props('StatusPanel').libraryActive, false);
+    app.clickMode('live'); await settle(app);
+    assert.equal(app.props('StatusPanel').libraryActive, false);
+    assertNoDeviceCommittee(app);
+    assert.equal(fake.httpRequests.filter(x => /expert-criterion.*(?:prepare|sessions)/.test(x.url)).length, 0);
+  } finally { app.unmount(); fake.restore(); }
+});
+for (const mode of ['live','replay']) test(`E5-D decision B ${mode} has no committee card, callback or HTTP; V3 and FC remain`, async()=>{
+  const fake=platform(),app=hookHarness(App);
+  try{
+    await settle(app);if(mode==='replay'){app.clickMode('replay');await settle(app);}
+    const before=JSON.stringify({state:inference(app).state,transport:mode==='replay'?transport(app).replayState:null,fc:app.props('StatusPanel').pulseEstimate});
+    const calls=fake.httpRequests.length;
+    assertNoDeviceCommittee(app);await settle(app);
+    assert.ok(['IDLE','STOPPED'].includes(expertState().state));
+    assert.equal(fake.httpRequests.length,calls);
+    assert.equal(JSON.stringify({state:inference(app).state,transport:mode==='replay'?transport(app).replayState:null,fc:app.props('StatusPanel').pulseEstimate}),before);
+    assert.equal(app.props('InferencePanel').onOpenCommitteeArchive,undefined);
+    assert.equal(typeof app.props('TechnicalPanel').onOpenCommitteeArchive,'function');
+  }finally{app.unmount();fake.restore();}
+});
 function advance(fake, app, milliseconds) { fake.frame(milliseconds); app.flush(); }
 
 for (const state of ["playing", "paused", "finished"]) {
@@ -317,6 +686,35 @@ test("#142 App/Header preserves a pending prediction and its original binding on
     assert.equal(inference(app).state.results.length, 1);
     assert.equal(inference(app).state.results[0].result.execution_id, pending.request.window.execution_id);
     assert.equal(inference(app).state.generation, before.generation);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('E5-B archive dialog opening and closing preserves Replay, pending inference and original source binding', async () => {
+  const fake = platform({ holdInference: true }), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
+    fake.requests[0].resolve(fake.json(inferenceResponse(fake.requests[0].request))); await settle(app);
+    advance(fake, app, 9000); await settle(app);
+    const before = structuredClone(inference(app).state), replayBefore = structuredClone(transport(app).replayState), pending = fake.requests[1];
+    const stop = inference(app).stopOwnSession, callsBefore = fake.httpRequests.length;
+    assert.equal(before.results.length,1,'a retained operational result exists before opening');
+    assert.equal(app.props('CommitteeArchiveDialog').open, false);
+    app.props('TechnicalPanel').onOpenCommitteeArchive(); app.flush();
+    assert.equal(app.props('CommitteeArchiveDialog').open, true);
+    assert.deepEqual(inference(app).state, before); assert.deepEqual(transport(app).replayState, replayBefore);
+    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 2);
+    assert.equal(fake.httpRequests.length,callsBefore,'opening makes no model load, start or other operational HTTP request');
+    assert.equal(inference(app).stopOwnSession,stop,'the operational STOP callback is retained');
+    app.props('CommitteeArchiveDialog').onClose(); app.flush();
+    assert.equal(app.props('CommitteeArchiveDialog').open, false);
+    assert.deepEqual(inference(app).state, before); assert.deepEqual(transport(app).replayState, replayBefore);
+    assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 2);
+    assert.equal(fake.httpRequests.length,callsBefore,'closing makes no operational HTTP request');
+    assert.deepEqual(inference(app).state.results,before.results,'retained history is unchanged');
+    inference(app).stopOwnSession('author_stop'); app.flush();
+    assert.equal(pending.signal.aborted,true,'explicit STOP remains callable after closing');
+    assert.equal(inference(app).state.v3Session.status,'STOPPED');
+    assert.deepEqual(inference(app).state.results,before.results,'explicit STOP preserves accepted history');
   } finally { app.unmount(); fake.restore(); }
 });
 

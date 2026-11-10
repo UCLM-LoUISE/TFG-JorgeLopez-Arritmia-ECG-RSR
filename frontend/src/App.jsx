@@ -1,10 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppDialog } from "./components/AppDialog";
 import { AppHeader } from "./components/AppHeader";
 import { CaptureControls } from "./components/CaptureControls";
 import { InferencePanel } from "./components/InferencePanel";
 import { ReplaySourceControls } from "./components/ReplaySourceControls";
 import { useInferenceService } from "./hooks/useInferenceService";
+import { useExpertCriterion } from './hooks/useExpertCriterion';
+import { useAutomaticAnalysis } from './hooks/useAutomaticAnalysis';
+import { originalSourceAdvancing } from './lib/automaticAnalysis';
+import { ExpertCriterionPanel } from './components/ExpertCriterionPanel';
 import { useReferenceReplay } from "./hooks/useReferenceReplay";
 import { useMitbihLibrary } from './hooks/useMitbihLibrary';
 import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
@@ -13,7 +17,7 @@ import { MITBIH_DEMO_CASES, resolveDemoCase } from './lib/mitbihDemoCases';
 import { isOwnModelId, recognizedExampleSources } from './lib/inferenceClient';
 import { arrhythmiaContextKey, selectArrhythmiaOverlays } from './lib/arrhythmiaOverlay';
 import { OWN_V3_ID } from './lib/ownV3Contract';
-import { V3_DEFAULT_TEMPORAL_REF } from './lib/v3TemporalPolicy';
+import { V3_DEFAULT_TEMPORAL_REF, temporalPolicyAllowed } from './lib/v3TemporalPolicy';
 import { DataSourceControls } from "./components/DataSourceControls";
 import { EcgMonitor } from "./components/EcgMonitor";
 import { EcgToolbar } from "./components/EcgToolbar";
@@ -32,6 +36,7 @@ import "./styles/app.css";
 
 const DEFAULT_WINDOW_SECONDS = 8;
 const EMPTY_VISUAL_BUFFER = { current: [] };
+const CommitteeArchiveDialog = lazy(() => import('./components/CommitteeArchiveDialog').then(module => ({ default: module.CommitteeArchiveDialog })));
 
 function App() {
   const appRef = useRef(null);
@@ -54,24 +59,64 @@ function App() {
   const [presentationMode, setPresentationMode] = useState(false);
   const [captureDialogOpen, setCaptureDialogOpen] = useState(false);
   const [technicalDialogOpen, setTechnicalDialogOpen] = useState(false);
+  const [committeeArchiveOpen, setCommitteeArchiveOpen] = useState(false);
   const [technicalSection, setTechnicalSection] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+  const [playGeneration, setPlayGeneration] = useState(0);
 
   const inference = useInferenceService();
+  const expertCriterion = useExpertCriterion();
   const temporalPolicyRef = inference.modelId === OWN_V3_ID ? inference.temporalPolicyRef : V3_DEFAULT_TEMPORAL_REF;
   const capture = useEcgCapture();
-  const liveStream = useEcgWebSocket({ temporalPolicyRef, enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
-  const replayStream = useEcgReplay({ temporalPolicyRef, enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: (window, context) => { if (dataSourceMode === "replay" && replaySource === "capture" &&
-    !(isOwnModelId(inference.modelId) && context?.reconstruction)) inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") inference.reset(reason); } });
+  const liveStream = useEcgWebSocket({ temporalPolicyRef, enabled: dataSourceMode === "live", onWindow: window => {
+    if (dataSourceMode === "live") {
+      inference.submitWindow(window);
+    }
+  }, onReset: reason => { if (dataSourceMode === "live") { inference.reset(reason); void expertCriterion.resetSource(reason); } } });
+  const replayStream = useEcgReplay({ temporalPolicyRef, enabled: dataSourceMode === "replay" && replaySource === "capture", onWindow: (window, context) => {
+    if (dataSourceMode === "replay" && replaySource === "capture") {
+      if (!(isOwnModelId(inference.modelId) && context?.reconstruction)) inference.submitWindow(window);
+    }
+  }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "capture") { inference.reset(reason); void expertCriterion.resetSource(reason); } } });
   const libraryActive = dataSourceMode === 'replay' && replaySource === 'reference' && referenceOrigin === 'library';
   const ownModelSelected = isOwnModelId(inference.modelId);
   const libraryStream = useMitbihLibrary({ temporalPolicyRef, enabled: libraryActive,
     onWindow: window => {if(libraryActive && ownModelSelected)inference.submitWindow(window);},
+    onExpertWindow: window => { if (libraryActive) expertCriterion.submit(window); },
+    onExpertReset: reason => { if (libraryActive) {
+      if (reason === 'pause') void expertCriterion.stop('stop');
+      else void expertCriterion.resetSource('seek');
+    } },
     onReset: reason => {if(libraryActive && ownModelSelected)inference.reset(reason);} });
   const referenceStream = useReferenceReplay({ temporalPolicyRef, enabled: dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library', onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
   const activeReplay = replaySource === "reference" ? referenceOrigin === 'library' ? libraryStream : referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
   const activeReplayState = dataSourceMode === "replay" ? activeReplay.replayState : {};
+  const libraryCompatible = !!libraryStream.expertSource && libraryActive && libraryStream.expertSource.channel?.name === 'MLII' &&
+    libraryStream.expertSource.channel?.lead === 'MLII' && libraryStream.expertSource.channel?.unit === 'mV' && libraryStream.expertSource.ticks_per_second === 360;
+  // E5-D decision B: the operative committee is restricted to the original
+  // MIT-BIH library. Device adapters remain isolated research infrastructure.
+  const activeExpertSource = libraryActive ? libraryStream.expertSource : null;
+  const expertCursorTick = libraryActive ? activeReplayState.currentTimeMs * 360 / 1000 : null;
+  const expertSourceCompatible = libraryCompatible;
+  // Continue invalidating the shared lifecycle even when its card is unmounted.
+  // resetSource keeps the exact remote identity until STOP is acknowledged.
+  const visibleIdentity = activeExpertSource || activeStream.analyticalState;
+  const visibleExpertSourceKey = JSON.stringify([dataSourceMode,
+    dataSourceMode === 'replay' ? replaySource : null,
+    dataSourceMode === 'replay' && replaySource === 'reference' ? referenceOrigin : null,
+    ...['source_ref', 'signal_epoch_id', 'clock_id', 'channel_ref'].map(key => visibleIdentity?.[key] ?? null)]);
+  const previousExpertSource = useRef(visibleExpertSourceKey);
+  const resetExpertSource = expertCriterion.resetSource, finishExpertCriterion = expertCriterion.finish;
+  useLayoutEffect(() => {
+    if (previousExpertSource.current !== visibleExpertSourceKey) {
+      previousExpertSource.current = visibleExpertSourceKey;
+      void resetExpertSource('source_changed');
+    }
+  }, [visibleExpertSourceKey, resetExpertSource]);
+  useEffect(() => {
+    if (libraryActive && activeReplayState.status === 'finished') finishExpertCriterion();
+  }, [libraryActive, activeReplayState.status, finishExpertCriterion]);
   const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
   const setInferenceExample = inference.setExample;
   const activeExample = dataSourceMode === "replay" ? loadedExamples[replaySource] : null;
@@ -212,6 +257,7 @@ function App() {
       return;
     }
 
+    void resetExpertSource('source_changed');
     invalidatePendingSelection();
     if (nextMode === "live") {
       replayStream.pause();
@@ -236,6 +282,7 @@ function App() {
 
   async function handleLoadLocalCsv(file) {
     if (!file) return;
+    void resetExpertSource('source_changed');
     invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
     setLoadedExamples(previous => ({ ...previous, capture: null }));
@@ -245,6 +292,7 @@ function App() {
   async function handleLoadSavedCapture(session) {
     // Selection identity starts before the API request, not only when Replay
     // eventually receives CSV. It spans fetch, parse/hash and the mode change.
+    void resetExpertSource('source_changed');
     const requestId = invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
     setLoadedExamples(previous => ({ ...previous, capture: null }));
@@ -266,6 +314,7 @@ function App() {
 
   function handleReplaySourceChange(source) {
     if (source === replaySource) return;
+    void resetExpertSource('source_changed');
     invalidatePendingSelection();
     replayStream.pause();
     referenceStream.pause();
@@ -275,6 +324,7 @@ function App() {
   }
 
   async function handleLoadExample(id) {
+    void resetExpertSource('source_changed');
     const requestId = invalidatePendingSelection();
     const isCurrent = () => mountedRef.current && requestId === selectionRequestIdRef.current;
     inference.reset("source_changed", { clearExample: true });
@@ -306,6 +356,7 @@ function App() {
   }
 
   async function handleLoadDevelopment(record) {
+    void resetExpertSource('source_changed');
     const requestId = invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
     setReferenceOrigin('examples');
@@ -323,6 +374,7 @@ function App() {
 
   async function handleLoadComparisonSource(payload) {
     if (dataSourceMode !== "replay" || replaySource !== "reference") return { status: "inactive" };
+    void resetExpertSource('source_changed');
     const requestId = invalidatePendingSelection();
     inference.reset("source_changed", { clearExample: true });
     setReferenceOrigin('examples');
@@ -337,6 +389,7 @@ function App() {
   }
 
   async function handleLoadLibrary(record, channel) {
+    void resetExpertSource('source_changed');
     const requestId = invalidatePendingSelection();
     referenceStream.pause();
     inference.reset('source_changed', { clearExample: true });
@@ -350,6 +403,7 @@ function App() {
 
   async function handleLoadDemoCase(caseId) {
     if (dataSourceMode !== 'replay' || replaySource !== 'reference') return { status: 'stale' };
+    void resetExpertSource('source_changed');
     const requestId = invalidatePendingSelection();
     const controller = new AbortController();
     exampleAbortRef.current = controller;
@@ -431,7 +485,7 @@ function App() {
       await activeReplay.restart();
       if (!mountedRef.current || selection !== selectionRequestIdRef.current) return false;
     }
-    // Classify only supports acquired after this manual start. Library pages
+    // Classify only supports acquired after this session starts. Library pages
     // may be prefetched, so its playback clock (not the page end) is the gate.
     const prospectiveTick = activeReplayState.status === 'finished' && dataSourceMode === 'replay' ? null
       : libraryActive ? Math.ceil(activeReplayState.currentTimeMs * 360 / 1000)
@@ -443,9 +497,52 @@ function App() {
   }
 
   function handlePauseReplay() {
+    void expertCriterion.stop('stop');
     if (inference.modelId === OWN_V3_ID) inference.stopOwnSession('replay_paused');
     activeReplay.pause();
   }
+
+  const automaticIdentity = activeExpertSource || analyticalContext;
+  const sourceIdentified = ['source_ref', 'signal_epoch_id', 'clock_id', 'execution_id', 'channel_ref']
+    .every(key => typeof automaticIdentity?.[key] === 'string' && automaticIdentity[key].length > 0);
+  const sourceType = dataSourceMode === 'live' ? 'live' : referenceProfile ? 'annotated_reference' : 'capture_replay';
+  const automaticRunKey = JSON.stringify([visibleExpertSourceKey, automaticIdentity?.execution_id,
+    dataSourceMode === 'replay' ? playGeneration : null, temporalPolicyRef]);
+  const advancing = originalSourceAdvancing({ mode: dataSourceMode, replayStatus: activeReplayState.status,
+    connected: activeStream.connection?.websocketPhase === 'connected', hasOriginalInput,
+    receivedAt: activeStream.monitorStats.lastReceivedAt, now });
+  const sourceFinished = dataSourceMode === 'replay' && activeReplayState.status === 'finished';
+  const v3Model = inference.serviceState.capabilities?.models?.find(model => model.id === OWN_V3_ID);
+  const v3Eligible = inference.modelId === OWN_V3_ID && sourceIdentified && v3Model?.authorized &&
+    temporalPolicyAllowed(v3Model, sourceType, temporalPolicyRef);
+  const v3Automatic = useAutomaticAnalysis({
+    eligible: v3Eligible, sourceKey: visibleExpertSourceKey, runKey: automaticRunKey,
+    ready: inference.serviceState.status === 'ready' && v3Model?.loaded && v3Model?.preparation_state === 'READY',
+    advancing, finished: sourceFinished, active: ['ARMED', 'STARTING', 'ACTIVE'].includes(inference.state.v3Session?.status),
+    starting: ['ARMED', 'STARTING'].includes(inference.state.v3Session?.status), busy: inference.state.inFlight > 0,
+    armed: inference.state.v3Session?.status === 'ARMED',
+    stopPending: inference.state.v3StopPending, stopUnconfirmed: inference.state.v3StopUnconfirmed,
+    blocked: inference.state.v3StopPending || inference.state.v3StopUnconfirmed,
+    error: inference.state.v3Session?.error || inference.ownPreparation?.status === 'ERROR'
+  }, { start: handleStartOwnSession, stop: () => inference.stopOwnSession('author_stop'),
+    retryStop: inference.retryOwnStop,
+    retry: async () => { inference.stopOwnSession('author_retry'); if (!v3Model?.loaded) await inference.loadOwnModel(); } });
+  const criterionState = expertCriterion.state;
+  const criterionAutomatic = useAutomaticAnalysis({
+    eligible: expertSourceCompatible, incompatible: sourceIdentified && !expertSourceCompatible,
+    sourceKey: visibleExpertSourceKey, runKey: JSON.stringify([visibleExpertSourceKey, activeExpertSource?.execution_id, playGeneration]),
+    prepare: true, ready: ['READY', 'ACTIVE', 'DRAINING'].includes(criterionState),
+    advancing, finished: sourceFinished, active: ['STARTING', 'ACTIVE', 'DRAINING'].includes(criterionState),
+    starting: criterionState === 'STARTING', busy: expertCriterion.busy && criterionState === 'ACTIVE',
+    blocked: ['PREPARING', 'STARTING', 'STOPPING', 'STOP_UNCONFIRMED'].includes(criterionState),
+    stopPending: criterionState === 'STOPPING', stopUnconfirmed: criterionState === 'STOP_UNCONFIRMED',
+    error: criterionState === 'ERROR'
+  }, {
+    prepare: () => expertCriterion.prepare(activeExpertSource, expertCursorTick),
+    start: () => expertCriterion.start(activeExpertSource, expertCursorTick),
+    stop: () => expertCriterion.stop('stop'), retryStop: () => expertCriterion.stop('stop'),
+    retry: () => expertCriterion.prepare(activeExpertSource, expertCursorTick, { retry: true })
+  });
 
   const modeContextLabel = dataSourceMode === "live"
     ? "Directo · adquisición"
@@ -553,10 +650,17 @@ function App() {
               replayState={activeReplay.replayState}
               onLoadCsv={handleLoadLocalCsv}
               onPause={handlePauseReplay}
-              onPlay={activeReplay.play}
-              onRestart={activeReplay.restart}
-              onSeek={activeReplay.seekToPercent}
-              onSkip={activeReplay.skipByMs}
+              onPlay={() => {
+                setPlayGeneration(value => value + 1);
+                if (activeReplayState.status === 'finished') void resetExpertSource('seek');
+                activeReplay.play();
+                if (['ready', 'paused'].includes(activeReplayState.status)) {
+                  void v3Automatic.advance(); void criterionAutomatic.advance();
+                }
+              }}
+              onRestart={() => { void resetExpertSource('seek'); activeReplay.restart(); }}
+              onSeek={position => { void resetExpertSource('seek'); activeReplay.seekToPercent(position); }}
+              onSkip={offset => { void resetExpertSource('seek'); activeReplay.skipByMs(offset); }}
               onSpeedChange={activeReplay.setSpeed}
               onOpenImportDetails={() => { setTechnicalSection("import"); setTechnicalDialogOpen(true); }}
             />
@@ -571,6 +675,7 @@ function App() {
 
         <StatusPanel
           key={`${dataSourceMode}:${profileSource}`}
+          libraryActive={libraryActive}
           referenceProfile={referenceProfile}
           presentationContext={fcPresentationContext({ mode: dataSourceMode, referenceProfile, observation,
             analyticalState: activeStream.analyticalState, pulseEstimate })}
@@ -586,14 +691,24 @@ function App() {
           {libraryActive && !ownModelSelected ? <LibraryRhythmPanel stream={libraryStream} onSelectOwn={() => inference.setModelId(
             inference.serviceState.capabilities?.models.some(model=>model.id===OWN_V3_ID && model.authorized) ? OWN_V3_ID
             : inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
-              ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
+              ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel compact inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
             referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
             cadenceSourceIssue={libraryActive && libraryStream.record && libraryStream.record.channels[libraryStream.channel]?.name !== 'MLII'
               ? 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.' : null}
             overlaySelection={overlaySelection} visibleCandidates={visibleCandidates}
+            automation={inference.modelId === OWN_V3_ID ? v3Automatic : null}
+            referenceContext={libraryActive ? libraryStream.referenceContext : null} criterionRows={libraryActive ? expertCriterion.rows : []}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} onStartOwnSession={handleStartOwnSession} />}
+          {libraryActive && <ExpertCriterionPanel criterion={expertCriterion} replayStatus={activeReplayState.status}
+            automation={criterionAutomatic}
+            visibleSourceRef={activeExpertSource?.source_ref || null}
+            visibleSourceKey={visibleExpertSourceKey} visibleSourceIdentity={activeExpertSource}
+            sourceCompatible={expertSourceCompatible}
+            onStart={() => expertCriterion.start(activeExpertSource, expertCursorTick)} />}
         </StatusPanel>
       </main>
+
+      <Suspense fallback={null}><CommitteeArchiveDialog open={committeeArchiveOpen} onClose={() => setCommitteeArchiveOpen(false)} /></Suspense>
 
       <AppDialog
         className="capture-dialog"
@@ -618,6 +733,7 @@ function App() {
       </AppDialog>
 
       <TechnicalPanel
+        expertCriterion={libraryActive ? expertCriterion : null}
         library={libraryActive ? libraryStream : null}
         pulseEstimate={pulseEstimate}
         observation={observation}
@@ -631,6 +747,7 @@ function App() {
         sourceKind={replaySource}
         sampleCount={activeStream.sampleCount}
         inference={inference}
+        onOpenCommitteeArchive={() => { setTechnicalDialogOpen(false); setCommitteeArchiveOpen(true); }}
         analyticalState={activeStream.analyticalState}
         apiUrl={capture.apiUrl}
         connection={activeStream.connection}

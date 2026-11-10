@@ -387,6 +387,7 @@ function appFixture({ mode = 'replay', sourceKind = 'reference', catalogResult =
   const calls = [], loads = [], writes = [], mounted = { current: true }, generation = { current: 0 }, abort = { current: null };
   const dependencies = { dataSourceMode: mode, replaySource: sourceKind, mountedRef: mounted,
     selectionRequestIdRef: generation, exampleAbortRef: abort,
+    resetExpertSource: reason => { calls.push(['expertReset', reason]); return Promise.resolve(true); },
     invalidatePendingSelection: () => { calls.push('invalidate'); return ++generation.current; },
     referenceStream: { pause: () => calls.push('pause') }, inference: { reset: (...args) => calls.push(['reset', ...args]) },
     setLoadedExamples: () => writes.push('examples'), setReferenceOrigin: value => writes.push(['origin', value]),
@@ -407,6 +408,8 @@ for (const item of MITBIH_DEMO_CASES) test(`App confirms ${item.id} through the 
   assert.deepEqual(range, resolveDemoCase(payload(), item.id).range);
   assert.equal(h.calls.filter(call => call === 'pause').length, 1);
   assert.equal(h.calls.filter(call => Array.isArray(call) && call[0] === 'reset').length, 1);
+  assert.deepEqual(h.calls[0], ['expertReset', 'source_changed'], 'a confirmed demo retires committee context before loading');
+  assert.equal(h.calls.filter(call => Array.isArray(call) && call[0] === 'expertReset').length, 1);
   assert.deepEqual(h.writes.at(-1), ['loading', false]);
 });
 

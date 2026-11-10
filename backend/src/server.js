@@ -9,6 +9,8 @@ const { config } = require("./config/env");
 const { createMqttBridge } = require("./mqtt/mqttClient");
 const { createEcgWebSocketServer } = require("./websocket/websocketServer");
 const { createResearchRouter } = require("./research/researchRouter");
+const { createCommitteeArchiveRouter } = require("./research/committeeArchive");
+const { createExpertCriterionRouter } = require("./research/expertCriterionRouter");
 
 const app = express();
 const repoRoot = path.resolve(__dirname, "../..");
@@ -25,6 +27,10 @@ app.use(cors({ origin: (origin, callback) => callback(null, !origin || config.se
 app.use(express.json({ limit: "4mb" }));
 const researchRouter = createResearchRouter({ repoRoot, isolated: config.isolated });
 app.use("/api", researchRouter);
+const committeeArchiveRouter = createCommitteeArchiveRouter({ repoRoot });
+app.use("/api/research/committee-archive", committeeArchiveRouter);
+const expertCriterionRouter = createExpertCriterionRouter({ repoRoot, isolated: config.isolated });
+app.use("/api/research/expert-criterion", expertCriterionRouter);
 // Isolation is process-local and never changes the author's .env or library.
 app.use("/api/captures", (req, res, next) => {
   if (captureIsolation && !(req.method === "GET" && ["/", "/active"].includes(req.path))) {
@@ -185,6 +191,8 @@ let mqttClient = null;
 
 function shutdown() {
   researchRouter.close();
+  void committeeArchiveRouter.close();
+  expertCriterionRouter.close();
   console.log("[backend] Cerrando backend...");
 
   try {

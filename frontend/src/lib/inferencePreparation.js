@@ -44,8 +44,10 @@ export function preparationPresentation({ serviceState, modelId, ownPreparation 
 export function preparationSourcePresentation({ mode, replayState, analyticalState, referenceProfile, sampleCount } = {}) {
   if (mode === 'replay' && (replayState?.loading || replayState?.status === 'loading'))
     return { canStart: false, label: 'Preparando la fuente…' };
-  if (mode === 'replay' && (!replayState?.loadedCount || replayState?.error))
-    return { canStart: false, label: replayState?.error || 'Selecciona una captura o un registro permitido.' };
+  if (mode === 'replay' && (replayState?.error || replayState?.status === 'error'))
+    return { canStart: false, label: replayState?.error || 'No se pudo preparar la fuente. Vuelve a cargarla y revisa su disponibilidad.' };
+  if (mode === 'replay' && !(Number.isFinite(replayState?.loadedCount) && replayState.loadedCount > 0))
+    return { canStart: false, label: 'Selecciona una captura o un registro permitido.' };
   if (mode === 'live' && !(sampleCount > 0 || analyticalState?.total_samples_received > 0))
     return { canStart: false, label: 'Esperando señal del dispositivo.' };
   if (['invalid_data', 'incompatible_input'].includes(analyticalState?.reason_code))

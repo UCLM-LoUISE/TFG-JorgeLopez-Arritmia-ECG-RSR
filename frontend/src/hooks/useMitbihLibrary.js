@@ -3,8 +3,8 @@ import { createLibraryReplay, librarySeekTick } from '../lib/mitbihLibrary.js';
 import { createDemoController } from '../lib/mitbihDemo.js';
 import { requestResearchJson } from '../lib/apiConfig.js';
 
-export function useMitbihLibrary({ enabled, onWindow, onReset, temporalPolicyRef }) {
-  const callbacks = useRef({onWindow,onReset}); callbacks.current={onWindow,onReset};
+export function useMitbihLibrary({ enabled, onWindow, onReset, onExpertWindow, onExpertReset, temporalPolicyRef }) {
+  const callbacks = useRef({onWindow,onReset,onExpertWindow,onExpertReset}); callbacks.current={onWindow,onReset,onExpertWindow,onExpertReset};
   const mounted = useRef(false), ref = useRef(null);
   const demoRef = useRef(null);
   const [demoState, setDemoState] = useState(null);
@@ -12,8 +12,10 @@ export function useMitbihLibrary({ enabled, onWindow, onReset, temporalPolicyRef
   const [snapshot, setSnapshot] = useState(null);
   if (!ref.current) ref.current = createLibraryReplay({
     onWindow: window => demoRef.current.window(window), onAnalyticalWindow: window => callbacks.current.onWindow?.(window),
+    onExpertWindow: window => callbacks.current.onExpertWindow?.(window),
     onReset: reason => {
       demoRef.current.cancel();
+      callbacks.current.onExpertReset?.(reason);
       // Pausing stops page reads and discards only the incomplete accumulator.
       // Already submitted closed windows keep their original support/history,
       // just as in CSV replay. Source/seek/unmount still invalidate responses.

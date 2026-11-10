@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AppDialog } from "./AppDialog";
 import { InferenceTechnicalDetails } from "./InferenceTechnicalDetails";
+import { ExpertTechnicalDetails } from "./ExpertCriterionDetails.jsx";
 import { LIVE_PLAYOUT_DELAY_MS } from "../lib/ecgStream";
 import { eventTimeLabel } from "../lib/eventPresentation.js";
 
@@ -25,7 +26,7 @@ export function TechnicalPanel({
   pulseEstimate, observation, visualFilter = false, library = null,
   open, onClose, mode, runtimeState, connection, monitorStats, analyticalState, lastSample,
   replayState, wsUrl, apiUrl, referenceProfile = false, example = null, sourceKind = "capture",
-  sampleCount = 0, inference, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null
+  sampleCount = 0, inference, expertCriterion, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null, onOpenCommitteeArchive
 }) {
   const isReplay = mode === "replay";
   const libraryLead = library?.record?.channels[library.channel]?.name;
@@ -66,6 +67,19 @@ export function TechnicalPanel({
         <span className={`status-dot ${runtimeState.tone}`} aria-hidden="true" />
         <div><strong>{runtimeState.label}</strong><p>{runtimeState.description}</p></div>
       </section>
+      {!library && <details className="technical-section"><summary>Criterio de expertos · alcance</summary>
+        <p>Disponible únicamente en la biblioteca MIT-BIH, con canal MLII en mV. La caracterización del dispositivo no acredita la entrada de los cuatro expertos.</p>
+        <p>En Directo y Capturas/CSV se conservan la adquisición, la visualización, la FC estimada y V3 experimental cuando su contrato lo permite.</p>
+      </details>}
+      {expertCriterion && <details className="technical-section"><summary>Criterio de expertos · trazabilidad</summary>
+        <p>Último recibo conservado. Consultarlo no ejecuta modelos ni representa necesariamente la fuente visible.</p>
+        <ExpertTechnicalDetails row={expertCriterion.rows?.at(-1)} />
+        <p className="technical-section-note">Revisión sanitaria pendiente. La explicación de regiones ECG permanece sin habilitar: el control de aleatorización del estudio de atribución no se superó.</p>
+      </details>}
+      {onOpenCommitteeArchive && <details className="technical-section"><summary>Investigación histórica E5-B</summary>
+        <p>Archivo de decisiones anteriores. Consultarlo no analiza la señal activa.</p>
+        <button type="button" className="tool-button" onClick={onOpenCommitteeArchive}>Abrir archivo histórico E5-B</button>
+      </details>}
 
       {library && <section className="technical-section" aria-labelledby="technical-library-title">
         <h3 id="technical-library-title">Biblioteca MIT-BIH · lectura por páginas</h3>

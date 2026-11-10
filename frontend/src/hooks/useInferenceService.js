@@ -174,6 +174,11 @@ export function useInferenceService() {
     temporalSelectionRef.current = ref; setTemporalPolicyState(ref); return true;
   }, [serviceState.capabilities]);
   const stopOwnSession = useCallback((reason, options) => clientRef.current.stopV3Session(reason, options), []);
+  const retryOwnStop = useCallback(async () => {
+    const confirmed = await clientRef.current.retryV3Stop();
+    if (confirmed) { stopWarningRef.current = null; if (mountedRef.current) setStopWarning(null); }
+    return confirmed;
+  }, []);
   const finishOwnSession = useCallback(() => clientRef.current.finishV3Session(), []);
   const setModelId = useCallback((id) => {
     explicitSelectionRef.current = true; selectionRef.current = id;
@@ -266,7 +271,7 @@ export function useInferenceService() {
   const loadOwnModel = () => modelId === OWN_V3_ID ? prepareV3()
     : isOwnModelId(modelId) && comparisonAction("load-own", "/api/inference/model/load", {model_id:modelId}, 60000);
   return { serviceState, modelId, setModelId, refresh, state, submitWindow, reset, setExample,
-    ownPreparation, stopWarning, temporalPolicyRef, setTemporalPolicyRef,
+    ownPreparation, stopWarning, retryOwnStop, temporalPolicyRef, setTemporalPolicyRef,
     comparison, comparisonOperation, prepareComparison, loadComparisonModel, loadOwnModel, startOwnSession, stopOwnSession, finishOwnSession,
     runOfflineComparison, stopComparison, refreshComparison };
 }

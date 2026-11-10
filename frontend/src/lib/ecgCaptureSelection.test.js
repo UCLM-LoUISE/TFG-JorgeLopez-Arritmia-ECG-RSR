@@ -10,7 +10,8 @@ import { deriveEmptyContextDisplay } from "./ecgUiPolicy.js";
 const KEY = "__issue141CaptureSelectionFixture";
 const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 const reactUrl = dataModule(["useRef", "useState", "useMemo", "useCallback", "useEffect", "useLayoutEffect"]
-  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n"));
+  .map((name) => `export const ${name} = (...args) => globalThis.${KEY}.current.${name}(...args);`).join("\n") +
+  '\nexport function Suspense(){}; export function lazy(){function ArchivedDialogFixture(){} ArchivedDialogFixture.fixtureName="CommitteeArchiveDialog";return ArchivedDialogFixture;}');
 
 async function productionUrl(relativePath, { jsx = false, bindings = {} } = {}) {
   const url = new URL(relativePath, import.meta.url);
@@ -43,12 +44,17 @@ const replayUrl = await productionUrl("../hooks/useEcgReplay.js");
 const referenceUrl = await productionUrl("../hooks/useReferenceReplay.js");
 const libraryUrl = await productionUrl("../hooks/useMitbihLibrary.js");
 const inferenceUrl = await productionUrl("../hooks/useInferenceService.js");
+const expertUrl = await productionUrl("../hooks/useExpertCriterion.js");
+const readinessUrl = await productionUrl("../hooks/useExpertSourceReadiness.js");
+const automaticUrl = await productionUrl("../hooks/useAutomaticAnalysis.js");
 const webSocketUrl = dataModule(`export const useEcgWebSocket = () => globalThis.${KEY}.stream;`);
 const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: {
   "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
   "./hooks/useEcgWebSocket": webSocketUrl,
   "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl,
-  "./hooks/useMitbihLibrary": libraryUrl
+  "./hooks/useMitbihLibrary": libraryUrl, "./hooks/useExpertCriterion": expertUrl,
+  "./hooks/useExpertSourceReadiness": readinessUrl,
+  "./hooks/useAutomaticAnalysis": automaticUrl
 } });
 const { default: App } = await import(appUrl);
 const { useEcgCapture } = await import(captureUrl);
@@ -157,6 +163,7 @@ function platform({ delayedDigest = false } = {}) {
     querySelector: () => null, addEventListener() {}, removeEventListener() {}, fullscreenElement: null
   });
   set("fetch", (url) => {
+    if (url.endsWith('/api/research/expert-criterion/source-readiness')) return Promise.resolve(new Response(JSON.stringify({schema:'expert_source_readiness/1.0.0',context_seconds:10,stride_seconds:10,model_readiness:'not_checked',inference_executed:false,status:'blocked',blockers:[{code:'adc_calibration_unverified'}]}), {headers:{'Content-Type':'application/json'}}));
     if (url.endsWith("/api/inference/equivalence/status")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ activated: false, descriptor: null, campaign: { status: "NOT_PREPARED" }, sources: [] }) });
     if (url.endsWith("/api/inference/capabilities")) return Promise.resolve({ ok: true, status: 200,
       json: async () => ({ contract_version: "ecg_signal_inference/1.0.0", service_version: "issue142/1.0.0", status: "operational",
