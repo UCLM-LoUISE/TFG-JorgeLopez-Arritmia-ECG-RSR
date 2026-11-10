@@ -5,6 +5,9 @@ import { CaptureControls } from "./components/CaptureControls";
 import { InferencePanel } from "./components/InferencePanel";
 import { ReplaySourceControls } from "./components/ReplaySourceControls";
 import { useInferenceService } from "./hooks/useInferenceService";
+import { useExpertCriterion } from './hooks/useExpertCriterion';
+import { ExpertCriterionPanel } from './components/ExpertCriterionPanel';
+import { expertSourceKey } from './lib/expertCriterion';
 import { useReferenceReplay } from "./hooks/useReferenceReplay";
 import { useMitbihLibrary } from './hooks/useMitbihLibrary';
 import { LibraryRhythmPanel } from './components/LibraryRhythmPanel';
@@ -60,6 +63,7 @@ function App() {
   const [now, setNow] = useState(() => Date.now());
 
   const inference = useInferenceService();
+  const expertCriterion = useExpertCriterion();
   const temporalPolicyRef = inference.modelId === OWN_V3_ID ? inference.temporalPolicyRef : V3_DEFAULT_TEMPORAL_REF;
   const capture = useEcgCapture();
   const liveStream = useEcgWebSocket({ temporalPolicyRef, enabled: dataSourceMode === "live", onWindow: window => { if (dataSourceMode === "live") inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "live") inference.reset(reason); } });
@@ -69,11 +73,26 @@ function App() {
   const ownModelSelected = isOwnModelId(inference.modelId);
   const libraryStream = useMitbihLibrary({ temporalPolicyRef, enabled: libraryActive,
     onWindow: window => {if(libraryActive && ownModelSelected)inference.submitWindow(window);},
+    onExpertWindow: window => { if (libraryActive) expertCriterion.submit(window); },
+    onExpertReset: reason => { if (libraryActive) void expertCriterion.stop(reason === 'pause' ? 'stop' : 'seek'); },
     onReset: reason => {if(libraryActive && ownModelSelected)inference.reset(reason);} });
   const referenceStream = useReferenceReplay({ temporalPolicyRef, enabled: dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library', onWindow: window => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.submitWindow(window); }, onReset: reason => { if (dataSourceMode === "replay" && replaySource === "reference" && referenceOrigin !== 'library') inference.reset(reason); }, onExpired: () => setLoadedExamples(previous => ({ ...previous, reference: null })) });
   const activeReplay = replaySource === "reference" ? referenceOrigin === 'library' ? libraryStream : referenceStream : replayStream;
   const activeStream = dataSourceMode === "live" ? liveStream : activeReplay;
   const activeReplayState = dataSourceMode === "replay" ? activeReplay.replayState : {};
+  const activeExpertSource = libraryActive ? libraryStream.expertSource : null;
+  const expertSourceBinding = expertSourceKey(activeExpertSource);
+  const previousExpertSource = useRef(expertSourceBinding);
+  const stopExpertCriterion = expertCriterion.stop, finishExpertCriterion = expertCriterion.finish;
+  useEffect(() => {
+    if (previousExpertSource.current !== expertSourceBinding) {
+      previousExpertSource.current = expertSourceBinding;
+      void stopExpertCriterion('source_changed');
+    }
+  }, [expertSourceBinding, stopExpertCriterion]);
+  useEffect(() => {
+    if (libraryActive && activeReplayState.status === 'finished') finishExpertCriterion();
+  }, [libraryActive, activeReplayState.status, finishExpertCriterion]);
   const referenceProfile = dataSourceMode === "replay" && replaySource === "reference";
   const setInferenceExample = inference.setExample;
   const activeExample = dataSourceMode === "replay" ? loadedExamples[replaySource] : null;
@@ -593,8 +612,9 @@ function App() {
             cadenceSourceIssue={libraryActive && libraryStream.record && libraryStream.record.channels[libraryStream.channel]?.name !== 'MLII'
               ? 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.' : null}
             overlaySelection={overlaySelection} visibleCandidates={visibleCandidates}
-            onOpenCommitteeArchive={() => setCommitteeArchiveOpen(true)}
             replayState={activeReplayState} sampleCount={activeStream.sampleCount} onStartOwnSession={handleStartOwnSession} />}
+          <ExpertCriterionPanel criterion={expertCriterion} replayStatus={activeReplayState.status}
+            onStart={() => expertCriterion.start(activeExpertSource, libraryActive ? activeReplayState.currentTimeMs * 360 / 1000 : null)} />
         </StatusPanel>
       </main>
 
@@ -636,6 +656,7 @@ function App() {
         sourceKind={replaySource}
         sampleCount={activeStream.sampleCount}
         inference={inference}
+        onOpenCommitteeArchive={() => { setTechnicalDialogOpen(false); setCommitteeArchiveOpen(true); }}
         analyticalState={activeStream.analyticalState}
         apiUrl={capture.apiUrl}
         connection={activeStream.connection}

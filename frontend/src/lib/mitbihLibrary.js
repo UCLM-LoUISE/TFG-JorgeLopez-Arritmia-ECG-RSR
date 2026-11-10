@@ -81,8 +81,15 @@ export function referenceSummary(intervals, start, end, supportEnd) {
  * RAW visible retention <=7200, up to two 3600-sample pages including prefetch.
  * Seek reads at most 7200 values independently of distance, never the prefix.
  */
-export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onAnalyticalWindow = () => {}, onReset = () => {}, temporalPolicyRef = V3_DEFAULT_TEMPORAL_REF } = {}) {
-  let presentationContext = null, temporalRef = temporalPolicyRef;
+export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.now, onWindow = () => {}, onAnalyticalWindow = () => {}, onExpertWindow = null, onReset = () => {}, temporalPolicyRef = V3_DEFAULT_TEMPORAL_REF } = {}) {
+  let presentationContext = null, temporalRef = temporalPolicyRef, expertSignal = null;
+  // E5-C consumes the same original samples with its own fixed 10/10 policy.
+  // Neither the V3 profile nor the visible chart width changes this support.
+  const expertWindows = typeof onExpertWindow === 'function' ? createDemoWindows((row, signal) => {
+    const window = ownLibraryWindow(row, signal, hasAnnotations ? intervals : null);
+    window.execution_id = `expert-library-${generation}`;
+    onExpertWindow(window);
+  }) : null;
   const windows = createDemoWindows((window,signal) => {
     onWindow(window);
     const analyticalWindow = ownLibraryWindow(window,signal,hasAnnotations?intervals:null);
@@ -112,6 +119,15 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     playbackRange: record ? { start_tick: playbackRange().start_tick, end_tick: playbackRange().end_tick } : null,
     demoRange: demoRange ? { ...demoRange } : null,
     presentationContext: presentationContext ? { ...presentationContext } : null,
+    expertSource: expertSignal && record ? {
+      source_type: expertSignal.identity.source_type, source_ref: expertSignal.identity.source_id,
+      record_id: expertSignal.identity.record_id, signal_epoch_id: expertSignal.signal_epoch_id,
+      execution_id: `expert-library-${generation}`, clock_id: expertSignal.timebase.clock_id,
+      channel_ref: expertSignal.channel.channel_id, channel: { ...expertSignal.channel },
+      ticks_per_second: expertSignal.timebase.ticks_per_second, grid_origin_tick: expertSignal.timebase.grid_origin_tick,
+      temporal_policy_ref: V3_DEFAULT_TEMPORAL_REF,
+      start_tick: playbackRange().start_tick, end_tick: playbackRange().end_tick
+    } : null,
     sampleCount: bufferRef.current.length, lastSample: bufferRef.current.at(-1) || null,
     monitorStats: { ...INITIAL_MONITOR_STATS, mode: 'replay' }, analyticalState: { status: 'development_windows', reason_code: 'separate_demo_authority' },
     connection: { replayConnected: Boolean(record), websocketConnected: false, mqttConnected: false },
@@ -127,8 +143,15 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
       fileName: record ? `MIT-BIH original · ${record.record_id} · ${record.channels[channel].name} · ${record.split}` : null,
       fragmentLimited: Boolean(record && (playbackRange().start_tick > 0 || playbackRange().end_tick < record.samples_per_channel)), warnings: [] } });
   const emit = () => { onChange(state()); return state(); };
-  function invalidate(reason = 'source_or_seek') { onReset(reason); windows.reset((lastFed ?? tick) + 1); generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear(); }
-  function clearSignal() { bufferRef.current = []; observation.reset(); intervals = []; hasAnnotations = false; lastFed = null; presentationContext = null; }
+  function invalidate(reason = 'source_or_seek') {
+    onReset(reason);
+    // A second cancellation can follow clearSignal while the display cursor
+    // remains fractional. Builders consume original integer sample indices.
+    const nextSample = Math.floor(lastFed ?? tick) + 1;
+    windows.reset(nextSample); expertWindows?.reset(nextSample);
+    generation++; controller?.abort(); controller = null; pending = null; seeking = null; cache.clear();
+  }
+  function clearSignal() { bufferRef.current = []; observation.reset(); intervals = []; hasAnnotations = false; lastFed = null; presentationContext = null; expertSignal = null; }
   function valid() {
     if (!record) return false;
     if (Date.parse(record.expires_at) <= now()) { invalidate(); clearSignal(); record = null; demoRange = null; status = 'error'; error = 'Permiso caducado. Señal y referencia retiradas.'; emit(); return false; }
@@ -173,6 +196,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
   }
   function feed(page, until) {
     const s = page.signal;
+    expertSignal = { identity: s.identity, signal_epoch_id: s.signal_epoch_id, channel: s.channel, timebase: s.timebase };
     const first = Math.max(playbackRange().start_tick, page.start_tick, lastFed === null ? page.start_tick : lastFed + 1);
     const end = Math.min(playbackRange().end_tick, page.end_tick, until + 1);
     if (end <= first) return;
@@ -190,6 +214,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
       intervals = intervals.filter(r => r.start_tick < page.start_tick).concat(page.annotations).filter(r => r.end_tick > Math.max(playbackRange().start_tick, until - 7200));
     } else intervals = [];
     windows.feed(s, first, end, (a,b) => referenceSummary(hasAnnotations ? intervals : null, a,b,playbackRange().end_tick));
+    expertWindows?.feed(s, first, end, (a,b) => referenceSummary(hasAnnotations ? intervals : null, a,b,playbackRange().end_tick));
   }
   function seek(target, playing = false) {
     if (seeking && seeking.target === target && seeking.generation === generation) return seeking.promise;
@@ -205,6 +230,7 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
     const range = playbackRange();
     tick = Math.max(range.start_tick, Math.min(range.end_tick, Math.floor(target)));
     windows.reset(tick);
+    expertWindows?.reset(tick);
     status = 'loading'; error = null; emit();
     // Include whole current 10 s reference window, up to one previous page.
     const end = Math.min(range.end_tick, (Math.floor(Math.min(tick, range.end_tick - 1) / 3600) + 1) * 3600);

@@ -25,7 +25,7 @@ export function TechnicalPanel({
   pulseEstimate, observation, visualFilter = false, library = null,
   open, onClose, mode, runtimeState, connection, monitorStats, analyticalState, lastSample,
   replayState, wsUrl, apiUrl, referenceProfile = false, example = null, sourceKind = "capture",
-  sampleCount = 0, inference, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null
+  sampleCount = 0, inference, scaleMode, windowSeconds, visualizationPaused = false, initialSection = null, onOpenCommitteeArchive
 }) {
   const isReplay = mode === "replay";
   const libraryLead = library?.record?.channels[library.channel]?.name;
@@ -66,6 +66,10 @@ export function TechnicalPanel({
         <span className={`status-dot ${runtimeState.tone}`} aria-hidden="true" />
         <div><strong>{runtimeState.label}</strong><p>{runtimeState.description}</p></div>
       </section>
+      {onOpenCommitteeArchive && <details className="technical-section"><summary>Investigación histórica E5-B</summary>
+        <p>Archivo de decisiones anteriores. Consultarlo no analiza la señal activa.</p>
+        <button type="button" className="tool-button" onClick={onOpenCommitteeArchive}>Abrir archivo histórico E5-B</button>
+      </details>}
 
       {library && <section className="technical-section" aria-labelledby="technical-library-title">
         <h3 id="technical-library-title">Biblioteca MIT-BIH · lectura por páginas</h3>

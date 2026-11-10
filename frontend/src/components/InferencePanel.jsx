@@ -87,7 +87,7 @@ const RetainedHistory = memo(function RetainedHistory({ results, example, models
       inspectionRequest={inspectionRequest} historyOpen={historyOpen} />)}</ol>;
 });
 
-export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example, onOpenCommitteeArchive,
+export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, example,
   analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession, overlaySelection, visibleCandidates, cadenceSourceIssue = null }) {
   const [dialog, setDialog] = useState(null);
   const [inspectionRequest, setInspectionRequest] = useState(null);
@@ -192,7 +192,6 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       <button className="tool-button" aria-label="Configurar análisis" onClick={() => setDialog("configuration")}>Configurar</button>
       <button className="tool-button" onClick={() => setDialog("history")}>Historial</button>
     </div>
-    {onOpenCommitteeArchive && <button type="button" className="committee-open tool-button" onClick={onOpenCommitteeArchive}>Comité de expertos · archivo</button>}
     {view && !incompatible && <div className="rhythm-result" data-window-id={latest.window.window_id}>
       <p className="rhythm-support">Último recibido: <strong>{view.interval}</strong> · {view.heading}</p>
       <dl><div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>

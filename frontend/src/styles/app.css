@@ -2401,3 +2401,28 @@ dd {
 .inference-cadence-select label { display: grid; gap: 6px; }
 .inference-cadence-select select { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); padding: 9px; color: var(--color-text); background: var(--color-bg-deep); }
 .inference-cadence-select p { margin-block: 8px; overflow-wrap: anywhere; }
+.expert-criterion { padding: 12px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-surface); min-width: 0; }
+.expert-criterion-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.expert-criterion-start { flex: 1 1 160px; }
+.expert-criterion-status, .expert-criterion-caption { display: block; color: var(--color-text-muted); font-size: .8rem; line-height: 1.45; }
+.expert-criterion-status { margin-top: 8px; }
+.expert-criterion-content { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; overflow-wrap: anywhere; min-width: 0; }
+.expert-criterion-content p, .expert-criterion-content h3 { margin: 0; line-height: 1.45; }
+.expert-criterion-content h3 { font-size: .95rem; }
+.expert-decision { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px solid var(--color-border); border-radius: 10px; }
+.expert-decision-afib { border-color: var(--color-error); }
+.expert-decision-label { font-size: 1.4rem; }
+.expert-decision-afib .expert-decision-label { color: var(--color-error); }
+.expert-opinions { padding: 0; margin: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.expert-opinions li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; line-height: 1.45; align-items: start; }
+.expert-criterion-content details > summary { cursor: pointer; padding: 5px 0; }
+.expert-criterion-content details > :not(summary) { margin-top: 10px; }
+.expert-masses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.expert-masses dd { margin: 4px 0 0; font-weight: 700; }
+.expert-breakdown { margin: 0; padding-left: 20px; }
+.expert-breakdown li { margin-block: 12px; }
+.expert-breakdown li > span { display: block; color: var(--color-text-muted); font-size: .8rem; }
+.expert-history ol { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.expert-history button { width: 100%; white-space: normal; text-align: left; }
+.expert-criterion pre { font-size: .78rem; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; }
+.expert-hide { align-self: flex-start; }

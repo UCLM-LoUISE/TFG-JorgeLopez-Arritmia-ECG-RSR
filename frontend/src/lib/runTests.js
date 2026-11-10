@@ -1,6 +1,8 @@
 // One isolated file at a time; Node old space is not an aggregate memory limit.
 import { spawnSync } from "node:child_process";
 const files = [
+  "./expertCriterion.test.js",
+  "./expertCriterionPanel.test.js",
   "./committeeArchive.test.js",
   "./arrhythmiaOverlay.test.js",
   "./arrhythmiaVisibility.test.js",

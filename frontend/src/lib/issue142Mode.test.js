@@ -45,6 +45,7 @@ const replayUrl = await productionUrl("../hooks/useEcgReplay.js");
 const referenceUrl = await productionUrl("../hooks/useReferenceReplay.js");
 const libraryUrl = await productionUrl("../hooks/useMitbihLibrary.js");
 const inferenceUrl = await productionUrl("../hooks/useInferenceService.js");
+const expertUrl = await productionUrl("../hooks/useExpertCriterion.js");
 const webSocketUrl = dataModule(`export const useEcgWebSocket = (options) => { globalThis.${KEY}.liveOptions = options; return globalThis.${KEY}.stream; };`);
 const headerUrl = await productionUrl("../components/AppHeader.jsx", { jsx: true, bindings: {
   "./BrandMark": dataModule("export function BrandMark() {}"),
@@ -58,6 +59,7 @@ const appBindings = {
   "./hooks/useEcgWebSocket": webSocketUrl,
   "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl
   , "./hooks/useMitbihLibrary": libraryUrl
+  , "./hooks/useExpertCriterion": expertUrl
 };
 const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: appBindings });
 const { default: App } = await import(appUrl);
@@ -286,6 +288,20 @@ async function readyReference(app) {
   await app.props("ReplaySourceControls").onLoadExample("reference-mode-fixture"); await settle(app);
   assert.equal(transport(app).replayState.status, "ready");
 }
+for (const mode of ['live','replay']) test(`E5-C incompatible ${mode} click leaves V3, source, FC and transport intact with zero expert HTTP`, async()=>{
+  const fake=platform(),app=hookHarness(App);
+  try{
+    await settle(app);if(mode==='replay'){app.clickMode('replay');await settle(app);}
+    const before=JSON.stringify({state:inference(app).state,transport:mode==='replay'?transport(app).replayState:null,fc:app.props('StatusPanel').pulseEstimate});
+    const calls=fake.httpRequests.length;
+    assert.equal(await app.props('ExpertCriterionPanel').onStart(),false);await settle(app);
+    assert.equal(app.props('ExpertCriterionPanel').criterion.state,'INCOMPATIBLE');
+    assert.equal(fake.httpRequests.length,calls);
+    assert.equal(JSON.stringify({state:inference(app).state,transport:mode==='replay'?transport(app).replayState:null,fc:app.props('StatusPanel').pulseEstimate}),before);
+    assert.equal(app.props('InferencePanel').onOpenCommitteeArchive,undefined);
+    assert.equal(typeof app.props('TechnicalPanel').onOpenCommitteeArchive,'function');
+  }finally{app.unmount();fake.restore();}
+});
 function advance(fake, app, milliseconds) { fake.frame(milliseconds); app.flush(); }
 
 for (const state of ["playing", "paused", "finished"]) {
@@ -332,7 +348,7 @@ test('E5-B archive dialog opening and closing preserves Replay, pending inferenc
     const stop = inference(app).stopOwnSession, callsBefore = fake.httpRequests.length;
     assert.equal(before.results.length,1,'a retained operational result exists before opening');
     assert.equal(app.props('CommitteeArchiveDialog').open, false);
-    app.props('InferencePanel').onOpenCommitteeArchive(); app.flush();
+    app.props('TechnicalPanel').onOpenCommitteeArchive(); app.flush();
     assert.equal(app.props('CommitteeArchiveDialog').open, true);
     assert.deepEqual(inference(app).state, before); assert.deepEqual(transport(app).replayState, replayBefore);
     assert.equal(pending.signal.aborted, false); assert.equal(fake.requests.length, 2);

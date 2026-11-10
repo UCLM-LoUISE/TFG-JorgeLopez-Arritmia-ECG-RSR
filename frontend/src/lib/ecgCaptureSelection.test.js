@@ -44,12 +44,13 @@ const replayUrl = await productionUrl("../hooks/useEcgReplay.js");
 const referenceUrl = await productionUrl("../hooks/useReferenceReplay.js");
 const libraryUrl = await productionUrl("../hooks/useMitbihLibrary.js");
 const inferenceUrl = await productionUrl("../hooks/useInferenceService.js");
+const expertUrl = await productionUrl("../hooks/useExpertCriterion.js");
 const webSocketUrl = dataModule(`export const useEcgWebSocket = () => globalThis.${KEY}.stream;`);
 const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: {
   "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
   "./hooks/useEcgWebSocket": webSocketUrl,
   "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl,
-  "./hooks/useMitbihLibrary": libraryUrl
+  "./hooks/useMitbihLibrary": libraryUrl, "./hooks/useExpertCriterion": expertUrl
 } });
 const { default: App } = await import(appUrl);
 const { useEcgCapture } = await import(captureUrl);

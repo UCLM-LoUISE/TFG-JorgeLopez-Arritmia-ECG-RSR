@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createLibraryReplay, validateCatalog, validatePage, referenceSummary, librarySeekTick } from './mitbihLibrary.js';
 import { ApiRequestError, requestResearchJson } from './apiConfig.js';
+import { V3_CONTEXT_PROFILES, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
 const catalog = JSON.parse(await readFile(new URL('../../../backend/src/research/mitbihCatalog.json', import.meta.url), 'utf8'));
 const record = (id = '201', changes = {}) => ({ ...structuredClone(catalog.records.find(r => r.record_id === id)), authorized: true, annotations_authorized: true, inference_authorized: false,
   scope: { start_tick: 0, end_tick: 650000, channels: [0,1], amplitudes: true }, expires_at: '2099-01-01T00:00:00Z', ...changes });
@@ -17,10 +18,34 @@ function page(q, r = record(q.record_id)) {
     annotations:q.annotations?[{start_tick:start,end_tick:end,label:'(N'}]:null };
 }
 const flush = async () => { for(let i=0;i<20;i++)await Promise.resolve(); };
+test('E5-C independent original 10/10 consumer preserves V3 duration, crop, source clock and EOF', async () => {
+  const original=[], experts=[];
+  const profile=V3_CONTEXT_PROFILES.find(x=>x.context_seconds===7);
+  const c=createLibraryReplay({readPage:async q=>page(q), temporalPolicyRef:profile.ref,
+    onAnalyticalWindow:w=>original.push(w), onExpertWindow:w=>experts.push(w)});
+  await c.load(record(),0,{start_tick:3600,end_tick:12600});const scope=c.getState().expertSource;
+  assert.equal(scope.start_tick,3600);assert.equal(scope.end_tick,12600);assert.equal(scope.temporal_policy_ref,V3_DEFAULT_TEMPORAL_REF);
+  c.play();for(let i=0;i<25;i++){await c.advance(1000);await flush();}
+  assert.equal(c.getState().replayState.status,'finished');
+  assert.deepEqual(experts.map(w=>[w.start_tick,w.end_tick,w.X.length]),[[3600,7200,3600],[7200,10800,3600]]);
+  assert.ok(original.length>0);assert.ok(original.every(w=>w.X.length===2520));
+  assert.ok(experts.every(w=>w.execution_id===scope.execution_id&&w.clock_id===scope.clock_id&&w.source_ref===scope.source_ref));
+  assert.ok(experts.every(w=>w.X.every((v,i)=>v===(w.start_tick+i)%17/200)));
+  const before=c.getState().expertSource.execution_id;await c.seek(7200);assert.notEqual(c.getState().expertSource.execution_id,before);
+  c.setTemporalPolicy(V3_DEFAULT_TEMPORAL_REF);assert.equal(c.getState().expertSource.temporal_policy_ref,V3_DEFAULT_TEMPORAL_REF);c.cancel();
+});
 test('48 metadata rows validate and protected sources cannot be promoted', () => {
   const c = { ...catalog, inference_authorized:false, records:catalog.records.map(r => record(r.record_id,{authorized:false,scope:null})) };
   assert.equal(validateCatalog(c).records.length,48);
   c.records[0].record_id=c.records[1].record_id;assert.throws(()=>validateCatalog(c));
+});
+test('fractional Replay cursor survives cancellation and subsequent library reload without changing source ticks',async()=>{
+ const windows=[];const c=createLibraryReplay({readPage:async q=>page(q),onExpertWindow:w=>windows.push(w)});
+ await c.load(record('108'),0);c.play();await c.advance(53.7);await flush();
+ assert.equal(c.getState().replayState.currentTimeMs,53.7);
+ c.pause();c.cancel();assert.doesNotThrow(()=>c.cancel());assert.equal((await c.load(record('203'),0)).status,'loaded');
+ assert.equal(c.getState().replayState.currentTimeMs,0);c.play();for(let i=0;i<10;i++){await c.advance(1000);await flush();}
+ assert.deepEqual(windows.map(w=>[w.identity.record_id,w.start_tick,w.end_tick]),[['203',0,3600]]);c.cancel();
 });
 test('seek at 0/1/15/30 min is O(one bounded read), original ticks and no prefix reconstruction', async () => {
   const calls=[];const c=createLibraryReplay({readPage:async q=>{calls.push(q);return page(q);}});
