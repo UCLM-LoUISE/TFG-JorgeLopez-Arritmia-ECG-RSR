@@ -5,7 +5,7 @@ import { temporalPolicy } from './v3TemporalPolicy.js';
 // Bridge the existing bounded library window builder to the SAME inference
 // client. The original source index is the clock; seek never creates a prefix.
 // No annotation is used to decide technical eligibility or to produce X.
-export function ownLibraryWindow(row, signal, intervals) {
+export function ownLibraryWindow(row, signal, intervals, comparisonProvenance = null) {
   const temporalRef = row.temporal_policy_ref ?? TEMPORAL_POLICY_REF;
   const temporal = temporalPolicy(temporalRef);
   if (!temporal) throw new TypeError('Unsupported temporal policy');
@@ -29,6 +29,8 @@ export function ownLibraryWindow(row, signal, intervals) {
     raw_sample_count:duration,prepared_sample_count:row.eligible?duration:null,X:values,
     samples:{values:values?.slice()||[],source_indices:indices,time_ticks:indices.slice()},
     preparation_ref:null,representation_ref:null,continuity_events:[],raw_ref:signal.raw_ref,provenance:signal.provenance,
-    annotations: intervals ? {source_id:signal.identity.source_id,record_id:row.record_id,signal_epoch_id:signal.signal_epoch_id,
-      clock_id:signal.timebase.clock_id,annotation_type:'rhythm',annotation_set_id:`${signal.identity.source_id}/atr`,intervals:intervals.map(r=>({...r}))} : null};
+    annotations: intervals || comparisonProvenance ? {source_id:signal.identity.source_id,record_id:row.record_id,signal_epoch_id:signal.signal_epoch_id,
+      clock_id:signal.timebase.clock_id,annotation_type:'rhythm',annotation_set_id:`${signal.identity.source_id}/atr`,
+      intervals:intervals ? intervals.map(r=>({...r})) : null,
+      ...(comparisonProvenance ? { comparison_provenance: comparisonProvenance } : {})} : null};
 }

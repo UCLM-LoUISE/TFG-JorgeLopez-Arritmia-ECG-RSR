@@ -1,96 +1,132 @@
-import { useState } from 'react';
-import { archiveNumber } from '../lib/committeeArchive.js';
-import { referenceSummary } from '../lib/mitbihLibrary.js';
+import { useEffect, useRef, useState } from 'react';
+import { AppDialog } from './AppDialog.jsx';
+import { ExpertDecisionExplanation, ExpertTechnicalDetails } from './ExpertCriterionDetails.jsx';
+import { analysisAutomationAction } from '../lib/analysisAutomationPresentation.js';
+import { expertAction, expertAgreement, expertDecisionLabel, expertDiagnostic, expertHistoryPage, expertInterval, expertIsHistorical,
+  expertPercent, expertRowKey, expertShortName, expertSourceLabel, expertStatus } from '../lib/expertCriterionPresentation.js';
+import '../styles/expertCriterion.css';
 
-const seconds = tick => (tick / 360).toLocaleString('es-ES', { maximumFractionDigits: 2 });
-const interval = row => `${seconds(row.binding.start_tick)}–${seconds(row.binding.end_tick)} s`;
-const rowKey = row => `${row.session_id}:${row.binding.window_id}`;
-const stateLabel = { IDLE: 'Listo para solicitar', PREPARING: 'Preparando', STARTING: 'Iniciando', ACTIVE: 'Activo',
-  DRAINING: 'Finalizando', FINISHED: 'Finalizado', STOPPING: 'Deteniendo', STOPPED: 'Detenido',
-  INCOMPATIBLE: 'Fuente no compatible', STOP_UNCONFIRMED: 'Parada sin confirmar', ERROR: 'No disponible' };
+const emptyView = scope => ({ scope, selectedRow: null, dialog: null, detailRow: null, selectedExpert: null, historyRows: [], pageIndex: 0 });
 
-export function ExpertCriterionPanel({ criterion, onStart, replayStatus }) {
-  const [expanded, setExpanded] = useState(false), [selected, setSelected] = useState(null);
-  const running = ['PREPARING', 'STARTING', 'ACTIVE', 'DRAINING', 'STOPPING', 'STOP_UNCONFIRMED'].includes(criterion.state);
-  const rows = criterion.rows || [], latest = rows.at(-1), row = rows.find(item => rowKey(item) === selected) || latest;
-  const historical = row && (row !== latest || row.session_id !== criterion.session?.session_id || !['ACTIVE', 'DRAINING'].includes(criterion.state));
-  const result = row?.result;
-  const member = expert => row?.policy?.members?.find(item => item.id === expert.id);
-  const expertLabel = expert => expert.label || member(expert)?.label || expert.id;
-  const reference = row ? referenceSummary(row.reference?.intervals ?? null, row.binding.start_tick, row.binding.end_tick) : null;
-  return <section className="expert-criterion" aria-label="Criterio de expertos">
-    <div className="expert-criterion-actions">
-      <button type="button" className="tool-button expert-criterion-start" aria-expanded={expanded}
-        aria-controls="expert-criterion-content" onClick={() => { setExpanded(true); setSelected(null); if (!running) void onStart(); }}>Criterio de expertos</button>
-      {running && <button type="button" className="tool-button session-stop" disabled={criterion.state === 'STOPPING'}
-        onClick={() => void criterion.stop('stop')}>{criterion.state === 'STOP_UNCONFIRMED' ? 'Reintentar parada' : 'Detener criterio'}</button>}
-    </div>
-    {criterion.state !== 'IDLE' && <span className="expert-criterion-status" role="status">{stateLabel[criterion.state]}{criterion.queued ? ` · ${criterion.queued} en espera` : ''}</span>}
-    {expanded && <div id="expert-criterion-content" className="expert-criterion-content">
-      <p className="expert-criterion-message" role={['ERROR', 'STOP_UNCONFIRMED'].includes(criterion.state) ? 'alert' : undefined}>{criterion.message}</p>
-      {criterion.state === 'ACTIVE' && replayStatus !== 'playing' && <p>Reproduce el ECG para reunir un segmento completo.</p>}
-      <p className="expert-criterion-caption">Segmentos de 10 s · análisis cada 10 s</p>
-      {row && <article className={`expert-decision expert-decision-${result?.decision === 'AFIB' ? 'afib' : 'neutral'}`}>
-        <span className="expert-criterion-caption">{historical ? 'Decisión anterior · historial' : 'Último segmento analizado'}</span>
-        <h3>Registro {row.record_id} · {interval(row)}</h3>
-        <strong className="expert-decision-label">{result?.status === 'available' ? result.decision : result?.status === 'inconclusive' ? 'No concluyente' : 'No disponible'}</strong>
-        {row.error && <p>{row.error}</p>}
-        {result && <>
-          <p>{result.disagreement ? 'Los expertos discrepan.' : result.status === 'available' ? 'Los expertos coinciden.' : 'No hay una decisión binaria válida.'}</p>
-          <ul className="expert-opinions" aria-label="Opiniones individuales">
-            {result.experts.map(expert => <li key={expert.id}>
-              <span>{expertLabel(expert)}</span><strong>{expert.vote || 'No disponible'}</strong>
-            </li>)}
-          </ul>
-          <details className="expert-explanation"><summary>¿Cómo se llegó a esta decisión?</summary>
-            <p>Opiniones sin ponderar: {result.agreement?.N ?? '—'} N · {result.agreement?.AFIB ?? '—'} AFIB.
-              {' '}Cada voto tiene el peso fijado antes de esta ejecución.</p>
-            <dl className="expert-masses"><div><dt>Peso a favor de N</dt><dd>{archiveNumber(result.vote_mass?.N)}</dd></div>
-              <div><dt>Peso a favor de AFIB</dt><dd>{archiveNumber(result.vote_mass?.AFIB)}</dd></div></dl>
-            <p>Los pesos son influencia en la decisión; no representan una probabilidad clínica.</p>
-            <p>Cada masa suma los pesos de quienes votaron esa clase. {typeof result.rule === 'string' ? result.rule : 'La decisión aplica la regla registrada, sin modificar votos ni redistribuir pesos.'}</p>
-            <ol className="expert-breakdown">{result.experts.map(expert => <li key={expert.id}>
-              <strong>{expertLabel(expert)}</strong><span>{expert.family}</span>
-              <p>Voto: {expert.vote || 'no disponible'} · peso: <span title={String(expert.weight)}>{archiveNumber(expert.weight)}</span>.</p>
-              <p>Score original: <span title={String(expert.native_score)}>{archiveNumber(expert.native_score)}</span>.
-                {expert.transformed_score != null && <> Score transformado: {archiveNumber(expert.transformed_score)}.</>}</p>
-              {Number.isFinite(member(expert)?.native_rule?.threshold) && <p>Regla del experto: AFIB si el score supera {archiveNumber(member(expert).native_rule.threshold)}; en caso contrario, N.</p>}
-              {Array.isArray(expert.native_logits) && <p>Salidas originales: N {archiveNumber(expert.native_logits[0])} · AFIB {archiveNumber(expert.native_logits[1])}. Se elige la mayor; empate: N.</p>}
-              <p>Aporte a N: {archiveNumber(expert.contribution_N)} · a AFIB: {archiveNumber(expert.contribution_AFIB)}.</p>
-              {expert.weight === 0 && <p>Su opinión es descriptiva; su peso cero no influye en la decisión.</p>}
-              <p>Explicación de la señal no disponible para este modelo.</p>
-            </li>)}</ol>
-            <p>{typeof result.explanation?.mathematical === 'string' ? result.explanation.mathematical : 'La decisión procede de sumar los pesos de los votos de cada clase, según la regla registrada.'}</p>
-            <details><summary>Regla y procedencia de los pesos</summary>
-              {typeof row.policy?.weight_basis === 'string' && <p>{row.policy.weight_basis}.</p>}
-              {row.policy?.weight_fit && <p>Ajuste de los pesos: {row.policy.weight_fit.participants?.join(', ') || 'véase el registro técnico'}. Las métricas de ajuste no son una evaluación independiente.</p>}
-              {(row.policy?.members || []).filter(item => item.fit_metrics).map(item => <div key={item.id} className="expert-weight-evidence">
-                <strong>{item.label || item.id}</strong>
-                <p>Macro-F1: {archiveNumber(item.fit_metrics.macro_f1)} · sensibilidad AFIB: {archiveNumber(item.fit_metrics.sensitivity_AFIB)}.</p>
-                <p>Fiabilidad: {archiveNumber(item.reliability)} · peso normalizado: {archiveNumber(item.weight)}.</p>
-              </div>)}
-              <pre>{JSON.stringify({ rule: result.rule, weight_basis: row.policy?.weight_basis, members: row.policy?.members }, null, 2)}</pre>
-            </details>
-            <p>Revisión sanitaria pendiente. Carlos no ha revisado este resultado.</p>
-          </details>
-          <details className="expert-reference"><summary>Referencia anotada · independiente del modelo</summary>
-            <p>{reference?.label || 'Sin referencia anotada disponible'}.</p>
-            <p>Las anotaciones no se envían al criterio ni determinan sus votos.</p>
-          </details>
-          <details className="expert-receipt"><summary>Identidad y tiempos de ejecución</summary>
-            <p>Resultado del servicio de inferencia · recibo {result.execution?.receipt_ref || 'no disponible'}.</p>
-            <pre>{JSON.stringify({ binding: row.binding, session_id: row.session_id, policy_id: result.policy_id,
-              policy_sha256: result.policy_sha256, execution: result.execution, timings: result.timings }, null, 2)}</pre>
-          </details>
-        </>}
-      </article>}
-      {rows.length > 0 && <details className="expert-history"><summary>Historial del criterio ({rows.length})</summary>
-        <p>Consultar una decisión conservada no ejecuta modelos.</p>
-        <ol>{rows.map(item => <li key={rowKey(item)}><button type="button" className="tool-button"
-          onClick={() => setSelected(rowKey(item))}>
-          Registro {item.record_id} · {interval(item)} · {item.result?.decision || 'No disponible'}</button></li>)}</ol>
-      </details>}
-      <button type="button" className="tool-button expert-hide" onClick={() => setExpanded(false)}>Ocultar detalle</button>
-    </div>}
+export function ExpertCriterionPanel({ criterion, onStart, replayStatus, visibleSourceRef, visibleSourceKey,
+  visibleSourceIdentity, sourceCompatible, sourceReadiness, automation = null }) {
+  const compatible = sourceCompatible ?? visibleSourceRef !== null;
+  const scope = JSON.stringify([criterion.resetGeneration ?? 0, visibleSourceKey ?? visibleSourceRef ?? null, compatible]);
+  const [storedView, setView] = useState(() => emptyView(scope));
+  // Clear the previous source before committing this render, not in a later effect.
+  // Persist the reset so returning to the original tab cannot resurrect a dialog.
+  const view = storedView.scope === scope ? storedView : emptyView(scope);
+  if (storedView.scope !== scope) setView(view);
+  const { selectedRow, dialog, detailRow, selectedExpert, historyRows, pageIndex } = view;
+  const updateView = patch => setView(current => ({ ...(current.scope === scope ? current : emptyView(scope)), ...patch }));
+  const setSelectedRow = value => updateView({ selectedRow: value });
+  const setDialog = value => updateView({ dialog: value });
+  const setSelectedExpert = value => updateView({ selectedExpert: value });
+  const setPageIndex = value => updateView({ pageIndex: value });
+  const dialogContent = useRef(null), returnToExpert = useRef(false);
+  const visibleRow = item => compatible && (!visibleSourceRef || item.binding?.source_ref === visibleSourceRef) &&
+    (!visibleSourceIdentity || ['source_ref', 'signal_epoch_id', 'clock_id', 'channel_ref'].every(key => item.binding?.[key] === visibleSourceIdentity[key]));
+  const rows = (criterion.rows || []).filter(visibleRow), latest = rows.at(-1);
+  const row = selectedRow && visibleRow(selectedRow) ? selectedRow : latest;
+  const activeDialog = compatible && (dialog === 'history' ? historyRows.some(visibleRow) : detailRow && visibleRow(detailRow)) ? dialog : null;
+  useEffect(() => {
+    if (!activeDialog) return;
+    const modal = dialogContent.current?.closest('dialog');
+    const body = modal?.querySelector('.dialog-body');
+    if (body) body.scrollTop = 0;
+    const target = activeDialog === 'explanation' && returnToExpert.current
+      ? modal?.querySelector('.expert-contribution[aria-pressed="true"]') : modal?.querySelector('.dialog-header button');
+    returnToExpert.current = false;
+    target?.focus();
+  }, [activeDialog]);
+  const historical = Boolean(selectedRow) || expertIsHistorical(row, criterion, visibleSourceRef), result = row?.result;
+  const action = expertAction(criterion.state), page = expertHistoryPage(historyRows.filter(visibleRow), pageIndex);
+  const decision = expertDecisionLabel(row);
+  const critical = ['ERROR', 'STOP_UNCONFIRMED', 'INCOMPATIBLE'].includes(criterion.state);
+  const pendingStop = ['STOPPING', 'STOP_UNCONFIRMED'].includes(criterion.state);
+  const automaticAction = analysisAutomationAction(automation, {
+    stopPending: criterion.state === 'STOPPING', stopUnconfirmed: criterion.state === 'STOP_UNCONFIRMED'
+  });
+  function explain(target = row, expertId = null) { updateView({ detailRow: target, selectedExpert: expertId, dialog: 'explanation' }); }
+  function showHistory() { updateView({ historyRows: [...rows], pageIndex: 0, dialog: 'history' }); }
+  return <section className={`expert-criterion${!compatible && !pendingStop ? ' expert-criterion-unavailable' : ''}`} aria-label="Criterio de expertos">
+    <header className="expert-criterion-heading"><h2>Criterio de expertos</h2>
+      {automation && automaticAction && (compatible || pendingStop) && <button type="button"
+        className={`tool-button expert-context-action${automaticAction.kind === 'stop' ? ' session-stop' : ''}`}
+        disabled={automaticAction.disabled || !automaticAction.run} aria-label={`${automaticAction.label} del Criterio de expertos`}
+        onClick={() => { if (automaticAction.kind !== 'stop') setSelectedRow(null); void automaticAction.run?.(); }}>{automaticAction.label}</button>}
+      {!automation && (compatible || action.stop) && <button type="button" className={`tool-button expert-context-action${action.stop ? ' session-stop' : ''}`}
+        aria-label={action.name} disabled={action.disabled} onClick={() => {
+          if (action.stop) void criterion.stop('stop'); else { setSelectedRow(null); void onStart(); }
+        }}>{action.label}</button>}
+    </header>
+    <p className={`expert-criterion-status${critical && (compatible || pendingStop) ? ' expert-status-critical' : ''}${automation && compatible ? ' analysis-auto-state' : ''}`}
+      data-phase={compatible ? automation?.phase : 'incompatible'} role={critical && (compatible || pendingStop) ? 'alert' : 'status'}>
+      {!compatible && !pendingStop ? 'No disponible para esta fuente' : pendingStop ? automation && criterion.state === 'STOPPING' ? 'Deteniendo…' : expertStatus(criterion, replayStatus)
+        : automation?.status || expertStatus(criterion, replayStatus)}{compatible && criterion.queued ? ` · ${criterion.queued} en cola` : ''}
+    </p>
+    {!compatible && <p className="expert-unavailable-note">{pendingStop && 'No disponible para esta fuente. '}{sourceReadiness
+      ? 'Pendiente de calibración del dispositivo.' : 'Selecciona una fuente compatible para analizar.'}</p>}
+    {!compatible && sourceReadiness && <details className="expert-source-requirements">
+      <summary>Ver requisitos</summary>
+      {sourceReadiness.message && <p>{sourceReadiness.message}</p>}
+      {sourceReadiness.serviceMessage && <p>{sourceReadiness.serviceMessage}</p>}
+      <ul>{sourceReadiness.requirements.map(requirement => <li key={requirement}>{requirement}</li>)}</ul>
+      <p>La comprobación de entrada no ejecuta modelos. Se necesitan los cuatro expertos; no se sustituyen votos ausentes.</p>
+    </details>}
+    {critical && (compatible || pendingStop) && <p className="expert-status-help">{criterion.state === 'INCOMPATIBLE'
+      ? expertDiagnostic(criterion.message)
+      : criterion.state === 'STOP_UNCONFIRMED' ? expertDiagnostic(criterion.message || 'Parada sin confirmar')
+        : expertDiagnostic(criterion.message)}</p>}
+    {row ? <article className={`expert-decision-summary expert-decision-${decision === 'AFIB' ? 'afib' : decision === 'N' ? 'n' : 'unavailable'}`}>
+      <div className="expert-segment-context"><span>{historical ? 'Histórico' : 'Último analizado'}</span>
+        <span>{expertSourceLabel(row)} · {expertInterval(row)}</span></div>
+      <div className="expert-result-line"><strong className="expert-decision-label">{decision}</strong>
+        {selectedRow && <button type="button" className="expert-text-button" onClick={() => setSelectedRow(null)}>Volver al último</button>}</div>
+      <p className="expert-agreement">{expertAgreement(result)}</p>
+      {row.error && <p className="expert-status-help">{expertDiagnostic(row.error)}</p>}
+      <ul className="expert-opinions" aria-label="Opiniones individuales">
+        {(result?.experts || row.policy?.members || []).map(expert => <li key={expert.id}>
+          <button type="button" className="expert-vote" aria-label={`Explicar voto de ${expertShortName(expert)}`}
+            onClick={() => explain(row, expert.id)}>
+            <span>{expertShortName(expert)}</span><strong>{expert.vote || 'No disponible'}</strong>
+            <small>{expertPercent(expert.weight)}</small>
+          </button>
+        </li>)}
+      </ul>
+      {result && <p className="expert-weighted-support"><span>Apoyo ponderado</span><strong>N {expertPercent(result.vote_mass?.N)} · AFIB {expertPercent(result.vote_mass?.AFIB)}</strong></p>}
+    </article> : compatible && <p className="expert-empty">{['ACTIVE', 'DRAINING'].includes(criterion.state)
+      ? 'El resultado aparecerá al completar el primer segmento de 10 s.'
+      : automation ? 'Cuatro expertos · segmentos de 10 s. Sus votos aparecerán al analizar una ventana completa.'
+        : 'Cuatro expertos · segmentos de 10 s. Inicia el criterio para consultar sus votos.'}</p>}
+    {compatible && ['live', 'capture_replay'].includes(visibleSourceIdentity?.source_type) && <p className="expert-unavailable-note">Experimental · eficacia en dispositivo no evaluada. Referencia clínica independiente: no disponible.</p>}
+    {compatible && <nav className="expert-criterion-links" aria-label="Consulta del criterio">
+      <button type="button" className="tool-button" disabled={!row} onClick={() => explain()}>¿Por qué esta decisión?</button>
+      <button type="button" className="tool-button" disabled={!rows.length} onClick={showHistory}>{`Historial (${rows.length})`}</button>
+    </nav>}
+    <AppDialog open={activeDialog !== null} title={activeDialog === 'history' ? 'Historial del criterio' : activeDialog === 'technical' ? 'Información técnica del criterio' : '¿Por qué esta decisión?'}
+      eyebrow="Criterio de expertos" className="expert-criterion-dialog" onClose={() => setDialog(null)}>
+      <div ref={dialogContent}>
+      {activeDialog === 'history' && <div className="expert-history-content">
+        <p>Resultados conservados, del más reciente al más antiguo. Consultarlos no vuelve a ejecutar los modelos.</p>
+        <div className="expert-history-toolbar"><span role="status">Página {page.page + 1} de {page.pages} · {historyRows.length} decisiones</span>
+          <button type="button" className="tool-button" onClick={() => { setSelectedRow(null); setDialog(null); }}>Volver al último resultado</button></div>
+        <ol className="expert-history-list">{page.rows.map(item => <li key={expertRowKey(item)}>
+          <button type="button" className="expert-history-row" onClick={() => { setSelectedRow(item); setDialog(null); }}>
+            <span><strong>{expertSourceLabel(item)}</strong> · {expertInterval(item)}</span><strong>{expertDecisionLabel(item)}</strong>
+            <span>Histórico{item.result?.disagreement ? ' · Desacuerdo' : ''}</span>
+          </button>
+        </li>)}</ol>
+        <nav className="expert-history-pagination" aria-label="Páginas del historial">
+          <button type="button" className="tool-button" disabled={page.page === 0} onClick={() => setPageIndex(page.page - 1)}>Más recientes</button>
+          <button type="button" className="tool-button" disabled={page.page === page.pages - 1} onClick={() => setPageIndex(page.page + 1)}>Más antiguos</button>
+        </nav>
+      </div>}
+      {activeDialog === 'explanation' && <ExpertDecisionExplanation row={detailRow} selectedExpert={selectedExpert}
+        onSelectExpert={setSelectedExpert} onTechnical={() => setDialog('technical')} />}
+      {activeDialog === 'technical' && <><button type="button" className="tool-button expert-back-button" onClick={() => { returnToExpert.current = true; setDialog('explanation'); }}><span aria-hidden="true">←</span> Volver a la explicación</button>
+        <ExpertTechnicalDetails row={detailRow} /></>}
+      </div>
+    </AppDialog>
   </section>;
 }

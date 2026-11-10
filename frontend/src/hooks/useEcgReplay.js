@@ -80,14 +80,17 @@ function makeInitialStreamState() {
   };
 }
 
-export function useEcgReplay({ enabled = true, onWindow, onReset, temporalPolicyRef } = {}) {
-  const callbacksRef = useRef({ onWindow, onReset });
-  callbacksRef.current = { onWindow, onReset };
+export function useEcgReplay({ enabled = true, onWindow, onExpertWindow, onReset, temporalPolicyRef } = {}) {
+  const callbacksRef = useRef({ onWindow, onExpertWindow, onReset });
+  callbacksRef.current = { onWindow, onExpertWindow, onReset };
   const reconstructionRef = useRef(false);
   const sampleBufferRef = useRef([]);
   const ingestionRef = useRef(null);
   if (ingestionRef.current === null) {
     ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "capture_replay",
+      // Research producer is opt-in at hook construction; the operative app
+      // deliberately omits it for device captures (E5-D decision B).
+      onExpertWindow: onExpertWindow ? (window) => { if (!reconstructionRef.current) callbacksRef.current.onExpertWindow?.(window); } : undefined,
       onWindow: (window) => callbacksRef.current.onWindow?.(window, { reconstruction: reconstructionRef.current }) });
   }
   const [analyticalState, setAnalyticalState] = useState(() => ingestionRef.current.getState());

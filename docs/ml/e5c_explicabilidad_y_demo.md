@@ -7,27 +7,34 @@ Con backend, frontend y artefactos locales disponibles:
 1. Abre **Replay → MIT-BIH → Elegir registro**. En **Disponibles**, selecciona
    el registro completo 108 o 203, canal MLII. La biblioteca y sus tres vistas
    funcionan como antes; las demostraciones E2 no se han recortado ni cambiado.
-2. Con el ECG cargado, pulsa **Criterio de expertos**. La misma pulsación prepara
-   los miembros y solicita una sesión. No debes elegir modelos ni pesos.
-3. Pulsa **Reproducir** si el ECG está pausado. El criterio espera diez segundos
-   completos de señal. El tiempo de cómputo se añade a ese contexto necesario.
-4. Consulta la decisión y **¿Cómo se llegó a esta decisión?**: votos, pesos,
+2. La fuente compatible permite la preparación automática. Preparar los miembros
+   no inicia una sesión ni calcula una predicción. No debes elegir modelos ni pesos.
+3. Pulsa **Reproducir** si el ECG está pausado. Al avanzar la fuente se solicita
+   el análisis automáticamente, salvo suspensión manual previa. El criterio espera
+   diez segundos completos posteriores a la frontera de su sesión; el tiempo de
+   cómputo se añade a ese contexto necesario.
+4. Consulta la decisión y **¿Por qué esta decisión?**: votos, pesos,
    scores nativos, métricas de ajuste y contribuciones. La referencia anotada
    está en otro apartado y no entra en el modelo.
-5. **Historial del criterio** permite consultar ventanas ya calculadas.
-   **Detener criterio** cancela el análisis; consultar el historial no lo reinicia.
-   Si cambias de registro o posición, inicia una nueva sesión para ese ECG.
+5. **Historial** permite consultar ventanas ya calculadas. **Detener análisis**
+   en la tarjeta del Criterio suspende ese análisis sin detener el ECG ni V3.
+   La suspensión persiste al cambiar de fuente y se levanta con **Reanudar análisis**.
+   Consultar el historial no reinicia la sesión. Un seek o cambio de fuente invalida
+   la asociación anterior; si no hay suspensión, el avance permite el rearme.
 
-En Directo ADC o Replay ADC el mismo botón informa que la fuente no es
-compatible. Esto no es una predicción N y no interrumpe la señal o V3.
+En Directo y Capturas/CSV no se ofrece la tarjeta operativa del Criterio, conforme
+a la [decisión E5-D B](e5d_decision_final.md). Se conservan señal, FC, eventos y V3
+según sus contratos. El alcance se explica en **Información técnica**.
 
 Los siguientes ejemplos se eligieron **antes** de la comprobación real, desde
 las salidas archivadas. Contienen aciertos y errores. Los ticks son los
 originales a 360 Hz, intervalo semiabierto; iniciar una sesión en otra posición
 puede producir otra alineación y no equivale a reproducir estos soportes.
-Para repetir exactamente un caso, sitúa Replay en su inicio antes de solicitar
-el criterio, y deja pasar el segmento completo. No es necesario repetir las
-inferencias para revisar sus recibos y capturas ya conservados.
+La sesión automática toma su frontera del cursor vigente al iniciarse: cargar
+un registro en el inicio de un caso no garantiza por sí solo reproducir sus ticks
+exactos. Para verificar estos resultados, consulta los recibos y capturas
+originales. Una nueva ejecución de los soportes exactos requiere el protocolo
+y presupuesto correspondientes; esta guía no amplía su autorización.
 
 | Registro | Tramo (s) | Ticks | Referencia | Criterio real | Observación |
 |---|---|---|---|---|---|

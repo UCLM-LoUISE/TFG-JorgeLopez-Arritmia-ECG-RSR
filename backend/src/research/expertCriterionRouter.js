@@ -3,6 +3,10 @@ const { localDevelopment } = require('./localDevelopment');
 const { createExpertCriterionService } = require('./expertCriterionService');
 const { requireValue } = require('./expertCriterionContract');
 function publicError(code) {
+  if (code === 'expert_mitbih_only') return 'El criterio de expertos está disponible únicamente para MIT-BIH. La ruta del dispositivo se conserva como investigación inactiva.';
+  if (/^e5d_.*(?:registry|calibration|profile|hardware|source_binding|device_identity|uncalibrated)/.test(code)) return 'Pendiente de calibración ADC→mV del dispositivo: falta un perfil físico acreditado y vinculado a esta fuente. No se ejecutará el criterio.';
+  if (/^e5d_.*(?:gap|jitter|saturation|constant|amplitude|rate|extrapolation|guard|support|window)/.test(code) && !/budget/.test(code)) return 'El segmento original no cumple el soporte temporal o la calidad de adquisición requerida. No hay una nueva clasificación válida.';
+  if (code === 'expert_device_physical_contract_unverified') return 'Falta acreditar calibración ADC→mV, derivación, polaridad y preparación de los cuatro expertos para esta fuente. No se ejecutará el criterio.';
   if (/stop_persistence_failed|journal_failed/.test(code)) return 'Se ha cancelado el análisis, pero no se ha podido guardar el cierre de la sesión. Reintenta detenerla antes de iniciar otra.';
   if (/budget|presupuesto/.test(code)) return 'Se ha agotado el presupuesto técnico autorizado. No se ejecutará otro análisis.';
   if (/source_unsupported|only_mitbih|physical_profile|isolated/.test(code)) return 'Este criterio admite únicamente Replay MIT-BIH, canal MLII en mV a 360 Hz.';
@@ -31,6 +35,8 @@ function createExpertCriterionRouter(options = {}) {
     finally { res.off('close', disconnected); }
   };
   router.get('/capabilities', route(() => service.capabilities()));
+  router.post('/source-readiness', route(req => { bodyKeys(req, ['source']); return service.sourceReadiness(req.body.source); }));
+  router.post('/source-window-inspection', route(req => { bodyKeys(req, ['source', 'window']); return service.inspectSourceWindow(req.body.source, req.body.window); }));
   router.post('/prepare', route(req => { bodyKeys(req, ['scope']); return service.prepare(req.body.scope); }));
   router.post('/sessions', route(req => { bodyKeys(req, ['scope']); return service.start(req.body.scope); }, true));
   router.post('/sessions/:id/windows', route(req => { bodyKeys(req, ['request_id','generation','window']); return service.submit(req.params.id, req.body); }, true));

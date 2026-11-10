@@ -2,7 +2,8 @@
 
 JSONL load/predict protocol. Loading never invokes a model. Reference labels
 are rejected; only .hea/.dat are read. No fit, calibrator or archive predictions
-are consulted by this worker. Experimental and unsupported for ADC sources.
+are consulted by this worker. E5-D adds a separately admitted physical ADC source
+without changing MIT-BIH policy, trained parameters or expert preparations.
 """
 from __future__ import annotations
 
@@ -207,7 +208,7 @@ def save_receipt(root, session_id, operation_id, value):
 
 
 class CommitteeResident:
-    def __init__(self, root, policy_path=POLICY_PATH, policy_sha256=POLICY_SHA256):
+    def __init__(self, root, policy_path=POLICY_PATH, policy_sha256=POLICY_SHA256, *, native_budget=True):
         self.root = Path(root).absolute()
         require(policy_path == POLICY_PATH and policy_sha256 == POLICY_SHA256, "e5c_unapproved_policy")
         self.policy = strict_json(read_pinned(self.root, policy_path, policy_sha256, 200000))
@@ -230,7 +231,7 @@ class CommitteeResident:
         from .e5c_budget import from_environment
         started = time.perf_counter()
         self.np, self.torch = np, torch
-        self.budget = from_environment()
+        self.budget = from_environment() if native_budget else None
         torch.set_num_threads(2)
         if torch.get_num_interop_threads() != 1:
             torch.set_num_interop_threads(1)
@@ -268,11 +269,17 @@ class CommitteeResident:
             self.original_states[key] = {k: v.clone() for k, v in model.state_dict().items()}
         self.load_seconds = time.perf_counter() - started
 
-    def prepare(self, values, window):
+    def prepare(self, values, window, physical_metadata=None):
         from .own_preparation import prepare_mitbih
         from .fcn_model import normalize_windows
-        own = prepare_mitbih(values, window_start_tick=window["start_tick"], source_id=window["source_ref"],
-            signal_epoch_id=window["signal_epoch_id"], clock_id=window["clock_id"], data_complete_until_tick=window["end_tick"])
+        if physical_metadata is None:
+            own = prepare_mitbih(values, window_start_tick=window["start_tick"], source_id=window["source_ref"],
+                signal_epoch_id=window["signal_epoch_id"], clock_id=window["clock_id"], data_complete_until_tick=window["end_tick"])
+        else:
+            # Same frozen C1/C2 filter and normalizer, with an honest source
+            # receipt instead of pretending the device was native MLII/360 Hz.
+            from .own_preparation import _finish
+            own = _finish(self.np.asarray(values, dtype=self.np.float64), dict(physical_metadata))
         raw = self.np.asarray(values, dtype=self.np.float64).reshape(1, 3600, 1)
         arrays = {"own": self.np.array(own.tensor[None, ...], copy=True),
                   "FCN_42": normalize_windows(raw, self.normalizer),
@@ -324,33 +331,49 @@ class CommitteeResident:
                 "timings": {"model_seconds": math.fsum(c["seconds"] for c in children)}})
         return experts
 
-    def predict(self, window, session_id, request_id, stop_path=None):
+    def predict(self, window, session_id, request_id, stop_path=None, *, device=False):
         require(isinstance(session_id, str) and SAFE_ID.fullmatch(session_id)
                 and isinstance(request_id, str) and SAFE_ID.fullmatch(request_id), "e5c_request_identity")
         require((session_id, request_id) not in self.seen, "e5c_duplicate_request")
         self.check_stop(session_id, stop_path)
-        binding = validate_window(window)
+        if not device:
+            binding = validate_window(window)
         self.check_authority()
         started = time.perf_counter()
-        raw, source_receipt = read_native_support(self.root, window)
+        if device:
+            from .e5d_device import read_admission, adapt_window
+            from .e5d_budget import from_environment
+            admission = read_admission(self.root, window)
+            raw, source_receipt = adapt_window(window, admission)
+            binding = {key: window[key] for key in BINDING}
+            policy_id, policy_hash = admission["policy_id"], admission["policy_sha256"]
+            if not hasattr(self, "device_budget"):
+                self.device_budget = from_environment(self.root)
+            budget = self.device_budget
+        else:
+            raw, source_receipt = read_native_support(self.root, window)
+            policy_id, policy_hash, budget = POLICY_ID, POLICY_SHA256, self.budget
         source_seconds = time.perf_counter() - started
         stamp = time.perf_counter()
-        arrays, preparation = self.prepare(raw, window)
+        arrays, preparation = self.prepare(raw, window, source_receipt) if device else self.prepare(raw, window)
         preparation_seconds = time.perf_counter() - stamp
         self.check_stop(session_id, stop_path)
-        operation_id = "e5c-" + sha((session_id + "\0" + request_id).encode())
-        metadata = {"session_id": session_id, "request_id": request_id, "policy_sha256": POLICY_SHA256,
-                    "record_id": window["identity"]["record_id"], "start_tick": window["start_tick"], "end_tick": window["end_tick"]}
-        if self.budget is not None:
-            self.budget.reserve(operation_id, metadata, [c["sha256"] for c in self.checkpoints])
+        operation_id = ("e5d-" if device else "e5c-") + sha((session_id + "\0" + request_id).encode())
+        metadata = {"session_id": session_id, "request_id": request_id, "policy_sha256": policy_hash,
+                    "record_id": window["identity"].get("record_id"), "start_tick": window["start_tick"], "end_tick": window["end_tick"]}
+        if device:
+            metadata.update({key: window[key] for key in ("source_ref", "signal_epoch_id", "clock_id", "channel_ref")})
+            metadata.update(raw_sha256=source_receipt["raw_sha256"], profile_sha256=source_receipt["profile_sha256"])
+        if budget is not None:
+            budget.reserve(operation_id, metadata, [c["sha256"] for c in self.checkpoints])
         try:
             reservation = save_receipt(self.root, session_id, operation_id + "-reservation",
-                {"schema": "e5c_execution_reservation/1", "operation_id": operation_id,
+                {"schema": "e5d_execution_reservation/1" if device else "e5c_execution_reservation/1", "operation_id": operation_id,
                  "metadata": metadata, "checkpoint_sha256s": [c["sha256"] for c in self.checkpoints],
                  "status": "RESERVED"})
         except Exception:
-            if self.budget is not None:
-                self.budget.finish(operation_id, "FAILED")
+            if budget is not None:
+                budget.finish(operation_id, "FAILED")
             raise
         self.seen.add((session_id, request_id))
         member_results, experts, attempted, status, error = [], [], 0, "FAILED", None
@@ -365,8 +388,8 @@ class CommitteeResident:
                 adapter = "own" if key.startswith(("C1_", "C2_")) else key
                 tensor = self.torch.from_numpy(arrays[adapter].copy())
                 before = tensor.clone()
-                if self.budget is not None:
-                    self.budget.invoking_member(operation_id, member["sha256"])
+                if budget is not None:
+                    budget.invoking_member(operation_id, member["sha256"])
                 attempted += 1
                 stamp = time.perf_counter()
                 with self.torch.inference_mode():
@@ -382,6 +405,9 @@ class CommitteeResident:
             experts = self.expert_outputs(member_results, preparation)
             self.check_stop(session_id, stop_path)
             self.check_authority()
+            if device:
+                current = read_admission(self.root, window)
+                require(current["policy_sha256"] == policy_hash, "e5d_authority_changed")
             decision = combine_votes({e["id"]: e["vote"] for e in experts}, self.policy["weights"])
             status = "COMPLETED"
         except Exception as exception:
@@ -397,29 +423,29 @@ class CommitteeResident:
             decision = combine_votes({e["id"]: e["vote"] for e in experts}, self.policy["weights"])
             decision.update(status="unavailable", reason=error, predicted_class=None)
         finally:
-            if self.budget is not None:
-                self.budget.finish(operation_id, status)
+            if budget is not None:
+                budget.finish(operation_id, status)
         timing = {"source_verification_seconds": source_seconds, "preparation_seconds": preparation_seconds,
                   "model_seconds": math.fsum(c["seconds"] for c in member_results), "total_seconds": time.perf_counter() - started}
         timing["total_ms"] = timing["total_seconds"] * 1000
-        receipt = {"schema": "e5c_execution_receipt/1", "operation_id": operation_id, "status": status,
+        receipt = {"schema": "e5d_execution_receipt/1" if device else "e5c_execution_receipt/1", "operation_id": operation_id, "status": status,
             "session_id": session_id, "request_id": request_id, "binding": binding,
-            "policy_id": POLICY_ID, "policy_sha256": POLICY_SHA256,
+            "policy_id": policy_id, "policy_sha256": policy_hash,
             "checkpoint_forwards": attempted, "checkpoint_calls_attempted": attempted, "checkpoint_calls_reserved": 6,
-            "budget_protocol_sha256": self.budget.protocol_sha256 if self.budget is not None else None,
+            "budget_protocol_sha256": budget.protocol_sha256 if budget is not None else None,
             "reservation": reservation,
             "member_results": member_results, "source": source_receipt, "experts": experts,
             "result": decision, "timings": timing, "error": error}
         receipt_identity = save_receipt(self.root, session_id, operation_id, receipt)
         return {"status": "COMPLETED" if status == "COMPLETED" else "UNAVAILABLE", "error": error,
-            "policy_id": POLICY_ID, "policy_sha256": POLICY_SHA256, "session_id": session_id, "request_id": request_id,
+            "policy_id": policy_id, "policy_sha256": policy_hash, "session_id": session_id, "request_id": request_id,
             "binding": binding, "experts": experts,
             "result": {k: decision[k] for k in ("status", "reason", "predicted_class", "afib_mass", "n_mass")},
             "opinions": decision["opinions"], "disagreement": decision["disagreement"],
             "execution_receipt": {**receipt_identity, "operation_id": operation_id, "status": status,
                 "checkpoint_forwards": attempted,
                 "checkpoint_calls_attempted": attempted, "checkpoint_calls_reserved": 6,
-                "budget_protocol_sha256": self.budget.protocol_sha256 if self.budget is not None else None,
+                "budget_protocol_sha256": budget.protocol_sha256 if budget is not None else None,
                 "member_results": member_results, "source": source_receipt},
             "timings": timing,
             "attribution": "atribución no calculada", "expert_review": "revisión experta pendiente"}
@@ -431,11 +457,33 @@ def main():
         try:
             require(len(line) <= 2 * 1024 * 1024, "e5c_request_size")
             request = strict_json(line)
-            if request.get("op") == "load":
+            if request.get("op") == "inspect_device_source":
+                from .e5d_device import read_admission
+                admitted = read_admission(request["repo_root"], request["source"])
+                result = {key: admitted[key] for key in ("binding", "registry_sha256", "profile_sha256", "policy_id", "policy_sha256")}
+                result.update(admitted=True, forwards=0)
+            elif request.get("op") == "load_device":
+                from .e5d_device import read_admission
+                from .e5d_budget import from_environment
+                admitted = read_admission(request["repo_root"], request["scope"])
+                require(request.get("device_policy_sha256") == admitted["policy_sha256"], "e5d_load_policy")
+                # Mandatory independent budget, even when the resident native
+                # models were already loaded for another source. No warmup.
+                device_budget = from_environment(request["repo_root"])
+                if resident is None:
+                    resident = CommitteeResident(request["repo_root"], request.get("policy_path", POLICY_PATH), request.get("policy_sha256", POLICY_SHA256), native_budget=False)
+                require(resident.root == Path(request["repo_root"]).absolute(), "e5d_resident_root")
+                resident.device_budget = device_budget
+                result = {"loaded": True, "forwards": 0, "policy_id": admitted["policy_id"],
+                          "policy_sha256": admitted["policy_sha256"], "members_loaded": 6, "load_seconds": resident.load_seconds}
+            elif request.get("op") == "load":
                 require(resident is None, "e5c_already_loaded")
                 resident = CommitteeResident(request["repo_root"], request.get("policy_path", POLICY_PATH), request.get("policy_sha256", POLICY_SHA256))
                 result = {"loaded": True, "forwards": 0, "policy_id": POLICY_ID, "policy_sha256": POLICY_SHA256,
                           "members_loaded": 6, "load_seconds": resident.load_seconds}
+            elif request.get("op") == "predict_device":
+                require(resident is not None, "e5c_not_prepared")
+                result = resident.predict(request["window"], request["session_id"], request["request_id"], request.get("stop_path"), device=True)
             elif request.get("op") == "predict":
                 require(resident is not None, "e5c_not_prepared")
                 result = resident.predict(request["window"], request["session_id"], request["request_id"], request.get("stop_path"))

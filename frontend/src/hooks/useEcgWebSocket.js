@@ -19,9 +19,9 @@ const INITIAL_CONNECTION = {
   error: null
 };
 
-export function useEcgWebSocket({ enabled = true, onWindow, onReset, temporalPolicyRef } = {}) {
-  const callbacksRef = useRef({ onWindow, onReset });
-  callbacksRef.current = { onWindow, onReset };
+export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onReset, temporalPolicyRef } = {}) {
+  const callbacksRef = useRef({ onWindow, onExpertWindow, onReset });
+  callbacksRef.current = { onWindow, onExpertWindow, onReset };
   const wsUrl = import.meta.env.VITE_ECG_WS_URL || DEFAULT_WS_URL;
 
   const sampleBufferRef = useRef([]);
@@ -30,6 +30,7 @@ export function useEcgWebSocket({ enabled = true, onWindow, onReset, temporalPol
   const ingestionRef = useRef(null);
   if (ingestionRef.current === null) {
     ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "live",
+      onExpertWindow: onExpertWindow ? (window) => callbacksRef.current.onExpertWindow?.(window) : undefined,
       onWindow: (window) => callbacksRef.current.onWindow?.(window) });
   }
   const [analyticalState, setAnalyticalState] = useState(() => ingestionRef.current.getState());

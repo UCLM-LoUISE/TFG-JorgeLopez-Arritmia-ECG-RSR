@@ -27,6 +27,7 @@ export function useFcVisualRetention(input, _period, checkedAt){
 }`);
 const elementModule = moduleUrl(`export function AppDialog(props){return {type:"dialog",attributes:props,children:props.children};}
 export function InferenceTechnicalDetails(){return {type:"section",attributes:{className:"inference-technical-details"},children:["Inference metadata preserved"]};}
+export function ExpertTechnicalDetails(){return {type:"section",attributes:{className:"expert-technical-details"},children:["Expert metadata preserved"]};}
 export function Icon(){return null;}`);
 async function component(name) {
   const url = new URL(`../components/${name}.jsx`, import.meta.url);
@@ -37,7 +38,7 @@ async function component(name) {
   const source = result.code.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
     if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
     if (specifier === "../hooks/useFcVisualRetention.js") return `from ${JSON.stringify(retentionUrl)}`;
-    if (["./AppDialog", "./InferenceTechnicalDetails", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
+    if (["./AppDialog", "./InferenceTechnicalDetails", "./ExpertCriterionDetails.jsx", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
     return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
   });
   return (await import(moduleUrl(`const fixtureFragment="fragment"; const fixtureJsx=(...args)=>globalThis.${KEY}.jsx(...args);\n${source}`)))[name];
@@ -79,6 +80,51 @@ const statusProps = overrides => ({ dataSourceMode: "live", connection, monitorS
 const technicalProps = overrides => ({ open: true, mode: "replay", runtimeState: { tone: "standby", label: "Preparado", description: "Artificial fixture" },
   connection, monitorStats: stats(), replayState: replay(), analyticalState: { windows_emitted: 0, retained_samples: 0 },
   scaleMode: "full", windowSeconds: 10, visualizationPaused: false, wsUrl: "ws://localhost:4000/ws/ecg", apiUrl: "http://localhost:4000", ...overrides });
+
+for (const mode of ['live', 'replay']) test(`decision B: ${mode} technical information explains MIT-BIH scope without committee controls`, () => {
+  const { tree } = render(TechnicalPanel, technicalProps({ mode, expertCriterion: null }));
+  assert.match(text(tree), /Disponible únicamente en la biblioteca MIT-BIH/);
+  assert.match(text(tree), /V3 experimental cuando su contrato lo permite/);
+  assert.equal(byClass(tree, 'expert-technical-details').length, 0);
+  assert.doesNotMatch(text(tree), /Último recibo conservado|Pendiente de calibración del dispositivo/);
+});
+
+for (const mode of ['live', 'replay']) for (const valid of [false, true]) {
+  test(`E5-C UX FC remains mounted in ${mode} with ${valid ? 'valid estimate' : 'no valid samples'}`, () => {
+    const props = statusProps({ dataSourceMode: mode, libraryActive: false,
+      monitorStats: stats({ lastReceivedAt: new Date(10000).toISOString() }),
+      pulseEstimate: valid ? { pulseBpm: 75, quality: { sufficient: true } } : null });
+    const before = structuredClone(props), { tree, retentionPeriods } = render(StatusPanel, props);
+    assert.equal(byClass(tree, 'pulse-metric').length, 1);
+    assert.equal(byClass(tree, valid ? 'fc-green' : 'fc-neutral').length, 1);
+    assert.deepEqual(retentionPeriods, [1000]);
+    assert.deepEqual(props, before, 'presentation never changes the physiological inputs');
+  });
+}
+test('E5-C UX original MIT-BIH removes only FC, preserving both analysis children with no placeholder', () => {
+  const criterion = { type: 'section', attributes: { className: 'test-experts' }, children: ['Expert criterion'] };
+  const { tree } = render(StatusPanel, statusProps({ dataSourceMode: 'replay', referenceProfile: true, libraryActive: true,
+    children: [inferenceChild, criterion] }));
+  assert.deepEqual(nodes(tree).filter(n => n.type === 'section').map(n => n.attributes.className), ['test-inference', 'test-experts']);
+  assert.doesNotMatch(visibleText(tree), /FC estimada|FC no disponible|Experimental|Replay/);
+  assert.equal(byClass(tree, 'metrics-panel-library').length, 1);
+});
+test('E5-C UX reference examples and live mode are not mistaken for the original MIT-BIH library', () => {
+  for (const props of [statusProps({ dataSourceMode: 'replay', referenceProfile: true, libraryActive: false }),
+    statusProps({ dataSourceMode: 'live', libraryActive: true })]) {
+    const { tree } = render(StatusPanel, props);
+    assert.equal(byClass(tree, 'pulse-metric').length, 1);
+  }
+});
+test('E5-C UX source transitions restore or remove FC without retained presentation flags', () => {
+  const cases = [ ['replay', true, true, 0], ['replay', false, false, 1], ['replay', true, true, 0],
+    ['live', false, false, 1], ['replay', false, false, 1] ];
+  for (const [dataSourceMode, referenceProfile, libraryActive, count] of cases) {
+    const { tree } = render(StatusPanel, statusProps({ dataSourceMode, referenceProfile, libraryActive }));
+    assert.equal(byClass(tree, 'pulse-metric').length, count);
+    assert.equal(byClass(tree, 'test-inference').length, 1);
+  }
+});
 
 for (const mode of ["live", "replay"]) test(`hierarchy ${mode}: FC and rhythm precede auxiliaries; peaks move to technical information`, () => {
   const { tree } = render(StatusPanel, statusProps({ dataSourceMode: mode }));

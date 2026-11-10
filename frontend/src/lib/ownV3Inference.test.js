@@ -58,6 +58,146 @@ function transport() {
   } };
 }
 
+test('V3 failed STOP retains the exact remote identity across source resets and retries only on explicit request', async () => {
+  const calls = []; let acknowledgement = 'network';
+  const client = createInferenceClient({ request: async (path, options) => {
+    const body = JSON.parse(options.body); calls.push({ path, body });
+    if (path.endsWith('/session/start')) {
+      const session = sessionFor(body.scope);
+      return { model, session };
+    }
+    if (path.endsWith('/session/stop')) {
+      if (acknowledgement === 'network') throw Error('simulated network failure');
+      return { session: { session_id: acknowledgement === 'wrong' ? '9'.repeat(32) : body.session_id, status: 'STOPPED' } };
+    }
+    return output(body);
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+  const id = client.getState().v3Session.session.session_id;
+  client.stopV3Session(); await flush();
+  assert.equal(client.getState().v3StopUnconfirmed, true);
+  assert.equal(client.getState().v3Session.status, 'STOPPED');
+  client.reset('source_changed'); client.configure({ ...model }); await flush();
+  assert.equal(calls.filter(call => call.path.endsWith('/session/stop')).length, 1);
+  assert.equal(client.armV3Session({ end_tick: 10800 }), false);
+  assert.equal(client.submitWindow(makeWindow(1)), false);
+  acknowledgement = 'wrong'; assert.equal(await client.retryV3Stop(), false);
+  assert.equal(client.getState().v3StopUnconfirmed, true);
+  acknowledgement = 'correct'; assert.equal(await client.retryV3Stop(), true);
+  assert.equal(client.getState().v3StopUnconfirmed, false);
+  assert.equal(client.getState().v3Session.status, 'STOPPED');
+  assert.equal(calls.filter(call => call.path.endsWith('/session/start')).length, 1);
+  assert.equal(calls.filter(call => call.path.endsWith('/windows')).length, 1);
+  assert.deepEqual(calls.filter(call => call.path.endsWith('/session/stop')).map(call => call.body.session_id), [id, id, id]);
+  client.dispose(); await flush();
+});
+
+test('V3 explicit STOP retry is single-flight and cannot arm or publish a second session while pending', async () => {
+  const calls = []; let attempts = 0, acknowledge;
+  const client = createInferenceClient({ request: async (path, options) => {
+    const body = JSON.parse(options.body); calls.push({ path, body });
+    if (path.endsWith('/session/start')) {
+      const session = sessionFor(body.scope); return { model, session };
+    }
+    if (path.endsWith('/session/stop')) {
+      if (++attempts === 1) throw Error('simulated failed STOP');
+      return new Promise(resolve => { acknowledge = () => resolve({ session: { session_id: body.session_id, status: 'STOPPED' } }); });
+    }
+    return output(body);
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+  client.stopV3Session(); await flush();
+  const pending = client.retryV3Stop(); await flush();
+  assert.equal(client.getState().v3StopPending, true);
+  assert.equal(await client.retryV3Stop(), false);
+  assert.equal(client.armV3Session({ end_tick: 10800 }), false);
+  assert.equal(client.submitWindow(makeWindow(1)), false);
+  assert.equal(attempts, 2); acknowledge(); assert.equal(await pending, true);
+  assert.equal(client.getState().v3StopPending, false);
+  assert.equal(client.getState().v3Session.status, 'STOPPED');
+  assert.equal(calls.filter(call => call.path.endsWith('/session/start')).length, 1);
+  client.dispose(); await flush();
+});
+
+test('V3 cancellation during pending START retains a failed late STOP for exact explicit retry without a forward', async () => {
+  const calls = []; let completeStart, stopFails = true;
+  const client = createInferenceClient({ request: async (path, options) => {
+    const body = JSON.parse(options.body); calls.push({ path, body });
+    if (path.endsWith('/session/start')) return new Promise(resolve => { completeStart = () => {
+      const session = sessionFor(body.scope, 17); resolve({ model, session });
+    }; });
+    if (path.endsWith('/session/stop')) {
+      if (stopFails) throw Error('simulated failed late STOP');
+      return { session: { session_id: body.session_id, status: 'STOPPED' } };
+    }
+    return output(body);
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+  client.stopV3Session(); completeStart(); await flush();
+  assert.equal(client.getState().v3StopUnconfirmed, true);
+  assert.equal(client.armV3Session({ end_tick: 10800 }), false);
+  stopFails = false; assert.equal(await client.retryV3Stop(), true);
+  assert.equal(client.getState().v3Session.status, 'STOPPED');
+  assert.equal(calls.filter(call => call.path.endsWith('/windows')).length, 0);
+  assert.deepEqual(calls.filter(call => call.path.endsWith('/session/stop')).map(call => call.body.session_id), ['17'.padStart(32, '0'), '17'.padStart(32, '0')]);
+  client.dispose(); await flush();
+});
+
+test('V3 lost START acknowledgement stays uncertain across source changes, capability refresh and explicit retry', async () => {
+  const calls = [], errors = [];
+  const client = createInferenceClient({ onServiceError: error => errors.push(error), request: async (path, options) => {
+    calls.push({ path, body: JSON.parse(options.body) });
+    throw Object.assign(new Error('simulated lost START reply'), { code: 'timeout' });
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+  assert.equal(client.getState().v3CreationUnconfirmed, true);
+  assert.equal(client.getState().v3StopUnconfirmed, true);
+  client.reset('source_changed'); client.configure({ ...model }); await flush();
+  assert.equal(client.armV3Session({ end_tick: 10800 }), false);
+  assert.equal(client.submitWindow(makeWindow(0, 'new-source')), false);
+  assert.equal(await client.retryV3Stop(), false);
+  assert.equal(client.getState().v3CreationUnconfirmed, true);
+  assert.equal(calls.length, 1); assert.equal(calls[0].path, '/api/inference/session/start');
+  assert.match(errors.at(-1).message, /identificador/);
+  client.dispose(); await flush(); assert.equal(calls.length, 1);
+});
+
+test('V3 START response without a usable session ID never guesses a STOP target or retries creation', async () => {
+  for (const response of [{}, { model, session: { session_id: 'not-a-valid-id', status: 'ACTIVE' } }]) {
+    const calls = []; const client = createInferenceClient({ request: async path => { calls.push(path); return response; } });
+    client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+    assert.equal(client.getState().v3CreationUnconfirmed, true);
+    assert.equal(client.armV3Session({ end_tick: 10800 }), false);
+    assert.equal(await client.retryV3Stop(), false);
+    assert.deepEqual(calls, ['/api/inference/session/start']); client.dispose(); await flush();
+  }
+});
+
+test('V3 late START transport failure after cancellation publishes the uncertainty and retires pending state', async () => {
+  const states = [], calls = []; let failStart;
+  const client = createInferenceClient({ onChange: state => states.push(state), request: async path => {
+    calls.push(path); return new Promise((_resolve, reject) => { failStart = () => reject(new Error('late START transport failure')); });
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+  client.stopV3Session(); assert.equal(client.getState().v3StopPending, true);
+  failStart(); await flush();
+  assert.equal(states.at(-1).v3CreationUnconfirmed, true);
+  assert.equal(states.at(-1).v3StopUnconfirmed, true);
+  assert.equal(states.at(-1).v3StopPending, false);
+  assert.equal(await client.retryV3Stop(), false); assert.deepEqual(calls, ['/api/inference/session/start']);
+  client.dispose(); await flush();
+});
+
+test('V3 definitive HTTP START rejection is an explicit error rather than an invented remote identity', async () => {
+  const calls = []; const client = createInferenceClient({ request: async path => {
+    calls.push(path); throw Object.assign(new Error('explicit scope rejection fixture'), { status: 422, code: 'own_v3_scope_invalid' });
+  } });
+  client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
+  assert.equal(client.getState().v3CreationUnconfirmed, false);
+  assert.equal(client.getState().v3Session.status, 'ERROR');
+  assert.deepEqual(calls, ['/api/inference/session/start']); client.dispose(); await flush();
+});
+
 test('v3 loaded capabilities never infer until explicit arm; start binds first complete window, strips labels and preserves Python class', async () => {
   const t = transport(), client = createInferenceClient({ request: t.request }); client.configure(model);
   assert.equal(client.submitWindow(makeWindow()), false); await flush(); assert.equal(t.calls.length, 0);
@@ -89,6 +229,7 @@ test('v3 STOP during session start closes its late session and never sends a for
   const client = createInferenceClient({ request: async (path, options) => {
     const body = JSON.parse(options.body); calls.push({ path, body });
     if (path.endsWith('/session/start')) return new Promise(resolve => { complete = () => resolve({ model, session: sessionFor(body.scope) }); });
+    if (path.endsWith('/session/stop')) return { session: { session_id: body.session_id, status: 'STOPPED' } };
     return {};
   } });
   client.configure(model); client.armV3Session({ end_tick: 10800 }); client.submitWindow(makeWindow()); await flush();
@@ -137,6 +278,7 @@ test('v3 queue remains bounded while explicit session start is pending and STOP 
   const client = createInferenceClient({ queueLimit: 2, request: async (path, options) => {
     const body = JSON.parse(options.body); calls.push(path);
     if (path.endsWith('/session/start')) return new Promise(resolve => { complete = () => resolve({ model, session: sessionFor(body.scope) }); });
+    if (path.endsWith('/session/stop')) return { session: { session_id: body.session_id, status: 'STOPPED' } };
     return {};
   } });
   client.configure(model); client.armV3Session({ end_tick: 36000 });

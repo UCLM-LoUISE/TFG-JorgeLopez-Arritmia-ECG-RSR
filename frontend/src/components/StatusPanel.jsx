@@ -4,9 +4,13 @@ import { eventTimeLabel } from "../lib/eventPresentation.js";
 import { createFcSnapshot, resolveFcValidity, DEFAULT_FC_VISUAL_PERIOD_MS } from "../lib/fcVisualRetention.js";
 import { useFcVisualRetention } from "../hooks/useFcVisualRetention.js";
 
-export function StatusPanel({ connection, children, referenceProfile = false, dataSourceMode = "live",
+export function StatusPanel({ connection, children, referenceProfile = false, libraryActive = false, dataSourceMode = "live",
   lastSample, monitorStats, pulseEstimate, replayState, presentationContext = null, now = Date.now() }) {
   const replay = dataSourceMode === "replay";
+  // Only the original MIT-BIH library suppresses the unavailable FC card.
+  // Other reference examples keep their existing availability presentation;
+  // Directo and captures always retain FC, even without usable samples.
+  const showFc = !(replay && libraryActive);
   const input = useMemo(() => {
     const current = { contextKey: presentationContext, referenceProfile, dataSourceMode,
       connection: { websocketConnected: connection.websocketConnected, mqttConnected: connection.mqttConnected },
@@ -26,8 +30,8 @@ export function StatusPanel({ connection, children, referenceProfile = false, da
   const support = main?.support;
   const context = replay ? 'Replay' : 'Directo';
   const replayStatus = { ready: 'Captura preparada', paused: 'Reproducción pausada', finished: 'Reproducción finalizada', loading: 'Preparando la captura', error: 'Captura no disponible' }[replayState?.status];
-  return <aside className="metrics-panel" aria-label="Análisis y contexto de la señal">
-    <section className={`pulse-metric fc-${reading.tone}`} aria-labelledby="pulse-title">
+  return <aside className={`metrics-panel${showFc ? '' : ' metrics-panel-library'}`} aria-label="Análisis y contexto de la señal">
+    {showFc && <section className={`pulse-metric fc-${reading.tone}`} aria-labelledby="pulse-title">
       <div className="metric-section-heading"><h2 id="pulse-title" aria-label="Frecuencia cardíaca estimada">FC estimada</h2><span className="fc-tag" title="Estimador de máximos no validado: puede omitir o duplicar eventos. No acredita pulso mecánico.">Experimental</span></div>
       {!referenceProfile && <div className="fc-values">
         <div className="fc-reading"><strong>{reading.value}</strong><span>lpm</span></div>
@@ -75,7 +79,7 @@ export function StatusPanel({ connection, children, referenceProfile = false, da
         <p>{replay ? 'Los tiempos corresponden a la grabación y se conservan al pausar o terminar la reproducción.'
           : 'En Directo estos indicadores siguen actualizándose al congelar el trazado.'}</p>
       </details>}
-    </section>
+    </section>}
     {children}
     {!referenceProfile && <section className="paired-metrics" aria-label="Intervalo entre eventos y valor ADC actuales">
       <div className="compact-reading"><span title="Tiempo entre los últimos eventos aceptados; no R-R anatómico verificado">Último intervalo</span><strong>{rr ?? '—'}<small> ms</small></strong></div>

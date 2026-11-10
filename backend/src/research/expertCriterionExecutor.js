@@ -4,6 +4,8 @@ const { spawn } = require('node:child_process');
 const { sha256 } = require('./artifactRegistry');
 const { readChecked, strictJson } = require('./libraryAuthority');
 const { fail, requireValue, near } = require('./expertCriterionContract');
+const { createDeviceRegistry, devicePolicy } = require('./expertDeviceRegistry');
+const { DEVICE_KINDS } = require('./expertDeviceContract');
 const POLICY_PATH = 'private/e5c-criterio-expertos/revision-20261110-01/offline/policy.json';
 // Local frozen scientific receipt, not a third-party signature.
 const POLICY_SHA256 = 'fac5e49f361323417e23952e4e898dfa6ddcf46ab19439f786fdc4055024f487';
@@ -27,14 +29,17 @@ function readPolicy(repoRoot) {
     weight_fit: { cohort: 'P', participants: [...p.fit_participants], independent_test: false },
     weight_basis: 'macro-F1 × sensibilidad AFIB en ajuste P; pesos fijos normalizados', vote_threshold: p.vote_threshold };
 }
-function createExpertCriterionExecutor({ repoRoot, isolated = false, spawnWorker = spawn, policyReader = readPolicy, rpcTimeoutMs = 60000 } = {}) {
+function createExpertCriterionExecutor({ repoRoot, isolated = false, spawnWorker = spawn, policyReader = readPolicy, rpcTimeoutMs = 60000,
+  deviceRegistry = createDeviceRegistry({ repoRoot }), researchDeviceEnabled = false } = {}) {
   let child = null, pending = null, output = '', loadedHash = null, loading = null, errorCode = null;
-  function selected() {
+  function selected(scope) {
     requireValue(!isolated, 'expert_isolated_models_disabled', 403);
-    return policyReader(repoRoot);
+    requireValue(!DEVICE_KINDS.has(scope?.source_type) || researchDeviceEnabled === true, 'expert_mitbih_only', 422);
+    const base = policyReader(repoRoot);
+    return DEVICE_KINDS.has(scope?.source_type) ? devicePolicy(base, deviceRegistry.resolve(scope)) : base;
   }
-  function capabilities() {
-    try { const policy = selected(), loaded = Boolean(child && loadedHash === policy.sha256);
+  function capabilities(scope) {
+    try { const policy = selected(scope), loaded = Boolean(child && loadedHash === policy.sha256);
       return { available: true, loaded, state: loading ? 'PREPARING' : loaded ? 'READY' : 'NOT_PREPARED', policy, error: errorCode };
     } catch (error) { return { available: false, loaded: false, state: 'UNAVAILABLE', policy: null, error: error.code || 'expert_artifact_unavailable' }; }
   }
@@ -79,28 +84,32 @@ function createExpertCriterionExecutor({ repoRoot, isolated = false, spawnWorker
       current.stdin.write(JSON.stringify(message) + '\n', error => { if (error && child === current && pending === token) close(fail('expert_worker_write_failed', 503)); });
     });
   }
-  async function load() {
-    const policy = selected();
-    if (child && loadedHash === policy.sha256) return capabilities();
-    if (loading) return loading;
+  async function load(scope) {
+    const policy = selected(scope), device = DEVICE_KINDS.has(scope?.source_type);
+    if (child && loadedHash === policy.sha256) return capabilities(scope);
+    if (loading) { await loading; requireValue(loadedHash === policy.sha256, 'expert_policy_changed', 409); return capabilities(scope); }
     requireValue(!pending, 'expert_worker_busy', 409);
     if (child) close();
     loading = (async () => {
       try {
         startWorker();
-        const response = await rpc({ op: 'load', repo_root: repoRoot, policy_path: POLICY_PATH, policy_sha256: policy.sha256 });
+        const response = await rpc(device
+          ? { op: 'load_device', repo_root: repoRoot, policy_path: POLICY_PATH, policy_sha256: POLICY_SHA256,
+            scope, device_policy_sha256: policy.sha256 }
+          : { op: 'load', repo_root: repoRoot, policy_path: POLICY_PATH, policy_sha256: policy.sha256 });
         requireValue(response.loaded === true && response.forwards === 0 && response.policy_id === policy.id
           && response.policy_sha256 === policy.sha256 && response.members_loaded === 6, 'expert_load_identity', 502);
-        requireValue(selected().sha256 === policy.sha256, 'expert_policy_changed', 403);
-        loadedHash = policy.sha256; errorCode = null; return capabilities();
+        requireValue(selected(scope).sha256 === policy.sha256, 'expert_policy_changed', 403);
+        loadedHash = policy.sha256; errorCode = null; return capabilities(scope);
       } catch (error) { close(error); throw error; }
       finally { loading = null; }
     })();
     return loading;
   }
-  async function execute(window, { session_id, request_id, stop_path, signal }) {
-    const policy = selected(); requireValue(child && loadedHash === policy.sha256, 'expert_not_prepared', 503);
-    return rpc({ op: 'predict', session_id, request_id, window, stop_path }, signal);
+  async function execute(window, { session_id, request_id, stop_path, signal, scope }) {
+    const policy = selected(scope); requireValue(child && loadedHash === policy.sha256, 'expert_not_prepared', 503);
+    return rpc({ op: DEVICE_KINDS.has(scope?.source_type) ? 'predict_device' : 'predict', session_id, request_id, window, stop_path,
+      ...(DEVICE_KINDS.has(scope?.source_type) ? { scope, device_policy_sha256: policy.sha256 } : {}) }, signal);
   }
   return { capabilities, load, execute, close };
 }

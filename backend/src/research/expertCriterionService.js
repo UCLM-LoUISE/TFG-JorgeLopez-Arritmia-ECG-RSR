@@ -4,8 +4,11 @@ const path = require('node:path');
 const { randomBytes } = require('node:crypto');
 const { canonical, sha256 } = require('./artifactRegistry');
 const { readLocalAuthority } = require('./libraryAuthority');
-const { createExpertCriterionExecutor } = require('./expertCriterionExecutor');
+const { createExpertCriterionExecutor, POLICY_SHA256 } = require('./expertCriterionExecutor');
 const { fail, requireValue, text, SESSION, normalizeScope, projectWindow, windowBinding, validateOutput } = require('./expertCriterionContract');
+const { inspectSourceReadiness, inspectDeviceWindow } = require('./expertSourceAdmission');
+const { createDeviceRegistry, devicePolicy } = require('./expertDeviceRegistry');
+const { DEVICE_KINDS, normalizeDeviceScope, projectDeviceWindow, deviceSupportHash, validateDeviceOutput } = require('./expertDeviceContract');
 const SESSION_ROOT = 'private/e5c-criterio-expertos/sessions';
 function createJournal(repoRoot) {
   function directory(id) {
@@ -39,36 +42,63 @@ function publicPolicy(policy) {
   if (!policy) return null;
   return { id: policy.id, sha256: policy.sha256, label: 'Criterio de expertos', context_seconds: 10, stride_seconds: 10,
     rule: policy.rule, weight_basis: policy.weight_basis, weight_fit: policy.weight_fit,
+    ...(policy.domain === 'device_research' ? { domain: policy.domain, adapter_version: policy.adapter_version,
+      physical_profile_id: policy.physical_profile_id, physical_profile_sha256: policy.physical_profile_sha256,
+      registry_sha256: policy.registry_sha256, generalization: policy.generalization } : {}),
     members: policy.members.map(({ id, family, label, weight, native_rule, fit_metrics, reliability }) => ({ id, family, label, weight, native_rule, fit_metrics, reliability })) };
 }
-function createExpertCriterionService({ repoRoot, isolated = false, executor = createExpertCriterionExecutor({ repoRoot, isolated }),
-  accessReader = () => readLocalAuthority(repoRoot, { isolated }), journal = createJournal(repoRoot), now = Date.now } = {}) {
-  let active = null, running = null, queue = [], closed = false, starting = false;
+function createExpertCriterionService({ repoRoot, isolated = false, researchDeviceEnabled = false,
+  executor = createExpertCriterionExecutor({ repoRoot, isolated, researchDeviceEnabled }),
+  accessReader = () => readLocalAuthority(repoRoot, { isolated }), journal = createJournal(repoRoot), now = Date.now,
+  deviceRegistry = createDeviceRegistry({ repoRoot }) } = {}) {
+  let active = null, running = null, queue = [], closed = false, starting = false, preparedScope = null;
   const sessions = new Map();
   const get = id => { const s = sessions.get(id); requireValue(s && SESSION.test(id || ''), 'expert_session_unknown', 404); return s; };
   const view = s => s ? { session_id: s.id, status: s.status, scope: structuredClone(s.scope), completed: s.history.length, pending: s.pending.size, reason: s.reason || null } : null;
-  const capabilities = () => { const e = executor.capabilities(); return { ...e, policy: publicPolicy(e.policy), session: view(active),
+  const capabilities = () => { const e = executor.capabilities(active && ['ACTIVE','DRAINING','STOPPING','STOP_FAILED'].includes(active.status) ? active.scope : preparedScope); return { ...e, policy: publicPolicy(e.policy), session: view(active),
     state: closed ? 'CLOSED' : active && ['ACTIVE','DRAINING'].includes(active.status) ? (running ? 'ANALYZING' : active.status) : e.state,
-    reuse: 'same_criterion_session_only', unsupported_sources: ['capture_replay','live'] }; };
-  function scopeAccess(scope) { requireValue(!closed, 'expert_service_closed', 503); return normalizeScope(scope, accessReader()); }
+    reuse: 'same_criterion_session_only', operational_scope: researchDeviceEnabled === true ? 'device_research_enabled' : 'mitbih_only',
+    device_admission: researchDeviceEnabled === true ? 'backend_registered_physical_profile_and_frozen_support_required' : 'research_inactive' }; };
+  function sourceReadiness(source) { return inspectSourceReadiness(source, { accessReader,
+    operationalMitbihOnly: researchDeviceEnabled !== true, resolvePhysical: value => {
+    const authority = deviceRegistry.resolve(value); normalizeDeviceScope(value, authority);
+    const identity = devicePolicy({ sha256: POLICY_SHA256 }, authority);
+    return { ...authority.admission, policy_id: identity.id, policy_sha256: identity.sha256 };
+  } }); }
+  function inspectSourceWindow(source, window) { return inspectDeviceWindow(window, source); }
+  function scopeAccess(scope) {
+    requireValue(!closed, 'expert_service_closed', 503);
+    if (DEVICE_KINDS.has(scope?.source_type)) {
+      // E5-D decision B: only an explicit research harness may enable this
+      // infrastructure. HTTP payloads and registry/budget environment cannot.
+      requireValue(researchDeviceEnabled === true, 'expert_mitbih_only', 422);
+      // The registry is reread at preparation, START, each queued execution and
+      // publication. A revoked/altered binding never inherits an old session.
+      const authority = deviceRegistry.resolve(scope);
+      return normalizeDeviceScope(scope, authority);
+    }
+    return normalizeScope(scope, accessReader());
+  }
   function audit(s, type, extra = {}) { journal.append(s.id, { time_unix_ms: now(), type, session_id: s.id, policy_id: s.policy.id, policy_sha256: s.policy.sha256, ...extra }); }
   async function prepare(scope) {
-    scopeAccess(scope); requireValue(!starting && !running && queue.length === 0 && !active?.pending.size
+    const admitted = scopeAccess(scope); requireValue(!starting && !running && queue.length === 0 && !active?.pending.size
       && !['STOPPING','STOP_FAILED'].includes(active?.status), 'expert_busy', 409);
-    await executor.load(); return capabilities();
+    await executor.load(admitted); scopeAccess(scope); preparedScope = admitted;
+    const e = executor.capabilities(admitted);
+    return { ...capabilities(), ...e, policy: publicPolicy(e.policy) };
   }
   async function start(scope) {
     const admitted = scopeAccess(scope);
     requireValue(!starting && !running && queue.length === 0 && !['ACTIVE','DRAINING','STOPPING','STOP_FAILED'].includes(active?.status), 'expert_session_active', 409);
     starting = true;
     try {
-      await executor.load(); requireValue(!closed, 'expert_service_closed', 503);
+      await executor.load(admitted); requireValue(!closed, 'expert_service_closed', 503);
       // A revocation while weights were loading cannot authorize a session.
       const verified = scopeAccess(scope); requireValue(canonical(admitted) === canonical(verified), 'expert_source_changed', 409);
-      const policy = executor.capabilities().policy;
-      requireValue(policy && executor.capabilities().loaded, 'expert_not_prepared', 503);
+      const policy = executor.capabilities(verified).policy;
+      requireValue(policy && executor.capabilities(verified).loaded, 'expert_not_prepared', 503);
       const s = { id: randomBytes(16).toString('hex'), scope: verified, policy: structuredClone(policy), status: 'ACTIVE', history: [],
-        results: new Map(), attempts: new Map(), requests: new Map(), pending: new Map(), lastAcceptedEnd: verified.first_start_tick, drain: [] };
+        originalScope: structuredClone(scope), results: new Map(), attempts: new Map(), requests: new Map(), pending: new Map(), lastAcceptedEnd: verified.first_start_tick, drain: [] };
       journal.create(s.id, { schema: 'e5c_application_session/1.0.0', session_id: s.id, scope: s.scope, policy_id: policy.id, policy_sha256: policy.sha256, created_unix_ms: now() });
       active = s; sessions.set(s.id, s);
       while (sessions.size > 8) sessions.delete(sessions.keys().next().value);
@@ -128,13 +158,15 @@ function createExpertCriterionService({ repoRoot, isolated = false, executor = c
   function normalizedResult(s, window, output) {
     return { result_id: `expert-result:${s.id}:${sha256(canonical(windowBinding(window)))}`, session_id: s.id,
       policy_id: s.policy.id, policy_sha256: s.policy.sha256, binding: windowBinding(window),
-      interval: { start_tick: window.start_tick, end_tick: window.end_tick, ticks_per_second: 360 },
+      interval: { start_tick: window.start_tick, end_tick: window.end_tick, ticks_per_second: s.scope.ticks_per_second },
       status: output.result.status, decision: output.result.predicted_class,
       experts: structuredClone(output.experts), vote_mass: { N: output.result.n_mass, AFIB: output.result.afib_mass },
       agreement: { ...output.opinions }, disagreement: output.disagreement, rule: s.policy.rule,
       explanation: { signal_attribution: 'not_calculated', expert_review: 'pending', mathematical: 'Opiniones nativas ponderadas por fiabilidad fijada en ajuste P.' },
       execution: { kind: 'real', receipt_ref: output.execution_receipt.receipt_ref, receipt_sha256: output.execution_receipt.sha256,
         operation_id: output.execution_receipt.operation_id, checkpoint_forwards: output.execution_receipt.checkpoint_forwards, reused: false },
+      ...(DEVICE_KINDS.has(s.scope.source_type) ? { physical_adaptation: structuredClone(output.execution_receipt.source),
+        generalization: 'not_evaluated', independent_reference: 'not_available' } : {}),
       timings: structuredClone(output.timings) };
   }
   function drain() {
@@ -143,16 +175,18 @@ function createExpertCriterionService({ repoRoot, isolated = false, executor = c
     (async () => {
       try {
         requireValue(['ACTIVE','DRAINING'].includes(s.status), 'expert_cancelled', 409);
-        const scope = normalizeScope(job.originalScope, accessReader());
+        const scope = scopeAccess(job.originalScope);
         requireValue(canonical(scope) === canonical(s.scope), 'expert_source_changed', 409);
-        requireValue(executor.capabilities().policy?.sha256 === s.policy.sha256, 'expert_policy_changed', 409);
+        requireValue(executor.capabilities(s.scope).policy?.sha256 === s.policy.sha256, 'expert_policy_changed', 409);
         audit(s, 'attempt', { request_id: job.request.request_id, binding: windowBinding(job.window), support_sha256: job.supportHash });
         const output = await executor.execute(job.window, { session_id: s.id, request_id: job.request.request_id,
-          stop_path: journal.stopPath(s.id), signal: job.controller.signal });
+          stop_path: journal.stopPath(s.id), signal: job.controller.signal, scope: s.scope });
         requireValue(['ACTIVE','DRAINING'].includes(s.status) && !job.controller.signal.aborted, 'expert_cancelled', 409);
         // Permissions may be revoked while inference runs; never publish a late result.
-        normalizeScope(job.originalScope, accessReader());
+        const after = scopeAccess(job.originalScope);
+        requireValue(canonical(after) === canonical(s.scope), 'expert_source_changed', 409);
         validateOutput(output, s.policy, job.window, s.id);
+        if (DEVICE_KINDS.has(s.scope.source_type)) validateDeviceOutput(output, s.scope, s.policy, job.window);
         const result = normalizedResult(s, job.window, output);
         audit(s, 'result', { result }); s.results.set(job.key, result); s.history.push(result);
         job.resolve(result);
@@ -180,9 +214,11 @@ function createExpertCriterionService({ repoRoot, isolated = false, executor = c
       && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(request.request_id)
       && Number.isSafeInteger(request.generation) && request.generation >= 0, 'expert_request_invalid');
     requireValue(!closed && s === active && ['ACTIVE','DRAINING','COMPLETED'].includes(s.status), 'expert_session_inactive', 409);
-    const { split, group_id, max_windows, first_start_tick, ...originalScope } = s.scope;
-    const verified = normalizeScope(originalScope, accessReader()); requireValue(canonical(verified) === canonical(s.scope), 'expert_source_changed', 409);
-    const window = projectWindow(request.window, s.scope), supportHash = sha256(canonical(window.X));
+    const originalScope = s.originalScope;
+    const verified = scopeAccess(originalScope); requireValue(canonical(verified) === canonical(s.scope), 'expert_source_changed', 409);
+    const device = DEVICE_KINDS.has(s.scope.source_type);
+    const window = device ? projectDeviceWindow(request.window, s.scope) : projectWindow(request.window, s.scope);
+    const supportHash = device ? deviceSupportHash(window) : sha256(canonical(window.X));
     const key = sha256(canonical({ binding: windowBinding(window), policy: s.policy.sha256 }));
     const previousRequest = s.requests.get(request.request_id);
     requireValue(!previousRequest || previousRequest === key, 'expert_request_identity_conflict', 409);
@@ -202,6 +238,6 @@ function createExpertCriterionService({ repoRoot, isolated = false, executor = c
   function history(id) { const s = get(id); return { session: view(s), policy: publicPolicy(s.policy), results: structuredClone(s.history) }; }
   function close() { if (closed) return; try { if (active && ['ACTIVE','DRAINING','STOPPING','STOP_FAILED'].includes(active.status)) stop(active.id, 'closed'); }
     finally { closed = true; executor.close(); } }
-  return { capabilities, prepare, start, submit, stop, eof, history, close };
+  return { capabilities, sourceReadiness, inspectSourceWindow, prepare, start, submit, stop, eof, history, close };
 }
 module.exports = { createExpertCriterionService, createJournal, publicPolicy, SESSION_ROOT };

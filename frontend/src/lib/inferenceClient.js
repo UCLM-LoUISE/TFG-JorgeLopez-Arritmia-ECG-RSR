@@ -3,6 +3,7 @@ import { ANALYTICAL_CONTRACT_VERSION } from "./analyticalConsumer.js";
 import { requestResearchJson } from "./apiConfig.js";
 import { temporalPolicy, temporalPolicyAllowed, eligibleTemporalWindows, contextProfile, CONTEXT_BINDING_FIELDS, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
 import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS, validateOwnV3Response, v3SessionScope, windowMatchesV3Session, validV3TemporalWindow, v3EofTailMatchesScope } from './ownV3Contract.js';
+import { createReferenceEvidence } from './referenceComparison.js';
 
 export const INFERENCE_LIMITS = Object.freeze({ queue: 8, history: 30, timeoutMs: 8000 });
 const BINDING_FIELDS = ["execution_id", "window_id", "source_ref", "signal_epoch_id", "clock_id", "channel_ref",
@@ -27,6 +28,12 @@ const labels = new Map([["(N", "N"], ["(AFIB", "AFIB"], ["N", "N"], ["AFIB", "AF
 // Annotation alignment is a sidecar. Neither this target nor annotations leave
 // the browser on the predictor path, and they never change technical eligibility.
 export function alignExpected(window, annotations) {
+  const expected = alignExpectedLabel(window, annotations);
+  const evidence = createReferenceEvidence(window, annotations);
+  return evidence ? { ...expected, reference_evidence: evidence } : expected;
+}
+
+function alignExpectedLabel(window, annotations) {
   const absent = { expected_label: null, eligible: false, reason: "no_reference" };
   if (window.identity?.source_type !== "annotated_reference" || !annotations) return absent;
   if (annotations.source_id !== window.source_ref || annotations.signal_epoch_id !== window.signal_epoch_id ||
@@ -172,7 +179,9 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   let exampleSources = new Set(), annotations = null, campaignContext = null;
   let v3Session = { status: 'IDLE', session: null, error: null, source_label: null }, v3Plan = null;
   let previousResults = [], eofTail = null, finishing = false, v3StopsPending = 0, v3RemoteStartsPending = 0, v3StopUnconfirmed = false;
+  let v3CreationUnconfirmed = false;
   let v3Transition = Promise.resolve();
+  const unconfirmedStops = new Map();
   const serializeV3 = work => {
     const operation = v3Transition.then(work, work);
     v3Transition = operation.catch(() => {});
@@ -181,7 +190,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   const seen = new Set(), deliveredFrontiers = new Map();
   const snapshot = () => ({ generation, results: [...results], pending: queue.length,
     inFlight: active ? 1 : 0, dropped, discardedHistory, limits: INFERENCE_LIMITS,
-    v3Session: { ...v3Session }, v3StopPending: v3StopsPending > 0 || v3RemoteStartsPending > 0 && !['ARMED','STARTING','ACTIVE'].includes(v3Session.status), v3StopUnconfirmed, previousResults: [...previousResults], eofTail });
+    v3Session: { ...v3Session }, v3StopPending: v3StopsPending > 0 || v3RemoteStartsPending > 0 && !['ARMED','STARTING','ACTIVE'].includes(v3Session.status), v3StopUnconfirmed, v3CreationUnconfirmed, previousResults: [...previousResults], eofTail });
   const publish = () => { if (!disposed) onChange(snapshot()); };
   function captureV3Observation() {
     return { generation, modelIdentity: canonicalJson(MODEL_IDENTITY_FIELDS.map(key => model?.[key] ?? null)),
@@ -230,10 +239,11 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     if (!session?.session_id) return;
     try { const reply = await request('/api/inference/session/stop', { method: 'POST', keepalive: true,
       body: JSON.stringify({ model_id: OWN_V3_ID, session_id: session.session_id, reason }) });
-      if (session.scope?.temporal_policy_ref && (reply?.session?.session_id !== session.session_id ||
-          !['STOPPED','COMPLETED','CANCELLED'].includes(reply?.session?.status))) throw new Error('La identidad de la confirmación de parada no coincide.');
+      if (reply?.session?.session_id !== session.session_id ||
+          !['STOPPED','COMPLETED','CANCELLED'].includes(reply?.session?.status)) throw new Error('La identidad de la confirmación de parada no coincide.');
+      unconfirmedStops.delete(session.session_id); v3StopUnconfirmed = v3CreationUnconfirmed || unconfirmedStops.size > 0;
     }
-    catch (error) { v3StopUnconfirmed = true; if (!disposed) onServiceError({ code: 'own_v3_stop_unconfirmed',
+    catch (error) { unconfirmedStops.set(session.session_id, { session, reason }); v3StopUnconfirmed = true; if (!disposed) onServiceError({ code: 'own_v3_stop_unconfirmed',
       message: `La parada local está aplicada; el servidor no confirmó el cierre: ${error.message}` }); }
     // An interrupted member can close the resident process. Observe that fact
     // only after STOP settles; never reload weights or resume inference here.
@@ -256,8 +266,24 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     let response; v3RemoteStartsPending += 1;
     try { response = await request('/api/inference/session/start', { method: 'POST',
       body: JSON.stringify({ model_id: OWN_V3_ID, scope }) }); }
-    finally { v3RemoteStartsPending -= 1; }
+    catch (error) {
+      // A lost START reply may hide a remotely created session. Never retry
+      // creation or stop an inferred/foreign ID. Only explicit HTTP rejection
+      // before creation is definitive; transport/5xx uncertainty stays latched.
+      if (![400, 401, 403, 404, 409, 422, 429].includes(error?.status)) {
+        v3CreationUnconfirmed = true; v3StopUnconfirmed = true;
+        throw Object.assign(new Error('No llegó el identificador de la sesión V3. Verifica el servicio antes de continuar; no se puede confirmar su parada sin esa identidad.'),
+          { code: 'own_v3_start_unconfirmed' });
+      }
+      throw error;
+    }
+    finally { v3RemoteStartsPending -= 1; publish(); }
     const session = response?.session;
+    if (!/^[a-f0-9]{32}$/.test(session?.session_id || '')) {
+      v3CreationUnconfirmed = true; v3StopUnconfirmed = true; publish();
+      throw Object.assign(new Error('La creación de V3 no devolvió un identificador válido. Verifica el servicio; no se detendrá una sesión por aproximación.'),
+        { code: 'own_v3_start_unconfirmed' });
+    }
     if (disposed || token.generation !== generation || active !== token || token.controller.signal.aborted) {
       await stopRemoteSession(session, 'stale_session_start');
       throw Object.assign(new Error('Sesión cancelada antes de iniciar.'), { code: 'cancelled' });
@@ -401,6 +427,19 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     v3Session = { ...v3Session, status: error ? 'ERROR' : reason === 'source_finished' ? 'FINISHED' : 'STOPPED', error };
     publish();
   }
+  function retryV3Stop() {
+    if (v3StopsPending) return Promise.resolve(false);
+    if (!unconfirmedStops.size) {
+      if (v3CreationUnconfirmed && !disposed) onServiceError({ code: 'own_v3_start_unconfirmed',
+        message: 'Falta el identificador de la sesión creada. Comprueba el servicio antes de continuar; no se puede reintentar STOP sobre una sesión desconocida.' });
+      return Promise.resolve(false);
+    }
+    v3StopsPending += 1; publish();
+    return serializeV3(async () => {
+      for (const { session, reason } of [...unconfirmedStops.values()]) await stopRemoteSession(session, reason);
+      return !v3StopUnconfirmed;
+    }).finally(() => { v3StopsPending -= 1; publish(); });
+  }
   function armV3Session(plan = {}) {
     if (model?.id !== OWN_V3_ID || !ready || !model.authorized || !model.loaded || model.available === false ||
         ['ARMED','STARTING','ACTIVE'].includes(v3Session.status) || v3StopsPending > 0 || v3StopUnconfirmed) return false;
@@ -493,7 +532,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     queue.push({ request: requestEnvelope, expected, model: { ...model }, fixedWindow }); publish(); void pump(); return true;
   }
   return {
-    getState: snapshot, submitWindow, reset, armV3Session, stopV3Session,
+    getState: snapshot, submitWindow, reset, armV3Session, stopV3Session, retryV3Stop,
     captureV3Observation, isV3ObservationCurrent, reconcileV3Session,
     finishV3Session() { if (model?.id !== OWN_V3_ID || !['ARMED','STARTING','ACTIVE'].includes(v3Session.status)) return;
       finishing = true; if (!active && queue.length === 0) stopV3Session('source_finished', { preserveCurrent: true }); },

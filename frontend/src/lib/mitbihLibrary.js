@@ -86,13 +86,13 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
   // E5-C consumes the same original samples with its own fixed 10/10 policy.
   // Neither the V3 profile nor the visible chart width changes this support.
   const expertWindows = typeof onExpertWindow === 'function' ? createDemoWindows((row, signal) => {
-    const window = ownLibraryWindow(row, signal, hasAnnotations ? intervals : null);
+    const window = ownLibraryWindow(row, signal, hasAnnotations ? intervals : null, comparisonProvenance(signal));
     window.execution_id = `expert-library-${generation}`;
     onExpertWindow(window);
   }) : null;
   const windows = createDemoWindows((window,signal) => {
     onWindow(window);
-    const analyticalWindow = ownLibraryWindow(window,signal,hasAnnotations?intervals:null);
+    const analyticalWindow = ownLibraryWindow(window,signal,hasAnnotations?intervals:null, comparisonProvenance(signal));
     // The visible binding comes from the same original-window producer as
     // inference. Pausing may retire its partial accumulator, but does not
     // reassign the accepted results over the samples still on screen.
@@ -115,10 +115,26 @@ export function createLibraryReplay({ readPage, onChange = () => {}, now = Date.
   // The playback range is narrower than, and never substitutes for, the
   // catalog authorization. HTTP pages are still checked against that grant.
   const playbackRange = () => demoRange || record?.scope || null;
+  // A comparison-only authority sidecar follows already validated pages. The
+  // common run binds independent V3/criterion builders without conflating
+  // their execution IDs; reset/pause/seek/source replacement changes this run.
+  const comparisonProvenance = signal => signal && record ? {
+    schema: 'mitbih_reference_provenance/1',
+    verified_by: 'mitbih_reference_catalog/1.0.0+library_page',
+    authorized: record.authorized === true && record.annotations_authorized === true,
+    source_ref: signal.identity.source_id, record_id: record.record_id, group_id: record.group_id, split: record.split,
+    signal_epoch_id: signal.signal_epoch_id, clock_id: signal.timebase.clock_id,
+    channel_ref: signal.channel.channel_id, channel_name: record.channels[channel].name, ticks_per_second: signal.timebase.ticks_per_second,
+    producer_run_ref: `${signal.identity.source_id}/library-run/${generation}`,
+    scope: { start_tick: record.scope.start_tick, end_tick: record.scope.end_tick, channel_index: channel, channels: [...record.scope.channels] },
+    expires_at: record.expires_at, view_policy: record.view_policy ?? null
+  } : null;
   const state = () => ({ record, channel, observation: observation.getState(), sampleBufferRef: bufferRef,
     playbackRange: record ? { start_tick: playbackRange().start_tick, end_tick: playbackRange().end_tick } : null,
     demoRange: demoRange ? { ...demoRange } : null,
     presentationContext: presentationContext ? { ...presentationContext } : null,
+    referenceContext: expertSignal && record ? { schema: 'mitbih_reference_context/1',
+      provenance: comparisonProvenance(expertSignal), intervals: hasAnnotations ? intervals.map(row => ({ ...row })) : null } : null,
     expertSource: expertSignal && record ? {
       source_type: expertSignal.identity.source_type, source_ref: expertSignal.identity.source_id,
       record_id: expertSignal.identity.record_id, signal_epoch_id: expertSignal.signal_epoch_id,
