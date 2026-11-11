@@ -1,6 +1,28 @@
 // One HTTP base for captures, reference Replay and inference. No separate demo app.
+export function resolveLocalApiUrl(baseUrl, pageUrl) {
+  try {
+    const api = new URL(baseUrl), page = new URL(pageUrl);
+    // localhost and 127.0.0.1 are different browser sites. Keep local HTTP
+    // requests same-site without relaxing the backend's loopback/CSRF guard.
+    // Do not change transport, port, path, credentials or remote destinations.
+    const aliases = ["localhost", "127.0.0.1"];
+    if (api.protocol === "http:" && page.protocol === "http:" &&
+        aliases.includes(api.hostname) && aliases.includes(page.hostname) &&
+        !api.username && !api.password && !page.username && !page.password &&
+        api.hostname !== page.hostname) {
+      api.hostname = page.hostname;
+      return api.href.replace(/\/+$/, "");
+    }
+  } catch {
+    // Leave invalid/relative configuration unchanged for the request's existing
+    // error handling. Never silently fall back to a different backend.
+  }
+  return baseUrl;
+}
+
 export function getApiUrl() {
-  return (import.meta.env?.VITE_ECG_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+  const baseUrl = (import.meta.env?.VITE_ECG_API_URL || "http://localhost:4000").replace(/\/+$/, "");
+  return resolveLocalApiUrl(baseUrl, globalThis.location?.href);
 }
 
 export class ApiRequestError extends Error {
