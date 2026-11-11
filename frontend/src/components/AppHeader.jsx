@@ -20,6 +20,7 @@ function HeaderAction({ icon, label, onClick, pressed, title }) {
 }
 
 export function AppHeader({
+  viewNavigation,
   mode,
   onModeChange,
   captureActive,
@@ -50,6 +51,7 @@ export function AppHeader({
         </div>
       </div>
 
+      {viewNavigation}
       <div className="app-header-source" role="group" aria-label="Fuente de datos">
         <button
           aria-pressed={mode === "live"}
