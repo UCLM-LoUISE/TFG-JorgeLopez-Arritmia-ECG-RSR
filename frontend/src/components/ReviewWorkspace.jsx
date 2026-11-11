@@ -27,6 +27,9 @@ export function ReviewWorkspace({ visible, inference, criterion, context, refere
     // oxlint-disable-next-line react-hooks/exhaustive-deps
     [results, criterionRows, scope]);
   const kind = libraryActive ? view.kind : 'v3', page = reviewPage(entries[kind], view.page);
+  const selectHistory = next => {
+    if (next !== kind) update({ kind: next, selected: null, page: 0, expert: null, technical: false });
+  };
   const selected = view.selected?.kind === kind ? view.selected : null;
   const models = inference?.serviceState?.capabilities?.models || EMPTY;
   const v3View = selected?.kind === 'v3' ? intervalPresentation(selected.raw, { example, analyticalState, models }) : null;
@@ -44,10 +47,14 @@ export function ReviewWorkspace({ visible, inference, criterion, context, refere
       <header className="review-workspace-heading"><div><span className="eyebrow">Revisión</span><h2>Intervalos</h2></div></header>
       <p className="review-history-notice">{libraryActive ? 'Elige V3 o Criterio de expertos y pulsa un tramo de la lista.' : 'Pulsa un tramo V3 de la lista.'} El detalle aparece debajo del ECG.</p>
       <div className="review-kind-controls" role="group" aria-label="Análisis del historial">
-        <button type="button" className="tool-button" aria-pressed={kind === 'v3'} onClick={() => update({ kind: 'v3', selected: null, page: 0, expert: null, technical: false })}>V3 ({entries.v3.length})</button>
-        {libraryActive && <button type="button" className="tool-button" aria-pressed={kind === 'criterion'} onClick={() => update({ kind: 'criterion', selected: null, page: 0, expert: null, technical: false })}>Criterio de expertos ({entries.criterion.length})</button>}
+        <button type="button" className="tool-button" aria-pressed={kind === 'v3'} onClick={() => selectHistory('v3')}>V3 ({entries.v3.length})</button>
+        {libraryActive && <button type="button" className="tool-button" aria-pressed={kind === 'criterion'} onClick={() => selectHistory('criterion')}>Criterio de expertos ({entries.criterion.length})</button>}
       </div>
-      <nav className="review-history" aria-label={`Intervalos de ${kind === 'v3' ? 'V3' : 'Criterio de expertos'}`}>
+      <nav className="review-history" data-review-kind={kind} aria-label={`Intervalos de ${kind === 'v3' ? 'V3' : 'Criterio de expertos'}`}>
+        <div className="review-history-heading" aria-live="polite">
+          <h3>{kind === 'v3' ? 'Historial V3' : 'Historial del Criterio'}</h3>
+          <p className="review-history-notice">{kind === 'v3' ? 'Predicciones conservadas de V3.' : 'Decisiones ponderadas del comité; pueden coincidir con V3.'}</p>
+        </div>
         {page.items.length > 0 ? <ol className="review-history-list">{page.items.map(item => <li className="review-history-item" key={item.key}>
           <button type="button" aria-pressed={selected?.key === item.key} onClick={() => update({ selected: item, expert: null, technical: false })}>
             <span>{item.interval}</span><strong data-result={item.label}>{item.label}</strong>
@@ -61,7 +68,7 @@ export function ReviewWorkspace({ visible, inference, criterion, context, refere
       </nav>
     </div>
     <article className="review-detail" data-has-selection={Boolean(selected)} aria-label="Detalle del intervalo histórico">
-        {!selected ? <div className="review-empty"><h3>Elige un intervalo</h3><p>Pulsa un tramo de la lista para ver aquí su resultado y referencia. Consultarlo no mueve el ECG ni calcula un resultado nuevo.</p></div> : <>
+        {!selected ? <div className="review-empty"><h3>Elige un intervalo {kind === 'v3' ? 'de V3' : 'del Criterio'}</h3><p>Pulsa un tramo de la lista para ver aquí su resultado y referencia. Consultarlo no mueve el ECG ni calcula un resultado nuevo.</p></div> : <>
           <header className="review-detail-heading"><span className="eyebrow">Resultado histórico · {kind === 'v3' ? 'V3' : 'Criterio de expertos'}</span>
             <h3>{selected.interval}</h3><strong data-result={selected.label}>{selected.label}</strong>
             <button type="button" className="tool-button" onClick={() => update({ selected: null, expert: null, technical: false })}>Limpiar selección</button></header>

@@ -14,7 +14,7 @@ const fixture=require('../../backend/test/fixtures/expertCriterionFixture.js');
 const {inspectSourceReadiness}=require('../../backend/src/research/expertSourceAdmission.js');
 export async function createE7Fixture(root){
 const archived=process.env.E7_ARCHIVED_SAMPLES?JSON.parse(fs.readFileSync(process.env.E7_ARCHIVED_SAMPLES,'utf8')):null;
-const requests=[],behavior={holdStart:false,holdWindow:false,holdStop:false,failStop:false},held={start:[],window:[],stop:[]};
+const requests=[],behavior={holdStart:false,holdWindow:false,holdStop:false,failStop:false,committeeDisagreement:false},held={start:[],window:[],stop:[]};
 const policy={...fixture.policy(),context_seconds:10,stride_seconds:10};
 let session=null,number=0;
 const sessions=new Map();
@@ -63,7 +63,9 @@ const catalog={...canonical,inference_authorized:false,records:canonical.records
 function sendResponse(res,data,status=200){if(res.destroyed)return false;res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));return true;}
 const hold=(kind,res,data,item)=>{held[kind].push({res,data,item});item.held=kind;};
 function expertOutput(body,id){
- const w=body.window,votes=w.identity.record_id==='100'?['N','N','N','N']:['AFIB','AFIB','N','AFIB'];
+ // UI-only counterexample: keep the V3 block AFIB while the other fabricated
+ // votes yield committee N. No policy weights or production code are changed.
+ const w=body.window,votes=behavior.committeeDisagreement?['AFIB','N','N','N']:w.identity.record_id==='100'?['N','N','N','N']:['AFIB','AFIB','N','AFIB'];
  const o=fixture.output(w,id,policy,votes),binding=windowBinding(w);
  const result={result_id:body.request_id,session_id:id,policy_id:policy.id,policy_sha256:policy.sha256,binding,
   interval:{start_tick:w.start_tick,end_tick:w.end_tick,ticks_per_second:360},status:o.result.status,decision:o.result.predicted_class,

@@ -2,11 +2,14 @@
 
 ## Entrega y conservación
 
-Rama `feat/e7-vistas-operativas-ecg`, base y HEAD
+Rama `feat/e7-vistas-operativas-ecg`, base original
 `7e5d4f78a4bd8566263913df75ab1a6a64d7a6d1` (E5, PR #167).
 El árbol estaba limpio antes de E7. `develop` y la referencia local
 `origin/develop` coincidían con esa base; no se hace una afirmación sobre un fetch
-remoto nuevo. No hay staging, commit, push, PR ni merge de esta entrega.
+remoto nuevo. En la revisión posterior de historiales, Git ya contiene E7 en
+`e51de001d54d90b1158a879d38241e636559e212`. Se conserva ese commit existente;
+las correcciones posteriores se dejan sin staging ni commit. Esta revisión no
+realiza push, PR ni merge.
 
 E6 ya se había retirado por la instrucción explícita anterior del autor. Se
 comprobó que no quedaban su rama local, sus componentes nuevos ni procesos de
@@ -16,7 +19,9 @@ servicio E6. No se reconstruyen evidencias borradas en aquel descarte.
 versionados iniciales. `refinement-final.json` comprueba que los 385 archivos
 versionados de `ml/`, `backend/` y `firmware/` son idénticos. Los únicos archivos
 iniciales cambiados son App, AppHeader, dos suites frontend y el ejecutor que
-registra la nueva suite. Los demás archivos de E7 son nuevos. Se conservan biblioteca,
+registra la nueva suite. La corrección posterior también modifica el CSS del
+botón del Criterio. Los demás archivos de E7 se incorporaron con el commit
+existente. Se conservan biblioteca,
 demostraciones, FC/R-R, mosaico, preparación, políticas temporales, pesos,
 umbrales y explicación E5. No se abrió el test reservado ni se ejecutaron modelos.
 
@@ -26,13 +31,13 @@ compromisos de las tres vistas y pasos de uso.
 
 ## Pruebas automatizadas
 
-**1.010 pruebas distintas aprobadas, 0 fallos, 0 omitidas, en 44 archivos.**
-Incluyen los 26 casos de revisión histórica y las regresiones de App/navegación
+**1.013 pruebas distintas aprobadas, 0 fallos, 0 omitidas, en 44 archivos.**
+Incluyen los 29 casos de revisión histórica y las regresiones de App/navegación
 y renderer. No se suman de nuevo esos subconjuntos. La nueva prueba de cabecera
 exige un único selector de vistas, inmediatamente antes de Directo/Replay, y
 conserva las cuatro acciones y el cambio explícito de fuente.
 
-Se ejecutaron `npm test`, los 44 archivos con Node directo para obtener el
+En la primera revisión se ejecutaron `npm test`, los 44 archivos con Node directo para obtener el
 recuento TAP real, `npm run lint` y `npm run build`. Todos terminaron correctamente.
 La evidencia nueva está en
 `private/e7-vistas/refinement-validation-20261111-094342-805905/summary.json`,
@@ -43,7 +48,8 @@ En aquella revisión sólo cambiaron después los dos scripts de navegador para 
 se reejecutaron sus comprobaciones afectadas y lint con `--deny-warnings`. El
 recibo final contrasta estos cambios con los hashes de la aplicación y las
 dependencias, que siguen idénticos a los del build. No atribuye el nuevo diseño
-a las comprobaciones históricas.
+a las comprobaciones históricas. El nuevo pase y la procedencia del recuento de
+1.013 casos se detallan en «Revisión de historiales y regreso al último resultado».
 
 | Cobertura | Verificación |
 |---|---|
@@ -241,7 +247,7 @@ el harness y comprueba cada acción o valor accesible sin relajar el criterio de
 tarjetas completas. `browser-1794389455836/` conserva una vista previa aprobada
 anterior al último ajuste de alineación; no sustituye al pase final.
 
-La galería vigente es `private/e7-vistas/panoramica-sin-recortes.html` y el recibo
+La galería de esa corrección es `private/e7-vistas/panoramica-sin-recortes.html` y el recibo
 de conservación es `private/e7-vistas/panorama-final.json`. En el directorio del
 pase final, las capturas principales son:
 
@@ -253,6 +259,48 @@ pase final, las capturas principales son:
 Se inspeccionaron visualmente las tarjetas completas y su acceso inferior. Las
 limitaciones de hardware, precisión clínica y evaluación con sanitarios se
 mantienen; esta corrección es de presentación.
+
+### Revisión de historiales y regreso al último resultado
+
+V3 consulta las predicciones conservadas de V3 y Criterio las decisiones del
+comité. Los intervalos y clases pueden coincidir entre ambos. El encabezado
+identifica ahora el historial seleccionado y el control activo tiene un borde
+interior visible. Pulsarlo de nuevo conserva la selección; cambiar de historial
+limpia selección y paginación. El detalle histórico crece con su contenido,
+sin altura máxima ni scrollbar interno. En pantallas pequeñas o al desplegar
+una explicación larga se utiliza el desplazamiento exterior del área de trabajo.
+
+«Volver al último» conserva su acción original y adquiere borde visible, altura
+mínima de 44 px y salto de línea cuando hace falta. En Panorámica aparece debajo
+del resultado del Criterio. Restaura su resultado más reciente sin mover el ECG.
+
+`review-validation-20261111-111327/summary.json` acredita `npm test`, build y
+29 pruebas directas de Revisión aprobados, sin cambios de fuentes durante el
+pase. El total real es **984 casos de las otras 43 suites + 29 de Revisión =
+1.013**. Para contar las otras suites se reutiliza el TAP detallado anterior,
+verificando los hashes de sus 43 archivos, el ejecutor y los dos manifiestos de
+dependencias (46 archivos sin cambios). Las 29 específicas ya están incluidas,
+no se suman otra vez. Lint con `--deny-warnings` y revisión de diff aprobados.
+
+La fase `E7_BROWSER_PHASE=review`, con el mismo archivo de muestras archivadas,
+termina **PASS: 29 comprobaciones y 22 capturas** en
+`browser-1794392041986/receipt.json`: ningún error de consola ni excepción y
+hashes de fuentes estables. Comprueba coincidencias entre ambos historiales,
+una discrepancia controlada V3=AFIB/Criterio=N, selección conservada al pulsar
+el filtro activo, explicación completa y acceso a sus acciones. Prueba ambos
+temas a 1920 y 1366 px y zoom nativo al 200 %. Verifica el botón de regreso por
+puntero en Monitor y Panorámica, con una caja de 136,6 × 44 px; el canvas, reloj
+pausado y contadores HTTP/WebSocket permanecen intactos.
+
+Las señales son archivadas autorizadas y todas las respuestas analíticas son
+simuladas. La discrepancia controlada sólo prueba la interfaz. No hay nuevas
+inferencias entrenadas ni adquisición física. El intento anterior del harness
+se conserva fallido: comparaba el título transformado a mayúsculas por CSS con
+una cadena de otra capitalización. La comparación corregida no cambia la app.
+
+Se inspeccionaron las capturas del detalle y del botón. La galería nueva es
+`private/e7-vistas/revision-historiales.html`; el recibo de conservación es
+`private/e7-vistas/review-final.json`. Las evidencias anteriores siguen intactas.
 
 ## Incidencias detectadas y corregidas
 
@@ -281,8 +329,8 @@ la comprobación exige que las vistas no añadan conexiones, no que aquel montaj
 de desarrollo tenga una sola apertura histórica.
 
 La compilación termina correctamente. El JS principal pasa de 566,77 kB a
-576,90 kB minificado (175,84 a 178,93 kB gzip). El CSS pasa de 77,77 a 93,53 kB
-(13,65 a 15,51 kB gzip). Persiste el aviso Vite de bundle mayor de 500 kB, presente
+577,25 kB minificado (175,84 a 179,06 kB gzip). El CSS pasa de 77,77 a 94,14 kB
+(13,65 a 15,55 kB gzip). Persiste el aviso Vite de bundle mayor de 500 kB, presente
 también al compilar la base. No se introduce una refactorización general para
 silenciarlo. Estos tamaños no son medidas de latencia clínica ni de inferencia.
 
@@ -303,16 +351,19 @@ actual con una fila, ni crea una predicción actual a partir de un resultado ant
 | `frontend/src/components/ReviewWorkspace.jsx` | Consulta de recibos y explicación E5 |
 | `frontend/src/lib/operationalViews.js` | Tres vistas y navegación entre ellas |
 | `frontend/src/lib/operationalReview.js` | Identidad, proyección y paginación histórica |
-| `frontend/src/lib/operationalReview.test.js` | 26 regresiones de revisión/procedencia |
+| `frontend/src/lib/operationalReview.test.js` | 29 regresiones de revisión/procedencia |
 | `frontend/src/lib/issue142Mode.test.js` | Navegación y conservación de estado/sesiones |
 | `frontend/src/lib/eventPresentation.test.js` | Conservación y redimensionamiento del renderer |
 | `frontend/src/lib/runTests.js` | Registro de la nueva suite |
 | `frontend/src/styles/operationalViews.css` | Composiciones y adaptación a contenedores |
+| `frontend/src/styles/expertCriterion.css` | Botón de regreso al último resultado legible y accesible |
 | `frontend/scripts/checkE7OperationalViewsBrowser.mjs` | Recorrido reproducible del navegador y recibos |
 | `frontend/scripts/e7BrowserFixtures.mjs` | HTTP/WS aislados y respuestas simuladas |
 | `docs/architecture/e7_vistas_operativas.md` | Decisiones, arquitectura, tareas y guía |
 | `docs/verification/e7_vistas_operativas.md` | Verificación, alcance y limitaciones |
 
-Son 15 archivos de entrega: cinco modificados y diez nuevos. Capturas, datos
+Son 16 archivos en el conjunto E7 respecto a su base original: seis modificados
+y diez incorporados. El commit existente conserva los 15 originales; esta
+corrección deja ocho archivos modificados respecto a él. Capturas, datos
 archivados y recibos de pruebas permanecen en `private/e7-vistas/`, ignorado por
 Git. No se preparan commits ni se inicia otra entrega.

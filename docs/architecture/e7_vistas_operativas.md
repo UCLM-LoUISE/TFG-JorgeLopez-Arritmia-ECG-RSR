@@ -73,7 +73,18 @@ trabajo completa. En Revisión, la lista histórica ocupa una columna izquierda
 de 210 px, el ECG permanece en el centro y los indicadores actuales ocupan una
 columna derecha de 310 px. El detalle seleccionado aparece debajo del ECG, con
 su intervalo original, referencia anotada y predicción diferenciados. Si no hay
-selección, esa región muestra una indicación compacta.
+selección, esa región muestra una indicación compacta. El resultado histórico
+adopta la altura natural de su contenido, sin límite de altura ni desplazamiento
+interno: cuando hace falta, se desplaza el área de trabajo exterior. En escritorio,
+la comparación distribuye en tres columnas la referencia y los dos resultados
+cuando están disponibles; los metadatos se organizan en dos columnas. En pantallas
+estrechas ambas regiones pasan a una columna.
+
+El botón compartido «Volver al último» de la tarjeta del Criterio tiene borde
+visible y una altura mínima de 44 px. En Panorámica se coloca debajo de la clase
+N/AFIB, para evitar que compitan por el mismo espacio. Este ajuste sólo modifica
+su presentación: conserva los manejadores y el comportamiento existente del
+Criterio.
 
 Estas medidas describen la composición amplia y no son dimensiones universales.
 Las reglas adaptables reorganizan controles y regiones cuando disminuye el ancho.
@@ -120,6 +131,13 @@ fija cuando llegan nuevas; «Limpiar selección» permite elegir otra. La lista 
 páginas de ocho elementos y conserva el límite existente de cien recibos, más
 una única selección explícita si esta abandona el historial rodante.
 
+Los controles V3 y Criterio de expertos muestran historiales mutuamente excluyentes.
+El encabezado activo distingue las predicciones conservadas de V3 de las decisiones
+ponderadas del comité. Ambos pueden contener los mismos intervalos y clases; esa
+coincidencia no convierte sus recibos en un único resultado. Cambiar de historial
+limpia la selección y vuelve a su primera página. Pulsar el control ya activo
+conserva la selección y la página actuales.
+
 ### Responsabilidades conservadas
 
 | Flujo | Componentes y estado reutilizados | Qué cambia con la vista |
@@ -153,6 +171,7 @@ forma la columna izquierda y el detalle ocupa la región inferior del ECG.
 | `frontend/src/components/ReviewWorkspace.jsx` | Lista histórica lateral y detalle independiente debajo del ECG |
 | `frontend/src/lib/operationalReview.js` | Proyección acotada, identidad de fuente y paginación de recibos |
 | `frontend/src/styles/operationalViews.css` | Composiciones amplias y redistribución adaptable |
+| `frontend/src/styles/expertCriterion.css` | Presentación compartida del botón «Volver al último», sin modificar sus manejadores |
 
 Las pruebas específicas, la integración en el ejecutor y los scripts de navegador
 se relacionan junto con sus resultados en la documentación de verificación.
@@ -162,8 +181,9 @@ se relacionan junto con sus resultados en la documentación de verificación.
 1. Selecciona Directo o Replay y la fuente como en E5. Monitor es la vista inicial.
 2. Cambia a Panorámica para consultar el ECG ampliado con controles de señal a la
    izquierda e indicadores debajo. Conservan sus acciones y desplegables.
-3. Cambia a Revisión para seleccionar un resultado V3 o del Criterio en la lista
-   izquierda. Su detalle e intervalo original aparecen debajo del ECG; los
+3. Cambia a Revisión, elige V3 o Criterio de expertos y comprueba el encabezado del
+   historial activo. Selecciona un intervalo de la lista izquierda. Su detalle e
+   intervalo original aparecen debajo del ECG; los
    indicadores actuales permanecen a la derecha. La gráfica sigue su recorrido
    actual: seleccionar una fila no hace seek ni vuelve a analizarla.
 4. En una fila del Criterio, abre «Cómo se obtuvo esta decisión» para consultar los

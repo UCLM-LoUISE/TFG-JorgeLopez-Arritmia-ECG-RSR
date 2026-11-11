@@ -99,11 +99,11 @@ try{
  const zoom=async factor=>{const{targetId:zid}=await call('Target.createTarget',{url:'chrome://settings/appearance'}),{sessionId:zs}=await call('Target.attachToTarget',{targetId:zid,flatten:true});await delay(300);await call('Runtime.evaluate',{expression:`new Promise(r=>chrome.settingsPrivate.setDefaultZoom(${factor},()=>r(true)))`,awaitPromise:true},zs);await call('Target.closeTarget',{targetId:zid});await cmd('Page.bringToFront');await delay(200);};
  await cmd('Page.enable');await cmd('Runtime.enable');await cmd('Page.bringToFront');await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});await viewport();await cmd('Page.navigate',{url:frontendUrl});await until("document.querySelector('.research-monitor')");await badge();await theme('light');
  await shot('directo-sin-senal-light');
- if(!baseline&&!['lifecycle','archived','profiles','preview','cards'].includes(phase)){
+ if(!baseline&&!['lifecycle','archived','profiles','preview','cards','review'].includes(phase)){
   for(const t of ['light','dark'])for(const id of ['monitor','focus','review']){await theme(t);await view(id);await measure(`empty-${id}-${t}`);await shot(`empty-${id}-${t}`);}
   await view('monitor');await theme('light');
  }
- await click('Replay');await click('MIT-BIH');await record('210');await play();await until("document.querySelector('.expert-decision-label')?.textContent==='AFIB'");await until("document.querySelector('.inference-panel .reference-cell:nth-child(2) dd')?.textContent==='AFIB'");await pause();
+ await click('Replay');await click('MIT-BIH');await record('210');await play();await until("document.querySelector('.expert-decision-label')?.textContent==='AFIB'");await until("document.querySelector('.inference-panel .reference-cell:nth-child(2) dd')?.textContent==='AFIB'");if(phase==='review')await until("/Historial \\([2-9]/.test(document.querySelector('.expert-criterion-links button:last-child')?.textContent)");await pause();
  if(baseline){for(const t of ['light','dark']){await theme(t);await measure('baseline-'+t);await shot('baseline-'+t);}check('Baseline actual preserved frontend, synthetic boundaries');}
  else{
   // Lifecycle assertions added below: same React node, source, sessions and history.
@@ -115,17 +115,74 @@ try{
   for(const id of ['focus','review','monitor'])await pointerView(id);
   assert.deepEqual(fixture.counts(),counts);assert.ok(await evaluate("window.__e7Canvas===document.querySelector('canvas')"));check('Native pointer reaches all header view controls without overlay interception or lifecycle requests');
   await evaluate("document.querySelector('[data-view-id=monitor]').focus()");await key('ArrowRight',39);assert.equal(await evaluate("document.activeElement.dataset.viewId"),'focus');await key('Enter',13);await until("document.querySelector('.research-monitor').dataset.operationalView==='focus'");await key('End',35);await key('Enter',13);await until("document.querySelector('.research-monitor').dataset.operationalView==='review'");const focus=await evaluate("(()=>{const e=document.activeElement,s=getComputedStyle(e),r=e.getBoundingClientRect();return {id:e.dataset.viewId,outline:s.outlineStyle,outlineWidth:s.outlineWidth,width:r.width,height:r.height}})()");assert.ok(focus.outline!=='none'&&parseFloat(focus.outlineWidth)>=1);check('Keyboard Arrow/End/Enter navigation and visible focus',{focus});
-  if(!['lifecycle','archived','profiles','preview','cards'].includes(phase))for(const t of ['light','dark'])for(const[w,h]of[[1920,1080],[1536,864],[1366,768],[1280,800],[390,844],[320,740]])for(const id of ['monitor','focus','review']){await viewport(w,h);await theme(t);await view(id);await measure(`${id}-${t}-${w}`);if(w===1920)await contrast(`${id}-${t}`);if(w===1920||w===1366||w===390||w===320)await shot(`${id}-${t}-${w}`);}
-  if(!['lifecycle','archived','profiles','preview','cards'].includes(phase)){await viewport();await theme('light');await zoom(2);for(const id of ['monitor','focus','review']){await view(id);await measure(`${id}-native200`);await shot(`${id}-native200`);}await zoom(1);await view('monitor');
+  if(!['lifecycle','archived','profiles','preview','cards','review'].includes(phase))for(const t of ['light','dark'])for(const[w,h]of[[1920,1080],[1536,864],[1366,768],[1280,800],[390,844],[320,740]])for(const id of ['monitor','focus','review']){await viewport(w,h);await theme(t);await view(id);await measure(`${id}-${t}-${w}`);if(w===1920)await contrast(`${id}-${t}`);if(w===1920||w===1366||w===390||w===320)await shot(`${id}-${t}-${w}`);}
+  if(!['lifecycle','archived','profiles','preview','cards','review'].includes(phase)){await viewport();await theme('light');await zoom(2);for(const id of ['monitor','focus','review']){await view(id);await measure(`${id}-native200`);await shot(`${id}-native200`);}await zoom(1);await view('monitor');
   await click('Pantalla completa');await until('document.fullscreenElement');for(const id of ['focus','review','monitor'])await view(id);await shot('fullscreen');await click('Salir de pantalla completa');check('Native fullscreen preserves one canvas through all views');}
 
   const waitFor=async test=>{for(let i=0;i<300;i++){if(test())return;await delay(100);}throw Error('Fixture condition timeout');};
   const cycle=async()=>{for(const id of ['focus','review','monitor'])await view(id);};
   const frozenClock=()=>evaluate("document.querySelector('.replay-timeline input').value");
-  const fresh=async()=>{for(const k of ['start','window','stop'])fixture.release(k);Object.assign(fixture.behavior,{holdStart:false,holdWindow:false,holdStop:false,failStop:false});await cmd('Page.navigate',{url:'about:blank'});await delay(300);await viewport();await cmd('Page.navigate',{url:frontendUrl});await until("document.querySelector('.research-monitor')");await badge();await view('monitor');await theme('light');};
+  const fresh=async()=>{for(const k of ['start','window','stop'])fixture.release(k);Object.assign(fixture.behavior,{holdStart:false,holdWindow:false,holdStop:false,failStop:false,committeeDisagreement:false});await cmd('Page.navigate',{url:'about:blank'});await delay(300);await viewport();await cmd('Page.navigate',{url:frontendUrl});await until("document.querySelector('.research-monitor')");await badge();await view('monitor');await theme('light');};
   const setup=async id=>{await fresh();await click('Replay');await click('MIT-BIH');await record(id);};
   const setRange=async value=>{await evaluate(`(()=>{const x=document.querySelector('.replay-timeline input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(x,${value});x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}));})()`);await delay(150);};
   const upload=async()=>{const csv=fixture.archived?.csv;const text=csv?.text||['device_id,device_session_id,firmware_build_id,source,sample_index,time_ms,acquisition_sampling_rate_hz,value',...Array.from({length:6001},(_,i)=>['ARTIFICIAL-E7','ARTIFICIAL-FC','test-fw','A0',i,i*5,200,500+200*Math.exp(-(((i%160-60)/4)**2))].join(','))].join('\n');await evaluate(`(()=>{const d=new DataTransfer();d.items.add(new File([${JSON.stringify(text)}],${JSON.stringify(csv?.name||'E7-ARTIFICIAL.csv')},{type:'text/csv'}));const x=document.querySelector('input[type=file]');x.files=d.files;x.dispatchEvent(new Event('change',{bubbles:true}));})()`);await until("!document.querySelector('[aria-label=\"Avanzar 5 segundos\"]').disabled");};
+  if(phase==='review'){
+   assert.ok(fixture.archived,'Review regression requires original permitted archived samples');
+   evidence.kind='Actual React review UI with original permitted archived samples and fabricated agreement/disagreement responses';
+   evidence.limitations[0]='Only history presentation is tested. Both the agreement and disagreement examples are fabricated model responses; no scientific performance is measured.';
+   const element=async selector=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('Missing '+${JSON.stringify(selector)});e.scrollIntoView({block:'center',inline:'nearest'});const r=e.getBoundingClientRect();return {rect:r.toJSON(),point:{x:r.left+r.width/2,y:r.top+r.height/2},hit:e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)),disabled:!!e.disabled,viewport:{width:innerWidth,height:innerHeight},outline:getComputedStyle(e).outlineStyle};})()`);
+   const nativeClick=async selector=>{const g=await element(selector);assert.ok(g.hit&&!g.disabled,'Action reachable '+selector);await cmd('Input.dispatchMouseEvent',{type:'mouseMoved',...g.point});await cmd('Input.dispatchMouseEvent',{type:'mousePressed',...g.point,button:'left',clickCount:1});await cmd('Input.dispatchMouseEvent',{type:'mouseReleased',...g.point,button:'left',clickCount:1});await delay(100);return g;};
+   const chooser=kind=>'.review-kind-controls button:nth-child('+(kind==='v3'?1:2)+')';
+   const choose=async(kind,label)=>{
+    const previous=await evaluate("document.querySelector('.review-history').dataset.reviewKind");
+    await nativeClick(chooser(kind));
+    assert.equal(await evaluate("document.querySelector('.review-history').dataset.reviewKind"),kind);
+    assert.ok(await evaluate(`document.querySelector(${JSON.stringify(chooser(kind))}).getAttribute('aria-pressed')==='true'`));
+    if(previous!==kind)assert.equal(await evaluate("document.querySelector('.review-detail').dataset.hasSelection"),'false','Changing producer clears prior detail');
+    await until("document.querySelector('.review-history-item button')");
+    const list=await evaluate("({heading:document.querySelector('.review-history-heading').innerText,aria:document.querySelector('.review-history').getAttribute('aria-label'),items:[...document.querySelectorAll('.review-history-item button')].map(b=>b.innerText)})");
+    assert.ok(list.aria.includes(kind==='v3'?'V3':'Criterio de expertos'));
+    assert.ok(list.heading.includes(kind==='v3'?'V3':'Criterio'));
+    await nativeClick('.review-history-item button');await until("document.querySelector('.review-detail-heading')");
+    const selected=await evaluate("({heading:document.querySelector('.review-detail-heading').innerText,label:document.querySelector('.review-detail-heading [data-result]').dataset.result,body:document.querySelector('.review-detail').innerText,interval:document.querySelector('.review-detail-heading h3').textContent})");
+    assert.equal(selected.label,label);assert.ok(selected.heading.toLocaleLowerCase('es').includes(kind==='v3'?'v3':'criterio de expertos'),JSON.stringify(selected));
+    await nativeClick(chooser(kind));assert.equal(await evaluate("document.querySelector('.review-detail').dataset.hasSelection"),'true','Clicking selected producer preserves selected interval');
+    assert.equal(await evaluate("document.querySelector('.review-detail-heading h3').textContent"),selected.interval);
+    return {kind,list,selected};
+   };
+   const detailGeometry=async name=>{
+    const g=await evaluate(`(()=>{const d=document.querySelector('.review-detail'),s=getComputedStyle(d);return {width:innerWidth,height:innerHeight,documentWidth:document.documentElement.scrollWidth,rect:d.getBoundingClientRect().toJSON(),clientHeight:d.clientHeight,scrollHeight:d.scrollHeight,clientWidth:d.clientWidth,scrollWidth:d.scrollWidth,scrollTop:d.scrollTop,maxHeight:s.maxHeight,overflowY:s.overflowY,workspaceScroll:document.querySelector('.monitor-workspace').scrollTop,producer:document.querySelector('.review-history').dataset.reviewKind,heading:document.querySelector('.review-detail-heading')?.innerText}})()`);
+    assert.equal(g.overflowY,'visible',name+' no internal history-detail scroller');assert.equal(g.maxHeight,'none',name+' no fixed height cap');assert.ok(g.scrollHeight<=g.clientHeight+2,name+' detail content fits natural height '+JSON.stringify(g));assert.equal(g.scrollTop,0);assert.ok(g.documentWidth<=g.width+1&&g.scrollWidth<=g.clientWidth+2,name+' no horizontal overflow');check(name,{geometry:g});
+   };
+   const openExplanation=async()=>{if(!await evaluate("document.querySelector('.review-explanation').open"))await nativeClick('.review-explanation > summary');await until("document.querySelector('.review-explanation').open");if(!await evaluate("!!document.querySelector('.review-explanation .expert-technical-details')"))await nativeClick('.review-explanation .expert-explanation-content > button:last-child');await until("document.querySelector('.review-explanation .expert-technical-details')");};
+   const reachable=async(name,selectors)=>{const targets=[];for(const selector of selectors){const g=await element(selector);assert.ok(g.hit&&!g.disabled&&g.rect.top>=-1&&g.rect.bottom<=g.viewport.height+1&&g.rect.left>=-1&&g.rect.right<=g.viewport.width+1,name+' target cropped '+JSON.stringify({selector,...g}));targets.push({selector,...g});}check(name,{targets});};
+   await viewport();await view('review');await delay(300);const countsBefore=fixture.counts(),clockBefore=await frozenClock();
+   const agreement=[];for(const kind of ['v3','criterion']){agreement.push(await choose(kind,'AFIB'));await shot('review-agreement-'+kind);}
+   assert.notEqual(agreement[0].selected.body,agreement[1].selected.body);assert.deepEqual(fixture.counts(),countsBefore);assert.equal(await frozenClock(),clockBefore);check('Equal AFIB labels still switch producer, history heading and distinct selected detail; active filter retains selection',{agreement});
+   for(const t of ['light','dark'])for(const[w,h]of[[1920,1080],[1366,768]]){
+    await viewport(w,h);await theme(t);await view('review');
+    for(const kind of ['v3','criterion']){
+     await choose(kind,'AFIB');if(kind==='criterion')await openExplanation();
+     await detailGeometry(`review-${kind}-${t}-${w}-natural-height`);
+     await reachable(`review-${kind}-${t}-${w}-controls`,kind==='criterion'?['.review-detail-heading button','.review-explanation > summary','.review-explanation .expert-technical-details > button']:['.review-detail-heading button','.review-metadata']);
+     await evaluate("document.querySelector('.review-detail').scrollIntoView({block:'start'})");await shot(`review-${kind}-${t}-${w}-detail`);
+     if(kind==='criterion'){await evaluate("document.querySelector('.expert-technical-details > button').scrollIntoView({block:'center'})");await shot(`review-${kind}-${t}-${w}-bottom`);}
+    }
+   }
+   await viewport();await zoom(2);await choose('criterion','AFIB');await openExplanation();await detailGeometry('review-criterion-native200-natural-height');await reachable('review-criterion-native200-controls',['.review-detail-heading button','.review-explanation > summary','.review-explanation .expert-technical-details > button']);await shot('review-native200-technical-bottom');await zoom(1);
+   // This card has its own presentation selection. Opening its existing history
+   // and returning to latest must not transport, seek, or recompute anything.
+   for(const t of ['light','dark'])for(const layout of ['monitor','focus']){
+    await viewport();await theme(t);await view(layout);await nativeClick('.expert-criterion-links button:last-child');await until("document.querySelector('dialog[open] .expert-history-row')");
+    await evaluate("[...document.querySelectorAll('dialog[open] .expert-history-row')].at(-1).click()");await until("!document.querySelector('dialog[open]')&&document.querySelector('.expert-text-button')");
+    const g=await element('.expert-text-button');const style=await evaluate("(()=>{const s=getComputedStyle(document.querySelector('.expert-text-button'));return {borderWidth:s.borderWidth,borderStyle:s.borderStyle,background:s.backgroundColor,color:s.color,padding:s.padding}})()");assert.ok(g.rect.height>=44&&g.hit&&!g.disabled,'Return-to-latest must be a visible standard-size button');assert.ok(parseFloat(style.borderWidth)>0&&style.borderStyle!=='none');await shot(`return-latest-${layout}-${t}`);await nativeClick('.expert-text-button');await until("!document.querySelector('.expert-text-button')");check(`Return-to-latest ${layout} ${t} is visible, bordered and at least44px`,{geometry:g,style});
+   }
+   await view('review');assert.ok(await evaluate("window.__e7Canvas===document.querySelector('canvas')"));assert.deepEqual(fixture.counts(),countsBefore);assert.equal(await frozenClock(),clockBefore);check('Review filters, explanations, technical detail and card return-to-latest preserve canvas, paused clock and HTTP/WS lifecycle');
+   await setup('210');fixture.behavior.committeeDisagreement=true;await play();await until("document.querySelector('.expert-decision-label')?.textContent==='N'");await until("document.querySelector('.inference-panel .reference-cell:nth-child(2) dd')?.textContent==='AFIB'");await pause();await delay(300);await view('review');
+   const disagreementClock=await frozenClock(),disagreementCounts=fixture.counts();const disagreement=[];
+   for(const kind of ['v3','criterion']){disagreement.push(await choose(kind,kind==='v3'?'AFIB':'N'));await evaluate("document.querySelector('.review-detail').scrollIntoView({block:'start'})");await shot('review-controlled-disagreement-'+kind);}
+   assert.notEqual(disagreement[0].selected.label,disagreement[1].selected.label);assert.deepEqual(fixture.counts(),disagreementCounts);assert.equal(await frozenClock(),disagreementClock);check('Controlled fabricated disagreement changes both list and selected outcome: V3 AFIB versus committee N',{disagreement,scope:'Original MIT-BIH210 samples; all votes fabricated. This is a UI counterexample, not measured model behavior.'});
+  }
   if(phase==='cards'){
    assert.ok(fixture.archived,'Cards regression requires original permitted archived samples');
    evidence.kind='Actual React frontend and original permitted archived samples; fabricated analysis responses; focused card geometry regression';
@@ -177,7 +234,7 @@ try{
    await fresh();await click('Replay');await upload();await play();await delay(3500);await pause();await view('focus');await measure('preview-focus-1920-csv');await shot('preview-focus-1920-csv');
    for(const id of ['monitor','focus','review']){await viewport(320,740);await view(id);await measure('preview-'+id+'-320');await shot('preview-'+id+'-320');}
   }
-  if(!['visual','archived','profiles','preview','cards'].includes(phase)){
+  if(!['visual','archived','profiles','preview','cards','review'].includes(phase)){
    await viewport();await theme('light');await view('review');const c=fixture.counts(),clockBefore=await frozenClock();
    await until("document.querySelector('.review-history-item button')");await evaluate("document.querySelector('.review-history-item button').click()");await until("document.querySelector('.review-detail-heading')");await shot('review-v3-historical-detail');
    await evaluate("document.querySelectorAll('.review-kind-controls button')[1].click()");await until("document.querySelector('.review-history-item button')");await evaluate("document.querySelector('.review-history-item button').click()");await until("document.querySelector('.review-explanation')");await evaluate("document.querySelector('.review-explanation').open=true;document.querySelector('.review-explanation').scrollIntoView({block:'start'})");await shot('review-criterion-mathematical-detail');

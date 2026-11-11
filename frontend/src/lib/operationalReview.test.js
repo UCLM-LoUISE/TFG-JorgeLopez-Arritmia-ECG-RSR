@@ -155,6 +155,40 @@ test('review UX: mutually exclusive history controls select one list and preserv
   assert.equal(nodes(f.tree).filter(node => node.type === 'button' && node.attributes['aria-pressed'] === true).length, 1);
   assert.match(normalized(f.tree), /0,00–10,00 s AFIB/); assert.equal(f.operations, 0);
 });
+test('review UX: different V3 and criterion histories really switch their rows and clear selected receipt', () => {
+  const f = fixture([entry(), entry(1, 'AFIB')], [criterionRow(2)]);
+  const list = () => normalized(nodes(f.tree).find(node => node.attributes.className === 'review-history-list'));
+  assert.match(normalized(f.tree), /Historial V3/); assert.match(list(), /0,00–10,00 s N/); assert.match(list(), /10,00–20,00 s AFIB/);
+  f.click('0,00–10,00 s N'); f.click('Criterio de expertos (1)');
+  assert.equal(list(), '20,00–30,00 s AFIB'); assert.match(normalized(f.tree), /Historial del Criterio/);
+  assert.match(normalized(f.detail()), /Elige un intervalo del Criterio/);
+  f.click('20,00–30,00 s AFIB'); assert.match(normalized(f.detail()), /Resultado histórico · Criterio de expertos/);
+  f.click('V3 (2)'); assert.match(normalized(f.detail()), /Elige un intervalo de V3/);
+  assert.doesNotMatch(list(), /20,00–30,00/); assert.match(list(), /10,00–20,00 s AFIB/); assert.equal(f.operations, 0);
+});
+test('review UX: identical interval/class lists still change visible history identity and receipt detail', () => {
+  const f = fixture([entry(0, 'AFIB')], [criterionRow()]);
+  const list = () => normalized(nodes(f.tree).find(node => node.attributes.className === 'review-history-list'));
+  const original = list(); f.click('0,00–10,00 s AFIB');
+  assert.match(normalized(f.detail()), /Resultado histórico · V3/); assert.doesNotMatch(normalized(f.detail()), /Cómo se obtuvo esta decisión/);
+  f.click('Criterio de expertos (1)'); assert.equal(list(), original);
+  assert.match(normalized(f.tree), /Historial del Criterio/); assert.match(normalized(f.tree), /Decisiones ponderadas del comité; pueden coincidir con V3/);
+  f.click('0,00–10,00 s AFIB'); assert.match(normalized(f.detail()), /Resultado histórico · Criterio de expertos/);
+  assert.match(normalized(f.detail()), /Cómo se obtuvo esta decisión/);
+  f.click('V3 (1)'); assert.equal(list(), original); assert.match(normalized(f.tree), /Historial V3/);
+  assert.match(normalized(f.detail()), /Elige un intervalo de V3/); assert.equal(f.operations, 0);
+});
+test('review UX: clicking the active history keeps selection and page, changing history resets both', () => {
+  const f = fixture(Array.from({ length: 10 }, (_, i) => entry(i)), Array.from({ length: 10 }, (_, i) => criterionRow(i)));
+  f.click('Más antiguos'); f.click('0,00–10,00 s N'); f.click('V3 (10)');
+  assert.match(normalized(f.tree), /Página 2 de 2/); assert.match(normalized(f.detail()), /Resultado histórico · V3/);
+  assert.match(normalized(f.detail()), /0,00–10,00 s/); f.click('Criterio de expertos (10)');
+  assert.match(normalized(f.tree), /Página 1 de 2/); assert.match(normalized(f.detail()), /Elige un intervalo del Criterio/);
+  f.click('Más antiguos'); f.click('0,00–10,00 s AFIB'); f.click('Criterio de expertos (10)');
+  assert.match(normalized(f.tree), /Página 2 de 2/); assert.match(normalized(f.detail()), /Resultado histórico · Criterio de expertos/);
+  assert.match(normalized(f.detail()), /0,00–10,00 s/); f.click('V3 (10)');
+  assert.match(normalized(f.tree), /Página 1 de 2/); assert.match(normalized(f.detail()), /Elige un intervalo de V3/); assert.equal(f.operations, 0);
+});
 test('review UX: selecting an old interval remains pinned across new receipts and hidden/show changes', () => {
   const f = fixture(); f.click('0,00–10,00 s N');
   f.props.inference.state.results = [entry(), entry(1, 'AFIB')]; f.props.visible = false; f.render();
