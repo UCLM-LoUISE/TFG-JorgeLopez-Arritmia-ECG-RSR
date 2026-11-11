@@ -2426,6 +2426,9 @@ dd {
 /* One operational status, never a substitute for the received decision. */
 .analysis-auto-state { margin:6px 0; font-size:.875rem; line-height:1.45; color:var(--color-text-muted); }
 .analysis-auto-state[data-phase="active"], .analysis-auto-state[data-phase="analysing"] { color:var(--color-signal); font-weight:650; }
+.light-theme .analysis-auto-state[data-phase="active"], .light-theme .analysis-auto-state[data-phase="analysing"] { color:var(--color-fc-green-text); }
+.light-theme .expert-decision-n .expert-decision-label { color:var(--color-fc-green-mark); }
+.light-theme .expert-decision-afib .expert-decision-label { color:var(--color-fc-red-mark); }
 .analysis-auto-state[data-phase="stopped"] { color:var(--color-text); font-weight:650; }
 .analysis-auto-state[data-phase="stop_unconfirmed"], .analysis-auto-state[data-phase="error"] { color:var(--color-error); font-weight:650; }
 .reference-comparison { min-width:0; margin-top:6px; }

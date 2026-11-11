@@ -91,19 +91,24 @@ const { StatusPanel } = await loadComponent('../components/StatusPanel.jsx');
 
 function environment() {
   const descriptors = new Map(); let next = 1; const frames = new Map(), resizes = new Set();
+  const listeners = new Map(); let createdObservers = 0, disconnectedObservers = 0;
   const set = (key, value) => { descriptors.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value }); };
   set(KEY, null);
   set('window', { devicePixelRatio: 1, requestAnimationFrame(callback) { const id = next++; frames.set(id, callback); return id; },
-    cancelAnimationFrame(id) { frames.delete(id); }, addEventListener() {}, removeEventListener() {},
+    cancelAnimationFrame(id) { frames.delete(id); },
+    addEventListener(name, listener) { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(listener); },
+    removeEventListener(name, listener) { listeners.get(name)?.delete(listener); },
     getComputedStyle: () => ({ getPropertyValue: () => '' }) });
   set('ResizeObserver', class {
-    constructor(callback) { this.callback = callback; }
+    constructor(callback) { this.callback = callback; createdObservers++; }
     observe() { resizes.add(this.callback); }
-    disconnect() { resizes.delete(this.callback); }
+    disconnect() { resizes.delete(this.callback); disconnectedObservers++; }
   });
   return { frame() { const current = [...frames.values()]; frames.clear(); current.forEach(cb => cb(0)); },
     resize() { resizes.forEach(callback => callback()); },
+    resources() { return { frames: frames.size, observers: resizes.size, resizeListeners: listeners.get('resize')?.size || 0,
+      createdObservers, disconnectedObservers }; },
     restore() { for (const [key, descriptor] of descriptors) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } } };
 }
 function harness(Component, initial, canvas = null, options = {}) {
@@ -406,6 +411,42 @@ test('production frozen canvas retains historical intervals while new event snap
     assert.equal(canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '800 ms').length, 3);
     assert.equal(canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '600 ms').length, 0);
     assert.match(textOf(ui.value), /históricos/);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+for (const mode of ['replay', 'frozen-live']) test(`E7 ${mode} layout resize keeps one renderer and exact original event support`, () => {
+  const env = environment(), canvas = canvasFixture(), p = fixture(); let ui;
+  const ref = { current: Array.from({ length: 601 }, (_, i) => ({ time_ms: i * 5, sample_index: i, value: 500 })) };
+  const original = structuredClone({ samples: ref.current, peaks: p.peaks, intervals: p.rrIntervals });
+  try {
+    ui = harness(EcgMonitor, { sampleBufferRef: ref, sampleCount: ref.current.length, lastSample: ref.current.at(-1),
+      dataSourceMode: mode === 'replay' ? 'replay' : 'live', visualizationPaused: mode === 'frozen-live',
+      scaleMode: 'full', showGrid: false, windowSeconds: 5, peaks: p.peaks, intervals: p.rrIntervals, eventRevision: 1 }, canvas);
+    env.frame();
+    const originalLabels = canvas.calls.filter(call => call[0] === 'fillText').map(call => call[1]);
+    assert.equal(originalLabels.filter(label => label === '800 ms').length, 3);
+    // Container sizes represent operational layouts, fullscreen, narrow mode
+    // and browser-DPR changes. Real CSS/reflow is checked separately in Chrome.
+    for (const [width, height, dpr] of [[900, 380, 1], [1500, 300, 1], [620, 480, 1], [360, 360, 2], [900, 380, 1]]) {
+      canvas.calls.length = 0;
+      canvas.parentElement.clientWidth = width; canvas.parentElement.clientHeight = height; window.devicePixelRatio = dpr;
+      env.resize(); env.resize(); env.resize();
+      assert.deepEqual(env.resources(), { frames: 1, observers: 1, resizeListeners: 1, createdObservers: 1, disconnectedObservers: 0 },
+        'repeated layout notifications coalesce into one frame without resubscribing');
+      env.frame(); ui.render();
+      assert.equal(nodesOf(ui.value, node => node.type === 'canvas').length, 1);
+      assert.equal(nodesOf(ui.value, node => node.type === 'canvas')[0].attributes.ref.current, canvas);
+      assert.equal(canvas.width, width * dpr); assert.equal(canvas.height, height * dpr);
+      assert.deepEqual(canvas.calls.filter(call => call[0] === 'fillText').map(call => call[1]), originalLabels,
+        'resizing cannot change the original time axis, ADC bounds or linked event intervals');
+      const intervals = canvas.calls.filter(call => call[0] === 'fillText' && call[1] === '800 ms');
+      assert.equal(intervals.length, 3);
+      const left = width < 520 ? 42 : 56, plotWidth = width - (width < 520 ? 58 : 76);
+      assert.equal(intervals[0][2], left + ((300 + 1100) / 2 - (3000 - 5000)) / 5000 * plotWidth);
+      assert.deepEqual({ samples: ref.current, peaks: p.peaks, intervals: p.rrIntervals }, original);
+    }
+    ui.unmount(); ui = null;
+    assert.deepEqual(env.resources(), { frames: 0, observers: 0, resizeListeners: 0, createdObservers: 1, disconnectedObservers: 1 });
   } finally { ui?.unmount(); env.restore(); }
 });
 

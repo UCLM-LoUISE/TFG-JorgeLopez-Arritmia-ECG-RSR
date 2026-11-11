@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { transformSync } from "rolldown/utils";
+import { OWN_V3_ID, OWN_V3_IDENTITY_FIELDS } from './ownV3Contract.js';
 
 // Execute production App, AppHeader, Replay and inference with an artificial
 // CPU scheduler and controlled HTTP. This is not React DOM/browser evidence.
@@ -30,7 +31,7 @@ async function productionUrl(relativePath, { jsx = false, bindings = {}, sourceT
     if (bindings[specifier]) return `from ${JSON.stringify(bindings[specifier])}`;
     if (specifier.startsWith(".")) {
       if (specifier.startsWith("./components/")) {
-        const name = specifier.split("/").at(-1);
+        const name = specifier.split("/").at(-1).replace(/\.jsx$/, '');
         return `from ${JSON.stringify(dataModule(`export function ${name}(){}; ${name}.fixtureName=${JSON.stringify(name)};`))}`;
       }
       return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
@@ -59,6 +60,7 @@ const headerUrl = await productionUrl("../components/AppHeader.jsx", { jsx: true
 } });
 const { AppHeader } = await import(headerUrl);
 AppHeader.fixtureName = "AppHeader";
+const { OperationalViewNav } = await import(await productionUrl('../components/OperationalViewNav.jsx', { jsx: true }));
 const appBindings = {
   "./components/AppHeader": headerUrl,
   "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
@@ -137,14 +139,30 @@ function hookHarness(component) {
       const visit = (node) => {
         if (Array.isArray(node)) return node.flatMap(visit);
         if (!node || typeof node !== "object") return [];
-        return [...(node.type?.fixtureName === name ? [node.attributes] : []), ...visit(node.children)];
+        return [...(node.type?.fixtureName === name ? [node.attributes] : []), ...visit(node.children),
+          ...visit(node.type?.fixtureName === 'AppHeader' ? node.attributes?.viewNavigation : null)];
       };
       return visit(instance.value);
     },
-    clickMode(name) {
+    componentPosition(name) {
+      const positions = [];
+      const visit = (node, path = []) => {
+        if (Array.isArray(node)) return node.forEach((child, index) => visit(child, [...path, index]));
+        if (!node || typeof node !== 'object') return;
+        if (node.type?.fixtureName === name) positions.push({ path, type: node.type, key: node.attributes?.key });
+        visit(node.children, [...path, 'children']);
+        if (node.type?.fixtureName === 'AppHeader') visit(node.attributes?.viewNavigation, [...path, 'viewNavigation']);
+      };
+      visit(instance.value);
+      assert.equal(positions.length, 1, `${name} remains a single component in the React element tree`);
+      return positions[0];
+    },
+    renderHeader() {
       globalThis[KEY].current = instance;
-      let header;
-      try { header = AppHeader(instance.props("AppHeader")); } finally { globalThis[KEY].current = null; }
+      try { return AppHeader(instance.props("AppHeader")); } finally { globalThis[KEY].current = null; }
+    },
+    clickMode(name) {
+      const header = instance.renderHeader();
       const visit = (node) => {
         if (Array.isArray(node)) return node.flatMap(visit);
         if (!node || typeof node !== "object") return [];
@@ -172,6 +190,42 @@ const response = (text, { ok = true } = {}) => ({ ok,
   text: async () => text, json: async () => ({ subjects: [], active_capture: null }) });
 
 const fixtureModel = { id: "fixture-v1", version: "1.0.0", hash: "a".repeat(64), kind: "fixture" };
+// Fabricated V3 protocol receipts exercise the real App/client lifecycle only.
+// No checkpoint, real ECG or trained inference is involved in these fixtures.
+const viewV3Model = { id: OWN_V3_ID, version: '20261030-v3-local', kind: 'own_experimental', hash: 'a'.repeat(64),
+  ensemble_sha256: 'a'.repeat(64), manifest_sha256: 'b'.repeat(64), preparation_sha256: 'c'.repeat(64),
+  preparation_ref: 'artificial-E7-preparation', decision_policy_id: 'artificial-E7-policy',
+  decision_policy_sha256: 'd'.repeat(64), decision_tau: 0.21533401574318606,
+  service_revision: 'own-nafib-service/3.0.0', authorized: true, loaded: true, available: true, preparation_state: 'READY',
+  members: [42, 43, 44].map((seed, i) => ({ configuration: 'C1', seed, epoch: [6, 5, 13][i], checkpoint_sha256: String(i + 1).repeat(64) })) };
+const viewV3Identity = Object.fromEntries(OWN_V3_IDENTITY_FIELDS.map(key => [key, viewV3Model[key]]));
+function artificialV3Response(request) {
+  const w = request.window, scores = [0.7, 0.3];
+  const binding = Object.fromEntries(['execution_id', 'window_id', 'source_ref', 'signal_epoch_id', 'clock_id', 'channel_ref',
+    'start_tick', 'end_tick', 'window_policy_ref', 'temporal_policy_ref'].map(key => [key, w[key]]));
+  const evidence = { status: 'COMPLETED', model_id: viewV3Model.id, model_version: viewV3Model.version, ...viewV3Identity,
+    campaign_id: 'own-nafib-v3-local-20261030', session_id: request.session_id, request_id: 'e'.repeat(32),
+    operation_id: 'f'.repeat(32), tensor_sha256: '0'.repeat(64), binding,
+    preparation_ref: viewV3Model.preparation_ref, preparation: { raw_preserved: true, tensor_sha256: '0'.repeat(64) },
+    members: viewV3Model.members.map(member => ({ ...member, tensor_sha256: '0'.repeat(64),
+      logits: [Math.log(0.7), Math.log(0.3)], scores })), scores, ensemble_score: 0.3,
+    scores_kind: 'complement_and_mean_of_member_AFIB_softmax', predicted_class: 'AFIB',
+    decision_certificate: { rule: 'math_fsum_cpu_afib_scores_mean3_strict_gt', member_seeds: [42, 43, 44],
+      score: 0.3, tau: viewV3Model.decision_tau, tie: 'N', predicted_class: 'AFIB' },
+    member_forwards: 3, route: 'web', class_order: ['N', 'AFIB'], device: 'cpu', precision: 'float32', batch: 1, threads: 4,
+    model_state_unchanged: true, clinical_confidence: false };
+  return { request_id: request.request_id, generation: request.generation, model_id: viewV3Model.id,
+    model_version: viewV3Model.version, model_hash: viewV3Model.hash, session_id: request.session_id, ...viewV3Identity, binding,
+    result: { contract_version: w.contract_version, result_id: `artificial-E7-${w.window_id}`,
+      execution_id: w.execution_id, window_ref: w.window_id, source_ref: w.source_ref, signal_epoch_id: w.signal_epoch_id,
+      clock_id: w.clock_id, channel_ref: w.channel_ref,
+      interval: { start_tick: w.start_tick, end_tick: w.end_tick, ticks_per_second: w.timebase.ticks_per_second },
+      decision_time: w.decision_time, model_ref: `${viewV3Model.id}/${viewV3Model.version}/sha256:${viewV3Model.hash}`,
+      status: 'available', reason_code: null, technical_label: null, result_kind: 'model', predicted_class: 'AFIB', scores,
+      session_id: request.session_id, ...viewV3Identity, preparation_ref: viewV3Model.preparation_ref,
+      representation_ref: 'own_sequence/derived360Hz/3600/float32', clinical_confidence: false,
+      detail_code: 'own_v3_experimental_inference', execution_evidence: evidence } };
+}
 function referencePayload() {
   const source = "issue142-mode-artificial:201", total = 9000;
   const signal = { contract_version: "ecg_signal_inference/1.0.0", fragment_id: `${source}:whole`,
@@ -249,11 +303,11 @@ function artificialExpertResponse(request, session) {
       execution: { kind: 'real', receipt_ref: 'ARTIFICIAL-APP-HTTP-NO-INFERENCE', checkpoint_forwards: 0 } } };
 }
 
-function platform({ holdInference = false, holdExample = false, fixedClock = false, developmentPayload = null, holdDevelopment = false, controlledTimers = false, capturePayload = null, comparisonFixture = null, libraryFixture = false, holdExpertStop = false } = {}) {
+function platform({ holdInference = false, holdExample = false, fixedClock = false, developmentPayload = null, holdDevelopment = false, controlledTimers = false, capturePayload = null, comparisonFixture = null, libraryFixture = false, holdExpertStop = false, holdExpertStart = false, holdExpertWindow = false, v3Fixture = false, holdV3Start = false, holdV3Stop = false } = {}) {
   const saved = new Map(), rafs = new Map(), requests = [], exampleRequests = [], captureRequests = [], developmentRequests = [];
   const pageListeners = new Map();
   let timer = 0, now = 0;
-  const timers = new Map(), intervals = new Map(), comparisonRequests = [], httpRequests = [], expertRequests = [];
+  const timers = new Map(), intervals = new Map(), comparisonRequests = [], httpRequests = [], expertRequests = [], v3Requests = [];
   let expertSession = null;
   let comparisonActive = false, comparisonLoaded = false;
   const set = (name, value) => {
@@ -306,9 +360,17 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
       if (route === '/prepare') return Promise.resolve(json({ state: 'READY', policy: artificialExpertPolicy }));
       if (route === '/sessions') {
         expertSession = { session_id: `artificial-app-${expertRequests.length}`, status: 'ACTIVE', scope: body.scope };
+        if (holdExpertStart) {
+          const pending = deferred(); Object.assign(item, pending, { started: { state: 'ACTIVE', session: expertSession, policy: artificialExpertPolicy } });
+          return pending.promise;
+        }
         return Promise.resolve(json({ state: 'ACTIVE', session: expertSession, policy: artificialExpertPolicy }));
       }
-      if (route.endsWith('/windows')) return Promise.resolve(json(artificialExpertResponse(body, expertSession)));
+      if (route.endsWith('/windows')) {
+        const result = artificialExpertResponse(body, expertSession);
+        if (holdExpertWindow) { const pending = deferred(); Object.assign(item, pending, { result }); return pending.promise; }
+        return Promise.resolve(json(result));
+      }
       const stopped = { session: { session_id: route.split('/')[2], status: options.method === 'DELETE' ? 'STOPPED' : 'COMPLETED' } };
       if (holdExpertStop && options.method === 'DELETE') {
         const pending = deferred(); Object.assign(item, pending, { stopped }); return pending.promise;
@@ -318,8 +380,18 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
     if (url.endsWith("/api/inference/capabilities")) return Promise.resolve(json({ contract_version: "ecg_signal_inference/1.0.0",
       // These historical integration cases deliberately use the simulator;
       // production defaults to V3, whose cold-start behavior has its own tests.
-      service_version: "issue142/1.0.0", status: "operational", default_model_id: fixtureModel.id,
-      models: [fixtureModel, ...(comparisonActive ? [{ ...comparisonFixture.model, loaded: comparisonLoaded, available: comparisonLoaded }] : [])] }));
+      service_version: "issue142/1.0.0", status: "operational", default_model_id: v3Fixture ? viewV3Model.id : fixtureModel.id,
+      models: [v3Fixture ? viewV3Model : fixtureModel, ...(comparisonActive ? [{ ...comparisonFixture.model, loaded: comparisonLoaded, available: comparisonLoaded }] : [])] }));
+    if (v3Fixture && /\/api\/inference\/session\/(start|stop)$/.test(url)) {
+      const body = JSON.parse(options.body), item = { url, body }; v3Requests.push(item);
+      const start = url.endsWith('/start');
+      const result = start ? { model: viewV3Model, session: { session_id: String(v3Requests.length).padStart(32, '0'), status: 'ACTIVE',
+        scope: { ...body.scope, max_windows: Math.ceil((body.scope.end_tick - body.scope.start_tick) / body.scope.ticks_per_second / 10),
+          expires_at_unix_ms: Date.now() + 86400000, purpose: 'manual_demo' }, member_forwards: 0 } }
+        : { session: { session_id: body.session_id, status: 'STOPPED' } };
+      if (start ? holdV3Start : holdV3Stop) { const pending = deferred(); Object.assign(item, pending, { result }); return pending.promise; }
+      return Promise.resolve(json(result));
+    }
     if (url.endsWith("/api/inference/equivalence/status")) return Promise.resolve(json(comparisonActive
       ? { ...comparisonFixture, sources: [], activated: true } : { activated: false, descriptor: null, campaign: { status: "NOT_PREPARED" }, sources: [] }));
     if (comparisonFixture && url.endsWith("/api/inference/equivalence/start")) {
@@ -344,7 +416,7 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
     if (url.endsWith("/api/inference/windows")) {
       const request = JSON.parse(options.body), pending = deferred();
       const item = { ...pending, request, signal: options.signal }; requests.push(item);
-      if (!holdInference) pending.resolve(json(inferenceResponse(request)));
+      if (!holdInference) pending.resolve(json(v3Fixture ? artificialV3Response(request) : inferenceResponse(request)));
       return waitForResponse(pending, options.signal);
     }
     assert.match(url, /\/api\/captures\/subjects\//);
@@ -352,7 +424,9 @@ function platform({ holdInference = false, holdExample = false, fixedClock = fal
   });
   set(KEY, { current: null, liveOptions: null, stream: { sampleBufferRef: { current: [] }, sampleCount: 2,
     lastSample: null, analyticalState: {}, monitorStats: { receivedCount: 2, lastReceivedAt: null }, connection: {}, clearSamples() {} } });
-  return { requests, exampleRequests, captureRequests, developmentRequests, comparisonRequests, httpRequests, expertRequests, json, timers,
+  return { requests, exampleRequests, captureRequests, developmentRequests, comparisonRequests, httpRequests, expertRequests, v3Requests, json, timers,
+    resourceCounts: () => ({ frames: rafs.size, intervals: intervals.size, pagehide: pageListeners.get('pagehide')?.size || 0,
+      pageshow: pageListeners.get('pageshow')?.size || 0 }),
     pageEvent(name) { for (const listener of [...(pageListeners.get(name) || [])]) listener({ type: name }); },
     pageListenerCount(name) { return pageListeners.get(name)?.size || 0; },
     expire() { for (const [id, item] of [...timers]) if (item.due <= now) { timers.delete(id); item.callback(); } },
@@ -654,6 +728,223 @@ for (const mode of ['live','replay']) test(`E5-D decision B ${mode} has no commi
   }finally{app.unmount();fake.restore();}
 });
 function advance(fake, app, milliseconds) { fake.frame(milliseconds); app.flush(); }
+
+function changeOperationalView(app, view) {
+  app.props('OperationalViewNav').onViewChange(view); app.flush();
+  assert.equal(app.props('OperationalViewNav').view, view);
+  assert.equal(app.value.attributes['data-operational-view'], view);
+}
+function operationalSnapshot(app) {
+  const status = app.props('StatusPanel'), monitor = app.props('EcgMonitor');
+  const criterion = expertState(), panel = app.components('InferencePanel')[0], service = app.props('TechnicalPanel').inference;
+  return structuredClone({ replay: app.components('DataSourceControls')[0]?.replayState,
+    inference: service.state, temporalPolicyRef: service.temporalPolicyRef,
+    analytical: app.props('TechnicalPanel').analyticalState, peaks: monitor.peaks, intervals: monitor.intervals,
+    pulseEstimate: status.pulseEstimate, presentationContext: status.presentationContext,
+    sampleCount: monitor.sampleCount, lastSample: monitor.lastSample, frozen: monitor.visualizationPaused,
+    source: [app.props('AppHeader').mode, app.components('ReplaySourceControls')[0]?.sourceKind],
+    criterion: { state: criterion.state, session: criterion.session, rows: criterion.rows,
+      resetGeneration: criterion.resetGeneration, busy: criterion.busy },
+    automatic: panel?.automation ? { manualSuspended: panel.automation.manualSuspended, phase: panel.automation.phase } : null });
+}
+function assertViewCyclePreservesOperation(app, fake) {
+  const before = operationalSnapshot(app), buffer = app.props('EcgMonitor').sampleBufferRef;
+  const samples = structuredClone(buffer.current), requests = fake.httpRequests.length, resources = fake.resourceCounts();
+  const names = ['EcgMonitor', 'StatusPanel', app.components('InferencePanel').length ? 'InferencePanel' : 'LibraryRhythmPanel',
+    ...(app.components('ExpertCriterionPanel').length ? ['ExpertCriterionPanel'] : [])];
+  const positions = names.map(name => app.componentPosition(name));
+  for (const view of ['focus', 'review', 'monitor', 'review', 'focus', 'monitor']) {
+    changeOperationalView(app, view);
+    assert.deepEqual(operationalSnapshot(app), before, `${view} preserves the operational snapshot`);
+    assert.equal(app.props('EcgMonitor').sampleBufferRef, buffer, 'the original buffer ref remains mounted');
+    assert.deepEqual(buffer.current, samples, 'layout cannot edit, filter or evict RAW samples');
+    assert.deepEqual(names.map(name => app.componentPosition(name)), positions,
+      'component types, keys and parent paths stay stable (CPU element-tree evidence, not React DOM)');
+    assert.equal(fake.httpRequests.length, requests, 'a view change performs no operational HTTP');
+    assert.deepEqual(fake.resourceCounts(), resources, 'a view change creates no additional producer timer or listener');
+  }
+}
+
+test('E7 view navigation has exactly three named buttons, current state, keyboard wrap and modifier protection', () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    let selected = 'monitor'; const changed = [], focused = [];
+    const render = () => {
+      globalThis[KEY].current = { jsx: (type, attributes, ...children) => ({ type, attributes, children }) };
+      const tree = OperationalViewNav({ view: selected, onViewChange: view => { selected = view; changed.push(view); } });
+      const nodes = node => Array.isArray(node) ? node.flatMap(nodes)
+        : node && typeof node === 'object' ? [node, ...nodes(node.children)] : [];
+      return nodes(tree).filter(node => node.type === 'button');
+    };
+    assert.deepEqual(render().map(node => [node.attributes['data-view-id'], node.children[1].children[0]]),
+      [['monitor', 'Monitor'], ['focus', 'Panorámica'], ['review', 'Revisión']]);
+    for (const [key, expected] of [['ArrowLeft', 'review'], ['ArrowRight', 'monitor'], ['End', 'review'], ['Home', 'monitor'], ['ArrowRight', 'focus']]) {
+      const active = render().filter(node => node.attributes['aria-pressed']); assert.equal(active.length, 1);
+      let prevented = false;
+      active[0].attributes.onKeyDown({ key, preventDefault() { prevented = true; }, currentTarget: { parentElement: {
+        querySelector(selector) { return { focus: () => focused.push(selector) }; }
+      } } });
+      assert.equal(selected, expected); assert.equal(prevented, true);
+      assert.equal(focused.at(-1), `[data-view-id="${expected}"]`);
+    }
+    const count = changed.length;
+    for (const properties of [{ key: 'Tab' }, { key: 'ArrowLeft', ctrlKey: true }, { key: 'Home', metaKey: true }, { key: 'End', altKey: true }])
+      render()[1].attributes.onKeyDown({ ...properties, preventDefault() { assert.fail('modified navigation must not be trapped'); } });
+    assert.equal(changed.length, count);
+    render()[2].attributes.onClick(); assert.equal(selected, 'review');
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('E7 header renders one view switch immediately before Directo/Replay and preserves its actions', async () => {
+  const fake = platform(), app = hookHarness(App);
+  const children = node => (node?.children || []).flat(Infinity).filter(child => child && typeof child === 'object');
+  const nodes = node => [node, ...children(node).flatMap(nodes)];
+  const actions = header => nodes(header).filter(node => node.type?.name === 'HeaderAction')
+    .map(node => ({ label: node.attributes.label, handler: typeof node.attributes.onClick }));
+  try {
+    await settle(app);
+    const originalActions = actions(app.renderHeader());
+    assert.equal(originalActions.length, 4, 'captures, technical information, full screen and theme remain available');
+    for (const view of ['monitor', 'focus', 'review', 'monitor']) {
+      changeOperationalView(app, view);
+      const slot = app.props('AppHeader').viewNavigation;
+      assert.equal(slot?.type?.fixtureName, 'OperationalViewNav', 'the navigation is passed through the header slot');
+      const header = app.renderHeader(), all = nodes(header);
+      assert.equal(all.filter(node => node.type?.fixtureName === 'OperationalViewNav').length, 1,
+        'the real header renders the slot exactly once');
+      const source = all.filter(node => node.attributes?.['aria-label'] === 'Fuente de datos');
+      assert.equal(source.length, 1, 'the original source group stays distinct from the visual preference');
+      assert.ok(all.some(node => {
+        const siblings = children(node), index = siblings.indexOf(slot);
+        return index >= 0 && siblings[index + 1] === source[0];
+      }), 'view navigation immediately precedes the source group in the header DOM order');
+      assert.equal(app.props('AppHeader').mode, 'live', 'choosing a view does not switch the source');
+      assert.equal(children(source[0]).filter(node => node.type === 'button' && node.attributes['aria-pressed']).length, 1);
+      assert.deepEqual(actions(header), originalActions, 'all header actions retain their labels and handlers');
+    }
+    assertViewCyclePreservesOperation(app, fake);
+    app.clickMode('replay'); await settle(app);
+    assert.equal(app.props('AppHeader').mode, 'replay', 'the real Replay control still changes the source explicitly');
+    assert.equal(app.props('OperationalViewNav').view, 'monitor', 'changing source does not choose another layout');
+  } finally { app.unmount(); fake.restore(); }
+});
+
+for (const state of ['playing', 'paused', 'finished']) test(`E7 all views preserve ${state} Replay, results, source, components and original clock`, async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, state === 'finished' ? 25000 : 12000);
+    await settle(app);
+    if (state === 'paused') { transport(app).onPause(); await settle(app); }
+    transport(app).onSpeedChange(2); app.flush();
+    assert.ok(inference(app).state.results.length > 0);
+    const position = transport(app).replayState.currentTimeMs;
+    assertViewCyclePreservesOperation(app, fake);
+    advance(fake, app, 100); await settle(app);
+    assert.equal(transport(app).replayState.currentTimeMs, state === 'playing' ? position + 200 : position);
+    assert.equal(transport(app).replayState.speed, 2);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('E7 layout changes retain pending model responses; a genuine source change still invalidates them', async () => {
+  const fake = platform({ holdInference: true }), app = hookHarness(App);
+  try {
+    await readyReference(app); transport(app).onPlay(); app.flush(); advance(fake, app, 12000);
+    const first = fake.requests[0]; assert.equal(inference(app).state.inFlight, 1);
+    assertViewCyclePreservesOperation(app, fake); assert.equal(first.signal.aborted, false);
+    first.resolve(fake.json(inferenceResponse(first.request))); await settle(app);
+    assert.equal(inference(app).state.results.length, 1);
+    assert.equal(inference(app).state.results[0].result.window_ref, first.request.window.window_id);
+    advance(fake, app, 9000); await settle(app);
+    const late = fake.requests[1]; assert.ok(late); assertViewCyclePreservesOperation(app, fake);
+    app.clickMode('live'); await settle(app); assert.equal(late.signal.aborted, true);
+    changeOperationalView(app, 'review');
+    late.resolve(fake.json(inferenceResponse(late.request))); await settle(app);
+    assert.equal(inference(app).state.results.length, 0); assertNoDeviceCommittee(app);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('E7 V3 START and STOP promises retain exact session identity and manual suspension across all views', async () => {
+  const fake = platform({ libraryFixture: true, v3Fixture: true, holdV3Start: true, holdV3Stop: true, holdInference: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); transport(app).onPlay(); app.flush(); await settle(app);
+    for (let i = 0; i < 12; i++) { advance(fake, app, 1000); await settle(app); }
+    assert.equal(inference(app).state.v3Session.status, 'STARTING');
+    assert.equal(fake.v3Requests.length, 1); assert.equal(fake.requests.length, 0);
+    assertViewCyclePreservesOperation(app, fake);
+    const start = fake.v3Requests[0]; start.resolve(fake.json(start.result)); await settle(app); await settle(app);
+    assert.equal(fake.requests.length, 1); assert.equal(inference(app).state.v3Session.status, 'ACTIVE');
+    assertViewCyclePreservesOperation(app, fake);
+    const pending = fake.requests[0]; pending.resolve(fake.json(artificialV3Response(pending.request)));
+    await settle(app); await settle(app);
+    assert.equal(inference(app).state.results[0].result.predicted_class, 'AFIB');
+    const history = structuredClone(inference(app).state.results), id = inference(app).state.v3Session.session.session_id;
+    void app.props('InferencePanel').automation.stop(); await settle(app);
+    assert.equal(inference(app).state.v3StopPending, true);
+    assert.equal(fake.v3Requests.length, 2); assert.equal(fake.v3Requests[1].body.session_id, id);
+    assertViewCyclePreservesOperation(app, fake);
+    fake.v3Requests[1].resolve(fake.json(fake.v3Requests[1].result)); await settle(app); await settle(app);
+    assert.equal(inference(app).state.v3StopPending, false);
+    assert.equal(app.props('InferencePanel').automation.manualSuspended, true);
+    assertViewCyclePreservesOperation(app, fake);
+    advance(fake, app, 1000); await settle(app);
+    assert.equal(fake.v3Requests.filter(item => item.url.endsWith('/start')).length, 1);
+    assert.deepEqual(inference(app).state.results, history);
+    app.props('InferencePanel').automation.resume(); await settle(app);
+    for (let i = 0; i < 18; i++) { advance(fake, app, 1000); await settle(app); }
+    const starts = fake.v3Requests.filter(item => item.url.endsWith('/start'));
+    assert.equal(starts.length, 2, 'only explicit resume may admit one new session');
+    assertViewCyclePreservesOperation(app, fake);
+    starts[1].resolve(fake.json(starts[1].result)); await settle(app); await settle(app);
+    assert.equal(fake.requests.length, 2);
+    fake.requests[1].resolve(fake.json(artificialV3Response(fake.requests[1].request))); await settle(app); await settle(app);
+    void app.props('InferencePanel').automation.stop(); await settle(app);
+    const lastStop = fake.v3Requests.at(-1); lastStop.resolve(fake.json(lastStop.result)); await settle(app); await settle(app);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('E7 committee START, pending window, STOP and explicit resume are independent of presentation', async () => {
+  const fake = platform({ libraryFixture: true, holdExpertStart: true, holdExpertStop: true, holdExpertWindow: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); transport(app).onPlay(); await settle(app); await settle(app);
+    assert.equal(expertState().state, 'STARTING'); assertViewCyclePreservesOperation(app, fake);
+    const start = fake.expertRequests.find(item => item.route === '/sessions'); start.resolve(fake.json(start.started));
+    await settle(app); await settle(app);
+    for (let i = 0; i < 10; i++) { advance(fake, app, 1000); await settle(app); }
+    const window = fake.expertRequests.find(item => item.route.endsWith('/windows')); assert.ok(window);
+    assert.equal(expertState().busy, true); assertViewCyclePreservesOperation(app, fake);
+    window.resolve(fake.json(window.result)); await settle(app); await settle(app);
+    const rows = structuredClone(expertState().rows), id = expertState().session.session_id;
+    assert.equal(rows.length, 1); assertViewCyclePreservesOperation(app, fake);
+    const stopping = expertPanel(app).automation.stop(); await settle(app);
+    assert.equal(expertState().state, 'STOPPING'); assertViewCyclePreservesOperation(app, fake);
+    const stop = fake.expertRequests.find(item => item.method === 'DELETE');
+    assert.equal(stop.route, `/sessions/${id}`); stop.resolve(fake.json(stop.stopped)); await stopping; await settle(app);
+    assert.equal(expertPanel(app).automation.manualSuspended, true);
+    assert.deepEqual(expertState().rows, rows); assertViewCyclePreservesOperation(app, fake);
+    advance(fake, app, 1000); await settle(app);
+    assert.equal(fake.expertRequests.filter(item => item.route === '/sessions').length, 1);
+    expertPanel(app).automation.resume(); await settle(app); await settle(app);
+    const starts = fake.expertRequests.filter(item => item.route === '/sessions'); assert.equal(starts.length, 2);
+    starts[1].resolve(fake.json(starts[1].started)); await settle(app); await settle(app);
+    assert.equal(expertState().session.session_id, starts[1].started.session.session_id);
+    const finalStop = expertPanel(app).automation.stop(); await settle(app);
+    const lastStop = fake.expertRequests.filter(item => item.method === 'DELETE').at(-1);
+    lastStop.resolve(fake.json(lastStop.stopped)); await finalStop; await settle(app);
+  } finally { app.unmount(); fake.restore(); }
+});
+
+test('E7 a source seek still retires history while subsequent view changes preserve its new epoch', async () => {
+  const fake = platform({ libraryFixture: true }), app = hookHarness(App);
+  try {
+    await readyLibrary(app); await oneExpertResult(fake, app); assertViewCyclePreservesOperation(app, fake);
+    const old = expertState().resetGeneration;
+    transport(app).onSeek(10); await settle(app); await settle(app);
+    assert.ok(expertState().resetGeneration > old); assert.equal(expertState().rows.length, 0);
+    assertViewCyclePreservesOperation(app, fake);
+    transport(app).onRestart(); await settle(app); await settle(app);
+    assert.equal(transport(app).replayState.currentTimeMs, 0); assertViewCyclePreservesOperation(app, fake);
+  } finally { app.unmount(); fake.restore(); }
+});
 
 for (const state of ["playing", "paused", "finished"]) {
   test(`#142 App/Header keeps replay ${state} results, generation and transport on active-mode click`, async () => {
@@ -1187,6 +1478,8 @@ test('#143 F01/F03/V02/V03: productive App controls preserve original FC, RR and
     const initialFcContext = presentationContext();
     const state = JSON.stringify(inference(app).state), requests = fake.requests.length;
     const raw = app.props('EcgMonitor').sampleBufferRef.current;
+    assertViewCyclePreservesOperation(app, fake);
+    assertNoDeviceCommittee(app);
     for(const seconds of [5,8,10,20]) {
       app.props('EcgToolbar').onWindowChange(seconds); app.flush();
       app.props('EcgToolbar').onScaleModeChange('full'); app.flush();
@@ -1236,6 +1529,8 @@ test('#143 F02: productive Directo FC remains current while only the trace is fr
     }
     feed(0,2400,160);
     assert.equal(app.props('StatusPanel').pulseEstimate.pulseBpm,75);
+    assertViewCyclePreservesOperation(app, fake);
+    assertNoDeviceCommittee(app);
     const fcContext = app.props('StatusPanel').presentationContext;
     app.props('EcgToolbar').onToggleVisualization();app.flush();
     assert.equal(app.props('EcgMonitor').visualizationPaused,true);
@@ -1245,6 +1540,7 @@ test('#143 F02: productive Directo FC remains current while only the trace is fr
     assert.equal(app.props('StatusPanel').pulseEstimate.latestRrMs,1000);
     assert.equal(app.props('StatusPanel').lastSample.sample_index,4999);
     assert.equal(app.props('StatusPanel').presentationContext,fcContext, 'freezing only the trace preserves FC context');
+    assertViewCyclePreservesOperation(app, fake);
     assert.equal(fake.requests.length,0);
   } finally { ingress?.dispose();app.unmount();fake.restore(); }
 });

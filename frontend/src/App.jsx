@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppDialog } from "./components/AppDialog";
 import { AppHeader } from "./components/AppHeader";
+import { OperationalViewNav } from './components/OperationalViewNav';
+import { ReviewWorkspace } from './components/ReviewWorkspace';
 import { CaptureControls } from "./components/CaptureControls";
 import { InferencePanel } from "./components/InferencePanel";
 import { ReplaySourceControls } from "./components/ReplaySourceControls";
@@ -33,6 +35,7 @@ import { fcPresentationContext } from "./lib/fcVisualRetention";
 import { deriveRuntimeState } from "./lib/ecgStatus";
 import "./styles/tokens.css";
 import "./styles/app.css";
+import './styles/operationalViews.css';
 
 const DEFAULT_WINDOW_SECONDS = 8;
 const EMPTY_VISUAL_BUFFER = { current: [] };
@@ -49,6 +52,8 @@ function App() {
   const [exampleLoading, setExampleLoading] = useState(false);
   const exampleAbortRef = useRef(null);
   const [colorMode, setColorMode] = useState("dark");
+  // A visual preference, deliberately absent from all acquisition/session keys.
+  const [operationalView, setOperationalView] = useState('monitor');
   const [windowSeconds, setWindowSeconds] = useState(DEFAULT_WINDOW_SECONDS);
   const [scaleMode, setScaleMode] = useState("auto");
   const [showGrid, setShowGrid] = useState(true);
@@ -560,9 +565,11 @@ function App() {
   return (
     <div
       ref={appRef}
+      data-operational-view={operationalView}
       className={`research-monitor mode-${dataSourceMode} ${colorMode === "light" ? "light-theme" : "dark-theme"} ${presentationMode ? "presentation-mode" : ""}`}
     >
       <AppHeader
+        viewNavigation={<OperationalViewNav view={operationalView} onViewChange={setOperationalView} />}
         captureActive={Boolean(capture.captureState.activeCapture)}
         colorMode={colorMode}
         mode={dataSourceMode}
@@ -590,6 +597,7 @@ function App() {
             </div>
           </header>
 
+          <div className="signal-controls">
           {dataSourceMode === "replay" && <ReplaySourceControls sourceKind={replaySource} onSourceChange={handleReplaySourceChange}
             onLoadExample={handleLoadExample} onLoadDevelopment={handleLoadDevelopment} onLoadLibrary={handleLoadLibrary} example={activeExample} loading={exampleLoading} onCancelPendingLoad={invalidatePendingSelection}
             demoCases={MITBIH_DEMO_CASES} onLoadDemoCase={handleLoadDemoCase} />}
@@ -616,6 +624,7 @@ function App() {
             onToggleVisualization={handleToggleVisualization}
             onWindowChange={setWindowSeconds}
           />
+          </div>
 
           <EcgMonitor
             overlaySelection={overlaySelection}
@@ -672,6 +681,11 @@ function App() {
             />
           )}
         </section>
+
+        <ReviewWorkspace visible={operationalView === 'review'} inference={inference}
+          criterion={expertCriterion} context={overlayContext} analyticalState={activeStream.analyticalState}
+          referenceContext={libraryActive ? libraryStream.referenceContext : null}
+          example={activeExample} libraryActive={libraryActive} />
 
         <StatusPanel
           key={`${dataSourceMode}:${profileSource}`}

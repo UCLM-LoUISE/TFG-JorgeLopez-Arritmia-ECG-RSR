@@ -7,6 +7,7 @@ const files = [
   "./expertCriterion.test.js",
   "./expertSourceReadiness.test.js",
   "./referenceComparison.test.js",
+  "./operationalReview.test.js",
   "./expertCriterionPanel.test.js",
   "./committeeArchive.test.js",
   "./arrhythmiaOverlay.test.js",
