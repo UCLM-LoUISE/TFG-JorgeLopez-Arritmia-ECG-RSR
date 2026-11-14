@@ -7,7 +7,18 @@
 
 **Adquisición, visualización y clasificación experimental de ritmos cardíacos en una plataforma web.**
 
-Trabajo Fin de Grado de **Jorge López Gómez**, Grado en Ingeniería Informática de la Universidad de Castilla-La Mancha, Talavera de la Reina. Tutor: **Roberto Sánchez Reolid**. Cotutor: **Carlos Blanco Martín**. Desarrollado en el entorno académico e investigador del grupo LOUISE del I3A.
+Trabajo Fin de Grado: **Detección y clasificación de ritmos cardíacos en señales ECG mediante aprendizaje automático y desarrollo de una plataforma web interactiva**.
+
+| Datos académicos | |
+|---|---|
+| Autor | **Jorge López Gómez** |
+| Tutor | Roberto Sánchez Reolid |
+| Cotutor | Carlos Blanco Martín |
+| Titulación | Grado en Ingeniería Informática, mención en Sistemas de Información |
+| Centro | Facultad de Ciencias Sociales y Tecnologías de la Información, Talavera de la Reina |
+| Universidad | Universidad de Castilla-La Mancha |
+
+Desarrollado en el entorno académico e investigador del grupo LOUISE del I3A.
 
 El proyecto conecta un dispositivo ECG experimental con una aplicación que permite observar señales, reproducir registros y comparar predicciones de aprendizaje automático con anotaciones de referencia. Integra ingeniería de adquisición y comunicaciones, desarrollo de interfaz y evaluación reproducible de modelos, conservando la procedencia de cada resultado.
 
