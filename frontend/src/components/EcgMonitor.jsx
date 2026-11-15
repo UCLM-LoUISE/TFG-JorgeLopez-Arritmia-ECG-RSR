@@ -440,10 +440,19 @@ function drawMonitor(ctx, width, height, samples, options) {
   drawAxes(ctx, plot, range, options.windowSeconds, palette, options.referenceProfile, options.replayClock ? latestTime : null);
   drawSignal(ctx, plot, samples, startIndex, endIndex, startTime, windowMs, range, palette);
 
-  if (options.showPeakMarkers && options.peaks.length > 0) {
+  if (options.showPeakMarkers && options.peaks.length > 0 && endIndex > startIndex) {
     const overlay = resolveEventOverlay(options.peaks, options.intervals, options.eventRevision);
-    drawEventIntervals(ctx, plot, overlay.intervals, startTime, windowMs, palette);
-    drawPeakMarkers(ctx, plot, overlay.events, startTime, windowMs, range, palette);
+    // Clearing the view preserves FC evidence. Its old events must not return
+    // when new samples arrive inside the same time axis. Clip only the drawing,
+    // after validating interval links against the complete event snapshot.
+    const retainedStart = resolveSampleTime(samples[startIndex]);
+    const retainedEnd = resolveSampleTime(samples[endIndex - 1]);
+    const events = overlay.events.filter(event => event.time_ms >= retainedStart && event.time_ms <= retainedEnd);
+    const visibleIds = new Set(events.map(event => event.event_id));
+    const intervals = overlay.intervals.filter(interval =>
+      visibleIds.has(interval.start_event_id) && visibleIds.has(interval.end_event_id));
+    drawEventIntervals(ctx, plot, intervals, startTime, windowMs, palette);
+    drawPeakMarkers(ctx, plot, events, startTime, windowMs, range, palette);
   }
   return candidates;
 }

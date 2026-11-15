@@ -199,6 +199,12 @@ dd {
   color: var(--color-signal);
 }
 
+.light-theme .app-header-runtime.live {
+  border-color: var(--color-fc-green-mark);
+  color: var(--color-fc-green-text);
+  background: var(--color-surface);
+}
+
 .app-header-runtime.replay {
   border-color: color-mix(in srgb, var(--color-info) 38%, transparent);
   color: var(--color-info);
@@ -327,13 +333,15 @@ dd {
   background: var(--color-signal-hover);
 }
 
-.light-theme .tool-button.session-stop {
+.tool-button.session-stop {
+  border-color: var(--color-error);
   color: var(--color-error);
   background: var(--color-error-soft);
 }
 
-.light-theme .tool-button.session-stop:hover:not(:disabled) {
-  color: var(--color-on-accent);
+.tool-button.session-stop:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: var(--color-error);
+  color: var(--color-on-accent, var(--color-bg-deep));
   background: var(--color-error);
 }
 
@@ -2429,6 +2437,14 @@ dd {
 .light-theme .analysis-auto-state[data-phase="active"], .light-theme .analysis-auto-state[data-phase="analysing"] { color:var(--color-fc-green-text); }
 .light-theme .expert-decision-n .expert-decision-label { color:var(--color-fc-green-mark); }
 .light-theme .expert-decision-afib .expert-decision-label { color:var(--color-fc-red-mark); }
+.rhythm-decision-output[data-result="N"] { color:var(--color-signal); }
+.rhythm-decision-output[data-result="AFIB"] { color:var(--color-error); }
+/* Compact binary decisions use the same large, bright labels as the experts. */
+.inference-operational .rhythm-result .rhythm-decision-output:is([data-result="N"],[data-result="AFIB"]) { font-size:1.65rem; font-weight:750; line-height:1.15; }
+.light-theme .rhythm-decision-output[data-result="N"] { color:var(--color-fc-green-text); }
+.light-theme .rhythm-decision-output[data-result="AFIB"] { color:var(--color-fc-red-text); }
+.light-theme .inference-operational .rhythm-result .rhythm-decision-output[data-result="N"] { color:var(--color-fc-green-mark); }
+.light-theme .inference-operational .rhythm-result .rhythm-decision-output[data-result="AFIB"] { color:var(--color-fc-red-mark); }
 .analysis-auto-state[data-phase="stopped"] { color:var(--color-text); font-weight:650; }
 .analysis-auto-state[data-phase="stop_unconfirmed"], .analysis-auto-state[data-phase="error"] { color:var(--color-error); font-weight:650; }
 .reference-comparison { min-width:0; margin-top:6px; }
@@ -2437,6 +2453,7 @@ dd {
 .reference-comparison .reference-cell, .inference-operational .rhythm-result .reference-comparison .reference-cell { display:flex; flex-direction:column; align-items:stretch; gap:3px; padding:7px; border:1px solid var(--color-border); border-radius:6px; background:var(--color-surface-soft); }
 .reference-comparison .reference-cell dt { color:var(--color-text-muted); font-size:.875rem; line-height:1.4; overflow-wrap:anywhere; }
 .reference-comparison .reference-cell dd { margin:0; font-size:1.125rem; font-weight:700; line-height:1.25; }
+.light-theme .reference-comparison .reference-cell:has(> .rhythm-decision-output:is([data-result="N"],[data-result="AFIB"])) { background:var(--color-surface); }
 .reference-comparison .reference-cell:first-child, .inference-operational .rhythm-result .reference-comparison .reference-cell:first-child { background:var(--color-surface); border-style:dashed; }
 .reference-comparison[data-reference-status="not_comparable"] .reference-comparison-grid,
 .reference-comparison[data-reference-status="unavailable"] .reference-comparison-grid,

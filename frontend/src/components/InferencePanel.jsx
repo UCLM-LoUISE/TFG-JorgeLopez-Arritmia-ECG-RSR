@@ -71,7 +71,8 @@ function IntervalResult({ entry, example, analyticalState, models, overlay, insp
       {entry.model_id === OWN_V3_ID && <div><dt>Política temporal</dt><dd>{temporalPolicyText(entry.temporal_policy_ref ?? entry.result?.temporal_policy_ref ?? entry.window.temporal_policy_ref)}</dd></div>}
       {Number.isFinite(entry.received_at_unix_ms) && <div><dt>Respuesta recibida en el navegador</dt><dd>{new Date(entry.received_at_unix_ms).toLocaleTimeString('es-ES')} · reloj local, distinto del soporte ECG</dd></div>}
       {entry.decision_policy_id && <div><dt>Política de decisión</dt><dd>{entry.decision_policy_id} · {entry.decision_policy_sha256?.slice(0,12)}</dd></div>}
-      {!compareReference && <div><dt>{view.outputLabel}</dt><dd>{view.output}</dd></div>}
+      {!compareReference && <div><dt>{view.outputLabel}</dt><dd className="rhythm-decision-output"
+        data-result={entry.result?.status === 'available' && entry.result.result_kind === 'model' ? entry.result.predicted_class : undefined}>{view.output}</dd></div>}
     </dl>
     {view.eof && <p className="interval-result-note">{view.eof}</p>}
   </li>;
@@ -223,7 +224,8 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       <p className="rhythm-support">{compareReference ? `Registro ${latest.window.source_ref.split('/').at(-1)} · ` : 'Último recibido: '}<strong>{view.interval}</strong>{!compact && ` · ${view.heading}`}</p>
       {compareReference ? <ReferenceComparison entry={latest} criterionRows={criterionRows} referenceContext={referenceContext} />
         : <dl>{!compact && <div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>}
-          <div><dt>{view.outputLabel}</dt><dd>{compactResult ? latest.result.predicted_class : view.output}</dd></div></dl>}
+          <div><dt>{view.outputLabel}</dt><dd className="rhythm-decision-output"
+            data-result={latest.result?.status === 'available' && latest.result.result_kind === 'model' ? latest.result.predicted_class : undefined}>{compactResult ? latest.result.predicted_class : view.output}</dd></div></dl>}
       {view.eof && <p className="rhythm-support">{view.eof}</p>}
     </div>}
     {visibleIntervals.length > 0 && <section className="candidate-panel" aria-label="Ventanas candidatas visibles">

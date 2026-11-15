@@ -396,6 +396,65 @@ test('production canvas draws 800 ms brackets at the exact linked event times', 
   } finally { ui?.unmount(); env.restore(); }
 });
 
+for (const mode of ['replay', 'frozen-live']) test(`clear ${mode}: old events stay hidden when samples resume and new intervals keep their original times`, () => {
+  const env = environment(), p = fixture(), canvas = canvasFixture(); let ui;
+  const samples = Array.from({ length: 601 }, (_, i) => ({ time_ms: i * 5, sample_index: i, value: 500 }));
+  const ref = { current: samples }, original = structuredClone(p);
+  const eventLabels = () => canvas.calls.filter(call => call[0] === 'fillText' && /^(E\d+|\d+ ms)/.test(call[1]));
+  try {
+    ui = harness(EcgMonitor, { sampleBufferRef: ref, sampleCount: samples.length, lastSample: samples.at(-1),
+      dataSourceMode: mode === 'replay' ? 'replay' : 'live', visualizationPaused: mode === 'frozen-live',
+      scaleMode: 'full', showGrid: false, windowSeconds: 8,
+      peaks: p.peaks, intervals: p.rrIntervals, eventRevision: 1 }, canvas);
+    env.frame();
+    assert.equal(eventLabels().length, 7);
+
+    // Limpiar vista empties the draw buffer and releases a frozen live view.
+    // FC evidence remains intact, including peaks preceding the clear.
+    ref.current = []; canvas.calls.length = 0;
+    ui.render({ sampleCount: 0, lastSample: null, visualizationPaused: false }); env.frame();
+    assert.equal(eventLabels().length, 0);
+    for (const status of ['paused', 'finished']) {
+      canvas.calls.length = 0;
+      ui.render({ replayState: { status }, colorMode: 'light', windowSeconds: 20 }); env.frame();
+      assert.equal(eventLabels().length, 0);
+    }
+
+    // Same analytical evidence, but only samples after the visual clear.
+    ref.current = Array.from({ length: 20 }, (_, i) => ({ time_ms: 3005 + i * 5, sample_index: 601 + i, value: 500 }));
+    canvas.calls.length = 0;
+    ui.render({ sampleCount: ref.current.length, lastSample: ref.current.at(-1), windowSeconds: 8 }); env.frame();
+    assert.deepEqual(eventLabels().map(call => call[1]), []);
+
+    // The first new event is visible, but its link to a cleared event is not.
+    const newPeak = { ...p.peaks.at(-1), event_id: 'fixture-e4', time_ms: 3500, t_event: 3500, sample_index: 700 };
+    const newInterval = { ...p.rrIntervals.at(-1), interval_id: 'fixture-i3', start_event_id: 'fixture-e3',
+      end_event_id: 'fixture-e4', start_time_ms: 2700, end_time_ms: 3500 };
+    ref.current = Array.from({ length: 160 }, (_, i) => ({ time_ms: 3005 + i * 5, sample_index: 601 + i, value: 500 }));
+    canvas.calls.length = 0;
+    ui.render({ sampleCount: ref.current.length, lastSample: ref.current.at(-1),
+      peaks: [...p.peaks, newPeak], intervals: [...p.rrIntervals, newInterval] }); env.frame();
+    assert.deepEqual(eventLabels().map(call => call[1]), ['E5']);
+
+    // Two new events now support a full interval after the clear.
+    const nextPeak = { ...newPeak, event_id: 'fixture-e5', time_ms: 4300, t_event: 4300, sample_index: 860 };
+    const nextInterval = { ...newInterval, interval_id: 'fixture-i4', start_event_id: 'fixture-e4',
+      end_event_id: 'fixture-e5', start_time_ms: 3500, end_time_ms: 4300 };
+    ref.current = Array.from({ length: 320 }, (_, i) => ({ time_ms: 3005 + i * 5, sample_index: 601 + i, value: 500 }));
+    canvas.calls.length = 0;
+    ui.render({ sampleCount: ref.current.length, lastSample: ref.current.at(-1),
+      peaks: [...p.peaks, newPeak, nextPeak], intervals: [...p.rrIntervals, newInterval, nextInterval] }); env.frame();
+    assert.deepEqual(eventLabels().map(call => call[1]), ['800 ms', 'E5', 'E6']);
+
+    // A repaint must not bring discarded overlays back.
+    canvas.calls.length = 0;
+    ui.render({ colorMode: 'dark', windowSeconds: 20 }); env.resize(); env.frame();
+    assert.deepEqual(eventLabels().filter(call => /^E\d+/.test(call[1])).map(call => call[1]), ['E5', 'E6']);
+    assert.deepEqual(p, original);
+    assert.equal(resolveFcSupport(p).mean_rr_ms, 800);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
 test('production frozen canvas retains historical intervals while new event snapshots arrive', () => {
   const env = environment(), p = fixture(), canvas = canvasFixture(); let ui;
   const ref = { current: Array.from({ length: 601 }, (_, i) => ({ time_ms: i * 5, sample_index: i, value: 500 })) };

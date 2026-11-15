@@ -85,7 +85,7 @@ test('E5-C UX compact V3 preserves the accepted output, interval, visible candid
   const [main, details] = html.split('<dialog class="app-dialog analysis-dialog"');
   assert.match(main, /Análisis de ritmo/);
   assert.match(main, /CNN 1D multiescala · ensemble V3/);
-  assert.match(main, /Resultado del modelo<\/dt><dd>AFIB/);
+  assert.match(main, /Resultado del modelo<\/dt><dd\b[^>]*>AFIB/);
   assert.match(main, /10,00–20,00 s/);
   assert.match(main, /Posible AFIB/);
   assert.match(main, /<section class="candidate-panel" aria-label="Ventanas candidatas visibles">/);
@@ -111,7 +111,7 @@ test('E5-C UX compact presentation cannot replace an unavailable V3 result with 
   ctx.inference.state.results[0].result = { status: 'unavailable', predicted_class: null, reason_code: 'invalid_data' };
   ctx.overlaySelection = null; ctx.visibleCandidates = null;
   const main = renderToStaticMarkup(React.createElement(InferencePanel, ctx)).split('<dialog')[0];
-  assert.doesNotMatch(main, /<dd>(N|AFIB)<\/dd>/);
+  assert.doesNotMatch(main, /<dd\b[^>]*>(N|AFIB)<\/dd>/);
 });
 
 test('Automatic V3 ready presentation has no required start and does not call controls while rendering', () => {
@@ -155,7 +155,7 @@ test('Automatic V3 presentation preserves accepted prediction and support for ev
     const ctx=candidateContext();ctx.compact=true;const receipt=JSON.stringify(ctx.inference.state.results);
     ctx.automation={phase,status:`Estado ${phase}`,canStop:true,manualSuspended:phase==='stopped',stop:()=>{},resume:()=>{},retry:()=>{}};
     const main=renderToStaticMarkup(React.createElement(InferencePanel,ctx)).split('<dialog')[0];
-    assert.match(main,/Resultado del modelo<\/dt><dd>AFIB/);assert.match(main,/10,00–20,00 s/);
+    assert.match(main,/Resultado del modelo<\/dt><dd\b[^>]*>AFIB/);assert.match(main,/10,00–20,00 s/);
     assert.equal(JSON.stringify(ctx.inference.state.results),receipt);
   }
 });
@@ -438,7 +438,7 @@ test('accepted AFIB history retains original bounds, score order and location re
   ctx.inference.serviceState = { status: 'backend_unavailable', capabilities: null };
   html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   assert.match(html, /Resultado conservado · modelo no disponible/);
-  assert.match(html, /Salida aceptada<\/dt><dd>AFIB/); assert.match(html, /No se puede situar/);
+  assert.match(html, /Salida aceptada<\/dt><dd\b[^>]*>AFIB/); assert.match(html, /No se puede situar/);
   assert.equal(JSON.stringify(item), before);
 });
 
