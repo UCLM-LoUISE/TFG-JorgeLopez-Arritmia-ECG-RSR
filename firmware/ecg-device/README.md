@@ -398,7 +398,15 @@ Uso desde la raíz:
 ./scripts/mqtt/actualizar_tls_broker_ip_actual.sh
 ```
 
-Después debe recompilarse y subirse el firmware:
+Si cambian la IP o el certificado, debe recompilarse y subirse el firmware.
+El arranque conjunto `./scripts/iniciar_ecg.sh`, desde la raíz del repositorio,
+ofrece hacerlo automáticamente por USB antes de iniciar la web. Primero pide
+confirmar que el prototipo y los electrodos están desconectados del sujeto.
+Sin dispositivo o si se omite la carga, continúa con la web para usar Replay.
+Consulta las opciones en el [README principal](../../README.md#configurar-directo-y-tls).
+
+Para realizar la carga manualmente, con el prototipo y los electrodos desconectados
+del sujeto:
 
 ```bash
 cd firmware/ecg-device

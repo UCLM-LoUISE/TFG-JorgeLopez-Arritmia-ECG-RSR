@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Arranque local: actualizar TLS, backend listo y frontend. Sin instalación ni flash.
+# Arranque local: TLS, firmware USB opcional, backend listo y frontend.
 set -Eeuo pipefail
 
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -7,30 +7,45 @@ cd "$REPO_ROOT"
 
 usage() {
   cat <<'EOF'
-Uso: ./scripts/iniciar_ecg.sh [--sin-tls] [--check]
+Uso: ./scripts/iniciar_ecg.sh [--sin-tls] [--sin-firmware] [--puerto DISPOSITIVO] [--check]
 
-  Sin opciones  Actualiza TLS/IP del broker y arranca backend y frontend.
+  Sin opciones  Actualiza TLS/IP, ofrece cargar firmware por USB y arranca la web.
   --sin-tls     Conserva los certificados y arranca los dos servicios.
+  --sin-firmware No busca ni carga un dispositivo USB. Permite usar Replay.
+  --puerto      Selecciona el puerto USB para cargar el firmware, p. ej. /dev/ttyUSB0.
   --check       Sólo comprueba requisitos y puertos; no arranca ni actualiza TLS.
   -h, --help    Muestra esta ayuda.
 
 Ctrl+C cierra únicamente los procesos creados por este lanzador.
-Para Replay sin MQTT: ECG_MQTT_DISABLED=true ./scripts/iniciar_ecg.sh --sin-tls
-La actualización TLS modifica secrets.h: vuelve a subir el firmware al ESP8266.
+Para Replay sin MQTT: ECG_MQTT_DISABLED=true ./scripts/iniciar_ecg.sh --sin-tls --sin-firmware
+La carga requiere USB y confirmar que los electrodos están desconectados.
+Sin dispositivo o si se omite/falla la carga, la web sigue disponible para Replay.
 EOF
 }
 
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 skip_tls=false
 check_only=false
-for arg in "$@"; do
-  case "$arg" in
+skip_firmware=false
+upload_port=''
+while (( $# )); do
+  case "$1" in
     --sin-tls) skip_tls=true ;;
+    --sin-firmware) skip_firmware=true ;;
+    --puerto)
+      [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || die "--puerto requiere una ruta, por ejemplo /dev/ttyUSB0."
+      upload_port=$2
+      shift
+      ;;
     --check) check_only=true ;;
     -h|--help) usage; exit 0 ;;
-    *) die "Opción desconocida: $arg. Consulta --help." ;;
+    *) die "Opción desconocida: $1. Consulta --help." ;;
   esac
+  shift
 done
+if "$skip_firmware" && [[ -n "$upload_port" ]]; then
+  die "--puerto no se puede combinar con --sin-firmware."
+fi
 
 for tool in node npm python3 curl setsid flock; do
   command -v "$tool" >/dev/null || die "Falta $tool en PATH."
@@ -114,24 +129,25 @@ LOG_DIR="$REPO_ROOT/private/arranque/$(date +%Y%m%d-%H%M%S)-$$"
 mkdir "$LOG_DIR"
 backend_pid=''
 frontend_pid=''
+firmware_pid=''
 
 cleanup() {
   local status=$? pid remaining deadline
   trap - EXIT INT TERM
   # setsid asigna un grupo exclusivo a cada npm y sus descendientes.
-  for pid in "$frontend_pid" "$backend_pid"; do
+  for pid in "$frontend_pid" "$backend_pid" "$firmware_pid"; do
     [[ -z "$pid" ]] || kill -TERM -- "-$pid" 2>/dev/null || true
   done
   deadline=$((SECONDS + 5))
   while (( SECONDS < deadline )); do
     remaining=false
-    for pid in "$frontend_pid" "$backend_pid"; do
+    for pid in "$frontend_pid" "$backend_pid" "$firmware_pid"; do
       if [[ -n "$pid" ]] && kill -0 -- "-$pid" 2>/dev/null; then remaining=true; fi
     done
     "$remaining" || break
     sleep 0.1
   done
-  for pid in "$frontend_pid" "$backend_pid"; do
+  for pid in "$frontend_pid" "$backend_pid" "$firmware_pid"; do
     if [[ -n "$pid" ]]; then
       kill -KILL -- "-$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -145,11 +161,35 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if ! "$skip_tls"; then
-  printf '[1/3] Actualizando TLS e IP del broker (sudo puede pedir tu contraseña)…\n'
+  printf '[1/4] Comprobando TLS e IP del broker (sudo puede pedir tu contraseña)…\n'
   bash scripts/mqtt/actualizar_tls_broker_ip_actual.sh || die "Falló la actualización TLS. No se han arrancado los servicios web."
-  printf '\nLa huella TLS ha cambiado: sube el firmware actualizado para conectar el ESP8266.\n'
 else
-  printf '[1/3] Se conservan los certificados actuales (--sin-tls).\n'
+  printf '[1/4] Se conservan los certificados actuales (--sin-tls).\n'
+fi
+
+if "$skip_firmware" || [[ "${ECG_MQTT_DISABLED:-}" == true ]]; then
+  printf '[2/4] Carga de firmware omitida. La aplicación puede utilizarse sin dispositivo.\n'
+else
+  printf '[2/4] Comprobando dispositivo USB para compilar y cargar el firmware…\n'
+  firmware_args=(--project-dir "$REPO_ROOT/firmware/ecg-device" --log-file "$LOG_DIR/firmware.log")
+  [[ -z "$upload_port" ]] || firmware_args+=(--port "$upload_port")
+  # Grupo propio también para la compilación/carga. Conserva stdin para la
+  # confirmación física, pero no hereda el bloqueo del lanzador.
+  setsid python3 "$REPO_ROOT/scripts/prepare_ecg_firmware.py" "${firmware_args[@]}" <&0 9>&- &
+  firmware_pid=$!
+  if ! wait "$firmware_pid"; then
+    printf 'Aviso: no se completó la preparación del firmware. Se continúa con la web; Directo requiere el dispositivo actualizado.\n' >&2
+  fi
+  # Si el helper terminó inesperadamente, no perder la propiedad de los posibles
+  # compiladores o cargadores que sigan vivos dentro de su grupo.
+  if kill -0 -- "-$firmware_pid" 2>/dev/null; then
+    printf 'Cerrando procesos pendientes de la preparación del firmware…\n'
+    kill -TERM -- "-$firmware_pid" 2>/dev/null || true
+    firmware_deadline=$((SECONDS + 5))
+    while kill -0 -- "-$firmware_pid" 2>/dev/null && (( SECONDS < firmware_deadline )); do sleep 0.1; done
+    kill -KILL -- "-$firmware_pid" 2>/dev/null || true
+  fi
+  firmware_pid=''
 fi
 
 wait_ready() {
@@ -162,14 +202,14 @@ wait_ready() {
   kill -0 "$pid" 2>/dev/null || die "$label terminó durante el arranque. Consulta $logfile"
 }
 
-printf '[2/3] Iniciando backend…\n'
+printf '[3/4] Iniciando backend…\n'
 setsid bash -c 'cd -- "$1"; shift; exec "$@"' _ "$REPO_ROOT/backend" \
   env HOST=127.0.0.1 PORT="$BACKEND_PORT" WS_PATH="$WS_PATH" npm start \
   >"$LOG_DIR/backend.log" 2>&1 9>&- &
 backend_pid=$!
 wait_ready "$backend_pid" "$BACKEND_URL/health" 'El backend' "$LOG_DIR/backend.log"
 
-printf '[3/3] Iniciando frontend…\n'
+printf '[4/4] Iniciando frontend…\n'
 setsid bash -c 'cd -- "$1"; shift; exec "$@"' _ "$REPO_ROOT/frontend" \
   env VITE_ECG_API_URL="$BACKEND_URL" VITE_ECG_WS_URL="ws://127.0.0.1:$BACKEND_PORT$WS_PATH" \
   npm run dev -- --host 127.0.0.1 --port 5173 --strictPort \

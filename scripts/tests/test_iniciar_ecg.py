@@ -1,4 +1,4 @@
-"""Launcher regressions without TLS, network listeners, MQTT or trained models.
+"""Launcher regressions without real TLS, USB, network listeners or models.
 
 Run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 The production launcher is copied unchanged. Only its external services and
@@ -33,9 +33,28 @@ if role == "node":
     print(os.environ.get("ECG_TEST_PORT", "44001"))
     print(os.environ.get("ECG_TEST_WS", "/ws/ecg"))
 elif role == "python3":
-    sys.stdin.read(); event("ports", ports=sys.argv[2:])
-    if os.environ.get("ECG_TEST_PORT_BUSY"):
-        print("El puerto no está disponible", file=sys.stderr); sys.exit(1)
+    if sys.argv[1].endswith("prepare_ecg_firmware.py"):
+        event("firmware", args=sys.argv[2:], pid=os.getpid())
+        if os.environ.get("ECG_TEST_FIRMWARE_PROMPT"):
+            event("firmware-prompt", tty=sys.stdin.isatty())
+            answer = input("Confirmación simulada: ")
+            event("firmware-answer", answer=answer)
+        if os.environ.get("ECG_TEST_FAIL") == "firmware": sys.exit(7)
+        if os.environ.get("ECG_TEST_FIRMWARE_ORPHAN"):
+            child = subprocess.Popen(["sleep", "3600"])
+            event("firmware-child", pid=child.pid)
+            sys.exit(7)
+        if os.environ.get("ECG_TEST_FIRMWARE_WAIT"):
+            child = subprocess.Popen(["sleep", "3600"])
+            event("firmware-child", pid=child.pid)
+            def stop(*_): raise SystemExit(0)
+            signal.signal(signal.SIGTERM, stop)
+            try: time.sleep(3600)
+            finally: child.terminate(); child.wait(timeout=2)
+    else:
+        sys.stdin.read(); event("ports", ports=sys.argv[2:])
+        if os.environ.get("ECG_TEST_PORT_BUSY"):
+            print("El puerto no está disponible", file=sys.stderr); sys.exit(1)
 elif role == "curl":
     url = next(arg for arg in sys.argv if arg.startswith("http://"))
     name = "backend" if url.endswith("/health") else "frontend"
@@ -133,13 +152,13 @@ class LauncherTests(unittest.TestCase):
     def names(self):
         return [item["event"] for item in self.events()]
 
-    def start(self, *args, **extra_env):
+    def start(self, *args, input_fd=None, **extra_env):
         output = self.root / f"output-{len(self.processes)}.txt"
         stream = output.open("w")
         self.outputs.append(stream)
         process = subprocess.Popen(
             ["bash", str(self.script), *args], cwd=self.root,
-            env={**self.env, **extra_env}, stdout=stream, stderr=subprocess.STDOUT,
+            env={**self.env, **extra_env}, stdin=input_fd, stdout=stream, stderr=subprocess.STDOUT,
             start_new_session=True,
         )
         self.processes.append(process)
@@ -166,7 +185,8 @@ class LauncherTests(unittest.TestCase):
         self.wait_ready(process, output)
         names = self.names()
         self.assertLess(names.index("ports"), names.index("tls"))
-        self.assertLess(names.index("tls"), names.index("backend-start"))
+        self.assertLess(names.index("tls"), names.index("firmware"))
+        self.assertLess(names.index("firmware"), names.index("backend-start"))
         self.assertLess(names.index("backend-ready"), names.index("frontend-start"))
         backend = next(e for e in self.events() if e["event"] == "backend-start")
         frontend = next(e for e in self.events() if e["event"] == "frontend-start")
@@ -186,6 +206,7 @@ class LauncherTests(unittest.TestCase):
         process, output = self.start("--sin-tls", ECG_MQTT_DISABLED="true")
         self.wait_ready(process, output)
         self.assertNotIn("tls", self.names())
+        self.assertNotIn("firmware", self.names())
         backend = next(e for e in self.events() if e["event"] == "backend-start")
         self.assertEqual(backend["env"]["ECG_MQTT_DISABLED"], "true")
         process.send_signal(signal.SIGTERM)
@@ -203,6 +224,70 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(process.wait(timeout=5), 1)
         self.assertEqual(self.names(), ["ports", "tls"])
         self.assertIn("Falló la actualización TLS", output.read_text())
+
+    def test_skip_firmware_still_updates_tls_and_starts_web(self):
+        process, output = self.start("--sin-firmware")
+        self.wait_ready(process, output)
+        self.assertIn("tls", self.names())
+        self.assertNotIn("firmware", self.names())
+
+    def test_explicit_usb_port_and_private_log_passed_as_separate_arguments(self):
+        port = "/dev/serial/by-id/usb ECG"
+        process, output = self.start("--sin-tls", "--puerto", port)
+        self.wait_ready(process, output)
+        args = next(e["args"] for e in self.events() if e["event"] == "firmware")
+        self.assertEqual(args[args.index("--port") + 1], port)
+        self.assertEqual(args[args.index("--project-dir") + 1], str(self.repo / "firmware/ecg-device"))
+        self.assertTrue(args[args.index("--log-file") + 1].startswith(str(self.repo / "private/arranque")))
+
+    def test_failed_firmware_does_not_prevent_replay_web(self):
+        process, output = self.start(ECG_TEST_FAIL="firmware")
+        self.wait_ready(process, output)
+        self.assertIn("no se completó la preparación del firmware", output.read_text())
+        self.assertIn("frontend-ready", self.names())
+
+    def test_sigterm_during_firmware_stops_its_child_before_starting_web(self):
+        process, output = self.start("--sin-tls", ECG_TEST_FIRMWARE_WAIT="1")
+        deadline = time.monotonic() + 5
+        while "firmware-child" not in self.names():
+            if process.poll() is not None or time.monotonic() >= deadline:
+                self.fail(output.read_text())
+            time.sleep(0.03)
+        process.send_signal(signal.SIGTERM)
+        self.assertEqual(process.wait(timeout=8), 143)
+        self.assert_stopped()
+        self.assertNotIn("backend-start", self.names())
+
+    def test_failed_helper_cannot_leave_a_firmware_worker_alive(self):
+        process, output = self.start("--sin-tls", ECG_TEST_FIRMWARE_ORPHAN="1")
+        self.wait_ready(process, output)
+        child = next(e["pid"] for e in self.events() if e["event"] == "firmware-child")
+        self.assertFalse(self.running(child))
+        self.assertIn("Cerrando procesos pendientes", output.read_text())
+
+    def test_firmware_confirmation_keeps_interactive_stdin_in_its_process_group(self):
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        process, output = self.start("--sin-tls", input_fd=slave, ECG_TEST_FIRMWARE_PROMPT="1")
+        deadline = time.monotonic() + 5
+        while "firmware-prompt" not in self.names():
+            if process.poll() is not None or time.monotonic() >= deadline:
+                self.fail(output.read_text())
+            time.sleep(0.03)
+        self.assertTrue(next(e["tty"] for e in self.events() if e["event"] == "firmware-prompt"))
+        self.assertNotIn("backend-start", self.names())
+        os.write(master, b"SI\n")
+        self.wait_ready(process, output)
+        self.assertEqual(next(e["answer"] for e in self.events() if e["event"] == "firmware-answer"), "SI")
+
+    def test_invalid_firmware_options_rejected_before_tls(self):
+        for args in (("--puerto",), ("--puerto", "--check"),
+                     ("--puerto", "/dev/ttyUSB0", "--sin-firmware")):
+            with self.subTest(args=args):
+                process, output = self.start(*args)
+                self.assertEqual(process.wait(timeout=5), 1, output.read_text())
+        self.assertEqual(self.events(), [])
 
     def test_backend_start_failure_prevents_frontend(self):
         process, output = self.start(ECG_TEST_FAIL="backend")

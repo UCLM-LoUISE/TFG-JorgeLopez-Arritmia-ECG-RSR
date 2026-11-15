@@ -75,7 +75,7 @@ Desde la raíz de tu copia del repositorio:
 ```bash
 npm --prefix backend ci
 npm --prefix frontend ci
-ECG_MQTT_DISABLED=true ./scripts/iniciar_ecg.sh --sin-tls
+ECG_MQTT_DISABLED=true ./scripts/iniciar_ecg.sh --sin-tls --sin-firmware
 ```
 
 Abre **http://127.0.0.1:5173** y sigue este recorrido:
@@ -95,7 +95,7 @@ Para comprobar requisitos y puertos sin arrancar nada:
 ./scripts/iniciar_ecg.sh --sin-tls --check
 ```
 
-`--sin-tls` solo omite la renovación del certificado. **`ECG_MQTT_DISABLED=true` es lo que evita conectar el backend a MQTT.** Una respuesta correcta de `/health` acredita HTTP disponible; no acredita dispositivo conectado ni modelos preparados.
+`--sin-tls` solo omite la actualización TLS. `--sin-firmware` omite la detección y carga USB. **`ECG_MQTT_DISABLED=true` es lo que evita conectar el backend a MQTT** y también omite la carga del firmware. Una respuesta correcta de `/health` acredita HTTP disponible; no acredita dispositivo conectado ni modelos preparados.
 
 ## Arquitectura
 
@@ -227,26 +227,30 @@ Además del entorno web, se necesitan Mosquitto configurado con TLS, usuario y A
 
 Configura las credenciales MQTT y la CA en `backend/.env`, y la WiFi/broker en `secrets.h`. Las plantillas no sustituyen la configuración de Mosquitto. Sigue la [guía MQTT/TLS](docs/security/mqtt_tls_seguridad.md).
 
-Para renovar el certificado con la IP actual y arrancar ambos servicios:
+Para comprobar TLS con la IP actual, preparar el dispositivo y arrancar ambos servicios:
 
 ```bash
 ./scripts/iniciar_ecg.sh
 ```
 
-El lanzador comprueba requisitos y puertos, ejecuta [la actualización TLS/IP](scripts/mqtt/actualizar_tls_broker_ip_actual.sh), espera al backend y arranca el frontend. La renovación requiere `~/mqtt-certs/ca.crt`, `ca.key` y `server.key`: **no crea la infraestructura TLS inicial**. Actualiza el certificado, reinicia Mosquitto y modifica el host/fingerprint del firmware y la configuración MQTT del backend.
+El lanzador comprueba requisitos y puertos y ejecuta [la actualización TLS/IP](scripts/mqtt/actualizar_tls_broker_ip_actual.sh). Conserva el certificado si sigue siendo válido para la IP y los nombres locales y corresponde a la CA y la clave configuradas. Si necesita renovarlo, cambia también su huella. En ambos casos sincroniza el host/fingerprint de `secrets.h` y la configuración MQTT del backend, despliega los certificados y reinicia Mosquitto. Requiere `~/mqtt-certs/ca.crt`, `ca.key` y `server.key`: **no crea la infraestructura TLS inicial**.
 
-**Cada renovación cambia la huella TLS. Debes volver a cargar el firmware**, aunque no hayas cambiado de IP:
+Después busca PlatformIO en `PATH` o en `~/.platformio/penv/bin` y detecta los puertos USB compatibles con la placa. Si encuentra un único candidato, muestra el puerto y solicita confirmar que el prototipo está desconectado del sujeto y los electrodos están desconectados del sistema, según el [procedimiento de carga](docs/architecture/issue_108_instrumentacion_diagnostico_adquisicion.md#7-operativa-posterior-para-jorge--no-ejecutada-en-fase-1). Tras la confirmación, **compila y carga el firmware con la configuración actual**, espera a que termine y arranca backend y frontend. La salida de PlatformIO queda en `private/arranque/<ejecución>/firmware.log`.
+
+Si no hay dispositivo, falta PlatformIO, se rechaza la confirmación o falla la carga, muestra el motivo y continúa con la web para poder usar Replay. Con varios puertos candidatos no elige uno al azar. Para seleccionar el del ESP8266:
 
 ```bash
-pio run --project-dir firmware/ecg-device --target upload
+./scripts/iniciar_ecg.sh --puerto /dev/ttyUSB0
 ```
 
-Ejecuta la carga desde otra terminal con el dispositivo conectado. El lanzador no flashea el ESP8266 ni cambia sus credenciales WiFi. Directo requiere el firmware actualizado y acceso al broker desde la red del dispositivo.
+**Modificar `secrets.h` no actualiza la placa hasta completar la carga.** Si el dispositivo está conectado solo por Wi-Fi, se necesita conectarlo por USB para cargar el firmware cuando cambien la IP o la huella. El lanzador no cambia las credenciales Wi-Fi. Directo requiere que el dispositivo pueda acceder al broker desde su red. El éxito de la carga no demuestra por sí solo recepción de muestras, que debe comprobarse en la aplicación.
 
 | Opción | Efecto |
 |---|---|
-| Sin opciones | Renueva TLS/IP y arranca backend y frontend. |
-| `--sin-tls` | Arranca conservando certificados y configuración MQTT. |
+| Sin opciones | Comprueba/actualiza TLS/IP, ofrece compilar y cargar la placa USB y arranca la web. |
+| `--sin-tls` | Conserva certificados y configuración MQTT. Mantiene la preparación USB. |
+| `--sin-firmware` | Omite detección y carga USB, manteniendo la actualización TLS y el arranque web. |
+| `--puerto /dev/ttyUSB0` | Selecciona explícitamente el puerto del dispositivo. Requiere la misma confirmación física. |
 | `--check` | Comprueba requisitos y puertos; no renueva ni arranca. |
 | `--sin-tls --check` | Comprueba solo los requisitos del arranque sin renovación. |
 
