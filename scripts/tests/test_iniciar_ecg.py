@@ -85,6 +85,9 @@ elif role == "npm":
 elif role == "tls":
     event("tls")
     if os.environ.get("ECG_TEST_FAIL") == "tls": sys.exit(8)
+elif role == "wifi":
+    event("wifi")
+    if os.environ.get("ECG_TEST_FAIL") == "wifi": sys.exit(9)
 '''
 
 
@@ -106,7 +109,7 @@ class LauncherTests(unittest.TestCase):
         for filename in ("ca.crt", "ca.key", "server.key"):
             (home / "mqtt-certs" / filename).touch()
         (self.repo / "firmware/ecg-device/include/secrets.h").touch()
-        for name in ("node", "npm", "python3", "curl", "tls"):
+        for name in ("node", "npm", "python3", "curl", "tls", "wifi"):
             path = self.bin / name
             path.write_text(f"#!{sys.executable}\n" + STUB)
             path.chmod(0o755)
@@ -116,6 +119,9 @@ class LauncherTests(unittest.TestCase):
             path.chmod(0o755)
         (self.repo / "scripts/mqtt/actualizar_tls_broker_ip_actual.sh").write_text(
             '#!/bin/bash\nexec tls\n'
+        )
+        (self.repo / "scripts/mqtt/preparar_wifi_directo.sh").write_text(
+            '#!/bin/bash\nexec wifi\n'
         )
         self.env = {**os.environ, "HOME": str(home), "ECG_TEST_ROOT": str(self.root),
                     "PATH": f"{self.bin}:{os.environ['PATH']}"}
@@ -185,7 +191,8 @@ class LauncherTests(unittest.TestCase):
         self.wait_ready(process, output)
         names = self.names()
         self.assertLess(names.index("ports"), names.index("tls"))
-        self.assertLess(names.index("tls"), names.index("firmware"))
+        self.assertLess(names.index("tls"), names.index("wifi"))
+        self.assertLess(names.index("wifi"), names.index("firmware"))
         self.assertLess(names.index("firmware"), names.index("backend-start"))
         self.assertLess(names.index("backend-ready"), names.index("frontend-start"))
         backend = next(e for e in self.events() if e["event"] == "backend-start")
@@ -207,6 +214,7 @@ class LauncherTests(unittest.TestCase):
         self.wait_ready(process, output)
         self.assertNotIn("tls", self.names())
         self.assertNotIn("firmware", self.names())
+        self.assertNotIn("wifi", self.names())
         backend = next(e for e in self.events() if e["event"] == "backend-start")
         self.assertEqual(backend["env"]["ECG_MQTT_DISABLED"], "true")
         process.send_signal(signal.SIGTERM)
@@ -229,7 +237,22 @@ class LauncherTests(unittest.TestCase):
         process, output = self.start("--sin-firmware")
         self.wait_ready(process, output)
         self.assertIn("tls", self.names())
+        self.assertIn("wifi", self.names())
         self.assertNotIn("firmware", self.names())
+
+    def test_skip_wifi_preserves_other_startup_steps(self):
+        process, output = self.start("--sin-ajuste-wifi")
+        self.wait_ready(process, output)
+        self.assertNotIn("wifi", self.names())
+        self.assertIn("tls", self.names())
+        self.assertIn("firmware", self.names())
+        self.assertIn("frontend-ready", self.names())
+
+    def test_wifi_failure_does_not_prevent_web(self):
+        process, output = self.start(ECG_TEST_FAIL="wifi")
+        self.wait_ready(process, output)
+        self.assertIn("no se pudo comprobar el ahorro Wi-Fi", output.read_text())
+        self.assertIn("frontend-ready", self.names())
 
     def test_explicit_usb_port_and_private_log_passed_as_separate_arguments(self):
         port = "/dev/serial/by-id/usb ECG"

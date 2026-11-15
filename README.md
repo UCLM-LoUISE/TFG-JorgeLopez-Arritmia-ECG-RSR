@@ -237,6 +237,15 @@ El lanzador comprueba requisitos y puertos y ejecuta [la actualización TLS/IP](
 
 Después busca PlatformIO en `PATH` o en `~/.platformio/penv/bin` y detecta los puertos USB compatibles con la placa. Si encuentra un único candidato, muestra el puerto y solicita confirmar que el prototipo está desconectado del sujeto y los electrodos están desconectados del sistema, según el [procedimiento de carga](docs/architecture/issue_108_instrumentacion_diagnostico_adquisicion.md#7-operativa-posterior-para-jorge--no-ejecutada-en-fase-1). Tras la confirmación, **compila y carga el firmware con la configuración actual**, espera a que termine y arranca backend y frontend. La salida de PlatformIO queda en `private/arranque/<ejecución>/firmware.log`.
 
+Antes de preparar el firmware, el lanzador comprueba el ahorro energético de la interfaz Wi-Fi de la ruta de salida y, si está activado, intenta desactivarlo temporalmente con `iw` o `iwconfig`. Utiliza la autorización `sudo` disponible tras el paso TLS. Si faltan herramientas o permisos, avisa y continúa con la web. El ajuste evita una fuente de retrasos observada al usar el portátil como broker mediante un punto de acceso móvil. No modifica el perfil de red y puede perderse al reconectar o reiniciar. `--sin-ajuste-wifi` conserva la configuración existente y `ECG_MQTT_DISABLED=true` omite esta comprobación.
+
+Si Directo se retrasa después de reconectar la red, puede repetirse únicamente esta comprobación, sin reiniciar los servicios ni cargar firmware:
+
+```bash
+sudo -v
+bash scripts/mqtt/preparar_wifi_directo.sh
+```
+
 Si no hay dispositivo, falta PlatformIO, se rechaza la confirmación o falla la carga, muestra el motivo y continúa con la web para poder usar Replay. Con varios puertos candidatos no elige uno al azar. Para seleccionar el del ESP8266:
 
 ```bash
@@ -250,6 +259,7 @@ Si no hay dispositivo, falta PlatformIO, se rechaza la confirmación o falla la 
 | Sin opciones | Comprueba/actualiza TLS/IP, ofrece compilar y cargar la placa USB y arranca la web. |
 | `--sin-tls` | Conserva certificados y configuración MQTT. Mantiene la preparación USB. |
 | `--sin-firmware` | Omite detección y carga USB, manteniendo la actualización TLS y el arranque web. |
+| `--sin-ajuste-wifi` | Omite el ajuste temporal del ahorro energético Wi-Fi. |
 | `--puerto /dev/ttyUSB0` | Selecciona explícitamente el puerto del dispositivo. Requiere la misma confirmación física. |
 | `--check` | Comprueba requisitos y puertos; no renueva ni arranca. |
 | `--sin-tls --check` | Comprueba solo los requisitos del arranque sin renovación. |

@@ -7,11 +7,12 @@ cd "$REPO_ROOT"
 
 usage() {
   cat <<'EOF'
-Uso: ./scripts/iniciar_ecg.sh [--sin-tls] [--sin-firmware] [--puerto DISPOSITIVO] [--check]
+Uso: ./scripts/iniciar_ecg.sh [--sin-tls] [--sin-firmware] [--sin-ajuste-wifi] [--puerto DISPOSITIVO] [--check]
 
   Sin opciones  Actualiza TLS/IP, ofrece cargar firmware por USB y arranca la web.
   --sin-tls     Conserva los certificados y arranca los dos servicios.
   --sin-firmware No busca ni carga un dispositivo USB. Permite usar Replay.
+  --sin-ajuste-wifi Conserva el ahorro energético de la interfaz Wi-Fi.
   --puerto      Selecciona el puerto USB para cargar el firmware, p. ej. /dev/ttyUSB0.
   --check       Sólo comprueba requisitos y puertos; no arranca ni actualiza TLS.
   -h, --help    Muestra esta ayuda.
@@ -20,6 +21,7 @@ Ctrl+C cierra únicamente los procesos creados por este lanzador.
 Para Replay sin MQTT: ECG_MQTT_DISABLED=true ./scripts/iniciar_ecg.sh --sin-tls --sin-firmware
 La carga requiere USB y confirmar que los electrodos están desconectados.
 Sin dispositivo o si se omite/falla la carga, la web sigue disponible para Replay.
+Con MQTT se intenta desactivar temporalmente el ahorro Wi-Fi para evitar retrasos.
 EOF
 }
 
@@ -27,11 +29,13 @@ die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 skip_tls=false
 check_only=false
 skip_firmware=false
+skip_wifi=false
 upload_port=''
 while (( $# )); do
   case "$1" in
     --sin-tls) skip_tls=true ;;
     --sin-firmware) skip_firmware=true ;;
+    --sin-ajuste-wifi) skip_wifi=true ;;
     --puerto)
       [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || die "--puerto requiere una ruta, por ejemplo /dev/ttyUSB0."
       upload_port=$2
@@ -165,6 +169,14 @@ if ! "$skip_tls"; then
   bash scripts/mqtt/actualizar_tls_broker_ip_actual.sh || die "Falló la actualización TLS. No se han arrancado los servicios web."
 else
   printf '[1/4] Se conservan los certificados actuales (--sin-tls).\n'
+fi
+
+if ! "$skip_wifi" && [[ "${ECG_MQTT_DISABLED:-}" != true ]]; then
+  # TLS ya solicita sudo en el arranque normal. El ajuste Wi-Fi usa sólo la
+  # autorización disponible: no bloquea Replay esperando otra contraseña.
+  if ! bash "$REPO_ROOT/scripts/mqtt/preparar_wifi_directo.sh"; then
+    printf 'Aviso: no se pudo comprobar el ahorro Wi-Fi. Se continúa con el arranque.\n' >&2
+  fi
 fi
 
 if "$skip_firmware" || [[ "${ECG_MQTT_DISABLED:-}" == true ]]; then
