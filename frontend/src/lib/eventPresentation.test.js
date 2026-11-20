@@ -80,6 +80,7 @@ async function loadComponent(relative) {
   const url = new URL(relative, import.meta.url);
   let source = await readFile(url, 'utf8');
   source = source.replace(/import \{ AppDialog \} from [^;]+;/, 'const AppDialog = () => null;');
+  source = source.replace(/import \{ FcReferenceDialog \} from [^;]+;/, 'const FcReferenceDialog = () => null;');
   source = transformSync(url.pathname, source, { lang: 'jsx', jsx: { runtime: 'classic', pragma: 'fixtureJsx', pragmaFrag: 'fixtureFragment' } }).code;
   source = source.replace(/from\s+(["'])([^"']+)\1/g, (_, quote, specifier) =>
     `from ${JSON.stringify(specifier === 'react' ? react : specifier === '../hooks/useFcVisualRetention.js' ? retention

@@ -1,16 +1,29 @@
-import { useMemo } from "react";
-import { heartRatePresentation, FC_COLOR_LEGEND } from "../lib/heartRatePresentation";
+import { useMemo, useState } from "react";
+import { DEFAULT_FC_REFERENCE, fcColorLegend, formatFcRange, heartRatePresentation } from "../lib/heartRatePresentation";
+import { FcReferenceDialog } from "./FcReferenceDialog";
 import { eventTimeLabel } from "../lib/eventPresentation.js";
 import { createFcSnapshot, resolveFcValidity, DEFAULT_FC_VISUAL_PERIOD_MS } from "../lib/fcVisualRetention.js";
 import { useFcVisualRetention } from "../hooks/useFcVisualRetention.js";
 
+function ReferenceControl({ reference, replay, onSave }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className="fc-reference-trigger" aria-haspopup="dialog"
+      onClick={() => setOpen(true)}>Ajustar rango</button>
+    <FcReferenceDialog open={open} reference={reference} replay={replay} onClose={() => setOpen(false)}
+      onSave={next => { onSave(next); setOpen(false); }} />
+  </>;
+}
+
 export function StatusPanel({ connection, children, referenceProfile = false, libraryActive = false, dataSourceMode = "live",
-  lastSample, monitorStats, pulseEstimate, replayState, presentationContext = null, now = Date.now() }) {
+  lastSample, monitorStats, pulseEstimate, replayState, presentationContext = null, now = Date.now(),
+  fcReference = DEFAULT_FC_REFERENCE, fcReferenceContext, onSaveFcReference }) {
   const replay = dataSourceMode === "replay";
   // Only the original MIT-BIH library suppresses the unavailable FC card.
   // Other reference examples keep their existing availability presentation;
   // Directo and captures always retain FC, even without usable samples.
   const showFc = !(replay && libraryActive);
+  const legend = useMemo(() => fcColorLegend(fcReference), [fcReference]);
   const input = useMemo(() => {
     const current = { contextKey: presentationContext, referenceProfile, dataSourceMode,
       connection: { websocketConnected: connection.websocketConnected, mqttConnected: connection.mqttConnected },
@@ -21,8 +34,8 @@ export function StatusPanel({ connection, children, referenceProfile = false, li
     monitorStats.lastReceivedAt, lastSample?.time_ms, lastSample?.time_source, pulseEstimate]);
   const { snapshot: main, checkedAt } = useFcVisualRetention(input, DEFAULT_FC_VISUAL_PERIOD_MS, now);
   const { usable, reason, availabilityMessage } = resolveFcValidity(input, checkedAt);
-  const reading = heartRatePresentation(main?.value, { usable, profile: true, reason });
-  const latest = heartRatePresentation(pulseEstimate?.pulseBpm, { usable, profile: true, reason });
+  const reading = heartRatePresentation(main?.value, { usable, profile: true, reason, reference: fcReference });
+  const latest = heartRatePresentation(pulseEstimate?.pulseBpm, { usable, profile: true, reason, reference: fcReference });
   const incident = !replay && (connection.error || connection.lastMqttError);
   const rr = usable && Number.isFinite(pulseEstimate?.latestIntervalMs) ? Math.round(pulseEstimate.latestIntervalMs) : null;
   const instantaneous = usable && Number.isFinite(pulseEstimate?.instantaneousBpm)
@@ -44,9 +57,13 @@ export function StatusPanel({ connection, children, referenceProfile = false, li
       </div>
       {!referenceProfile && <>
         <div className="fc-color-legend">
-          <p className="fc-method" title="El color compara la FC con una referencia fija; no determina el ritmo ni la salud.">Referencia de color: adulto en reposo</p>
+          <div className="fc-reference-bar">
+            <p className="fc-method">Rango de referencia <strong>{formatFcRange(fcReference)}</strong></p>
+            {onSaveFcReference && <ReferenceControl key={fcReferenceContext} reference={fcReference}
+              replay={replay} onSave={onSaveFcReference} />}
+          </div>
           <ul aria-label="Colores y umbrales de la FC estimada">
-            {FC_COLOR_LEGEND.map(item => <li key={item.tone} className="fc-legend-cell" data-tone={item.tone}
+            {legend.map(item => <li key={item.tone} className="fc-legend-cell" data-tone={item.tone}
               data-active={reading.tone === item.tone} aria-current={reading.tone === item.tone ? 'true' : undefined}>
               <span className="fc-color-swatch" data-tone={item.tone} aria-hidden="true" />
               <div><strong>{item.range}</strong><span>{item.meaning}</span></div>

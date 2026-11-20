@@ -97,6 +97,8 @@ Cuando se supera este límite se retiran las muestras más antiguas del visor. E
 
 ## Arquitectura visual
 
+En las vistas Monitor, Panorámica y Revisión, **FC estimada → Ajustar rango** permite elegir dos límites enteros para la referencia de color. El intervalo inicial es de 60–100 lpm e incluye ambos extremos. **Restablecer valores por defecto** recupera ese intervalo en el formulario. **Guardar** aplica el cambio a la sesión de Directo o a la captura de Replay y **Cancelar** descarta la edición. La FC se sigue calculando a partir de los mismos eventos.
+
 La interfaz se organiza en tres niveles:
 
 1. cabecera compacta con identidad, selector `Directo / Replay CSV`, estado y acciones globales;

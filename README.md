@@ -197,6 +197,8 @@ La masa de voto no es una probabilidad clínica. La explicación disponible es a
 - **Predicción V3 / Criterio:** decisiones calculadas a partir de la señal. Pueden coincidir o discrepar con la referencia.
 - **FC estimada:** lectura derivada de eventos provisionales, con actualización visual principal cada segundo. Su mosaico de colores no clasifica N/AFIB.
 
+En **FC estimada → Ajustar rango** puedes cambiar la referencia visual inicial de **60–100 lpm** para la sesión de Directo o la captura de Replay. Al guardar, la tarjeta actualiza el color y la descripción de la lectura. El ajuste se conserva al cambiar de vista o tema. Una sesión nueva, otra carga de captura o una recarga de la página comienzan con el rango inicial.
+
 Una AFIB de referencia predicha N es un **falso negativo**; una N predicha AFIB es un **falso positivo**, cuando la ventana tiene referencia binaria comparable. «Transición», «no comparable» y «sin resultado» no equivalen a N. N es la clase de este experimento y no descarta otras alteraciones. El resaltado AFIB identifica el soporte de una predicción, no delimita por sí mismo un episodio fisiológico.
 
 La independencia durante la inferencia no hace inéditos los datos: las demostraciones de entrenamiento ya pertenecen al desarrollo del modelo. Las métricas deben interpretarse con su partición y población.

@@ -32,6 +32,7 @@ import { useEcgWebSocket } from "./hooks/useEcgWebSocket";
 import { estimateExperimentalPulse } from "./lib/ecgPulse";
 import { resolveObservationPulse } from "./lib/signalObservation";
 import { fcPresentationContext } from "./lib/fcVisualRetention";
+import { useFcReference } from "./hooks/useFcReference";
 import { deriveRuntimeState } from "./lib/ecgStatus";
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -556,6 +557,10 @@ function App() {
     ? activeStream.lastSample.lead
     : "Derivación no confirmada";
   const profileSource = observation?.profileKey || null;
+  const captureToken = dataSourceMode === 'replay' && !referenceProfile ? activeReplayState.previewSample : null;
+  const rangeSource = dataSourceMode === 'live' ? 'live' : captureToken || (referenceProfile ? 'reference' : 'empty-replay');
+  const rangeIdentity = profileSource ?? observation?.sourceKey ?? null;
+  const fcRange = useFcReference(rangeSource, rangeIdentity);
   const sourceIdentityLabel = dataSourceMode === "replay"
     ? activeReplay.replayState.fileName || "Sin archivo seleccionado"
     : activeStream.lastSample?.session_id
@@ -693,6 +698,9 @@ function App() {
           referenceProfile={referenceProfile}
           presentationContext={fcPresentationContext({ mode: dataSourceMode, referenceProfile, observation,
             analyticalState: activeStream.analyticalState, pulseEstimate })}
+          fcReference={fcRange.reference}
+          fcReferenceContext={fcRange.context}
+          onSaveFcReference={dataSourceMode === 'live' || captureToken ? fcRange.save : undefined}
           sourceLabel={activeReplayState.fileName}
           connection={activeStream.connection}
           dataSourceMode={dataSourceMode}

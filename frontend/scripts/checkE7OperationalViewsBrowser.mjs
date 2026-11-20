@@ -13,6 +13,7 @@ import {fileURLToPath} from 'node:url';
 import {createServer} from '../node_modules/vite/dist/node/index.js';
 import react from '../node_modules/@vitejs/plugin-react/dist/index.js';
 import {createE7Fixture} from './e7BrowserFixtures.mjs';
+import {checkFcReference} from './checkFcReference.mjs';
 import contextContract from '../../shared/v3ContextProfiles.json' with {type:'json'};
 const root=fileURLToPath(new URL('../..',import.meta.url));
 const frontendRoot=process.env.E7_BASELINE_ROOT||path.join(root,'frontend');
@@ -98,6 +99,11 @@ try{
  const view=async id=>{const timing=await evaluate(`new Promise(resolve=>{const b=document.querySelector('[data-view-id="${id}"]');if(!b)throw Error('View missing');const start=performance.now();b.focus();b.click();requestAnimationFrame(()=>requestAnimationFrame(()=>resolve({view:'${id}',clickToTwoAnimationFramesMs:performance.now()-start})))})`);evidence.viewSwitchTimings.push(timing);await until(`document.querySelector('.research-monitor').dataset.operationalView==='${id}'`);};
  const zoom=async factor=>{const{targetId:zid}=await call('Target.createTarget',{url:'chrome://settings/appearance'}),{sessionId:zs}=await call('Target.attachToTarget',{targetId:zid,flatten:true});await delay(300);await call('Runtime.evaluate',{expression:`new Promise(r=>chrome.settingsPrivate.setDefaultZoom(${factor},()=>r(true)))`,awaitPromise:true},zs);await call('Target.closeTarget',{targetId:zid});await cmd('Page.bringToFront');await delay(200);};
  await cmd('Page.enable');await cmd('Runtime.enable');await cmd('Page.bringToFront');await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});await viewport();await cmd('Page.navigate',{url:frontendUrl});await until("document.querySelector('.research-monitor')");await badge();await theme('light');
+ const upload=async()=>{const csv=fixture.archived?.csv;const text=csv?.text||['device_id,device_session_id,firmware_build_id,source,sample_index,time_ms,acquisition_sampling_rate_hz,value',...Array.from({length:6001},(_,i)=>['ARTIFICIAL-E7','ARTIFICIAL-FC','test-fw','A0',i,i*5,200,500+200*Math.exp(-(((i%160-60)/4)**2))].join(','))].join('\n');await evaluate(`(()=>{const d=new DataTransfer();d.items.add(new File([${JSON.stringify(text)}],${JSON.stringify(csv?.name||'E7-ARTIFICIAL.csv')},{type:'text/csv'}));const x=document.querySelector('input[type=file]');x.files=d.files;x.dispatchEvent(new Event('change',{bubbles:true}));})()`);await until("!document.querySelector('[aria-label=\"Avanzar 5 segundos\"]').disabled");};
+ if (phase === 'fc-reference') {
+   await checkFcReference({ evaluate, until, click, key, cmd, fixture, view, theme, viewport, check, shot, upload, play, pause });
+   assert.deepEqual(evidence.consoleErrors, []);
+ } else {
  await shot('directo-sin-senal-light');
  if(!baseline&&!['lifecycle','archived','profiles','preview','cards','review'].includes(phase)){
   for(const t of ['light','dark'])for(const id of ['monitor','focus','review']){await theme(t);await view(id);await measure(`empty-${id}-${t}`);await shot(`empty-${id}-${t}`);}
@@ -125,7 +131,6 @@ try{
   const fresh=async()=>{for(const k of ['start','window','stop'])fixture.release(k);Object.assign(fixture.behavior,{holdStart:false,holdWindow:false,holdStop:false,failStop:false,committeeDisagreement:false});await cmd('Page.navigate',{url:'about:blank'});await delay(300);await viewport();await cmd('Page.navigate',{url:frontendUrl});await until("document.querySelector('.research-monitor')");await badge();await view('monitor');await theme('light');};
   const setup=async id=>{await fresh();await click('Replay');await click('MIT-BIH');await record(id);};
   const setRange=async value=>{await evaluate(`(()=>{const x=document.querySelector('.replay-timeline input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(x,${value});x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}));})()`);await delay(150);};
-  const upload=async()=>{const csv=fixture.archived?.csv;const text=csv?.text||['device_id,device_session_id,firmware_build_id,source,sample_index,time_ms,acquisition_sampling_rate_hz,value',...Array.from({length:6001},(_,i)=>['ARTIFICIAL-E7','ARTIFICIAL-FC','test-fw','A0',i,i*5,200,500+200*Math.exp(-(((i%160-60)/4)**2))].join(','))].join('\n');await evaluate(`(()=>{const d=new DataTransfer();d.items.add(new File([${JSON.stringify(text)}],${JSON.stringify(csv?.name||'E7-ARTIFICIAL.csv')},{type:'text/csv'}));const x=document.querySelector('input[type=file]');x.files=d.files;x.dispatchEvent(new Event('change',{bubbles:true}));})()`);await until("!document.querySelector('[aria-label=\"Avanzar 5 segundos\"]').disabled");};
   if(phase==='review'){
    assert.ok(fixture.archived,'Review regression requires original permitted archived samples');
    evidence.kind='Actual React review UI with original permitted archived samples and fabricated agreement/disagreement responses';
@@ -294,6 +299,7 @@ try{
 
  }
  if(phase==='profiles'){assert.ok(fixture.requests.filter(r=>r.url==='/api/inference/windows').every(r=>r.fixtureResponseValid===true));check('Synthetic V3 receipts satisfy existing pure frontend contract validator');}
+ }
  assert.deepEqual(evidence.exceptions,[]);check('No uncaught JavaScript exceptions');evidence.status='PASS';
 }catch(error){if(captureFailure)await captureFailure().catch(()=>{});evidence.status='FAIL';evidence.error=error.stack;console.error(error);process.exitCode=1;}
 finally{evidence.counts=fixture.counts();evidence.performanceInterpretation='Browser click to two requestAnimationFrame callbacks, including layout/compositor scheduling; neither model latency nor a human response-time measure.';evidence.requests=fixture.requests.map(r=>({method:r.method,url:r.url,created_session_id:r.created_session_id,stopped_session_id:r.stopped_session_id,held:r.held,fixture_response_valid:r.fixtureResponseValid,session_id:r.body?.session_id,binding:r.body?.window?{source:r.body.window.source_ref,window:r.body.window.window_id,start:r.body.window.start_tick,end:r.body.window.end_tick,ticks_per_second:r.body.window.timebase?.ticks_per_second,temporal_policy_ref:r.body.window.temporal_policy_ref}:null}));evidence.sourceHashesAfter=sourceHashes();evidence.changedDuringRun=Object.keys(evidence.sourceHashesBefore).filter(p=>evidence.sourceHashesBefore[p]!==evidence.sourceHashesAfter[p]);fs.writeFileSync(path.join(output,'receipt.json'),JSON.stringify(evidence,null,2));console.log(output);ws?.close();chrome.kill();await vite.close();await fixture.close();}

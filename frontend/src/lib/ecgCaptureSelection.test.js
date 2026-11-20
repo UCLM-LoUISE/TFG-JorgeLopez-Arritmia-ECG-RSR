@@ -49,6 +49,7 @@ const readinessUrl = await productionUrl("../hooks/useExpertSourceReadiness.js")
 const automaticUrl = await productionUrl("../hooks/useAutomaticAnalysis.js");
 const webSocketUrl = dataModule(`export const useEcgWebSocket = () => globalThis.${KEY}.stream;`);
 const appUrl = await productionUrl("../App.jsx", { jsx: true, bindings: {
+  "./hooks/useFcReference": await productionUrl("../hooks/useFcReference.js"),
   "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
   "./hooks/useEcgWebSocket": webSocketUrl,
   "./hooks/useReferenceReplay": referenceUrl, "./hooks/useInferenceService": inferenceUrl,
