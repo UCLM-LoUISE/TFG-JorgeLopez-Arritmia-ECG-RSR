@@ -53,12 +53,15 @@ export function demoComparison(result, reference) {
 
 export function createDemoController({call,onChange=()=>{},executionId=null}) {
   let active=false,status='GO pendiente · el modelo no se ha ejecutado',generation=0,busy=false,queue=[],rows=[],abort=null,caps=null;
+  // The campaign admits at most 60 completed windows across activations.
+  // Keep their identities independently of the visible session's rows.
+  const completedWindows = new Set();
   const emit=()=>onChange({active,status,busy,queued:queue.length,rows:[...rows],capabilities:caps});
   const publish=row=>{rows=[...rows.filter(r=>r.key!==row.key),row].slice(-60);emit();};
   const key=w=>`${w.record_id}:${w.channel}:${w.start_tick}`;
   async function refresh(){try{caps=await call('/capabilities');if(!caps.available)status=`Modelo no ejecutado · ${caps.reason}`;}catch{caps=null;status='Servicio de clasificación no disponible';}emit();}
   async function activate(){
-    if(busy)return;executionId ||= globalThis.crypto.randomUUID();const token=generation;busy=true;status='Preparando FCN en CPU…';emit();
+    if(active||busy)return;executionId ||= globalThis.crypto.randomUUID();const token=generation;busy=true;rows=[];status='Preparando FCN en CPU…';emit();
     const controller=new AbortController();abort=controller;
     try{await call('/activate',{signal:controller.signal,method:'POST',body:'{}'});if(token!==generation)return;active=true;status='Activado · esperando ventana completa de 10 s';}
     catch(e){if(token===generation){active=false;status=e.message;}}
@@ -75,23 +78,27 @@ export function createDemoController({call,onChange=()=>{},executionId=null}) {
       const binding={...request};delete binding.X;
       if(result.artificial!==false || result.status!=='COMPLETED' || !['N','AFIB'].includes(result.predicted_class) ||
          JSON.stringify(result.binding)!==JSON.stringify(binding))throw Error('Identidad de resultado incorrecta');
+      completedWindows.add(key(w));
       publish({...w,X:undefined,key:key(w),result,status:'completed'});
       status=`${result.consumed}/${result.max_forwards} operaciones consumidas`;
     }catch(e){if(token===generation){active=false;status=`Clasificación detenida: ${e.message}`;publish({...w,X:undefined,key:key(w),status:'unavailable',reason:e.message});
       for(const waiting of queue)publish({...waiting,X:undefined,key:key(waiting),status:'unavailable',reason:'Campaña detenida'});queue=[];}}
     finally{if(token===generation){busy=false;abort=null;emit();void drain();}}
   }
-  return {refresh,activate,
+  function cancel() {
+    const had=active||busy;generation++;active=false;busy=false;queue=[];abort?.abort();abort=null;
+    status=caps?.available?'Clasificación desactivada':'Modelo no ejecutado · GO pendiente';
+    if(had)void call('/deactivate',{method:'POST',body:'{}'}).catch(()=>{});emit();
+  }
+  return {refresh,activate,cancel,
+    resetSource(){rows=[];cancel();},
     window(w){
       if(!active)return;
-      if(rows.some(r=>r.key===key(w)&&r.result)){status='Ventana ya evaluada · consulta el historial';emit();return;}
+      if(completedWindows.has(key(w))){status='Ventana ya evaluada en esta campaña';emit();return;}
       if(!w.eligible){publish({...w,X:undefined,key:key(w),status:'unavailable'});return;}
       if(queue.length>=2){publish({...w,X:undefined,key:key(w),status:'unavailable',reason:'Atraso: cola limitada a dos ventanas'});return;}
       queue.push(w);void drain();
     },
-    cancel(){const had=active||busy;generation++;active=false;busy=false;queue=[];abort?.abort();abort=null;
-      status=caps?.available?'Clasificación desactivada':'Modelo no ejecutado · GO pendiente';
-      if(had)void call('/deactivate',{method:'POST',body:'{}'}).catch(()=>{});emit();},
     getState:()=>({active,status,busy,queued:queue.length,rows:[...rows],capabilities:caps})
   };
 }

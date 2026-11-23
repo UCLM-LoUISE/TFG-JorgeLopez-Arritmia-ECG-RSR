@@ -240,6 +240,42 @@ test('review UX: STOP bookkeeping retains historical selection and cannot make i
   assert.match(normalized(f.detail()), /Resultado histórico/);
   assert.match(normalized(f.detail()), /no al instante actual de la gráfica/); assert.equal(f.operations, 0);
 });
+test('review UX: a new analysis of the same record retires its pinned V3 result', () => {
+  const f = fixture([entry()], []);
+  const state = f.props.inference.state;
+  state.historyGeneration = 1;
+  state.v3Session = { status: 'ACTIVE' };
+  f.render();
+  f.click('0,00–10,00 s N');
+  state.v3Session = { status: 'STOPPED' };
+  f.render();
+  assert.equal(f.detail().attributes['data-has-selection'], true);
+
+  const current = entry(0, 'AFIB');
+  current.session_id = current.result.session_id = 'new-v3-session';
+  state.previousResults = state.results;
+  state.results = [current];
+  state.historyGeneration++;
+  state.v3Session = { status: 'ACTIVE' };
+  f.render();
+  assert.equal(f.detail().attributes['data-has-selection'], false);
+  f.click('0,00–10,00 s AFIB');
+  assert.equal(f.detail().attributes['data-has-selection'], true);
+  assert.match(normalized(f.detail()), /Predicción del ensemble AFIB/);
+  assert.equal(f.operations, 0);
+});
+test('review UX: restarting the ensemble alone preserves the selected committee decision', () => {
+  const f = fixture();
+  f.click('Criterio de expertos (1)');
+  f.click('0,00–10,00 s AFIB');
+  f.props.inference.state.results = [];
+  f.props.inference.state.historyGeneration = 1;
+  f.render();
+  assert.equal(f.detail().attributes['data-has-selection'], true);
+  assert.match(normalized(f.detail()), /Resultado histórico · Criterio de expertos/);
+  assert.match(normalized(f.detail()), /0,00–10,00 s AFIB/);
+  assert.equal(f.operations, 0);
+});
 test('review UX: absent annotations stay unavailable independently of a received N', () => {
   const accepted = entry(); accepted.expected.reference_evidence.intervals = null;
   const f = fixture([accepted], []); f.click('0,00–10,00 s N');

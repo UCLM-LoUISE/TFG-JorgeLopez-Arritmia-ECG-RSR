@@ -318,7 +318,7 @@ function findElement(node,predicate){
   return null;
 }
 
-test('candidate click opens the retained original interval and focuses its history card without running analysis',()=>{
+test('candidate click expands the retained original interval and focuses its summary without running analysis',()=>{
   const previousHooks=Object.getOwnPropertyDescriptor(globalThis,INTERACTION_KEY);
   const previousWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
   const frames=new Map(),calls=[];let frame=0,panel,history,card;
@@ -346,10 +346,21 @@ test('candidate click opens the retained original interval and focuses its histo
     const target=findElement(history.tree,node=>typeof node.type==='function'&&node.props?.entry===original);
     assert.ok(target);card=interactionHarness(target.type,target.props);
     assert.equal(card.tree.props['data-window-id'],original.window.window_id);
-    assert.equal(card.tree.props.className,'interval-result is-inspected');assert.equal(card.tree.props.tabIndex,-1);
-    card.tree.props.ref.current={focus:options=>calls.push(['focus',options]),scrollIntoView:options=>calls.push(['scroll',options])};
+    const disclosure=findElement(card.tree,node=>node.type==='details');
+    const summary=findElement(disclosure,node=>node.type==='summary');
+    assert.ok(summary);
+    const detailsElement={open:false};
+    summary.props.ref.current={parentElement:detailsElement,focus:options=>calls.push(['focus',options]),scrollIntoView:options=>calls.push(['scroll',options])};
     for(const callback of frames.values())callback();frames.clear();
+    assert.equal(detailsElement.open,true);
     assert.deepEqual(calls,[['focus',{preventScroll:true}],['scroll',{block:'nearest'}]]);
+    dialog.props.onClose();panel.render();
+    findElement(panel.tree,node=>node.type==='button'&&node.props.children==='Historial').props.onClick();
+    panel.render();
+    dialog=findElement(panel.tree,node=>node.props?.title==='Historial de intervalos');
+    const reopened=findElement(dialog,node=>node.props?.results===ctx.inference.state.results);
+    assert.equal(dialog.props.open,true);
+    assert.equal(reopened.props.inspectionRequest,null);
     assert.equal(JSON.stringify(ctx.inference.state.results),before);
   }finally{
     card?.unmount();history?.unmount();panel?.unmount();
@@ -411,7 +422,19 @@ test('all-windows action opens the existing complete history without analysis, s
     assert.equal(dialog.props.open, true);
     const history = findElement(dialog, node => typeof node.type === 'function' && node.props?.results === ctx.inference.state.results);
     assert.equal(history.props.results.length, 4);
-    assert.equal(history.props.inspectionRequest.key, ctx.overlaySelection.intervals.at(-1).key);
+    assert.equal(history.props.inspectionRequest, null);
+    const rows = interactionHarness(history.type, history.props);
+    try {
+      const receipts = ctx.inference.state.results;
+      const keys = () => receipts.map(receipt => findElement(rows.tree, node => node.props?.entry === receipt)?.key);
+      const originalKeys = keys();
+      assert.ok(originalKeys.every(Boolean));
+      assert.equal(new Set(originalKeys).size, receipts.length);
+      rows.render({ results: [...receipts, candidateAt(receipts[0], 25000)] });
+      assert.deepEqual(keys(), originalKeys, 'new arrivals preserve identity for expanded or focused rows');
+    } finally {
+      rows.unmount();
+    }
     assert.equal(JSON.stringify(ctx.inference.state.results), before); assert.deepEqual(calls, []);
   } finally {
     panel?.unmount();
@@ -440,6 +463,42 @@ test('accepted AFIB history retains original bounds, score order and location re
   assert.match(html, /Resultado conservado · modelo no disponible/);
   assert.match(html, /Salida aceptada<\/dt><dd\b[^>]*>AFIB/); assert.match(html, /No se puede situar/);
   assert.equal(JSON.stringify(item), before);
+});
+
+test('MIT-BIH history summary keeps the prediction bound to its window and the annotation independent', () => {
+  const ctx = candidateContext();
+  const receipt = ctx.inference.state.results[0];
+  const sourceRef = 'mitbih_original/1.0.0/201';
+  const identity = { source_ref: sourceRef, clock_id: `${sourceRef}/clock/source-index`,
+    signal_epoch_id: `${sourceRef}/epoch/0` };
+  for (const value of [receipt.window, receipt.binding, receipt.result]) Object.assign(value, identity);
+  // An expected label alone has no accredited MIT-BIH annotation.
+  receipt.expected = { expected_label: 'N', eligible: true };
+  const summary = () => {
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    const history = html.split('<dialog class="app-dialog history-dialog"')[1];
+    return history.match(/<li\b[^>]*data-window-id="[^"]+"[^>]*>[\s\S]*?<summary\b[^>]*>([\s\S]*?)<\/summary>/)[1];
+  };
+  const bound = summary();
+  assert.match(bound, /10,00–20,00 s/);
+  assert.match(bound, /data-result="AFIB"/);
+  assert.match(bound, /Referencia anotada:[\s\S]*?No disponible/);
+  assert.doesNotMatch(bound, />N<\/|data-result="N"/);
+  receipt.result.window_ref = 'another-window';
+  assert.doesNotMatch(summary(), /data-result="(?:N|AFIB)"/);
+});
+
+test('a stored prediction with unverifiable ECG time stays unclassified in the history summary', () => {
+  const ctx = candidateContext();
+  delete ctx.inference.state.results[0].window.ticks_per_second;
+  for (const capabilities of [ctx.inference.serviceState.capabilities, null]) {
+    ctx.inference.serviceState.capabilities = capabilities;
+    const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+    const history = html.split('<dialog class="app-dialog history-dialog"')[1];
+    const summary = history.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>/)[1];
+    assert.match(summary, /Tiempo no verificable/);
+    assert.doesNotMatch(summary, /data-result="(?:N|AFIB)"|>AFIB<\/|>N<\//);
+  }
 });
 
 test('v2 exhausted budget is explicit in the real panel, preserving loaded identity and reserved stage balances',()=>{
@@ -485,6 +544,64 @@ test("v3 separates operating instructions from preserved evaluation limits witho
   assert.deepEqual(calls, []);
   assert.equal(JSON.stringify(ctx), before);
 });
+
+test('an empty current history never displays a previous session as a fallback', () => {
+  const ctx = candidateContext();
+  ctx.historySourceLabel = 'MIT-BIH · Registro 203';
+  ctx.inference.state.previousResults = ctx.inference.state.results;
+  ctx.inference.state.results = [];
+  const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+  const history = html.split('<dialog class="app-dialog history-dialog"')[1];
+  assert.ok(history.includes(`<h3>${ctx.historySourceLabel}</h3>`));
+  assert.match(history, /0 intervalos/);
+  assert.match(history, /intervalos en esta sesión/i);
+  assert.doesNotMatch(history, /data-window-id=|Sesiones anteriores|Último recibido/);
+});
+
+for (const [mode, sourceKind, sourceRef, historySourceLabel] of [
+  ['live', 'capture', 'dispositivo-001', 'Directo · Sesión 001'],
+  ['replay', 'capture', 'captura-022', 'Replay · captura-022.csv'],
+  ['replay', 'reference', 'mitbih_original/1.0.0/203', 'Registro 203']
+]) {
+  test(`rhythm history for ${mode}/${sourceKind} only shows receipts from the selected analysis`, () => {
+    const ctx = candidateContext();
+    Object.assign(ctx, { mode, sourceKind, historySourceLabel, referenceProfile: mode === 'replay' && sourceKind === 'reference' });
+    const current = ctx.inference.state.results[0];
+    const binding = { source_ref: sourceRef, signal_epoch_id: `${sourceRef}/epoch/0`, clock_id: `${sourceRef}/clock/source-index` };
+    for (const identity of [current.window, current.binding, current.result]) Object.assign(identity, binding);
+    ctx.analyticalState = { ...ctx.analyticalState, ...current.window };
+    ctx.inference.state.v3Session = { status: 'ACTIVE', session: { session_id: current.session_id } };
+
+    // The original time, window and source can coincide when a recording is analysed again.
+    const oldRun = structuredClone(current);
+    oldRun.session_id = oldRun.result.session_id = 'previous-run-of-same-source';
+    const otherSource = structuredClone(oldRun);
+    otherSource.session_id = otherSource.result.session_id = 'previous-run-of-another-source';
+    const oldSourceRef = 'mitbih_original/1.0.0/201';
+    for (const identity of [otherSource.window, otherSource.binding, otherSource.result]) {
+      Object.assign(identity, { source_ref: oldSourceRef, signal_epoch_id: `${oldSourceRef}/epoch/0`,
+        clock_id: `${oldSourceRef}/clock/source-index` });
+    }
+    ctx.inference.state.previousResults = [oldRun, otherSource];
+
+    function assertCurrentOnly() {
+      const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
+      const history = html.split('<dialog class="app-dialog history-dialog"')[1];
+      assert.ok(history.includes(`<h3>${historySourceLabel}</h3>`));
+      assert.deepEqual([...history.matchAll(/data-window-id="([^"]+)"/g)].map(row => row[1]), [current.window.window_id]);
+      assert.ok(history.includes(current.session_id));
+      assert.ok(!history.includes(oldRun.session_id));
+      assert.ok(!history.includes(otherSource.session_id));
+      assert.doesNotMatch(history, /Sesiones anteriores/);
+    }
+    assertCurrentOnly();
+    if (mode === 'replay') {
+      ctx.replayState = { ...ctx.replayState, status: 'finished' };
+      ctx.inference.state.v3Session = { status: 'FINISHED', session: null };
+      assertCurrentOnly();
+    }
+  });
+}
 
 test('E1 the production panel separates ready model, unavailable source and stopped session in Directo/Replay', () => {
   for (const mode of ['live', 'replay']) {
@@ -851,17 +968,25 @@ test("#142 UX production panel contains readable technical result and no raw JSO
   assert.doesNotMatch(html, /Predicción: AFIB/);
 });
 
-test("#142 UX production panel shows one last arrival and keeps every previous retained interval", () => {
+test("history opens with one collapsed summary per receipt, newest arrival first, keeping fixture outputs identifiable", () => {
   const ctx = context();
   ctx.inference.state.results = Array.from({ length: 5 }, (_, i) => entry({ window: { ...window, window_id: `window-${i}`, start_tick: i * 3600, end_tick: (i + 1) * 3600 } }));
   const before = JSON.stringify(ctx); freeze(ctx);
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   const [visible, history] = [html.split('<dialog')[0], html.split('<dialog class="app-dialog history-dialog"')[1]];
   assert.equal((visible.match(/class="rhythm-result"/g) || []).length, 1);
-  assert.equal((history.match(/class="interval-result"/g) || []).length, 5);
+  const rows = [...history.matchAll(/<li\b[^>]*\bdata-window-id="([^"]+)"[^>]*>([\s\S]*?)<\/li>/g)];
+  assert.deepEqual(rows.map(row => row[1]), ['window-4', 'window-3', 'window-2', 'window-1', 'window-0']);
+  for (const [, id, row] of rows) {
+    const disclosure = row.match(/<details\b([^>]*)>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>/);
+    assert.ok(disclosure, id);
+    assert.doesNotMatch(disclosure[1], /\sopen\b/, id);
+    assert.match(disclosure[2], /prueba A/i);
+    assert.doesNotMatch(disclosure[2], /data-result="(?:N|AFIB)"|Versión|Política temporal/);
+  }
   assert.match(visible, /data-window-id="window-4"/);
   assert.match(history, /Historial de intervalos/);
-  assert.match(html, /Por orden de llegada/); assert.equal(JSON.stringify(ctx), before);
+  assert.equal(JSON.stringify(ctx), before);
 });
 
 test("#142 UX selecting explicit simulator invokes model change once; rendering invokes nothing", () => {
@@ -1002,6 +1127,8 @@ test("#142 hierarchy latest means arrival, all previous reasons bindings and non
   assert.match(latest, /30,00–40,00 s/); assert.match(latest, /original-2/);
   assert.doesNotMatch(latest, /original-0|original-1/);
   assert.match(history, /40,00–50,00 s/); assert.match(history, /50,00–60,00 s/);
+  assert.deepEqual([...history.matchAll(/<li\b[^>]*\bdata-window-id="([^"]+)"/g)].map(row => row[1]),
+    ['original-2', 'original-1', 'original-0']);
   assert.match(history, /Tiempo de respuesta agotado/); assert.match(history, /Cola llena/);
   assert.match(latest, /Respuesta descartada/);
   assert.equal(JSON.stringify(ctx), before);
@@ -1051,7 +1178,7 @@ test('E4-B history retains distinct overlapping windows and their confirmed poli
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   assert.match(html, /Segmento: 10 s · Análisis cada 5 s/);
   assert.match(html, /Respuesta recibida en el navegador/);
-  assert.match(html, /Las ventanas solapadas pueden discrepar/);
+  assert.match(html, /ventanas pueden solaparse/i);
   assert.match(html, /Posible AFIB/); assert.match(html, /overlap-N/);
 });
 

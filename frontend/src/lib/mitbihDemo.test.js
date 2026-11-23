@@ -40,6 +40,52 @@ test('bounded queue shows saturation; artificial/incorrect response is rejected'
  for(let i=0;i<4;i++)c.window({...w,start_tick:i*3600,end_tick:(i+1)*3600});assert.equal(c.getState().queued,2);assert.match(c.getState().rows[0].reason,/cola/);
  resolve({status:'COMPLETED',artificial:true,predicted_class:'N'});await flush();assert.equal(c.getState().active,false);assert.equal(c.getState().rows.filter(r=>r.result).length,0);
 });
+test('FCN shows only the current analysis while completed campaign windows remain deduplicated', async () => {
+  const requests = [];
+  let finishPending;
+  const demo = createDemoController({ executionId: 'session-history-test', call: async (route, options) => {
+    if (route !== '/windows') return {};
+    const request = JSON.parse(options.body);
+    requests.push(request);
+    const binding = { ...request };
+    delete binding.X;
+    const result = { status: 'COMPLETED', artificial: false, predicted_class: 'N',
+      binding, consumed: requests.length, max_forwards: 60 };
+    if (request.start_tick === 7200) return new Promise(resolve => { finishPending = () => resolve(result); });
+    return result;
+  } });
+  let first;
+  createDemoWindows(window => { first = window; }).feed(signal(), 0, 3600, ref);
+  await demo.activate();
+  demo.window(first);
+  await flush();
+  demo.cancel(); // Pausing or stopping keeps accepted rows available.
+  assert.deepEqual(demo.getState().rows.map(row => row.result.consumed), [1]);
+
+  await demo.activate(); // Even the same record and channel can start a different session.
+  assert.deepEqual(demo.getState().rows, []);
+  demo.window(first);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(demo.getState().rows, []);
+  assert.match(demo.getState().status, /ya evaluada/);
+  demo.window({ ...first, start_tick: 3600, end_tick: 7200 });
+  await flush();
+  assert.deepEqual(demo.getState().rows.map(row => row.start_tick), [3600]);
+  demo.window({ ...first, start_tick: 7200, end_tick: 10800 });
+  await flush();
+
+  demo.resetSource();
+  assert.equal(demo.getState().active, false);
+  assert.deepEqual(demo.getState().rows, []);
+  await demo.activate();
+  demo.window({ ...first, record_id: '203' });
+  await flush();
+  finishPending(); // A reply from the old source arrives after the new session has a result.
+  await flush();
+  assert.deepEqual(demo.getState().rows.map(row => [row.record_id, row.result.consumed]), [['203', 4]]);
+  demo.resetSource();
+  assert.deepEqual(demo.getState().rows, []);
+});
 test('N to AFIB and AFIB to N are separate original windows; predictions are not reference copies',async()=>{
  const c=createDemoController({executionId:'independent-artificial-fixture',call:async(route,o)=>{
    if(route!=='/windows')return {};

@@ -175,7 +175,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
   queueLimit = INFERENCE_LIMITS.queue, historyLimit = INFERENCE_LIMITS.history,
   timeoutMs = INFERENCE_LIMITS.timeoutMs } = {}) {
   let generation = 0, serial = 0, model = null, ready = false, disposed = false;
-  let queue = [], results = [], active = null, dropped = 0, discardedHistory = 0;
+  let queue = [], results = [], active = null, dropped = 0, discardedHistory = 0, historyGeneration = 0;
   let exampleSources = new Set(), annotations = null, campaignContext = null;
   let v3Session = { status: 'IDLE', session: null, error: null, source_label: null }, v3Plan = null;
   let previousResults = [], eofTail = null, finishing = false, v3StopsPending = 0, v3RemoteStartsPending = 0, v3StopUnconfirmed = false;
@@ -188,7 +188,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     return operation;
   };
   const seen = new Set(), deliveredFrontiers = new Map();
-  const snapshot = () => ({ generation, results: [...results], pending: queue.length,
+  const snapshot = () => ({ generation, historyGeneration, results: [...results], pending: queue.length,
     inFlight: active ? 1 : 0, dropped, discardedHistory, limits: INFERENCE_LIMITS,
     v3Session: { ...v3Session }, v3StopPending: v3StopsPending > 0 || v3RemoteStartsPending > 0 && !['ARMED','STARTING','ACTIVE'].includes(v3Session.status), v3StopUnconfirmed, v3CreationUnconfirmed, previousResults: [...previousResults], eofTail });
   const publish = () => { if (!disposed) onChange(snapshot()); };
@@ -417,8 +417,11 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
       if (!preserveCurrent && results.length) previousResults = [...previousResults, ...results].slice(-historyLimit);
     }
     generation += 1; active?.controller.abort(); active?.cancel?.(); active = null; queue = [];
-    if (!preserveCurrent) { results = []; eofTail = null; }
-    seen.clear(); deliveredFrontiers.clear(); dropped = 0; discardedHistory = 0;
+    if (!preserveCurrent) {
+      results = []; eofTail = null; discardedHistory = 0;
+      historyGeneration += 1;
+    }
+    seen.clear(); deliveredFrontiers.clear(); dropped = 0;
     if (clearExample) { exampleSources.clear(); annotations = null; }
     publish();
   }

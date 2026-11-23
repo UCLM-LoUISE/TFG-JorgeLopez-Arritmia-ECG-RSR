@@ -561,11 +561,15 @@ function App() {
   const rangeSource = dataSourceMode === 'live' ? 'live' : captureToken || (referenceProfile ? 'reference' : 'empty-replay');
   const rangeIdentity = profileSource ?? observation?.sourceKey ?? null;
   const fcRange = useFcReference(rangeSource, rangeIdentity);
+  const liveSessionId = liveStream.analyticalState?.device_session_id;
   const sourceIdentityLabel = dataSourceMode === "replay"
     ? activeReplay.replayState.fileName || "Sin archivo seleccionado"
-    : activeStream.lastSample?.session_id
-      ? `Sesión ${activeStream.lastSample.session_id}`
+    : liveSessionId
+      ? `Sesión ${liveSessionId}`
       : "Dispositivo · sesión aún no identificada";
+  const historySourceLabel = libraryActive
+    ? libraryStream.record ? `MIT-BIH · Registro ${libraryStream.record.record_id}` : 'MIT-BIH · Sin registro seleccionado'
+    : `${dataSourceMode === 'live' ? 'Directo' : 'Replay'} · ${sourceIdentityLabel}`;
 
   return (
     <div
@@ -714,7 +718,7 @@ function App() {
             inference.serviceState.capabilities?.models.some(model=>model.id===OWN_V3_ID && model.authorized) ? OWN_V3_ID
             : inference.serviceState.capabilities?.models.some(model=>model.id==='own-nafib-multiscale-v2' && model.authorized)
               ? 'own-nafib-multiscale-v2' : 'own-nafib-multiscale-v1')} /> : <InferencePanel compact inference={inference} onLoadComparisonSource={handleLoadComparisonSource} mode={dataSourceMode} sourceKind={replaySource}
-            referenceProfile={referenceProfile} example={activeExample} analyticalState={activeStream.analyticalState}
+            referenceProfile={referenceProfile} historySourceLabel={historySourceLabel} example={activeExample} analyticalState={activeStream.analyticalState}
             cadenceSourceIssue={libraryActive && libraryStream.record && libraryStream.record.channels[libraryStream.channel]?.name !== 'MLII'
               ? 'El análisis cada 5 s requiere el canal MLII. Selecciona ese canal en la biblioteca.' : null}
             overlaySelection={overlaySelection} visibleCandidates={visibleCandidates}

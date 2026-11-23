@@ -134,9 +134,13 @@ Si la fuente terminó, ese inicio reinicia el Replay antes de prepararlo.
 Después de una pausa hay que iniciar explícitamente otra sesión para volver a
 clasificar; reanudar el trazado por sí solo no reactiva la anterior.
 
-El Historial separa resultados actuales y sesiones anteriores. La vista conserva
-hasta 30 resultados anteriores; el registro técnico durable de las sesiones está
-en `private/own-nafib-v3-local/sessions/`. Cada miembro iniciado se registra antes
+El **Historial de intervalos** muestra los últimos 30 resultados recibidos de la
+sesión de análisis actual. La cabecera identifica el registro MIT-BIH, la captura
+de Replay o la sesión del dispositivo en Directo. Al detener el análisis o llegar
+al final de la grabación, sus resultados siguen disponibles para consulta. Al
+cambiar de fuente o iniciar otro análisis, el historial comienza vacío.
+El registro técnico de las sesiones se conserva en
+`private/own-nafib-v3-local/sessions/`. Cada miembro iniciado se registra antes
 de ejecutarse, también si falla; las reservas interrumpidas permanecen visibles.
 No se reutilizan campañas v1/v2/C142 ni el cupo condicional del prompt 03.
 Cada archivo o registro tiene un alcance finito; Directo se delimita a 30 minutos

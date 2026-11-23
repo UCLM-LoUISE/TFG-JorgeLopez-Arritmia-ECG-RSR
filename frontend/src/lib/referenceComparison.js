@@ -11,6 +11,10 @@ const clone = value => JSON.parse(JSON.stringify(value));
 
 export function isMitbihComparisonEntry(entry) { return entry?.model_id === OWN_V3_ID && MITBIH.test(entry?.window?.source_ref || ''); }
 
+export function referenceLabel(reference) {
+  return reference.label || (reference.status === 'unavailable' ? 'No disponible' : 'No comparable');
+}
+
 /** Captured at the validated library producer, BEFORE annotations are stripped
  * from inference HTTP input. Only interval labels and their authority survive;
  * amplitudes, raw paths and features never enter the retained sidecar. */

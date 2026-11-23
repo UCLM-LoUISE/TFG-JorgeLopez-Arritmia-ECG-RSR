@@ -378,6 +378,42 @@ test("actual WebSocket hook analyzes before retention and ignores obsolete callb
   } finally { harness?.unmount(); platform.restore(); }
 });
 
+test("live device session changes invalidate inference before new windows, including a return on the same socket", () => {
+  const platform = makePlatform(), events = [];
+  let harness;
+  try {
+    harness = makeHookHarness(useEcgWebSocket, {
+      onReset: reason => events.push(reason),
+      onWindow: window => events.push(window.identity.device_session_id)
+    });
+    const socket = platform.sockets[0];
+    socket.open();
+    const samples = rows(2001);
+    const packet = batch(samples);
+    packet.session_id = 'A';
+    packet.signal_epoch_id = 'original-epoch';
+    packet.grid_origin_tick = 0;
+    socket.message(packet);
+    assert.deepEqual(events, ['reset', 'A']);
+
+    // Session B first appears inside a batch. An ordinary sample gap within
+    // B can affect its prediction, but does not start another session.
+    socket.message({ ...packet, samples: samples.filter(row => row.sample_index !== 8)
+      .map(row => ({ ...row, session_id: 'B' })) });
+    assert.deepEqual(events, ['reset', 'A', 'source_changed', 'B']);
+
+    // With no new inference requests (e.g. after STOP), the very first sample
+    // from the original A still invalidates B. No completed window is needed.
+    harness.setProps({ onWindow: undefined });
+    socket.message({ ...packet, samples: [{ ...samples[0], session_id: 'B', sample_index: 2001, time_ms: 10005 }, samples[0]] });
+    harness.flush();
+    assert.deepEqual(events, ['reset', 'A', 'source_changed', 'B', 'source_changed']);
+    assert.equal(harness.value.analyticalState.device_session_id, 'A');
+    assert.equal(harness.value.analyticalState.total_samples_received, 1);
+    assert.equal(platform.sockets.length, 1);
+  } finally { harness?.unmount(); platform.restore(); }
+});
+
 test("actual WebSocket reconnect preserves explicit epoch anchors and rejects incomplete reconstruction and obsolete packets", () => {
   for (const origin of [0, 27000]) {
     const platform = makePlatform();

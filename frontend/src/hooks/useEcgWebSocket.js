@@ -30,6 +30,8 @@ export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onRe
   const ingestionRef = useRef(null);
   if (ingestionRef.current === null) {
     ingestionRef.current = createEcgIngestion({ bufferRef: sampleBufferRef, sourceType: "live",
+      // A device session can change within one socket, even within a batch.
+      consumerOptions: { onReset: reason => callbacksRef.current.onReset?.(reason) },
       onExpertWindow: onExpertWindow ? (window) => callbacksRef.current.onExpertWindow?.(window) : undefined,
       onWindow: (window) => callbacksRef.current.onWindow?.(window) });
   }
@@ -52,7 +54,6 @@ export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onRe
 
   useEffect(() => {
     if (!enabled) {
-      callbacksRef.current.onReset?.("reset");
       ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
       setAnalyticalState(ingestionRef.current.getState());
       setConnection({
@@ -99,7 +100,6 @@ export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onRe
       }
 
       clearReconnectTimer();
-      callbacksRef.current.onReset?.("reset");
       ingestionRef.current.beginExecution({ reason: "reset", reconstruction: "from_origin" });
       setAnalyticalState(ingestionRef.current.getState());
 
@@ -246,7 +246,6 @@ export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onRe
         }
 
         wsRef.current = null;
-        callbacksRef.current.onReset?.("reset");
         ingestionRef.current.beginExecution({ reason: "reset", reconstruction: "unverified" });
         setAnalyticalState(ingestionRef.current.getState());
         scheduleReconnect();
@@ -258,7 +257,6 @@ export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onRe
     return () => {
       disposed = true;
       clearReconnectTimer();
-      callbacksRef.current.onReset?.("reset");
       ingestionRef.current.beginExecution({ reason: "source_changed", reconstruction: "unverified" });
 
       const ws = wsRef.current;

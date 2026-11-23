@@ -1,5 +1,5 @@
 import { AppDialog } from "./AppDialog";
-import { ReferenceComparison } from './ReferenceComparison.jsx';
+import { ReferenceComparison, ReferenceComparisonResult } from './ReferenceComparison.jsx';
 import { memo, useEffect, useRef, useState } from "react";
 import { analysisPresentation, formatOriginalInterval, intervalPresentation, modelPresentation, ownBudgetPresentation } from "../lib/inferencePresentation.js";
 import { OWN_V3_ID } from '../lib/ownV3Contract.js';
@@ -7,7 +7,7 @@ import { V3_DEFAULT_TEMPORAL_REF, V3_TEMPORAL_POLICIES, V3_CONTEXT_PROFILES, tem
 import { arrhythmiaEntryKey } from '../lib/arrhythmiaOverlay.js';
 import { preparationPresentation, preparationSourcePresentation } from '../lib/inferencePreparation.js';
 import { analysisAutomationAction } from '../lib/analysisAutomationPresentation.js';
-import { isMitbihComparisonEntry } from '../lib/referenceComparison.js';
+import { isMitbihComparisonEntry, referenceLabel, rhythmReferenceComparison } from '../lib/referenceComparison.js';
 const EMPTY_RESULTS = [];
 const secondsText = milliseconds => (milliseconds / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
@@ -27,75 +27,124 @@ function VisibleCoverage({ item, coverage }) {
   </>;
 }
 
-function IntervalResult({ entry, example, analyticalState, models, overlay, inspectionRequest, historyOpen, criterionRows, referenceContext }) {
+function IntervalResult({ entry, example, analyticalState, models, overlay, inspectionRequest, historyOpen, criterionRows, referenceContext, showReference, latest }) {
   const view = intervalPresentation(entry, { example, analyticalState, models });
-  const compareReference = entry.model_id === OWN_V3_ID && isMitbihComparisonEntry(entry);
+  const comparison = view.timeVerified
+    ? rhythmReferenceComparison({ entry, criterionRows, referenceContext, historical: true })
+    : null;
+  const model = models.find(item => item.id === entry.model_id);
   // A failed capability refresh must not erase an already accepted output.
   // This textual fallback grants neither placement nor permission to analyse.
-  if (!models.some(model => model.id === entry.model_id) && entry.result?.status === 'available' &&
+  if (view.timeVerified && !model && entry.result?.status === 'available' &&
       entry.result.result_kind === 'model' && ['N', 'AFIB'].includes(entry.result.predicted_class)) {
     Object.assign(view, { heading: 'Resultado conservado · modelo no disponible', kind: 'conserved',
       outputLabel: 'Salida aceptada', output: entry.result.predicted_class,
       modelName: modelPresentation({ id: entry.model_id }).name });
   }
-  const selected = inspectionRequest?.key === arrhythmiaEntryKey(entry);
-  const cardRef = useRef(null);
+  const selected = Boolean(inspectionRequest && inspectionRequest.key === arrhythmiaEntryKey(entry));
+  const summaryRef = useRef(null);
   useEffect(() => {
     if (!selected || !historyOpen) return;
     const frame = window.requestAnimationFrame(() => {
-      cardRef.current?.focus({ preventScroll: true });
-      cardRef.current?.scrollIntoView({ block: 'nearest' });
+      const summary = summaryRef.current;
+      if (!summary) return;
+      summary.parentElement.open = true;
+      summary.focus({ preventScroll: true });
+      summary.scrollIntoView({ block: 'nearest' });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [selected, historyOpen, inspectionRequest?.sequence]);
   const scale = entry.window.ticks_per_second;
   const duration = Number.isFinite(scale) && scale > 0 ? (entry.window.end_tick - entry.window.start_tick) / scale : null;
-  const classIndex = models.find(model => model.id === entry.model_id)?.class_order?.indexOf('AFIB');
+  const classIndex = model?.class_order?.indexOf('AFIB');
   const score = Array.isArray(entry.result?.scores) && classIndex >= 0 ? entry.result.scores[classIndex] : null;
-  return <li ref={cardRef} tabIndex={-1} className={`interval-result${selected ? ' is-inspected' : ''}`} data-window-id={entry.window.window_id} data-result-kind={view.kind}>
-    <div className="interval-result-heading"><strong>{view.interval}</strong><span>{view.heading}</span></div>
-    {overlay?.candidate && overlay.reasonCode !== 'artificial' && view.kind === 'experimental' && <p className="candidate-explanation"><strong>Posible AFIB</strong> · predicción para esta ventana completa.
-      {' '}Sus límites no delimitan un episodio clínico.
-      {!overlay.located && ` ${overlay.reason}`}</p>}
-    {overlay?.candidate && view.kind === 'conserved' && <p>{overlay.reason}</p>}
-    {compareReference && <ReferenceComparison entry={entry} criterionRows={criterionRows} referenceContext={referenceContext} historical />}
-    <dl>
-      {!compareReference && <div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>}
-      <div><dt>Análisis</dt><dd>{view.modelName}</dd></div>
-      <div><dt>Canal</dt><dd>{entry.window.channel_ref || 'Sin identificar'}</dd></div>
-      {Number.isFinite(duration) && duration > 0 && <div><dt>Duración analizada</dt><dd>{duration.toLocaleString('es-ES')} s · intervalo [inicio, fin)</dd></div>}
-      {Number.isFinite(score) && view.kind === 'experimental' && <div><dt>Score AFIB</dt><dd>{score.toLocaleString('es-ES', { maximumFractionDigits: 4 })} · no es una probabilidad clínica calibrada</dd></div>}
-      {entry.model_id === OWN_V3_ID && <><div><dt>Versión</dt><dd>{entry.model_version}</dd></div>
-        <div><dt>Fuente</dt><dd>{entry.binding?.source_ref}</dd></div>
-        <div><dt>Sesión</dt><dd>{entry.session_id}</dd></div></>}
-      {entry.model_id === OWN_V3_ID && <div><dt>Política temporal</dt><dd>{temporalPolicyText(entry.temporal_policy_ref ?? entry.result?.temporal_policy_ref ?? entry.window.temporal_policy_ref)}</dd></div>}
-      {Number.isFinite(entry.received_at_unix_ms) && <div><dt>Respuesta recibida en el navegador</dt><dd>{new Date(entry.received_at_unix_ms).toLocaleTimeString('es-ES')} · reloj local, distinto del soporte ECG</dd></div>}
-      {entry.decision_policy_id && <div><dt>Política de decisión</dt><dd>{entry.decision_policy_id} · {entry.decision_policy_sha256?.slice(0,12)}</dd></div>}
-      {!compareReference && <div><dt>{view.outputLabel}</dt><dd className="rhythm-decision-output"
-        data-result={entry.result?.status === 'available' && entry.result.result_kind === 'model' ? entry.result.predicted_class : undefined}>{view.output}</dd></div>}
-    </dl>
-    {view.eof && <p className="interval-result-note">{view.eof}</p>}
+  const modelOutput = comparison ? comparison.v3 : entry.result?.predicted_class;
+  const decision = view.timeVerified && entry.result?.status === 'available' && entry.result.result_kind === 'model' &&
+    (view.kind === 'conserved' || view.kind === 'experimental' && model?.kind !== 'fixture_fcn') &&
+    ['N', 'AFIB'].includes(modelOutput) ? modelOutput : null;
+  let summaryOutput = decision || view.output;
+  if (!view.timeVerified || view.kind === 'unavailable') summaryOutput = view.heading;
+  else if (comparison && !decision) summaryOutput = 'No disponible';
+
+  return <li className={`interval-result${selected ? ' is-inspected' : ''}`} data-window-id={entry.window.window_id} data-result-kind={view.kind}>
+    <details className="interval-result-disclosure">
+      <summary ref={summaryRef} className={`interval-result-summary${showReference ? ' has-reference' : ''}`}>
+        <span className="interval-result-time"><strong>{view.interval}</strong>
+          {latest && <small>Último recibido</small>}
+        </span>
+        <span className="interval-result-prediction"><span className="visually-hidden">Predicción: </span>
+          <strong className="rhythm-decision-output" data-result={decision}>{summaryOutput}</strong>
+        </span>
+        {showReference && <span className="interval-result-reference"><span className="visually-hidden">Referencia anotada: </span>
+          {comparison ? referenceLabel(comparison.reference) : 'No disponible'}</span>}
+        <span className="interval-result-chevron" aria-hidden="true" />
+      </summary>
+      <div className="interval-result-body">
+        <p className="interval-result-note">{view.heading} · {view.modelName}</p>
+        {overlay?.candidate && overlay.reasonCode !== 'artificial' && view.kind === 'experimental' && <p className="candidate-explanation"><strong>Posible AFIB</strong> en esta ventana. La duración de un posible episodio queda sin determinar.
+          {!overlay.located && ` ${overlay.reason}`}</p>}
+        {overlay?.candidate && view.kind === 'conserved' && <p>{overlay.reason}</p>}
+        {comparison ? <>
+          <ReferenceComparisonResult view={comparison} />
+          {view.kind === 'unavailable' && view.output !== view.heading && <p>{view.output}</p>}
+        </> : <dl className="interval-metadata">
+          <div><dt>{view.outputLabel}</dt><dd className="rhythm-decision-output" data-result={decision}>{view.output}</dd></div>
+          {!isMitbihComparisonEntry(entry) && <div><dt>{view.expected.label}</dt><dd>{view.expected.text}</dd></div>}
+        </dl>}
+        {view.eof && <p className="interval-result-note">{view.eof}</p>}
+        <details className="interval-result-technical">
+          <summary>Datos técnicos</summary>
+          <dl className="interval-metadata">
+            <div><dt>Canal</dt><dd>{entry.window.channel_ref || 'Sin identificar'}</dd></div>
+            {Number.isFinite(duration) && duration > 0 && <div><dt>Duración analizada</dt><dd>{duration.toLocaleString('es-ES')} s · intervalo [inicio, fin)</dd></div>}
+            {Number.isFinite(score) && view.kind === 'experimental' && <div><dt>Score AFIB</dt><dd>{score.toLocaleString('es-ES', { maximumFractionDigits: 4 })} · no es una probabilidad clínica calibrada</dd></div>}
+            {entry.model_id === OWN_V3_ID && <>
+              <div><dt>Versión</dt><dd>{entry.model_version}</dd></div>
+              <div><dt>Fuente</dt><dd>{entry.binding?.source_ref}</dd></div>
+              <div><dt>Sesión</dt><dd>{entry.session_id}</dd></div>
+              <div><dt>Política temporal</dt><dd>{temporalPolicyText(entry.temporal_policy_ref ?? entry.result?.temporal_policy_ref ?? entry.window.temporal_policy_ref)}</dd></div>
+            </>}
+            {Number.isFinite(entry.received_at_unix_ms) && <div><dt>Respuesta recibida en el navegador</dt><dd>{new Date(entry.received_at_unix_ms).toLocaleTimeString('es-ES')} · reloj local, distinto del soporte ECG</dd></div>}
+            {entry.decision_policy_id && <div><dt>Política de decisión</dt><dd>{entry.decision_policy_id} · {entry.decision_policy_sha256?.slice(0,12)}</dd></div>}
+          </dl>
+        </details>
+      </div>
+    </details>
   </li>;
 }
 
-// A playback frame changes the visible cursor and sample counters, not this
-// bounded retained history. Only new results, capabilities, source or accredited
-// EOF metadata require rebuilding its cards; native details has no reset handler.
-const RetainedHistory = memo(function RetainedHistory({ results, example, models,
+// Key each disclosure by its receipt so new arrivals preserve the reader's place.
+const RetainedHistory = memo(function RetainedHistory({ results, sourceLabel, example, models,
   eofSource, eofEpoch, eofClock, eofExecution, eofTick, eofScale, overlaySelection, inspectionRequest, historyOpen, criterionRows, referenceContext }) {
   const analyticalState = eofTick == null ? null : { end_of_source: true,
     source_ref: eofSource, signal_epoch_id: eofEpoch, clock_id: eofClock, execution_id: eofExecution,
     data_complete_until_tick: eofTick, window_policy: { ticks_per_second: eofScale } };
-  return <ol className="interval-results">{results.slice(0, -1).reverse().map(entry =>
-    <IntervalResult key={`${entry.session_id || ''}:${entry.window.execution_id}:${entry.window.window_id}:${entry.model_id}:${entry.decision_policy_sha256 || ''}`}
-      entry={entry} example={example} analyticalState={analyticalState} models={models}
-      overlay={overlaySelection?.entries.find(item => item.key === arrhythmiaEntryKey(entry))}
-      inspectionRequest={inspectionRequest} historyOpen={historyOpen} criterionRows={criterionRows} referenceContext={referenceContext} />)}</ol>;
+  const showReference = results.some(isMitbihComparisonEntry);
+  const listRef = useRef(null);
+  useEffect(() => {
+    if (!historyOpen) listRef.current?.querySelectorAll('details[open]').forEach(details => { details.open = false; });
+  }, [historyOpen]);
+
+  return <section className="interval-history-section" aria-label={sourceLabel}>
+    <div className="interval-history-heading"><h3>{sourceLabel}</h3>
+      <span>{results.length} {results.length === 1 ? 'intervalo' : 'intervalos'}</span></div>
+    {results.length === 0 ? <p className="interval-history-intro">Aún no se han recibido intervalos en esta sesión.</p> : <>
+      <div className={`interval-history-columns${showReference ? ' has-reference' : ''}`} aria-hidden="true">
+        <span>Intervalo</span><span>Predicción</span>{showReference && <span>Referencia anotada</span>}
+      </div>
+      <ol ref={listRef} className="interval-history-list">{results.slice().reverse().map((entry, index) =>
+        <IntervalResult key={`${entry.session_id || ''}:${entry.window.execution_id}:${entry.window.window_id}:${entry.model_id}:${entry.decision_policy_sha256 || ''}`}
+          entry={entry} latest={index === 0} showReference={showReference}
+          example={example} analyticalState={analyticalState} models={models}
+          overlay={overlaySelection?.entries.find(item => item.key === arrhythmiaEntryKey(entry))}
+          inspectionRequest={inspectionRequest} historyOpen={historyOpen} criterionRows={criterionRows} referenceContext={referenceContext} />)}</ol>
+    </>}
+  </section>;
 });
 
 export function InferencePanel({ inference, mode, sourceKind, referenceProfile = false, compact = false, example,
   analyticalState, replayState, sampleCount, onLoadComparisonSource, onStartOwnSession, overlaySelection, visibleCandidates, cadenceSourceIssue = null,
-  automation = null, criterionRows = EMPTY_RESULTS, referenceContext = null }) {
+  automation = null, criterionRows = EMPTY_RESULTS, referenceContext = null, historySourceLabel = 'Sesión actual' }) {
   const [dialog, setDialog] = useState(null);
   const [inspectionRequest, setInspectionRequest] = useState(null);
   const { serviceState, state, modelId, setModelId, refresh } = inference;
@@ -108,6 +157,10 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     ? (overlaySelection?.intervals || EMPTY_RESULTS).filter(item => visibleCandidates.keys.includes(item.key) &&
       results.some(entry => arrhythmiaEntryKey(entry) === item.key))
       .sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.key.localeCompare(b.key)) : EMPTY_RESULTS;
+  function openHistory() {
+    setInspectionRequest(null);
+    setDialog('history');
+  }
   function inspectInterval(key) {
     setInspectionRequest(previous => ({ key, sequence: (previous?.sequence || 0) + 1 }));
     setDialog('history');
@@ -218,7 +271,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         : <button className="tool-button" disabled={operation?.busy || !preparation.ready || !ownModel?.available ||
           !sourcePreparation.canStart || !cadenceAvailable || temporalLocked} onClick={onStartOwnSession}>Iniciar sesión</button>)}
       <button className="tool-button" aria-label="Configurar análisis" onClick={() => setDialog("configuration")}>Configurar</button>
-      <button className="tool-button" onClick={() => setDialog("history")}>Historial</button>
+      <button className="tool-button" onClick={openHistory}>Historial</button>
     </div>
     {view && !incompatible && <div className="rhythm-result" data-window-id={latest.window.window_id}>
       <p className="rhythm-support">{compareReference ? `Registro ${latest.window.source_ref.split('/').at(-1)} · ` : 'Último recibido: '}<strong>{view.interval}</strong>{!compact && ` · ${view.heading}`}</p>
@@ -231,7 +284,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     {visibleIntervals.length > 0 && <section className="candidate-panel" aria-label="Ventanas candidatas visibles">
       <div className="candidate-panel-heading"><h3>En la gráfica · {visibleIntervals.length} {visibleIntervals.length === 1 ? 'ventana' : 'ventanas'}</h3>
         {visibleIntervals.length > 1
-          ? <button type="button" className="candidate-history-button" onClick={() => inspectInterval(visibleIntervals.at(-1).key)}
+          ? <button type="button" className="candidate-history-button" onClick={openHistory}
               aria-label={`Ver las ${visibleIntervals.length} ventanas en el historial`}>Ver todas ({visibleIntervals.length})</button>
           : Number.isFinite(visibleCandidates.windowSeconds) && <span className="candidate-view-label">Vista {visibleCandidates.windowSeconds} s</span>}</div>
       <div className="candidate-actions">{candidateSummary.map((item, index) => <button type="button" className="candidate-button"
@@ -368,25 +421,15 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         <button type="button" className="tool-button" onClick={() => setModelId(presentation.simulatorId)}>Usar simulador con este ejemplo</button>
       </details>}
     </AppDialog>
-    <AppDialog open={dialog === "history"} title="Historial de intervalos" onClose={() => setDialog(null)} className="history-dialog">
-      <p>Por orden de llegada, conservando el tiempo original y la política de cada resultado. Las ventanas solapadas pueden discrepar; no son episodios independientes. Intervalos anteriores no representan el estado actual.</p>
-      {latest && <p>Último intervalo recibido</p>}
-      {latest && <ol className="interval-results"><IntervalResult entry={latest} example={example} analyticalState={analyticalState} models={models}
-        overlay={overlaySelection?.entries.find(item => item.key === arrhythmiaEntryKey(latest))}
-        inspectionRequest={inspectionRequest} historyOpen={dialog === 'history'} criterionRows={criterionRows} referenceContext={referenceContext} /></ol>}
-      <p>Intervalos anteriores retenidos</p>
-      <RetainedHistory results={results} example={example} models={models}
+    <AppDialog open={dialog === "history"} title="Historial de intervalos" eyebrow="Análisis de ritmo" onClose={() => setDialog(null)} className="history-dialog">
+      {latest && <p className="interval-history-intro">Intervalos de la sesión actual, del más reciente al más antiguo por orden de llegada. Las ventanas pueden solaparse.</p>}
+      <RetainedHistory results={results} sourceLabel={historySourceLabel} example={example} models={models}
         overlaySelection={overlaySelection} inspectionRequest={inspectionRequest} historyOpen={dialog === 'history'}
         criterionRows={criterionRows} referenceContext={referenceContext}
         eofSource={eof ? analyticalState.source_ref : null} eofEpoch={eof ? analyticalState.signal_epoch_id : null}
         eofClock={eof ? analyticalState.clock_id : null} eofExecution={eof ? analyticalState.execution_id : null}
         eofTick={eof ? analyticalState.data_complete_until_tick : null} eofScale={eof ? analyticalState.window_policy?.ticks_per_second : null} />
-      {state.discardedHistory > 0 && <p>Historial acotado: {state.discardedHistory} intervalos anteriores retirados.</p>}
-      {state.previousResults?.length > 0 && <><p>Resultados de sesiones anteriores del ensemble de CNN</p>
-        <ol className="interval-results">{state.previousResults.slice().reverse().map(entry =>
-          <IntervalResult key={`${entry.session_id || ''}:${entry.window.execution_id}:${entry.window.window_id}:${entry.result.result_id || entry.result.detail_code}`}
-            entry={entry} example={null} analyticalState={null} models={models} />)}</ol>
-        <p>La vista conserva los últimos 30 resultados anteriores. El registro completo de las sesiones permanece en el servicio local.</p></>}
+      {state.discardedHistory > 0 && <p className="interval-history-intro">Intervalos anteriores retirados del historial: {state.discardedHistory}.</p>}
     </AppDialog>
   </section>;
 }

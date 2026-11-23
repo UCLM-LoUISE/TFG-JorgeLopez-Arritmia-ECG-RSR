@@ -190,7 +190,8 @@ export function intervalPresentation(entry, { example, analyticalState, models =
   const model = models.find(item => item.id === entry.model_id);
   const artificial = exampleSources(example).has(window.source_ref);
   const expected = expectedPresentation(entry.expected, artificial);
-  const validTime = formatOriginalInterval(window) !== "Tiempo original no verificable";
+  const interval = formatOriginalInterval(window);
+  const validTime = interval !== "Tiempo original no verificable";
   const fixtureOutput = result.status === "available" && model?.kind === "fixture" &&
     ["FIXTURE_A", "FIXTURE_B"].includes(result.technical_label);
   const realOutput = result.status === "available" && ["real", "fixture_fcn", "own_experimental"].includes(model?.kind) && CLASSES[result.predicted_class];
@@ -204,7 +205,7 @@ export function intervalPresentation(entry, { example, analyticalState, models =
   if (!validTime) { heading = "Tiempo no verificable"; output = "No se puede verificar el tiempo original"; }
   if (realOutput && model?.kind === "fixture_fcn") output = `${result.predicted_class} · salida artificial, sin interpretación clínica`;
   const eof = result.reason_code === "insufficient_data" ? originalEofNote(window, analyticalState) : null;
-  return { interval: formatOriginalInterval(window), heading, output, expected, eof,
+  return { interval, timeVerified: validTime, heading, output, expected, eof,
     outputLabel: fixtureOutput ? "Salida del simulador" : realOutput ? "Resultado del modelo" : "Disponibilidad",
     modelName: modelPresentation(model).name, kind: fixtureOutput ? "technical" : realOutput ? "experimental" : "unavailable" };
 }

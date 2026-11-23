@@ -310,6 +310,7 @@ test('fresh worker loss invalidates in-flight and queued work once, retains hist
   client.configure(lost);
   const stopped = client.getState();
   assert.equal(stopped.generation, before.generation + 1);
+  assert.equal(stopped.historyGeneration, before.historyGeneration);
   assert.equal(stopped.v3Session.status, 'STOPPED'); assert.equal(stopped.v3Session.session, null);
   assert.equal(stopped.inFlight, 0); assert.equal(stopped.pending, 0); assert.equal(abortedSignal.aborted, true);
   assert.deepEqual(stopped.results, before.results); assert.deepEqual(stopped.previousResults, before.previousResults);
@@ -325,6 +326,7 @@ test('fresh worker loss invalidates in-flight and queued work once, retains hist
   const restarted = client.getState();
   assert.equal(restarted.v3Session.status, 'ACTIVE');
   assert.notEqual(restarted.v3Session.session.session_id, oldId);
+  assert.notEqual(restarted.historyGeneration, stopped.historyGeneration);
   assert.deepEqual(restarted.previousResults, before.results);
   complete(); await flush();
   assert.deepEqual(client.getState(), restarted);

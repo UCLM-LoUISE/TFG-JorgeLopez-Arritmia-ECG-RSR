@@ -10,18 +10,20 @@ import { rhythmModelShortName } from '../lib/rhythmModelNames.js';
 
 const EMPTY = [];
 const ensembleLabel = rhythmModelShortName('V3');
-const emptySelection = scope => ({ scope, kind: 'v3', selected: null, page: 0, expert: null, technical: false });
+const emptySelection = (scope, historyGeneration) => ({ scope, historyGeneration, kind: 'v3', selected: null, page: 0, expert: null, technical: false });
 
 /** Read-only receipt workspace. Its sole state is presentation/selection; the
  * shared ECG and clients stay mounted and own transport, results and sessions. */
 export function ReviewWorkspace({ visible, inference, criterion, context, referenceContext, example, analyticalState, libraryActive }) {
   const scope = reviewScopeKey(context, referenceContext, libraryActive, criterion?.resetGeneration);
-  const [stored, setStored] = useState(() => emptySelection(scope));
-  const view = stored.scope === scope ? stored : emptySelection(scope);
-  // Clear before this render: returning to the previous source cannot revive
-  // its selection, even if React has not run an effect yet.
-  if (stored.scope !== scope) setStored(view);
-  const update = patch => setStored(current => ({ ...(current.scope === scope ? current : emptySelection(scope)), ...patch }));
+  const historyGeneration = inference?.state?.historyGeneration ?? 0;
+  const [stored, setStored] = useState(() => emptySelection(scope, historyGeneration));
+  let view = stored;
+  if (stored.scope !== scope || (stored.kind === 'v3' && stored.historyGeneration !== historyGeneration)) {
+    view = emptySelection(scope, historyGeneration);
+    setStored(view);
+  }
+  const update = patch => setStored(current => ({ ...current, historyGeneration, ...patch }));
   const results = inference?.state?.results || EMPTY, criterionRows = criterion?.rows || EMPTY;
   const entries = useMemo(() => reviewEntries({ results, criterionRows, context, referenceContext, libraryActive }),
     // scope contains every identity used by the pure projection. Playback

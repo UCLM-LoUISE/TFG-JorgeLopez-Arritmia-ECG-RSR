@@ -105,7 +105,7 @@ function materializeWindowPolicy(context, purpose, temporalRef) {
     ref: `${policy.window_policy_id}/${policy.revision}/sha256:${hash}`};
 }
 
-export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000, purpose = "application", temporalPolicyRef = V3_DEFAULT_TEMPORAL_REF} = {}) {
+export function createAnalyticalConsumer({onWindow, onState, onReset, maxSamples = 12000, purpose = "application", temporalPolicyRef = V3_DEFAULT_TEMPORAL_REF} = {}) {
   if (!temporalPolicy(temporalPolicyRef)) throw new TypeError("Unsupported temporal policy");
   let temporalRef = temporalPolicyRef, awaitingPolicyStart = false;
   if (!integer(maxSamples) || maxSamples < 1) throw new TypeError("maxSamples must be a positive safe integer");
@@ -119,6 +119,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
   const startTick = () => nextEnd - context.duration;
   const summary = () => ({execution_id: executionId, availability: "not_ready", reason_code: reason,
     flags: [...flags], source_ref: context?.identity.source_id ?? null,
+    device_session_id: context?.identity.device_session_id ?? null,
     signal_epoch_id: context?.signal_epoch_id ?? null, clock_id: context?.timebase.clock_id ?? null,
     channel_ref: context?.channel.channel_id ?? null,
     ticks_per_second: context?.timebase.ticks_per_second ?? null,
@@ -142,6 +143,7 @@ export function createAnalyticalConsumer({onWindow, onState, maxSamples = 12000,
     if (disposed) throw new Error("Analytical consumer disposed");
     if (!["reset", "source_changed"].includes(controlReason) || !["from_origin", "unverified"].includes(mode)) throw new TypeError("Invalid execution transition");
     clear(); reconstruction = mode; execution += 1; executionId = `analytical-execution-${execution}`;
+    onReset?.(controlReason);
     setState(controlReason, mode === "unverified" ? ["reconstruction_not_verified"] : []); notify(); return executionId;
   }
   function issue(kind, {left = null, right = null, point = null, flag = kind,

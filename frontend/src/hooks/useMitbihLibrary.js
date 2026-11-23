@@ -14,7 +14,8 @@ export function useMitbihLibrary({ enabled, onWindow, onReset, onExpertWindow, o
     onWindow: window => demoRef.current.window(window), onAnalyticalWindow: window => callbacks.current.onWindow?.(window),
     onExpertWindow: window => callbacks.current.onExpertWindow?.(window),
     onReset: reason => {
-      demoRef.current.cancel();
+      if (reason === 'pause') demoRef.current.cancel();
+      else demoRef.current.resetSource();
       callbacks.current.onExpertReset?.(reason);
       // Pausing stops page reads and discards only the incomplete accumulator.
       // Already submitted closed windows keep their original support/history,
@@ -27,7 +28,7 @@ export function useMitbihLibrary({ enabled, onWindow, onReset, onExpertWindow, o
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; ref.current.cancel(); }; }, []);
   useEffect(() => { if (temporalPolicyRef) ref.current.setTemporalPolicy(temporalPolicyRef); }, [temporalPolicyRef]);
   useEffect(() => {
-    if (!enabled) { ref.current.pause(); return undefined; }
+    if (!enabled) { ref.current.pause(); demoRef.current.resetSource(); return undefined; }
     void demoRef.current.refresh();
     let last = performance.now();
     const timer = setInterval(() => { const current = performance.now(); ref.current.checkExpiry(); void ref.current.advance(current - last); last = current; }, 50);
@@ -35,7 +36,9 @@ export function useMitbihLibrary({ enabled, onWindow, onReset, onExpertWindow, o
   }, [enabled]);
   const stream = snapshot || ref.current.getState();
   const tick = () => ref.current.getState().replayState.currentTimeMs * .36;
-  return { ...stream, demo: demoState || demoRef.current.getState(), activateDemo: demoRef.current.activate, deactivateDemo: demoRef.current.cancel, refreshDemo: demoRef.current.refresh, load: ref.current.load, cancelPendingLoad: ref.current.cancel,
+  return { ...stream, demo: demoState || demoRef.current.getState(), activateDemo: demoRef.current.activate,
+    deactivateDemo: demoRef.current.cancel, resetDemo: demoRef.current.resetSource, refreshDemo: demoRef.current.refresh,
+    load: ref.current.load, cancelPendingLoad: ref.current.cancel,
     play: ref.current.play, pause: ref.current.pause, setSpeed: ref.current.setSpeed, clearSamples: ref.current.clearVisual,
     restart: () => ref.current.seek(ref.current.getState().playbackRange?.start_tick || 0),
     seekToPercent: value => {
