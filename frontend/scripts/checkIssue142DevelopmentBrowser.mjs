@@ -5,6 +5,7 @@
  * Negative injected responses are labelled. No loader or inference is called.
  */
 import assert from 'node:assert/strict';
+import { expandTechnicalSection } from './inspectTechnicalDialog.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -202,6 +203,7 @@ try {
       await layout(width, height, theme); await screen(`record-203-${theme}-${width}`);
       await click('Información técnica'); await waitFor("document.querySelector('.technical-dialog').open");
       await layout(width, height, theme);
+      await expandTechnicalSection(evaluate, '#technical-buffer-title');
       const text = await evaluate("document.querySelector('.technical-dialog').innerText");
       assert.match(text, /Reloj analítico/); assert.match(text, /Época analítica/); assert.match(text, /Tick 7200/); assert.match(text, /no es EOF/);
       await screen(`technical-${theme}-${width}`); await key('Escape'); await waitFor("!document.querySelector('.technical-dialog').open");

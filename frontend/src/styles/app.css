@@ -1256,6 +1256,7 @@ dd {
 }
 
 .technical-dialog {
+  width: min(39rem, calc(100vw - 28px));
   overflow: hidden;
 }
 
@@ -1443,6 +1444,65 @@ dd {
   margin-top: 18px;
   border-left: 2px solid var(--color-warning);
   padding-left: 9px;
+}
+
+.technical-dialog .technical-mode {
+  margin: 0 0 2px;
+  font-weight: 600;
+  color: var(--color-text-soft);
+}
+
+.technical-dialog .technical-summary strong {
+  display: block;
+  font-size: 1.15rem;
+}
+
+.signal-facts {
+  margin: 8px 0 0;
+}
+
+.signal-facts > div {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.signal-facts dt { color: var(--color-text-muted); }
+.signal-facts dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+.signal-facts dd.signal-gap { color: var(--color-warning); }
+
+.signal-notice {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-warning);
+  background: var(--color-warning-soft);
+  color: var(--color-text);
+}
+.signal-notice ul { margin: 0 0 8px; padding-inline-start: 1.4rem; }
+.technical-dialog summary { cursor: pointer; }
+.technical-dialog :is(.technical-diagnostics, .technical-group, .import-notice) > summary {
+  min-height: 44px;
+  padding-block: 12px;
+  font-weight: 650;
+}
+.technical-diagnostics {
+  margin-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+.technical-group {
+  border-top: 1px solid var(--color-border);
+  padding-inline-start: 12px;
+}
+.technical-group[open] { padding-bottom: 14px; }
+.technical-group .technical-section:first-of-type { margin-top: 6px; }
+.technical-dialog summary:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .signal-facts > div { grid-template-columns: 1fr; gap: 2px; }
 }
 
 .capture-panel {
@@ -2150,7 +2210,7 @@ dd {
 .inference-panel :focus-visible, .replay-source-controls :focus-visible, .examples-dialog :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 /* Readable metadata belongs to the existing, single-scroll technical dialog. */
 .technical-dialog .technical-section h3 { font-size: 1rem; }
-.technical-dialog :is(.technical-value dt, .technical-value dd, .technical-summary strong,
+.technical-dialog :is(.technical-value dt, .technical-value dd,
   .technical-summary p, .technical-section-note, .technical-caveat) { font-size: .875rem; line-height: 1.5; }
 .technical-dialog .technical-code { font-size: .875rem !important; }
 .technical-dialog .technical-value dd:not(.technical-code) { overflow-wrap: break-word; }

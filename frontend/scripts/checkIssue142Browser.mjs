@@ -2,6 +2,7 @@
  * ECG_ISOLATED_TEST=true; never point this runner at the author's live backend.
  * No external test framework or clinical files required. */
 import assert from 'node:assert/strict';
+import { inspectTechnicalDialog } from './inspectTechnicalDialog.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -142,7 +143,7 @@ try {
   });
   await check('independent_reference_clock_and_model_gate', async () => {
     await load('reference-202'); await seek(100); await waitFor("document.querySelectorAll('.interval-result').length === 3");
-    const metadata = await evaluate("document.querySelector('[data-technical-field=source_fingerprint] dd')?.dataset.technicalValue");
+    const metadata = await inspectTechnicalDialog(evaluate, waitFor, "document.querySelector('[data-technical-field=source_fingerprint] dd')?.dataset.technicalValue");
     const responses = events.filter(e => e.method === 'Network.responseReceived' && e.params.response.url.endsWith('/api/inference/windows'));
     const body = await send('Network.getResponseBody', {requestId:responses.at(-1).params.requestId});
     const original = JSON.parse(body.body).binding.source_ref;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { transformSync } from "rolldown/utils";
-import { INITIAL_MONITOR_STATS, LIVE_PLAYOUT_DELAY_MS } from "./ecgStream.js";
+import { buildMonitorStats, INITIAL_MONITOR_STATS, LIVE_PLAYOUT_DELAY_MS } from "./ecgStream.js";
 import { parseEcgCsv } from "./ecgCsv.js";
 import { FC_COLOR_LEGEND } from "./heartRatePresentation.js";
 
@@ -82,6 +82,63 @@ const statusProps = overrides => ({ dataSourceMode: "live", connection, monitorS
 const technicalProps = overrides => ({ open: true, mode: "replay", runtimeState: { tone: "standby", label: "Preparado", description: "Artificial fixture" },
   connection, monitorStats: stats(), replayState: replay(), analyticalState: { windows_emitted: 0, retained_samples: 0 },
   scaleMode: "full", windowSeconds: 10, visualizationPaused: false, wsUrl: "ws://localhost:4000/ws/ecg", apiUrl: "http://localhost:4000", ...overrides });
+
+test("technical summary separates the active source from optional diagnostics", () => {
+  const library = { record: { record_id: "203", channels: [{ name: "V1" }], scope: { start_tick: 3600, end_tick: 7200 } },
+    channel: 0, diagnostics: { requests: 1, cachePages: 1, retained: 3600 } };
+  const scenarios = [
+    { props: { mode: "live", lastSample: { session_id: "LIVE-SESSION", source: "A0", time_ms: 125 } },
+      active: ["LIVE-SESSION", "ADC"], inactive: ["ARTIFICIAL_LONG_CAPTURE", "MLII"] },
+    { props: { replayState: replay({ warnings: [] }) },
+      active: ["ARTIFICIAL_LONG_CAPTURE_NAME_1234567890.csv", "ADC"], inactive: ["LIVE-SESSION", "MLII"] },
+    { props: { library, referenceProfile: true, sourceKind: "reference",
+      replayState: replay({ fileName: "MIT-BIH original · 203 · V1", warnings: [] }) },
+      active: ["203", "V1", "mV"], inactive: ["ARTIFICIAL_LONG_CAPTURE", "MLII", "ADC"] }
+  ];
+  for (const { props, active, inactive } of scenarios) {
+    const { tree } = render(TechnicalPanel, technicalProps({ ...props, inference: {}, expertCriterion: props.library ? { rows: [] } : null,
+      analyticalState: { clock_id: "INTERNAL-CLOCK" }, onOpenCommitteeArchive() {} }));
+    const visible = visibleText(tree);
+    assert.match(visible, /Preparado/);
+    assert.match(visible, /Señal/);
+    for (const word of active) assert.ok(visible.includes(word), word);
+    for (const word of inactive) assert.ok(!visible.includes(word), word);
+    const diagnostics = nodes(tree).find(node => node.type === "details" &&
+      node.children.some(child => child?.type === "summary" && /Diagnóstico técnico/.test(text(child))));
+    assert.ok(diagnostics);
+    assert.ok(!diagnostics.attributes.open);
+    for (const detail of ["INTERNAL-CLOCK", props.library ? "Expert metadata preserved" : "Inference metadata preserved", "E5-B"]) {
+      assert.ok(text(diagnostics).includes(detail), detail);
+      assert.ok(!visible.includes(detail), detail);
+    }
+    assert.doesNotMatch(visible, /localhost|Columnas originales/);
+  }
+});
+
+test("technical summary reports discontinuities only when the source provides comparable timestamps", () => {
+  const examples = [
+    ["value,time_ms\n500,0", /Aún no evaluable/],
+    ["value\n500\n502\n503", /Aún no evaluable/],
+    ["value,time_ms\n500,0\n502,5\n503,10", /Sin saltos detectados/],
+    ["value,time_ms\n500,0\n502,5\n503,10\n505,70", /1 discontinuidad detectada/]
+  ];
+  for (const [csv, expected] of examples) {
+    const parsed = parseEcgCsv(csv), samples = parsed.samples;
+    const { tree } = render(TechnicalPanel, technicalProps({ lastSample: samples.at(-1),
+      monitorStats: buildMonitorStats(samples, samples.length, 0),
+      replayState: replay({ status: "paused", loadedCount: samples.length,
+        recognizedFields: parsed.recognizedFields, warnings: parsed.warnings }) }));
+    assert.match(visibleText(tree), expected);
+  }
+});
+
+test("failed import shows the failure without identifying a signal from an old preview", () => {
+  const state = replay({ status: "error", error: "Falta la columna value", warnings: [] });
+  const { tree } = render(TechnicalPanel, technicalProps({ replayState: state }));
+  const visible = visibleText(tree);
+  assert.match(visible, /Falta la columna value/);
+  assert.doesNotMatch(visible, /ARTIFICIAL_SESSION|ADC sin calibrar|Sin saltos detectados/);
+});
 
 for (const mode of ['live', 'replay']) test(`decision B: ${mode} technical information explains MIT-BIH scope without committee controls`, () => {
   const { tree } = render(TechnicalPanel, technicalProps({ mode, expertCriterion: null }));
@@ -226,9 +283,12 @@ test("technical information retains import/acquisition/transport fields and exis
   const before = structuredClone(props), { tree } = render(TechnicalPanel, props), printed = text(tree);
   for (const expected of ["Archivo e importación", "4001", "4000", "123456 bytes", "Columnas originales", "sample_index, time_ms, value, session_id",
     "Adquisición nominal declarada", "198.5 Hz", "Mayor dt dispositivo", "55 ms", "Overflow acumulado dispositivo", "Máximo envío local dispositivo",
-    "8 ms", "ADC completa 0–1023", "10 s", `${LIVE_PLAYOUT_DELAY_MS} ms`, "no latencia extremo a extremo", "Inference metadata preserved"]) assert.ok(printed.includes(expected), expected);
+    "8 ms", "ADC completa 0–1023", "10 s", "Inference metadata preserved"]) assert.ok(printed.includes(expected), expected);
+  assert.doesNotMatch(printed, /Retardo visual objetivo/);
+  const live = render(TechnicalPanel, { ...props, mode: "live" }).tree;
+  assert.ok(text(live).includes(`${LIVE_PLAYOUT_DELAY_MS} ms`));
+  assert.doesNotMatch(visibleText(live), /Retardo visual objetivo/);
   assert.deepEqual(props, before);
-  assert.match(printed, /periodo visual fijo de 1 s/);
   assert.match(printed, /Cálculo y actualización de FC/);
   assert.doesNotMatch(printed, /Cómo se calcula la FC|0,5 s, configurable/);
 });
@@ -240,7 +300,7 @@ test("capture nonzero original clock and elapsed Replay time remain separate", (
   const pairs = nodes(tree).filter(node => node.attributes?.className === "technical-value");
   const value = label => text(pairs.find(node => node.children.some(child => child.type === "dt" && text(child) === label)));
   assert.match(value("Tiempo original de la muestra"), /9050 ms/);
-  assert.match(value("Tiempo transcurrido de reproducción"), /50 ms/);
+  assert.match(value("Tiempo transcurrido de reproducción"), /00:00\.1/);
   assert.match(text(render(DataSourceControls, { replayState: state }).tree), /00:00.1/);
   assert.equal(state.currentTimeMs, 50);
 });
@@ -345,12 +405,16 @@ test("contextual warning access targets the import heading without changing data
   globalThis.requestAnimationFrame = callback => { callbacks.push(callback); return callbacks.length; };
   globalThis.cancelAnimationFrame = () => {};
   try {
-    const props = technicalProps({ initialSection: "import" }), before = structuredClone(props);
-    const fixture = render(TechnicalPanel, props);
-    const cleanups = fixture.effects.map(effect => effect());
-    callbacks.forEach(callback => callback());
-    assert.deepEqual(fixture.focus.map(entry => [entry.action, entry.id]), [["focus", "technical-import-title"], ["scroll", "technical-import-title"]]);
-    assert.deepEqual(props, before); cleanups.forEach(cleanup => cleanup?.());
+    for (const [state, expected] of [[replay(), /se ignoraron porque value/],
+      [replay({ warnings: [], ignoredRows: 2 }), /Filas ignoradas.*2/]]) {
+      const props = technicalProps({ replayState: state, initialSection: "import" }), before = structuredClone(props);
+      const fixture = render(TechnicalPanel, props);
+      assert.match(visibleText(fixture.tree), expected);
+      const cleanups = fixture.effects.map(effect => effect());
+      callbacks.splice(0).forEach(callback => callback());
+      assert.deepEqual(fixture.focus.map(entry => [entry.action, entry.id]), [["focus", "technical-import-title"], ["scroll", "technical-import-title"]]);
+      assert.deepEqual(props, before); cleanups.forEach(cleanup => cleanup?.());
+    }
   } finally {
     globalThis.requestAnimationFrame = previousRequest; globalThis.cancelAnimationFrame = previousCancel;
   }

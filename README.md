@@ -132,6 +132,8 @@ El selector de la cabecera, junto a **Directo/Replay**, cambia la distribución 
 | **Panorámica** | Trazado amplio: controles a la izquierda e indicadores debajo del ECG. |
 | **Revisión** | Consulta: historial a la izquierda, ECG central, resultados actuales a la derecha y detalle histórico debajo. |
 
+En las tres vistas, **Información técnica** identifica la fuente activa y el estado de la señal. En Directo muestra la última recepción y en Replay identifica el archivo o el registro. La continuidad se refiere al tramo reciente que ha podido evaluarse. **Diagnóstico técnico** despliega los detalles de adquisición y análisis.
+
 En Revisión, **V3** y **Criterio de expertos** seleccionan historiales distintos, aunque sus tiempos y clases puedan coincidir. Pulsa un intervalo para consultar su resultado conservado: la acción no desplaza el ECG ni vuelve a ejecutar el modelo. **Volver al último** devuelve la tarjeta del Criterio al resultado más reciente.
 
 Los controles **5/8/10/20 s** cambian solo la duración visible de la gráfica. El filtro visual actúa sobre el trazado y conserva los datos RAW. Ni la ventana visible ni el refresco visual de FC cambian la longitud que recibe el clasificador.

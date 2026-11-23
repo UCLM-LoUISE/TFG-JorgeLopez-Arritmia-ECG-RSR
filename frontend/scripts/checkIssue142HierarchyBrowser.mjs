@@ -3,6 +3,7 @@
  * adapter/consumer/HTTP engine; only negative network failures are injected.
  * No real ECG, model, CUDA, reserved test or scientific authorization is used. */
 import assert from 'node:assert/strict';
+import { inspectTechnicalDialog } from './inspectTechnicalDialog.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -61,7 +62,13 @@ const seek = async value => {
   await delay(180);
 };
 const panel = () => evaluate("document.querySelector('.inference-panel').textContent");
-const stateSnapshot = () => evaluate(`({cursor:document.querySelector('.replay-timeline input')?.value,model:document.querySelector('[aria-label="Análisis seleccionado"]').value,generation:document.querySelector('[data-technical-field="generation"] dd').dataset.technicalValue,windows:[...document.querySelectorAll('.interval-result')].map(e=>[e.dataset.windowId,e.textContent])})`);
+const semanticSnapshot = () => inspectTechnicalDialog(evaluate, waitFor, `({
+  cursor: document.querySelector('.replay-timeline input')?.value,
+  model: document.querySelector('[aria-label="Análisis seleccionado"]').value,
+  retained: document.querySelector('[data-technical-field=window_fingerprint] dd')?.dataset.technicalValue,
+  generation: document.querySelector('[data-technical-field=generation] dd').dataset.technicalValue,
+  windows: [...document.querySelectorAll('.interval-result')].map(e => [e.dataset.windowId, e.textContent])
+})`);
 const requestsSince = start => events.slice(start).filter(e => e.method === 'Network.requestWillBeSent').map(e => e.params.request);
 const scientificRequests = requests => requests.filter(r => r.url.includes('/api/inference/windows') || /\/api\/replay\/examples\//.test(r.url) || /\/api\/replay\/development\/[^/]+$/.test(r.url) && !r.url.endsWith('/catalog'));
 const screenshot = async name => {
@@ -168,11 +175,6 @@ const readPlot = async (theme,view,width,height) => {
 const upload = async (name, csv) => {
   await evaluate(`(() => {const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(csv)}],${JSON.stringify(name)},{type:'text/csv'}));const input=document.querySelector('input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 };
-const semanticSnapshot = async () => ({
-  ...await stateSnapshot(),
-  retained:await evaluate("document.querySelector('[data-technical-field=window_fingerprint] dd')?.dataset.technicalValue"),
-  timeline:await evaluate("document.querySelector('.replay-timeline input')?.value")
-});
 const textSelectors='.pulse-metric h2,.pulse-metric p,.pulse-metric strong,.pulse-metric span,.paired-metrics dt,.paired-metrics dd,.paired-metrics strong,.paired-metrics span,.estimation-detail h2,.estimation-detail p,.estimation-detail summary,.inference-panel p,.inference-panel h2,.inference-panel h3,.inference-panel strong,.inference-panel summary,.inference-panel dt,.inference-panel dd,.inference-panel button,.replay-workbench button,.replay-workbench p,.replay-workbench summary,.replay-workbench strong,.signal-context span';
 
 try {
@@ -219,8 +221,11 @@ try {
     const before=await semanticSnapshot(),start=events.length;
     for(const selector of ['.peak-details','.inference-configuration','.inference-history','.replay-file-identity']){await toggle(selector,true);await toggle(selector,false);}
     await click('Información técnica');await waitFor("document.querySelector('.technical-dialog').open");
-    assert.match(await evaluate("document.querySelector('.technical-dialog').textContent"),/150/);
-    assert.match(await evaluate("document.querySelector('.technical-dialog').textContent"),/Archivo e importación/);
+    assert.match(await evaluate("document.querySelector('.technical-dialog').innerText"), /Diagnóstico técnico/);
+    assert.doesNotMatch(await evaluate("document.querySelector('.technical-dialog').innerText"), /Columnas originales/);
+    await toggle('.technical-diagnostics', true);
+    await toggle('.technical-group:has(#technical-file-title)', true);
+    assert.match(await evaluate("document.querySelector('.technical-dialog').innerText"),/Archivo e importación/);
     await closeDialog('.technical-dialog');await applyTheme('light');await applyTheme('dark');
     await click('10 s');await click('8 s');
     const scaleSelector='.toolbar-select select';

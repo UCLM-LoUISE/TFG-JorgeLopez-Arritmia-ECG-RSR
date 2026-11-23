@@ -3,6 +3,7 @@
  * adapter/consumer/HTTP engine; only negative network failures are injected.
  * No real ECG, model, CUDA, reserved test or scientific authorization is used. */
 import assert from 'node:assert/strict';
+import { expandTechnicalSection, inspectTechnicalDialog } from './inspectTechnicalDialog.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -62,7 +63,12 @@ const seek = async value => {
   await delay(180);
 };
 const panel = async () => { await evaluate("document.querySelectorAll('.inference-history').forEach(e=>e.open=true)"); return evaluate("document.querySelector('.inference-panel').innerText"); };
-const stateSnapshot = () => evaluate(`({cursor:document.querySelector('.replay-timeline input')?.value,model:document.querySelector('[aria-label="Análisis seleccionado"]').value,generation:document.querySelector('[data-technical-field="generation"] dd').dataset.technicalValue,windows:[...document.querySelectorAll('.interval-result')].map(e=>[e.dataset.windowId,e.textContent])})`);
+const stateSnapshot = () => inspectTechnicalDialog(evaluate, waitFor, `({
+  cursor: document.querySelector('.replay-timeline input')?.value,
+  model: document.querySelector('[aria-label="Análisis seleccionado"]').value,
+  generation: document.querySelector('[data-technical-field=generation] dd').dataset.technicalValue,
+  windows: [...document.querySelectorAll('.interval-result')].map(e => [e.dataset.windowId, e.textContent])
+})`);
 const requestsSince = start => events.slice(start).filter(e => e.method === 'Network.requestWillBeSent').map(e => e.params.request);
 const scientificRequests = requests => requests.filter(r => r.url.includes('/api/inference/windows') || /\/api\/replay\/examples\//.test(r.url) || /\/api\/replay\/development\/[^/]+$/.test(r.url) && !r.url.endsWith('/catalog'));
 const screenshot = async name => {
@@ -135,10 +141,10 @@ try {
     await choose('.example-selector select','reference-202'); const start=events.length;
     await click('Actualizar lista'); await waitFor("!document.querySelector('.example-selector select').disabled"); await delay(180);
     assert.equal(await evaluate("document.querySelector('.example-selector select').value"),'reference-202');
+    await noJson('.examples-dialog'); await closeDialog('.examples-dialog');
     assert.deepEqual(await stateSnapshot(),before); assert.deepEqual(scientificRequests(requestsSince(start)),[]);
     assert.ok(requestsSince(start).some(r=>r.url.endsWith('/api/replay/examples')&&r.method==='GET'));
     assert.ok(requestsSince(start).some(r=>r.url.endsWith('/api/replay/development/catalog')&&r.method==='GET'));
-    await noJson('.examples-dialog'); await closeDialog('.examples-dialog');
   });
   await check('development_catalog_network_failure_does_not_disable_artificial_catalog', async () => {
     await send('Network.setBlockedURLs',{urls:[`${api}/api/replay/development/catalog`]});
@@ -166,6 +172,7 @@ try {
   await check('structured_technical_copy_is_bounded_safe_and_does_not_reset_or_infer', async () => {
     const before=await stateSnapshot(),start=events.length;
     await click('Información técnica'); await waitFor("document.querySelector('.technical-dialog').open");
+    await expandTechnicalSection(evaluate, '.inference-technical-details');
     await noJson('.technical-dialog');
     const fields=await evaluate("[...document.querySelectorAll('[data-technical-field]')].map(e=>({key:e.dataset.technicalField,value:e.querySelector('dd').dataset.technicalValue}))");
     for(const name of ['model_id','model_hash','source_fingerprint','epoch_fingerprint','clock_fingerprint','window_fingerprint','interval'])assert.ok(fields.some(row=>row.key===name&&row.value),name);
@@ -211,7 +218,6 @@ try {
       await contrast(theme,'development-catalog','.examples-dialog[open] p,.examples-dialog[open] button,.examples-dialog[open] select,.examples-dialog[open] h2');
       await viewportCheck(theme,1649,928,'development-catalog'); await closeDialog('.examples-dialog');
       await click('Información técnica'); await waitFor("document.querySelector('.technical-dialog').open");
-      await evaluate("document.querySelector('.inference-technical-details').scrollIntoView({block:'start'})");
       await screenshot(`after-technical-${theme}`);
       await contrast(theme,'technical','.technical-dialog[open] p,.technical-dialog[open] dt,.technical-dialog[open] dd,.technical-dialog[open] button,.technical-dialog[open] h3');
       await viewportCheck(theme,1649,928,'technical'); await closeDialog('.technical-dialog');

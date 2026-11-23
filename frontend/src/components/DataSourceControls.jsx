@@ -1,20 +1,8 @@
 import { useId, useState } from "react";
 import { Icon } from "./Icons";
+import { formatReplayClock } from "../lib/monitorPresentation.js";
 
 const SPEED_OPTIONS = [0.5, 1, 2];
-
-function formatClock(milliseconds) {
-  if (!Number.isFinite(milliseconds) || milliseconds < 0) {
-    return "00:00.0";
-  }
-
-  const totalTenths = Math.round(milliseconds / 100);
-  const minutes = Math.floor(totalTenths / 600);
-  const seconds = Math.floor((totalTenths % 600) / 10);
-  const tenths = totalTenths % 10;
-
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenths}`;
-}
 
 function formatReplayStatus(status) {
   const labels = {
@@ -177,7 +165,7 @@ export function DataSourceControls({
         </div>
 
         <div className="replay-timeline" aria-label="Tiempo transcurrido de reproducción">
-          <span>{formatClock(replayState.currentTimeMs)}</span>
+          <span>{formatReplayClock(replayState.currentTimeMs)}</span>
           <label>
             <span className="visually-hidden">Posición del replay · tiempo transcurrido</span>
             <input
@@ -187,11 +175,11 @@ export function DataSourceControls({
               step="0.1"
               type="range"
               value={progress}
-              aria-valuetext={`${formatClock(replayState.currentTimeMs)} de ${formatClock(replayState.durationMs)}`}
+              aria-valuetext={`${formatReplayClock(replayState.currentTimeMs)} de ${formatReplayClock(replayState.durationMs)}`}
               onChange={(event) => onSeek(Number(event.target.value))}
             />
           </label>
-          <span>{formatClock(replayState.durationMs)}</span>
+          <span>{formatReplayClock(replayState.durationMs)}</span>
         </div>
 
         <div className="replay-speed" role="group" aria-label="Velocidad del replay">
