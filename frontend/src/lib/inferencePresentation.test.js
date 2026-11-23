@@ -84,7 +84,7 @@ test('E5-C UX compact V3 preserves the accepted output, interval, visible candid
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   const [main, details] = html.split('<dialog class="app-dialog analysis-dialog"');
   assert.match(main, /Análisis de ritmo/);
-  assert.match(main, /CNN 1D multiescala · ensemble V3/);
+  assert.match(main, /Ensemble de 3 CNN 1D multiescala/);
   assert.match(main, /Resultado del modelo<\/dt><dd\b[^>]*>AFIB/);
   assert.match(main, /10,00–20,00 s/);
   assert.match(main, /Posible AFIB/);
@@ -125,20 +125,20 @@ test('Automatic V3 can be stopped before its first complete segment and keeps an
   const ctx=candidateContext();ctx.inference.state.results=[];
   ctx.automation={phase:'waiting',status:'Esperando ECG',canStop:true,stop:()=>{},resume:()=>{}};
   let main=renderToStaticMarkup(React.createElement(InferencePanel,ctx)).split('<dialog')[0];
-  assert.match(main,/aria-label="Detener análisis V3"/);assert.doesNotMatch(main,/Iniciar sesión/);
+  assert.match(main,/aria-label="Detener análisis del ensemble de CNN"/);assert.doesNotMatch(main,/Iniciar sesión/);
   ctx.automation={...ctx.automation,phase:'stopped',status:'Detenido manualmente',manualSuspended:true};
   main=renderToStaticMarkup(React.createElement(InferencePanel,ctx)).split('<dialog')[0];
-  assert.match(main,/Detenido manualmente/);assert.match(main,/aria-label="Reanudar análisis V3"/);
-  assert.doesNotMatch(main,/aria-label="Detener análisis V3"/);
+  assert.match(main,/Detenido manualmente/);assert.match(main,/aria-label="Reanudar análisis del ensemble de CNN"/);
+  assert.doesNotMatch(main,/aria-label="Detener análisis del ensemble de CNN"/);
 });
 test('Automatic V3 pending STOP and unconfirmed STOP take precedence over resume and preparation readiness', () => {
   const ctx=candidateContext();ctx.automation={phase:'stopped',status:'Detenido manualmente',manualSuspended:true,resume:()=>{},stop:()=>{},retry:()=>{}};
   ctx.inference.state.v3StopPending=true;
   let main=renderToStaticMarkup(React.createElement(InferencePanel,ctx)).split('<dialog')[0];
-  assert.match(main,/<button[^>]*disabled=""[^>]*aria-label="Deteniendo… V3"/);assert.doesNotMatch(main,/Reanudar análisis/);
+  assert.match(main,/<button[^>]*disabled=""[^>]*aria-label="Deteniendo… del ensemble de CNN"/);assert.doesNotMatch(main,/Reanudar análisis/);
   ctx.inference.state.v3StopPending=false;ctx.inference.state.v3StopUnconfirmed=true;
   main=renderToStaticMarkup(React.createElement(InferencePanel,ctx)).split('<dialog')[0];
-  assert.match(main,/aria-label="Reintentar parada V3"/);assert.doesNotMatch(main,/Reanudar análisis/);
+  assert.match(main,/aria-label="Reintentar parada del ensemble de CNN"/);assert.doesNotMatch(main,/Reanudar análisis/);
 });
 test('Unconfirmed V3 creation without remote identity shows no unsafe retry or resume and locks the profile', () => {
   const ctx=candidateContext();ctx.automation={phase:'stop_unconfirmed',status:'Parada sin confirmar',manualSuspended:true,
@@ -448,7 +448,7 @@ test('v2 exhausted budget is explicit in the real panel, preserving loaded ident
       consumed:1154,limit:1154,remaining:0,scope:'normal_service_conservative',stages:{archived_device:{remaining:12},browser:{remaining:8}}}};
   const ctx=context();ctx.inference={...ctx.inference,modelId:model.id,serviceState:{status:'ready',capabilities:{models:[model]}},state:{results:[]}};
   const original=JSON.stringify(model),html=renderToStaticMarkup(React.createElement(InferencePanel,ctx));
-  assert.match(html,/Cupo v2 agotado/);assert.match(html,/Último saldo confirmado/);assert.match(html,/1154\/1154 operaciones consumidas; 0 disponibles/);
+  assert.match(html,/Cupo de inferencias agotado/);assert.match(html,/Último saldo confirmado/);assert.match(html,/1154\/1154 operaciones consumidas; 0 disponibles/);
   assert.match(html,/no utiliza los cupos reservados/);assert.equal(JSON.stringify(model),original);
   assert.match(ownBudgetPresentation({...model,budget:{stage:'browser',consumed:4,limit:8,remaining:4,scope:'dedicated_stage'}}),/4\/8 operaciones consumidas; 4 disponibles/);
   for(const state of ['OWN_V2_BUDGET_MISSING','OWN_V2_BUDGET_INVALID','OWN_V2_BUDGET_BUSY'])
@@ -496,7 +496,7 @@ test('E1 the production panel separates ready model, unavailable source and stop
       serviceState: { status: 'ready', capabilities: { models: [model] } },
       state: { results: [], v3Session: { status: 'STOPPED' } } };
     const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-    assert.match(html, /V3 preparada/);
+    assert.match(html, /Modelo preparado/);
     assert.match(html, /Detenido · puedes iniciar otra sesión/);
     assert.match(html, mode === 'live' ? /Esperando señal del dispositivo/ : /Selecciona una captura o un registro permitido/);
     assert.match(html, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
@@ -512,7 +512,7 @@ test('E1 preparing/error controls never enable analysis and keep a concise retry
     ctx.inference = { ...ctx.inference, modelId: model.id,
       serviceState: { status: 'ready', capabilities: { models: [model] } }, state: { results: [], v3Session: { status: 'IDLE' } } };
     const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-    assert.match(html, state === 'PREPARING' ? /Preparando V3…/ : /No se pudo preparar V3/);
+    assert.match(html, state === 'PREPARING' ? /Preparando el modelo…/ : /No se pudo preparar el modelo/);
     assert.match(html, /<button[^>]*disabled=""[^>]*>Iniciar sesión/);
     if (state === 'ERROR') assert.match(html, /La preparación tardó demasiado/);
     assert.doesNotMatch(html, />own_v3_worker_timeout</);
@@ -547,14 +547,14 @@ test('compact V3 panel keeps warnings and operating controls visible while movin
   const before = JSON.stringify(ctx);
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   const [main, configuration] = html.split('<dialog class="app-dialog analysis-dialog"');
-  assert.match(main, /V3 preparada/);
+  assert.match(main, /Modelo preparado/);
   assert.match(main, /Sin iniciar/);
   assert.match(main, /Experimental N\/AFIB/);
   assert.match(main, /sin validar en dispositivo/);
   assert.match(main, /N no descarta otras alteraciones/);
-  assert.doesNotMatch(main, /ARTIFICIAL-SOURCE-DETAIL|3 redes convolucionales|Sobre el resaltado|Fuente disponible/);
+  assert.doesNotMatch(main, /ARTIFICIAL-SOURCE-DETAIL|Cada red calcula una puntuación para AFIB|Sobre el resaltado|Fuente disponible/);
   assert.match(configuration, /ARTIFICIAL-SOURCE-DETAIL/);
-  assert.match(configuration, /3 redes convolucionales/);
+  assert.match(configuration, /Cada red calcula una puntuación para AFIB/);
   assert.match(configuration, /Explicación de ventanas AFIB/);
   assert.equal((main.match(/<button\b/g) || []).length, 3);
   assert.match(main, /<button class="tool-button">Iniciar sesión/);
@@ -672,7 +672,7 @@ test('E1 recovered READY keeps the stopped-session message and requires explicit
     ctx.onStartOwnSession = () => calls.push('start');
     const before = JSON.stringify(ctx.inference);
     const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-    assert.match(html, /V3 preparada/);
+    assert.match(html, /Modelo preparado/);
     assert.match(html, /Detenido · puedes iniciar otra sesión/);
     assert.ok(html.includes(interruption), 'the earlier interruption remains visible after model recovery');
     assert.doesNotMatch(html, /Sesión activa · esperando/);
@@ -966,11 +966,11 @@ test("#142 hierarchy selected name and permission stay outside closed configurat
   const ctx = context(); ctx.inference.modelId = models[1].id;
   const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
   const [main, configuration] = html.split('<dialog class="app-dialog analysis-dialog"');
-  assert.match(main, /class="inference-model-name">FCN-Wang/);
+  assert.match(main, /class="inference-model-name">FCN 1D de Wang/);
   assert.match(main, /class="rhythm-state">Pendiente de habilitación/);
   assert.match(configuration, /Configurar análisis/);
   const options = [...configuration.matchAll(/<option[^>]*>(.*?)<\/option>/g)].map(match => match[1]);
-  assert.deepEqual(options, ["FCN-Wang", "Simulador de integración"]);
+  assert.deepEqual(options, ["FCN 1D de Wang", "Simulador de integración"]);
   assert.match(configuration, /<optgroup label="Pruebas de integración · datos o pesos artificiales">/);
   assert.doesNotMatch(html, /<dialog[^>]*\bopen(?:>|=| )/);
   const before = JSON.stringify(ctx); freeze(ctx);
@@ -982,7 +982,7 @@ test("#142 hierarchy missing capabilities keep known selected name without grant
   const ctx = context(); ctx.inference.modelId = models[1].id;
   ctx.inference.serviceState = { status: "backend_unavailable", capabilities: null };
   const view = analysisPresentation(ctx);
-  assert.equal(view.model.name, "FCN-Wang"); assert.equal(view.model.permission, "unchecked");
+  assert.equal(view.model.name, "FCN 1D de Wang"); assert.equal(view.model.permission, "unchecked");
   assert.equal(view.model.permissionLabel, "Permiso sin comprobar");
   assert.equal(view.simulatorId, null);
   assert.match(renderToStaticMarkup(React.createElement(InferencePanel, ctx)), /No se puede conectar/);
@@ -1203,9 +1203,9 @@ test('E5-C refinement identifies V3 and one temporal contract in MIT-BIH, CSV an
     const before = JSON.stringify(ctx); freeze(ctx);
     const main = renderToStaticMarkup(React.createElement(InferencePanel, ctx)).split('<dialog')[0];
     assert.match(main, /<h2 id="inference-title">Análisis de ritmo<\/h2>/);
-    assert.match(main, /CNN 1D multiescala · ensemble V3/);
+    assert.match(main, /Ensemble de 3 CNN 1D multiescala/);
     assert.equal((main.match(/10 s de ECG · cada 10 s/g) || []).length, 1);
-    assert.doesNotMatch(main, /Segmento:|Cadencia pendiente|V3 preparada/);
+    assert.doesNotMatch(main, /Segmento:|Cadencia pendiente|Modelo preparado/);
     assert.match(main, /Sesión activa/); assert.match(main, /Detener sesión/);
     assert.match(main, /10,00–20,00 s/); assert.match(main, /AFIB/);
     assert.equal(JSON.stringify(ctx), before);
@@ -1256,7 +1256,7 @@ test('E5-C refinement configuration keeps four closed technical sections and com
   assert.ok(sections.every(section => !/^<details[^>]*\bopen(?: |>|=)/.test(section)));
   const visible = sections.reduce((body, section) => body.replace(section, ''), configuration);
   assert.match(visible, /Modelo seleccionado/); assert.match(visible, /Perfil temporal/);
-  assert.match(visible, /Modelo preparado/); assert.match(visible, /V3 combina tres redes convolucionales/);
+  assert.match(visible, /Modelo preparado/); assert.match(visible, /Las tres redes analizan el mismo segmento de ECG/);
   assert.doesNotMatch(visible, /semillas|54\.634|163\.902|0,215334|28 ventanas|ARTIFICIAL-POLICY|Transformer/);
   const advanced = sections.find(section => section.includes('Información técnica avanzada'));
   for (const required of ['OwnRhythmNet C1', '42, 43 y 44', '6, 5 y 13', '54.634', '163.902', '0,21533401574318606', 'ARTIFICIAL-POLICY', 'ARTIFICIAL-SERVICE', 'b'.repeat(64)])
@@ -1322,7 +1322,7 @@ test('E5-C refinement never substitutes comparison tools for a selected V3 durin
     ctx.inference.serviceState = { status, capabilities: null };
     ctx.inference.prepareComparison = () => { throw Error('No campaign may start during presentation'); };
     const html = renderToStaticMarkup(React.createElement(InferencePanel, ctx));
-    assert.match(html, /CNN 1D multiescala · ensemble V3/);
+    assert.match(html, /Ensemble de 3 CNN 1D multiescala/);
     assert.doesNotMatch(html, /Pruebas técnicas de integración|Preparar comparación artificial|Preparar comparación real autorizada/);
     assert.match(html, /Cómo funciona el modelo/); assert.match(html, /Limitaciones y evaluación/);
     assert.match(html, /<select aria-label="Análisis seleccionado" disabled="">/);

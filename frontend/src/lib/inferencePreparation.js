@@ -10,8 +10,8 @@ export const preparationIdentity = model => JSON.stringify([model?.id, model?.ve
 export function preparationErrorText(error) {
   if (!error) return null;
   const messages = {
-    ENOENT: 'No se encuentran los archivos locales de V3. Comprueba la instalación del paquete.',
-    own_v3_artifact_unavailable: 'No se encuentran los archivos locales de V3. Comprueba la instalación del paquete.',
+    ENOENT: 'No se encuentran los archivos locales del modelo. Comprueba la instalación del paquete.',
+    own_v3_artifact_unavailable: 'No se encuentran los archivos locales del modelo. Comprueba la instalación del paquete.',
     own_v3_environment_unavailable: 'El entorno local del modelo no está disponible. Revisa su instalación.',
     own_v3_worker_timeout: 'La preparación tardó demasiado. Reintenta cuando el servicio esté disponible.',
     own_v3_worker_closed: 'El proceso del modelo se ha cerrado. Reintenta la preparación.',
@@ -19,23 +19,23 @@ export function preparationErrorText(error) {
     own_v3_preparation_identity_conflict: 'El paquete ha cambiado durante una operación. Detén la sesión antes de preparar la nueva versión.'
   };
   return messages[error] || (/^own_[a-z0-9_]+$/.test(error)
-    ? 'No se ha podido verificar el paquete de V3. Revisa los archivos y la configuración del servicio.' : error);
+    ? 'No se ha podido verificar el paquete del modelo. Revisa los archivos y la configuración del servicio.' : error);
 }
 
 export function preparationPresentation({ serviceState, modelId, ownPreparation } = {}) {
   const model = serviceState?.capabilities?.models?.find(item => item.id === modelId);
   if (serviceState?.status !== 'ready') return { ready: false, busy: false, retry: false,
-    label: serviceState?.status === 'loading' ? 'Comprobando V3…' : 'Sin conexión con el modelo',
+    label: serviceState?.status === 'loading' ? 'Comprobando el modelo…' : 'Sin conexión con el modelo',
     detail: serviceState?.error || null };
-  if (!model) return { ready: false, busy: false, retry: false, label: 'V3 no disponible',
+  if (!model) return { ready: false, busy: false, retry: false, label: 'Modelo no disponible',
     detail: 'El servicio no ofrece el modelo seleccionado. Actualiza el backend y consulta su configuración.' };
   const local = ownPreparation?.identity === preparationIdentity(model) ? ownPreparation : null;
   const busy = local?.status === 'PREPARING' || model.preparation_state === 'PREPARING';
   const ready = model.preparation_state === 'READY' && model.loaded === true && model.authorized === true;
   const error = local?.error || model.preparation_error;
   return { ready, busy, retry: !ready && !busy && model.load_allowed !== false,
-    label: ready ? 'V3 preparada' : busy ? 'Preparando V3…' : error || model.preparation_state === 'ERROR'
-      ? 'No se pudo preparar V3' : 'V3 pendiente de preparación',
+    label: ready ? 'Modelo preparado' : busy ? 'Preparando el modelo…' : error || model.preparation_state === 'ERROR'
+      ? 'No se pudo preparar el modelo' : 'Modelo pendiente de preparación',
     detail: preparationErrorText(error) || (!model.authorized ? 'Los archivos o permisos del modelo no se han podido verificar.' : null) };
 }
 

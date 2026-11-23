@@ -258,7 +258,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
       if (!windowMatchesV3Session(item.request.window, v3Session.session)) throw Object.assign(new Error('La ventana no pertenece a la sesión activa.'), { code: 'own_v3_session_scope_mismatch' });
       return v3Session.session;
     }
-    if (v3Session.status !== 'ARMED') throw Object.assign(new Error('Inicia una sesión v3 para esta fuente.'), { code: 'own_v3_session_required' });
+    if (v3Session.status !== 'ARMED') throw Object.assign(new Error('Inicia una sesión de análisis para esta fuente.'), { code: 'own_v3_session_required' });
     const scope = v3SessionScope(item.request.window, v3Plan);
     v3Session = { ...v3Session, status: 'STARTING' }; publish();
     // Do not abandon a start reply: if cancellation wins, close the newly
@@ -272,7 +272,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
       // before creation is definitive; transport/5xx uncertainty stays latched.
       if (![400, 401, 403, 404, 409, 422, 429].includes(error?.status)) {
         v3CreationUnconfirmed = true; v3StopUnconfirmed = true;
-        throw Object.assign(new Error('No llegó el identificador de la sesión V3. Verifica el servicio antes de continuar; no se puede confirmar su parada sin esa identidad.'),
+        throw Object.assign(new Error('Falta el identificador de la sesión del ensemble de CNN. Comprueba el servicio para poder confirmar la parada.'),
           { code: 'own_v3_start_unconfirmed' });
       }
       throw error;
@@ -281,7 +281,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
     const session = response?.session;
     if (!/^[a-f0-9]{32}$/.test(session?.session_id || '')) {
       v3CreationUnconfirmed = true; v3StopUnconfirmed = true; publish();
-      throw Object.assign(new Error('La creación de V3 no devolvió un identificador válido. Verifica el servicio; no se detendrá una sesión por aproximación.'),
+      throw Object.assign(new Error('El servicio devolvió un identificador de sesión inválido para el ensemble de CNN. Comprueba el servicio antes de continuar.'),
         { code: 'own_v3_start_unconfirmed' });
     }
     if (disposed || token.generation !== generation || active !== token || token.controller.signal.aborted) {
@@ -362,7 +362,7 @@ export function createInferenceClient({ request = requestResearchJson, onChange 
         retain(local);
         if (isFcn(item.model)) { ready = false; await Promise.resolve(onProtocolError("fcn_invalid_web_response")).catch(() => {}); }
         if (isOwn(item.model)) {ready=false;onServiceError({code:'own_invalid_response',message:'La respuesta del modelo propio no supera las comprobaciones de identidad.'});}
-        if (item.model.id === OWN_V3_ID) stopV3Session('invalid_response', { preserveCurrent: true, error: 'Respuesta v3 descartada por identidad o coherencia.' });
+        if (item.model.id === OWN_V3_ID) stopV3Session('invalid_response', { preserveCurrent: true, error: 'Respuesta del ensemble de CNN descartada al comprobar su identidad o coherencia.' });
       } else { retain({ ...response, received_at_unix_ms: now(), expected: item.expected,
         window: { ...response.binding, ...retainedContext(item.request.window), ticks_per_second: item.request.window.timebase.ticks_per_second,
           availability: item.request.window.availability, reason_code: item.request.window.reason_code } });

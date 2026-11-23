@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppDialog } from './AppDialog';
 import { ARCHIVE_TITLE, WEIGHT_LABELS, LEVEL_LABELS, AGREEMENT_LABELS, OUTCOME_LABELS,
-  archiveCatalog, archiveDecisions, archiveDecision, archiveInterval, archiveNumber, archiveInfluence, disagreementNote } from '../lib/committeeArchive.js';
+  archiveCatalog, archiveDecisions, archiveDecision, archiveExpertName, archiveInterval, archiveNumber, archiveInfluence, disagreementNote } from '../lib/committeeArchive.js';
 
 function ExpertRows({ experts, hierarchy = false }) {
   return <div className="committee-table-scroll" role="region" aria-label={hierarchy ? 'Miembros de la familia' : 'Opiniones y aportaciones de los expertos'} tabIndex={0}>
     <table className="committee-experts"><caption>{hierarchy ? 'Hojas · peso efectivo en el conjunto completo' : 'Opiniones individuales · corte del control calibrado: score > 0,5'}</caption>
       <thead><tr><th scope="col">Experto</th><th scope="col">Voto descriptivo</th><th scope="col">Score nativo</th><th scope="col">Score transformado</th><th scope="col">Peso efectivo</th><th scope="col">Aporte w × p</th></tr></thead>
       {experts.map(expert => <tbody key={expert.id}><tr>
-        <th scope="row"><span>{expert.label}</span><small>{expert.family}</small>
+        <th scope="row"><span>{archiveExpertName(expert.id, expert.label)}</span>
+          {!!expert.leaves?.length && <small>Media de {expert.leaves.length} semillas</small>}
           <details><summary>Procedencia y peso</summary><dl className="committee-provenance">
             <div><dt>Identidad</dt><dd>{expert.id}</dd></div>
+            {expert.label && expert.label !== expert.id && <div><dt>Nombre en el archivo</dt><dd>{expert.label}</dd></div>}
+            <div><dt>Familia en el archivo</dt><dd>{expert.family}</dd></div>
             <div><dt>Peso nominal{hierarchy ? ' dentro de la familia' : ''}</dt><dd>{String(expert.nominal_weight)}</dd></div>
             <div><dt>Preparación</dt><dd>{expert.preparation || 'Preparación individual de cada miembro'}</dd></div>
             <div><dt>Calibrador</dt><dd>{expert.calibrator?.id || 'Media de los miembros calibrados'}</dd></div>
@@ -53,14 +56,17 @@ function DecisionDetails({ decision }) {
     </div>
     {decision.leaf_agreement && <p>Acuerdo descriptivo de las hojas: {AGREEMENT_LABELS[decision.leaf_agreement.status]} · N: {decision.leaf_agreement.counts.N} · AFIB: {decision.leaf_agreement.counts.AFIB} · no disponibles: {decision.leaf_agreement.counts.unavailable}. Las semillas de una misma familia no se cuentan como familias diferentes.</p>}
     {disagreement && <p className="committee-disagreement">{disagreement}</p>}
-    {result.status !== 'available' && <p role="status">Decisión no disponible. Expertos ausentes: {result.missing.join(', ') || 'Consultar incidencia'}. No se redistribuyen sus pesos.</p>}
+    {result.status !== 'available' && <p role="status">Decisión no disponible. Expertos ausentes: {result.missing.map(id => archiveExpertName(id, decision.experts.find(expert => expert.id === id)?.label)).join(', ') || 'Consultar incidencia'}. No se redistribuyen sus pesos.</p>}
     <h4>Cálculo de la decisión</h4>
     <p>S = Σ(wᵢ × pᵢ). La suma procede del resultado archivado validado por el backend. Los números se redondean solo en pantalla.</p>
     <p><strong>{WEIGHT_LABELS[weighting.method] || 'Método no reconocido'}.</strong> {weighting.explanation}</p>
     <p className="committee-support">Vector: {weighting.vector_id} · participantes de ajuste: {weighting.adjustment_participants.join(', ')}.</p>
     {(weighting.individual_adjustment_metrics || weighting.selection_metric) && <details className="committee-technical"><summary>Cómo se determinaron los pesos</summary>
       <p>Estas cifras pertenecen al ajuste de esta repetición, no a su bloque de evaluación.</p>
-      {weighting.individual_adjustment_metrics && <dl className="committee-provenance">{Object.entries(weighting.individual_adjustment_metrics).map(([id, metrics]) => <div key={id}><dt>{decision.experts.find(item => item.id === id || item.id === `family:${id}`)?.label || id}</dt><dd>Macro-F1 de ajuste: {archiveNumber(metrics.macro_f1)}{Number.isFinite(metrics.FP) ? ` · FP: ${metrics.FP}` : ''}{Number.isFinite(metrics.FN) ? ` · FN: ${metrics.FN}` : ''}</dd></div>)}</dl>}
+      {weighting.individual_adjustment_metrics && <dl className="committee-provenance">{Object.entries(weighting.individual_adjustment_metrics).map(([id, metrics]) => {
+        const expert = decision.experts.find(item => item.id === id || item.id === `family:${id}`);
+        return <div key={id}><dt>{archiveExpertName(expert?.id || id, expert?.label)}</dt><dd>Macro-F1 de ajuste: {archiveNumber(metrics.macro_f1)}{Number.isFinite(metrics.FP) ? ` · FP: ${metrics.FP}` : ''}{Number.isFinite(metrics.FN) ? ` · FN: ${metrics.FN}` : ''}</dd></div>;
+      })}</dl>}
       {weighting.selection_metric && <p>Vector elegido: Macro-F1 de ajuste {archiveNumber(weighting.selection_metric.macro_f1)}{Number.isFinite(weighting.selection_metric.FP) ? ` · FP ${weighting.selection_metric.FP}` : ''}{Number.isFinite(weighting.selection_metric.FN) ? ` · FN ${weighting.selection_metric.FN}` : ''}. {weighting.selection_rule || 'Selección entre candidatos finitos, con los desempates del protocolo congelado.'}</p>}
     </details>}
     <ExpertRows experts={decision.experts} />
@@ -125,7 +131,7 @@ export function CommitteeArchiveDialog({ open, onClose }) {
       </div>
       {configuration && <div className="committee-filters committee-filters-secondary">
         <label>Registro<select value={filters.record} onChange={event => changeFilter('record', event.target.value)}><option value="">Todos</option>{facets.records.map(id => <option value={id} key={id}>{id}</option>)}</select></label>
-        <label>Modelo<select value={filters.expert} onChange={event => changeFilter('expert', event.target.value)}><option value="">Todos los modelos</option>{facets.experts.map(item => <option value={item.id} key={item.id}>{item.label}</option>)}</select></label>
+        <label>Modelo<select value={filters.expert} onChange={event => changeFilter('expert', event.target.value)}><option value="">Todos los modelos</option>{facets.experts.map(item => <option value={item.id} key={item.id}>{archiveExpertName(item.id, item.label)}</option>)}</select></label>
         <label>Caso<select value={filters.outcome} onChange={event => changeFilter('outcome', event.target.value)}><option value="">Aciertos y errores</option>{Object.entries(OUTCOME_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label>Desde (s)<input type="number" min="0" value={filters.start} onChange={event => changeFilter('start', event.target.value)} /></label>
         <label>Hasta (s)<input type="number" min="0" value={filters.end} onChange={event => changeFilter('end', event.target.value)} /></label>

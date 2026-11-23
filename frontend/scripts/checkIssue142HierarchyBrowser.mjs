@@ -246,7 +246,7 @@ try {
   });
   await check('FCN_permission_stays_visible_complete_without_fallback',async()=>{
     await selectModel('fcn-wang-seed42');await click('Reiniciar');await seek(100);await waitFor("document.querySelectorAll('.interval-result').length===3");
-    assert.match(await evaluate("document.querySelector('.inference-model-summary').innerText"),/FCN-Wang/);
+    assert.match(await evaluate("document.querySelector('.inference-model-summary').innerText"),/FCN 1D de Wang/);
     assert.match(await evaluate("document.querySelector('.inference-model-permission').innerText"),/pendiente|no habilitad|bloquead/i);
     assert.doesNotMatch(await panel(),/Resultado de prueba [AB]/);
     assert.equal(await evaluate("document.querySelector('[aria-label=\"Análisis seleccionado\"]').value"),'fcn-wang-seed42');

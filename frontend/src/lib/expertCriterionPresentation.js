@@ -1,9 +1,11 @@
+import { rhythmModelShortName } from './rhythmModelNames.js';
+
 // Presentation only. Decisions, opinions and masses always come from the receipt.
 export const EXPERT_HISTORY_PAGE_SIZE = 10;
 const finite = value => Number.isFinite(value) ? value : null;
 export const expertRowKey = row => `${row?.session_id}:${row?.binding?.window_id}`;
 export const expertSourceLabel = row => row?.source_type === 'live' ? 'Dispositivo · Directo' : row?.source_type === 'capture_replay' ? 'Dispositivo · Captura' : `Registro ${row?.record_id ?? 'no disponible'}`;
-export const expertShortName = expert => ({ V3: 'V3', C2_42: 'C2', FCN_42: 'FCN', TCN: 'TCN' }[expert?.id] || expert?.label || expert?.id || 'Experto');
+export const expertShortName = expert => rhythmModelShortName(expert?.id, expert?.label || expert?.id || 'Experto');
 export const expertDecisionLabel = row => row?.result?.status === 'available' && ['N', 'AFIB'].includes(row.result.decision)
   ? row.result.decision : row?.result?.status === 'inconclusive' ? 'No concluyente' : 'No disponible';
 export function expertPercent(value, digits = 1) {
@@ -49,7 +51,7 @@ export function expertDiagnostic(message) {
   if (/tiempo|timeout|timed out/i.test(text)) return 'El servicio no respondió dentro del tiempo permitido.';
   if (/network|fetch|offline|conexión|conectar|ECONN/i.test(text)) return 'No se pudo conectar con el servicio de análisis.';
   if (/checkpoints?|modelos? no|weights|pesos/i.test(text)) return 'Los modelos requeridos no están disponibles.';
-  if (/fuente|MLII|biblioteca/i.test(text)) return 'Selecciona MIT-BIH original, canal MLII. El monitor y V3 siguen disponibles.';
+  if (/fuente|MLII|biblioteca/i.test(text)) return 'Selecciona MIT-BIH original, canal MLII. El monitor y el ensemble de CNN siguen disponibles.';
   if (/parada|STOP/i.test(text)) return 'El servicio no confirmó la parada; reinténtala antes de iniciar otra sesión.';
   return 'No se obtuvo un resultado verificable. El recibo original conserva el diagnóstico.';
 }

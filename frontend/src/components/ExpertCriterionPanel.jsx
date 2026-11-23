@@ -87,10 +87,11 @@ export function ExpertCriterionPanel({ criterion, onStart, replayStatus, visible
       {row.error && <p className="expert-status-help">{expertDiagnostic(row.error)}</p>}
       <ul className="expert-opinions" aria-label="Opiniones individuales">
         {(result?.experts || row.policy?.members || []).map(expert => <li key={expert.id}>
-          <button type="button" className="expert-vote" aria-label={`Explicar voto de ${expertShortName(expert)}`}
+          <button type="button" className="expert-vote"
+            aria-label={`Explicar voto de ${expertShortName(expert)} · ${expert.vote || 'No disponible'} · Peso ${expertPercent(expert.weight)}`}
             onClick={() => explain(row, expert.id)}>
             <span>{expertShortName(expert)}</span><strong>{expert.vote || 'No disponible'}</strong>
-            <small>{expertPercent(expert.weight)}</small>
+            <small>Peso {expertPercent(expert.weight)}</small>
           </button>
         </li>)}
       </ul>

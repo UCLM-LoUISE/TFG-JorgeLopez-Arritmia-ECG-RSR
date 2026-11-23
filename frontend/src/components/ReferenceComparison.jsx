@@ -9,7 +9,7 @@ export function ReferenceComparison({ entry, criterionRows = [], referenceContex
   return <section className="reference-comparison" aria-label="Comparación con referencia anotada" data-reference-status={view.reference.status}>
     <dl className="reference-comparison-grid" data-columns={view.criterion === null ? 2 : 3}>
       <div className="reference-cell"><dt>Referencia anotada</dt><dd>{view.reference.label || (unavailable ? 'No disponible' : 'No comparable')}</dd></div>
-      <div className="reference-cell"><dt>Predicción V3</dt><dd className="rhythm-decision-output" data-result={view.v3}>{view.v3 || 'No disponible'}</dd></div>
+      <div className="reference-cell"><dt>Predicción del ensemble</dt><dd className="rhythm-decision-output" data-result={view.v3}>{view.v3 || 'No disponible'}</dd></div>
       {view.criterion !== null && <div className="reference-cell"><dt>Criterio de expertos</dt><dd className="rhythm-decision-output" data-result={view.criterion}>{view.criterion}</dd></div>}
     </dl>
     {view.reference.status !== 'comparable' && <p className="reference-comparison-note">

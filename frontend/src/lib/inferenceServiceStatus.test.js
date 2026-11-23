@@ -357,12 +357,12 @@ test("old capabilities continuation cannot start a status GET in a new preparati
 test('E1 cold start selects V3 and prepares once; the ACK is observed without starting a session or classifying', async () => fixture(async env => {
   await env.boot(notStarted());
   assert.equal(env.h.value.modelId, OWN_V3_ID);
-  assert.equal(preparationPresentation(env.h.value).label, 'Preparando V3…');
+  assert.equal(preparationPresentation(env.h.value).label, 'Preparando el modelo…');
   assert.equal(env.h.value.state.v3Session.status, 'IDLE');
   env.setV3Loaded(true);
   await env.settle(env.pending('/api/inference/model/load'), { model: env.v3Model() });
   await env.settle(env.statuses().at(-1), notStarted());
-  assert.equal(preparationPresentation(env.h.value).label, 'V3 preparada');
+  assert.equal(preparationPresentation(env.h.value).label, 'Modelo preparado');
   assert.equal(env.requests.filter(r => r.path.endsWith('/model/load')).length, 1);
   assert.ok(!env.requests.some(r => /\/session\/|\/windows$/.test(r.path)));
   assert.equal(env.h.value.state.v3Session.status, 'IDLE');
@@ -395,7 +395,7 @@ test('E1 preparation error has no automatic retry loop and an explicit retry rec
   await env.boot(notStarted());
   await env.settle(env.pending('/api/inference/model/load'), new ApiRequestError('own_v3_missing_weights', 'Faltan los pesos locales.'), true);
   await env.settle(env.statuses().at(-1), notStarted());
-  assert.equal(preparationPresentation(env.h.value).label, 'No se pudo preparar V3');
+  assert.equal(preparationPresentation(env.h.value).label, 'No se pudo preparar el modelo');
   assert.match(preparationPresentation(env.h.value).detail, /pesos/);
   assert.equal(env.requests.filter(r => r.path.endsWith('/model/load')).length, 1);
   const retry = env.h.value.loadOwnModel(); await drain(); env.h.flush();
@@ -485,7 +485,7 @@ test('E1 health/loaded alone cannot claim ready; an occupied verified resident r
   assert.equal(view({ preparation_state: 'READY', state: 'BUSY' }).ready, true);
   assert.equal(view({ preparation_state: 'ERROR', preparation_error: 'own_v3_worker_closed' }).ready, false);
   assert.match(view({ preparation_state: 'ERROR', preparation_error: 'own_v3_worker_closed' }).detail, /proceso/);
-  assert.match(view({ preparation_state: 'ERROR', preparation_error: 'ENOENT' }).detail, /archivos locales de V3/);
+  assert.match(view({ preparation_state: 'ERROR', preparation_error: 'ENOENT' }).detail, /archivos locales del modelo/);
 });
 
 test('E1 returning to V3 before the shared ACK reattaches without auto-retrying a failed preparation', async () => fixture(async env => {
@@ -502,7 +502,7 @@ test('E1 returning to V3 before the shared ACK reattaches without auto-retrying 
   assert.equal(preparationPresentation(env.h.value).busy, true, 'the cancelled waiter cannot publish readiness');
   env.holdNextCapabilities();
   await env.settle(rejoined, { model: env.v3Model() });
-  assert.equal(preparationPresentation(env.h.value).label, 'Preparando V3…', 'no idle flash between ACK and confirmation GET');
+  assert.equal(preparationPresentation(env.h.value).label, 'Preparando el modelo…', 'no idle flash between ACK and confirmation GET');
   await env.settle(env.pending('/api/inference/capabilities'), env.currentCapabilities());
   await env.settle(env.statuses().at(-1), notStarted());
   assert.equal(preparationPresentation(env.h.value).ready, true);
@@ -516,7 +516,7 @@ test('E1 periodic observation detects a lost resident without reloading or reset
   env.setV3Loaded(false); env.setV3State('ERROR'); const statusCount = env.statuses().length;
   await timer.callback(); await drain(); env.h.flush();
   assert.equal(preparationPresentation(env.h.value).ready, false);
-  assert.equal(preparationPresentation(env.h.value).label, 'No se pudo preparar V3');
+  assert.equal(preparationPresentation(env.h.value).label, 'No se pudo preparar el modelo');
   assert.equal(env.h.value.state.generation, generation);
   assert.equal(env.h.value.state.v3Session.status, 'STOPPED');
   assert.equal(env.statuses().length, statusCount, 'the resident observer does not query or mutate comparison campaigns');

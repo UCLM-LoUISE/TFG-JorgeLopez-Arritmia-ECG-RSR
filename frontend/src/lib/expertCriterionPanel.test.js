@@ -75,6 +75,8 @@ test('UX compact votes, weights and received decision are immediately visible, n
   const before = JSON.stringify(r); assert.equal(normalized(nodes(f.tree).find(n => n.attributes.className === 'expert-decision-label')), 'N');
   assert.match(normalized(f.tree), /Desacuerdo/); assert.match(normalized(f.tree), /N 80 % · AFIB 20 %/);
   assert.equal(nodes(f.tree).some(n => n.type === 'pre' || n.type === 'details' || n.type === 'dialog'), false);
+  const votes = nodes(f.tree).filter(node => node.attributes.className === 'expert-vote').map(normalized);
+  assert.deepEqual(votes, ['Ensemble de 3 CNN AFIB Peso 20 %', 'CNN dilatada N Peso 80 %']);
   assert.equal(JSON.stringify(r), before); assert.equal(f.starts, 0);
 });
 test('UX mathematical explanation and model detail only open on request, reference stays distinct', () => {
@@ -85,7 +87,7 @@ test('UX mathematical explanation and model detail only open on request, referen
   assert.equal(nodes(f.tree).some(n => n.type === 'pre'), false); assert.equal(f.starts, 0); assert.equal(f.stops, 0);
 });
 test('UX expert click uses that expert native logits and original contribution', () => {
-  const f = fixture({ rows: [row()] }); f.click('Explicar voto de C2');
+  const f = fixture({ rows: [row()] }); f.click('Explicar voto de CNN dilatada · N · Peso 80 %');
   assert.match(normalized(f.tree), /Regla: gana la salida mayor. Salida N: 2 ; salida AFIB: 1/);
   assert.match(normalized(f.tree), /Aportación a N 80 %/); assert.equal(f.starts, 0);
 });
@@ -146,7 +148,7 @@ test('UX minority winner is explained without recomputing a supplied decision', 
 });
 test('UX tiny positive and zero weights remain distinguishable', () => {
   assert.notEqual(expertPercent(1e-12), expertPercent(0)); assert.match(expertPercent(1e-12), /E-10/);
-  const r = row(); r.result.experts[0].weight = 0; const f = fixture({ rows: [r] }); f.click('Explicar voto de V3');
+  const r = row(); r.result.experts[0].weight = 0; const f = fixture({ rows: [r] }); f.click('Explicar voto de Ensemble de 3 CNN · AFIB · Peso 0 %');
   assert.match(normalized(f.tree), /peso cero no influye/);
 });
 test('UX export preserves full public window identity and hashes and never mutates original', () => {
@@ -174,7 +176,7 @@ test('UX technical view is readable, exports only on request, and never exposes 
   assert.equal(f.starts, 0); assert.equal(f.stops, 0); assert.ok(ExpertTechnicalDetails({ row: null }));
 });
 test('UX no scientific state changes when explanatory expert or theme representation changes', () => {
-  const r = row(), original = JSON.stringify(r), f = fixture({ rows: [r] }); f.click('Explicar voto de C2');
+  const r = row(), original = JSON.stringify(r), f = fixture({ rows: [r] }); f.click('Explicar voto de CNN dilatada · N · Peso 80 %');
   f.props.theme = 'light'; f.render(); f.props.theme = 'dark'; f.render(); assert.equal(JSON.stringify(r), original);
   assert.equal(f.starts, 0); assert.equal(f.stops, 0);
 });
@@ -204,7 +206,7 @@ test('UX selecting the latest receipt through history is still an explicit histo
 
 test('Correction MIT-BIH to CSV clears result, votes and open technical dialog before any effect', () => {
   const r = row(), f = fixture({ state: 'ACTIVE', rows: [r] }, { visibleSourceRef: r.binding.source_ref, visibleSourceKey: 'mitbih-203', sourceCompatible: true });
-  f.click('Explicar voto de C2'); f.click('Información técnica de esta decisión');
+  f.click('Explicar voto de CNN dilatada · N · Peso 80 %'); f.click('Información técnica de esta decisión');
   f.props.sourceCompatible = false; f.props.visibleSourceRef = null; f.props.visibleSourceKey = 'csv-1'; f.render();
   assert.doesNotMatch(normalized(f.tree), /AFIB|Registro 203|Historial|Apoyo ponderado|Volver a la explicación/);
   assert.equal(nodes(f.tree).some(n => n.type === 'dialog' || n.attributes.className === 'expert-vote'), false);
@@ -245,21 +247,21 @@ test('Correction seek generation clears selected history and pinned explanation 
 test('Correction pause within source preserves receipt and selected expert despite execution change', () => {
   const r = row(), identity = { ...r.binding, execution_id: 'before' }, f = fixture({ state: 'ACTIVE', rows: [r], resetGeneration: 0 },
     { sourceCompatible: true, visibleSourceKey: 'same-source', visibleSourceRef: r.binding.source_ref, visibleSourceIdentity: identity });
-  f.click('Explicar voto de C2'); f.props.criterion.state = 'STOPPED'; f.props.visibleSourceIdentity = { ...identity, execution_id: 'after' }; f.render();
-  assert.match(normalized(f.tree), /Detalle|C2/); assert.equal(nodes(f.tree).some(n => n.type === 'dialog'), true);
+  f.click('Explicar voto de CNN dilatada · N · Peso 80 %'); f.props.criterion.state = 'STOPPED'; f.props.visibleSourceIdentity = { ...identity, execution_id: 'after' }; f.render();
+  assert.match(normalized(f.tree), /CNN 1D multiescala dilatada · N/); assert.equal(nodes(f.tree).some(n => n.type === 'dialog'), true);
   assert.equal(f.starts, 0); assert.equal(f.stops, 0);
 });
 test('Correction redundant source render keeps a valid decision and explanation', () => {
   const f = fixture({ rows: [row()], resetGeneration: 0 }, { sourceCompatible: true, visibleSourceKey: '203' });
-  f.click('Explicar voto de C2'); f.render(); f.render(); assert.equal(nodes(f.tree).some(n => n.type === 'dialog'), true);
-  assert.match(normalized(f.tree), /C2 · N/); assert.equal(f.starts, 0);
+  f.click('Explicar voto de CNN dilatada · N · Peso 80 %'); f.render(); f.render(); assert.equal(nodes(f.tree).some(n => n.type === 'dialog'), true);
+  assert.match(normalized(f.tree), /CNN 1D multiescala dilatada · N/); assert.equal(f.starts, 0);
 });
 test('Correction technical back is a real button and preserves selected expert and support', () => {
-  const f = fixture({ rows: [row()] }); f.click('Explicar voto de C2'); f.click('Información técnica de esta decisión');
+  const f = fixture({ rows: [row()] }); f.click('Explicar voto de CNN dilatada · N · Peso 80 %'); f.click('Información técnica de esta decisión');
   const back = nodes(f.tree).find(n => n.attributes.className === 'tool-button expert-back-button');
   assert.ok(back); assert.equal(back.type, 'button'); back.attributes.onClick(); f.render();
   const modal = nodes(f.tree).find(n => n.type === 'dialog'); assert.match(normalized(modal), /Registro 203 · 0–10 s/);
-  assert.match(normalized(modal), /C2 · N/); assert.equal(f.starts, 0); assert.equal(f.stops, 0);
+  assert.match(normalized(modal), /CNN 1D multiescala dilatada · N/); assert.equal(f.starts, 0); assert.equal(f.stops, 0);
 });
 test('Correction explanation includes decision, received agreement and both masses', () => {
   const f = fixture({ rows: [row()] }); f.click('¿Por qué esta decisión?');

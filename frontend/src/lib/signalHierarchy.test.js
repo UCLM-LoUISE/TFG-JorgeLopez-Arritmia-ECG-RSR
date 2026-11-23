@@ -86,7 +86,7 @@ const technicalProps = overrides => ({ open: true, mode: "replay", runtimeState:
 for (const mode of ['live', 'replay']) test(`decision B: ${mode} technical information explains MIT-BIH scope without committee controls`, () => {
   const { tree } = render(TechnicalPanel, technicalProps({ mode, expertCriterion: null }));
   assert.match(text(tree), /Disponible únicamente en la biblioteca MIT-BIH/);
-  assert.match(text(tree), /V3 experimental cuando su contrato lo permite/);
+  assert.match(text(tree), /análisis experimental con el ensemble de CNN en fuentes compatibles/);
   assert.equal(byClass(tree, 'expert-technical-details').length, 0);
   assert.doesNotMatch(text(tree), /Último recibo conservado|Pendiente de calibración del dispositivo/);
 });

@@ -6,8 +6,10 @@ import { intervalPresentation } from '../lib/inferencePresentation.js';
 import { isMitbihComparisonEntry, rhythmReferenceComparison } from '../lib/referenceComparison.js';
 import { referenceSummary } from '../lib/mitbihLibrary.js';
 import { temporalPolicyText } from '../lib/v3TemporalPolicy.js';
+import { rhythmModelShortName } from '../lib/rhythmModelNames.js';
 
 const EMPTY = [];
+const ensembleLabel = rhythmModelShortName('V3');
 const emptySelection = scope => ({ scope, kind: 'v3', selected: null, page: 0, expert: null, technical: false });
 
 /** Read-only receipt workspace. Its sole state is presentation/selection; the
@@ -45,15 +47,15 @@ export function ReviewWorkspace({ visible, inference, criterion, context, refere
   return <section className="review-workspace" hidden={!visible} aria-label="Revisión de intervalos conservados">
     <div className="review-library">
       <header className="review-workspace-heading"><div><span className="eyebrow">Revisión</span><h2>Intervalos</h2></div></header>
-      <p className="review-history-notice">{libraryActive ? 'Elige V3 o Criterio de expertos y pulsa un tramo de la lista.' : 'Pulsa un tramo V3 de la lista.'} El detalle aparece debajo del ECG.</p>
+      <p className="review-history-notice">Selecciona un intervalo para ver su resultado debajo del ECG.</p>
       <div className="review-kind-controls" role="group" aria-label="Análisis del historial">
-        <button type="button" className="tool-button" aria-pressed={kind === 'v3'} onClick={() => selectHistory('v3')}>V3 ({entries.v3.length})</button>
+        <button type="button" className="tool-button" aria-pressed={kind === 'v3'} onClick={() => selectHistory('v3')}>{ensembleLabel} ({entries.v3.length})</button>
         {libraryActive && <button type="button" className="tool-button" aria-pressed={kind === 'criterion'} onClick={() => selectHistory('criterion')}>Criterio de expertos ({entries.criterion.length})</button>}
       </div>
-      <nav className="review-history" data-review-kind={kind} aria-label={`Intervalos de ${kind === 'v3' ? 'V3' : 'Criterio de expertos'}`}>
+      <nav className="review-history" data-review-kind={kind} aria-label={kind === 'v3' ? 'Intervalos del ensemble de CNN' : 'Intervalos del Criterio de expertos'}>
         <div className="review-history-heading" aria-live="polite">
-          <h3>{kind === 'v3' ? 'Historial V3' : 'Historial del Criterio'}</h3>
-          <p className="review-history-notice">{kind === 'v3' ? 'Predicciones conservadas de V3.' : 'Decisiones ponderadas del comité; pueden coincidir con V3.'}</p>
+          <h3>{kind === 'v3' ? 'Historial del ensemble de CNN' : 'Historial del Criterio'}</h3>
+          {kind === 'criterion' && <p className="review-history-notice">Decisiones ponderadas de los modelos del comité.</p>}
         </div>
         {page.items.length > 0 ? <ol className="review-history-list">{page.items.map(item => <li className="review-history-item" key={item.key}>
           <button type="button" aria-pressed={selected?.key === item.key} onClick={() => update({ selected: item, expert: null, technical: false })}>
@@ -68,8 +70,8 @@ export function ReviewWorkspace({ visible, inference, criterion, context, refere
       </nav>
     </div>
     <article className="review-detail" data-has-selection={Boolean(selected)} aria-label="Detalle del intervalo histórico">
-        {!selected ? <div className="review-empty"><h3>Elige un intervalo {kind === 'v3' ? 'de V3' : 'del Criterio'}</h3><p>Pulsa un tramo de la lista para ver aquí su resultado y referencia. Consultarlo no mueve el ECG ni calcula un resultado nuevo.</p></div> : <>
-          <header className="review-detail-heading"><span className="eyebrow">Resultado histórico · {kind === 'v3' ? 'V3' : 'Criterio de expertos'}</span>
+        {!selected ? <div className="review-empty"><h3>Elige un intervalo {kind === 'v3' ? 'del ensemble de CNN' : 'del Criterio'}</h3><p>Pulsa un tramo de la lista para ver aquí su resultado y referencia. Consultarlo no mueve el ECG ni calcula un resultado nuevo.</p></div> : <>
+          <header className="review-detail-heading"><span className="eyebrow">Resultado histórico · {kind === 'v3' ? ensembleLabel : 'Criterio de expertos'}</span>
             <h3>{selected.interval}</h3><strong data-result={selected.label}>{selected.label}</strong>
             <button type="button" className="tool-button" onClick={() => update({ selected: null, expert: null, technical: false })}>Limpiar selección</button></header>
           <p className="review-history-notice">Resultado del intervalo original indicado, no al instante actual de la gráfica. Consultarlo no mueve el ECG ni calcula un resultado nuevo.</p>
@@ -85,7 +87,7 @@ export function ReviewWorkspace({ visible, inference, criterion, context, refere
             {v3View.eof && <p>{v3View.eof}</p>}
           </> : <>
             {pairedV3 ? <ReferenceComparison entry={pairedV3.raw} criterionRows={[selected.raw]} referenceContext={referenceContext} historical />
-              : <p>Referencia anotada independiente: {criterionReference?.label || 'No disponible'}. No hay una predicción V3 emparejada para este soporte exacto.</p>}
+              : <p>Referencia anotada independiente: {criterionReference?.label || 'No disponible'}. No hay una predicción del ensemble de CNN para ese mismo intervalo.</p>}
             <details className="review-explanation"><summary>Cómo se obtuvo esta decisión</summary>
               <ExpertDecisionExplanation row={selected.raw} selectedExpert={view.expert} onSelectExpert={expert => update({ expert })} onTechnical={() => update({ technical: !view.technical })} />
               {view.technical && <ExpertTechnicalDetails row={selected.raw} />}

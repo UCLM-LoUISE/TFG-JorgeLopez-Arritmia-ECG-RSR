@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { archiveNumber } from '../lib/committeeArchive.js';
+import { archiveExpertName, archiveNumber } from '../lib/committeeArchive.js';
+import { rhythmModelName } from '../lib/rhythmModelNames.js';
 import { referenceSummary } from '../lib/mitbihLibrary.js';
 import { expertAgreement, expertDecisionLabel, expertDiagnostic, expertInterval, expertMajorityNote, expertPercent, expertShortName, expertSourceLabel, expertTechnicalExport } from '../lib/expertCriterionPresentation.js';
 
@@ -47,8 +48,9 @@ export function ExpertTechnicalDetails({ row }) {
         <IdentityField label="Política temporal" value={data.binding.temporal_policy_ref} />
         <IdentityField label="Hash de recibo" value={data.execution.receipt_sha256} />
       </dl>
-      {data.experts.map(expert => <details key={expert.id}><summary>{expertShortName(expert)} · preparación y checkpoints</summary>
+      {data.experts.map(expert => <details key={expert.id}><summary>{rhythmModelName(expert.id)} · preparación y checkpoints</summary>
         <dl className="expert-identities">
+          <IdentityField label="Identificador del modelo" value={expert.id} />
           <IdentityField label="Preparación" value={expert.preparation_ref} />
           <IdentityField label="Hash de preparación" value={expert.preparation_sha256} />
           <IdentityField label="Preparación del tensor" value={expert.tensor_preparation_ref} />
@@ -56,7 +58,7 @@ export function ExpertTechnicalDetails({ row }) {
           <IdentityField label="Hash del tensor" value={expert.tensor_sha256} />
           {expert.checkpoint_sha256s.map((value, index) => <IdentityField key={index} label={`Checkpoint ${index + 1}`} value={value} />)}
         </dl>
-        {expert.members.map(child => <p key={child.id}>{child.id}: salida N {archiveNumber(child.logits?.[0])}, salida AFIB {archiveNumber(child.logits?.[1])}; score AFIB {archiveNumber(child.scores?.[1])}; {archiveNumber(child.seconds)} s.</p>)}
+        {expert.members.map(child => <p key={child.id}>{archiveExpertName(child.id)} · salida N {archiveNumber(child.logits?.[0])} · salida AFIB {archiveNumber(child.logits?.[1])} · score AFIB {archiveNumber(child.scores?.[1])} · {archiveNumber(child.seconds)} s.</p>)}
       </details>)}
     </details>
     <button type="button" className="tool-button" onClick={download}>Exportar información técnica</button>
@@ -93,15 +95,14 @@ export function ExpertDecisionExplanation({ row, selectedExpert, onSelectExpert,
       </button>)}
     </div>
     {expert && <section className="expert-individual" aria-label={`Detalle de ${expertShortName(expert)}`}>
-      <h3>{expertShortName(expert)} · {expert.vote || 'No disponible'}</h3>
-      <p className="expert-detail-note">{expert.label || member?.label || expert.family || 'Experto del criterio'}</p>
+      <h3>{rhythmModelName(expert.id, expert.label || member?.label || expert.id)} · {expert.vote || 'No disponible'}</h3>
       <dl className="expert-detail-grid expert-individual-metrics">
         <div><dt>Score AFIB original</dt><dd title={String(expert.native_score)}>{archiveNumber(expert.native_score)}</dd></div>
         <div><dt>Peso fijo</dt><dd title={String(expert.weight)}>{expertPercent(expert.weight, 4)}</dd></div>
         <div><dt>Aportación a N</dt><dd>{expertPercent(expert.contribution_N, 4)}</dd></div>
         <div><dt>Aportación a AFIB</dt><dd>{expertPercent(expert.contribution_AFIB, 4)}</dd></div>
       </dl>
-      {Number.isFinite(member?.native_rule?.threshold) ? <p>Regla: AFIB si el score supera <strong title={String(member.native_rule.threshold)}>{archiveNumber(member.native_rule.threshold)}</strong>; en caso contrario, N. En V3 el score es la media de sus tres redes.</p>
+      {Number.isFinite(member?.native_rule?.threshold) ? <p>Regla: AFIB si el score supera <strong title={String(member.native_rule.threshold)}>{archiveNumber(member.native_rule.threshold)}</strong>. En caso contrario, N.{expert.id === 'V3' && ' El ensemble utiliza la media de las puntuaciones AFIB de sus tres redes.'}</p>
         : Array.isArray(expert.native_logits) ? <p>Regla: gana la salida mayor. Salida N: <strong>{archiveNumber(expert.native_logits[0])}</strong>; salida AFIB: <strong>{archiveNumber(expert.native_logits[1])}</strong>. Empate: N.</p>
           : <p>La regla individual no está disponible en este recibo.</p>}
       {expert.weight === 0 && <p>Su peso cero no influye en la decisión conjunta.</p>}
@@ -120,7 +121,7 @@ export function ExpertDecisionExplanation({ row, selectedExpert, onSelectExpert,
     <details><summary>Regla y alcance de esta explicación</summary>
       <p>Se suman los pesos de los votos de cada clase. AFIB requiere más del 50 %; el empate es no concluyente. Si falta una respuesta válida no se redistribuyen los pesos.</p>
       <p>Se explica el cálculo de la decisión, no un hallazgo fisiológico. Los mapas de señal no superaron los controles de validación y no están habilitados. Atribución no calculada para esta decisión; revisión experta pendiente.</p>
-      <p>Una predicción N no descarta otras alteraciones. El criterio no ha demostrado una mejora general frente a V3.</p>
+      <p>Una predicción N no descarta otras alteraciones. El criterio no ha demostrado una mejora general frente al ensemble de CNN.</p>
     </details>
     <details><summary>Referencia anotada · independiente de la predicción</summary>
       {['live','capture_replay'].includes(row.source_type) ? <p>Referencia clínica independiente: no disponible.</p> : <><p>{reference?.label || 'Sin referencia anotada disponible'}.</p><p>Las anotaciones del registro no se envían al criterio ni determinan sus votos.</p></>}

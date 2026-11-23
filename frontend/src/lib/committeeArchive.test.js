@@ -97,9 +97,13 @@ test('detail separates annotation, aggregate, agreement, exact values and E6 pen
   try{const tree=DecisionDetails({decision:full});const display=text(tree);assert.match(display,/Referencia anotada · independiente/);assert.match(display,/Decisión ponderada del ensemble/);assert.match(display,/mayoría de votos difiere/);assert.match(display,/Revisión sanitaria pendiente/);assert.match(display,/Carlos no ha revisado/);assert.match(display,/Atribución a la señal no calculada/);assert.match(display,/no validado clínicamente/);assert.match(display,/no muestra ni reproduce/);assert.match(display,/'?signal_attribution"?: "not_calculated"/);}finally{delete globalThis[KEY];}
 });
 test('hierarchy exposes leaves, zero effective weight and provenance without adding family votes',()=>{
-  const leaf={id:'leaf',label:'Semilla 42',family:'C2',vote:'AFIB',native_score:.7,native_kind:'bounded_score',transformed_score:.8,
+  const leaf={id:'C2_42',label:'C2 · semilla 42',family:'C2',vote:'AFIB',native_score:.7,native_kind:'bounded_score',transformed_score:.8,
     nominal_weight:1/3,effective_weight:0,contribution:0,preparation:'fixture',calibrator:{id:'cal-fixture',adjustment_participants:['108'],slope:-1}};
-  const tree=ExpertRows({experts:[{...leaf,id:'family',label:'Familia C2',leaves:[leaf,{...leaf,id:'leaf2'},{...leaf,id:'leaf3'}]}]});
+  const leaves = [leaf, {...leaf, id:'C2_43'}, {...leaf, id:'C2_44'}];
+  const tree=ExpertRows({experts:[{...leaf,id:'family:C2',label:'Familia C2',leaves}]});
+  assert.match(text(tree), /Familia de CNN 1D multiescala dilatada/);
+  const leafTable = ExpertRows({experts: leaves, hierarchy: true});
+  for (const seed of [42, 43, 44]) assert.ok(text(leafTable).includes(`CNN 1D multiescala dilatada · semilla ${seed}`));
   assert.match(text(tree),/3\s+miembros/);assert.match(text(tree),/Peso cero/);assert.match(text(tree),/orientación invertida/);
   assert.equal(nodes(tree).filter(node=>node.type===ExpertRows).length,1);
   const familyRow=nodes(tree).find(node=>node.type==='tr'&&node.attributes.className==='committee-family-members');

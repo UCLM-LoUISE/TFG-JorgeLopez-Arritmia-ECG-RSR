@@ -54,7 +54,7 @@ function criterionFor(original, { decision = 'N', start = original.window.start_
 const compare = (sample, options = {}) => rhythmReferenceComparison({ entry: sample.entry, ...options });
 
 test('reference 01: a completely N window is comparable to its independent original prediction', () => {
-  const view = compare(fixture()); assert.equal(view.reference.label, 'N'); assert.equal(view.agreement, 'Coincidencia V3');
+  const view = compare(fixture()); assert.equal(view.reference.label, 'N'); assert.equal(view.agreement, 'Coincidencia del ensemble');
 });
 test('reference 02: a completely AFIB window retains AFIB', () => {
   const view = compare(fixture({ label: '(AFIB', prediction: 'AFIB' })); assert.equal(view.reference.label, 'AFIB');
@@ -141,7 +141,7 @@ test('reference 17: a later authorized annotation can fill the same window witho
 test('reference 18: disagreement stays visible; AFIB reference and N prediction are never corrected to agree', () => {
   const sample = fixture({ label: '(AFIB', prediction: 'N' }), before = JSON.stringify(sample.entry);
   const view = compare(sample, { criterionRows: [criterionFor(sample, { decision: 'AFIB' })] });
-  assert.equal(view.reference.label, 'AFIB'); assert.equal(view.v3, 'N'); assert.equal(view.agreement, 'Discrepancia V3');
+  assert.equal(view.reference.label, 'AFIB'); assert.equal(view.v3, 'N'); assert.equal(view.agreement, 'Discrepancia del ensemble');
   assert.equal(view.criterion, 'AFIB'); assert.equal(JSON.stringify(sample.entry), before);
 });
 test('reference sidecars and future reference updates never enter either classifier request', () => {
@@ -170,8 +170,8 @@ test('read-only comparison renders unavailable, disagreement and training proven
   const { ReferenceComparison } = await import(`data:text/javascript;base64,${Buffer.from(`import React from ${JSON.stringify(new URL('../../node_modules/react/index.js', import.meta.url).href)};\n${transformed.code}`).toString('base64')}`);
   const sample = fixture({ label: '(AFIB' });
   const html = renderToStaticMarkup(React.createElement(ReferenceComparison, { entry: sample.entry, criterionRows: [criterionFor(sample)], historical: true }));
-  assert.match(html, /Referencia anotada/); assert.match(html, /Predicción V3/); assert.match(html, /Criterio de expertos/);
-  assert.match(html, /Discrepancia V3/); assert.match(html, /Registro de entrenamiento/);
+  assert.match(html, /Referencia anotada/); assert.match(html, /Predicción del ensemble/); assert.match(html, /Criterio de expertos/);
+  assert.match(html, /Discrepancia del ensemble/); assert.match(html, /Registro de entrenamiento/);
   const missing = fixture({ intervals: null }); assert.match(renderToStaticMarkup(React.createElement(ReferenceComparison, { entry: missing.entry })), /Referencia no disponible/);
   const adc = { window: { source_ref: 'ecg-device' } }; assert.equal(renderToStaticMarkup(React.createElement(ReferenceComparison, { entry: adc })), '');
 });

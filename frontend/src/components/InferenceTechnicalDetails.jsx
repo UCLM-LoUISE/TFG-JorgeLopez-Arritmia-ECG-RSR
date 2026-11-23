@@ -17,7 +17,7 @@ export function InferenceTechnicalDetails({ inference, mode, sourceKind, referen
   }
   return <section className="technical-section inference-technical-details" aria-labelledby="inference-technical-title">
     <h3 id="inference-technical-title">Análisis por intervalos y trazabilidad</h3>
-    <p className="technical-section-note">{presentation.source.label}. {presentation.service.label}.</p>
+    <p className="technical-section-note">{inference?.modelId && <>{presentation.model.name} · </>}{presentation.source.label}. {presentation.service.label}.</p>
     <dl className="technical-grid inference-technical-grid">
       {rows.map(row => <div key={row.key} className="technical-value" data-technical-field={row.key}>
         <dt>{row.label}</dt>

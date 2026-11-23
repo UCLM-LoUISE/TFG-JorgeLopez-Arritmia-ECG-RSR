@@ -187,7 +187,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
   }).slice(0, 1);
   return <section className={`inference-panel inference-compact${compact ? ' inference-operational' : ''}`} aria-labelledby="inference-title">
     <div className="metric-section-heading"><h2 id="inference-title">Análisis de ritmo</h2>{!v3 && <span className="fc-tag">Segmento: 10 s</span>}</div>
-    <strong className="inference-model-name">{v3 ? 'CNN 1D multiescala · ensemble V3' : presentation.model.name}</strong>
+    <strong className="inference-model-name">{presentation.model.name}</strong>
     {v3 && <p className="rhythm-support" data-temporal-policy-ref={displayTemporalRef}
       data-temporal-state={temporalLocked && confirmedTemporal ? 'confirmed' : 'selected'}>
       {displayTemporal ? `${displayTemporal.context_seconds} s de ECG · cada ${displayTemporal.stride_seconds} s` : 'Perfil temporal no reconocido'}
@@ -211,7 +211,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
     <div className={`inference-action-bar${v3 && (!automation || automaticAction) ? ' inference-action-bar-session' : ''}`}>
       {v3 && automation && automaticAction && <button type="button"
         className={`tool-button${automaticAction.kind === 'stop' ? ' session-stop' : ''}`}
-        disabled={automaticAction.disabled || !automaticAction.run} aria-label={`${automaticAction.label} V3`}
+        disabled={automaticAction.disabled || !automaticAction.run} aria-label={`${automaticAction.label} del ensemble de CNN`}
         onClick={automaticAction.run}>{automaticAction.label}</button>}
       {v3 && !automation && !state.v3CreationUnconfirmed && (sessionRunning
         ? <button className="tool-button session-stop" onClick={() => inference.stopOwnSession('author_stop')}>Detener sesión</button>
@@ -252,13 +252,12 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           disabled={!models.length || temporalLocked || operation?.busy} onChange={event => setModelId(event.target.value)}>
           {!models.length && <option value="">Pendiente del servicio</option>}
           {modelGroups.filter(group => group.items.length).map(group => <optgroup key={group.label} label={group.label}>
-            {group.items.map(model => <option value={model.id} key={model.id}>{model.id === OWN_V3_ID
-              ? 'CNN 1D multiescala · ensemble V3' : modelPresentation(model).name}</option>)}
+            {group.items.map(model => <option value={model.id} key={model.id}>{modelPresentation(model).name}</option>)}
           </optgroup>)}
         </select>
       </label>
       {v3 && <>
-        <p className="inference-config-summary">V3 combina tres redes convolucionales entrenadas para distinguir N y AFIB en segmentos ECG. Sus resultados se agregan mediante una regla fija.</p>
+        <p className="inference-config-summary">Las tres redes analizan el mismo segmento de ECG para distinguir N y AFIB.</p>
         <div className="inference-cadence-select">
           <label>Perfil temporal
             <select aria-label="Perfil de análisis" value={displayTemporalRef} disabled={temporalLocked}
@@ -296,7 +295,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
       {v3 && <>
         <details className="inference-model-explanation">
           <summary>Cómo funciona el modelo</summary>
-          <p>Aprendizaje profundo · 3 redes convolucionales. Las tres reciben la misma señal preparada; se promedian sus scores AFIB y se aplica un corte fijo.</p>
+          <p>Cada red calcula una puntuación para AFIB. El ensemble promedia las tres puntuaciones y aplica un umbral fijo para clasificar el segmento.</p>
           <p>Un perfil por sesión. La duración define la señal que recibe cada red y la cadencia define cuándo se analiza una nueva ventana completa.</p>
           <p>{automation
             ? 'La preparación es automática. El análisis empieza cuando una fuente autorizada avanza y aporta segmentos completos. Detener análisis mantiene la suspensión hasta que pulses Reanudar análisis, aunque cambies de fuente.'
@@ -330,9 +329,9 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
           Los huecos se conservan. La barra no expresa probabilidad ni duración de una arritmia.</p></details>}
       {v3 && <details className="inference-technical-details">
         <summary>Información técnica avanzada</summary>
-        <p><strong>OwnRhythmNet C1</strong>: red neuronal convolucional 1D residual multiescala, desarrollada en PyTorch para clasificar segmentos de ECG en N o AFIB.</p>
-        <p>El ensemble combina tres redes entrenadas con semillas 42, 43 y 44 (épocas 6, 5 y 13). Cada red tiene 54.634 parámetros; el conjunto, 163.902. Se aplica el corte fijo 0,21533401574318606.</p>
-        <p>Es aprendizaje profundo convolucional. No utiliza una arquitectura Transformer. La versión v3 identifica esta combinación y su política de decisión; no implica un nuevo entrenamiento.</p>
+        <p>Las tres redes comparten la arquitectura <strong>OwnRhythmNet C1</strong>, una CNN 1D residual multiescala implementada en PyTorch.</p>
+        <p>El ensemble combina tres redes entrenadas con semillas 42, 43 y 44 (épocas 6, 5 y 13). Cada red tiene 54.634 parámetros y el conjunto suma 163.902. Se aplica el corte fijo 0,21533401574318606.</p>
+        <p>El identificador de versión <strong>V3</strong> designa este conjunto de redes y su regla de decisión.</p>
         <p className="inference-service-state">{presentation.service.label}</p>
         <div className="inference-source-details"><p>{selectedSourceLabel}</p>
           {latest && <p>{latest.model_version} · {session?.source_label || 'Fuente de la sesión'} · sesión {latest.session_id?.slice(0, 8)}</p>}
@@ -383,7 +382,7 @@ export function InferencePanel({ inference, mode, sourceKind, referenceProfile =
         eofClock={eof ? analyticalState.clock_id : null} eofExecution={eof ? analyticalState.execution_id : null}
         eofTick={eof ? analyticalState.data_complete_until_tick : null} eofScale={eof ? analyticalState.window_policy?.ticks_per_second : null} />
       {state.discardedHistory > 0 && <p>Historial acotado: {state.discardedHistory} intervalos anteriores retirados.</p>}
-      {state.previousResults?.length > 0 && <><p>Sesiones v3 anteriores · resultados históricos, no corresponden a la fuente actual</p>
+      {state.previousResults?.length > 0 && <><p>Resultados de sesiones anteriores del ensemble de CNN</p>
         <ol className="interval-results">{state.previousResults.slice().reverse().map(entry =>
           <IntervalResult key={`${entry.session_id || ''}:${entry.window.execution_id}:${entry.window.window_id}:${entry.result.result_id || entry.result.detail_code}`}
             entry={entry} example={null} analyticalState={null} models={models} />)}</ol>

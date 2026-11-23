@@ -1,4 +1,5 @@
 import { requestResearchJson } from './apiConfig.js';
+import { rhythmModelName } from './rhythmModelNames.js';
 
 export const ARCHIVE_TITLE = 'Revisión de resultados experimentales archivados';
 export const WEIGHT_LABELS = Object.freeze({ uniform: 'Pesos iguales', macro_f1: 'Proporcionales a Macro-F1', joint: 'Rendimiento conjunto' });
@@ -13,6 +14,17 @@ export function archiveDecisions(filters, options) {
   return requestResearchJson(`${BASE}/decisions?${query}`, options);
 }
 export const archiveDecision = (configuration, id, options) => requestResearchJson(`${BASE}/decisions/${encodeURIComponent(configuration)}/${encodeURIComponent(id)}`, options);
+export function archiveExpertName(id, label) {
+  if (id?.startsWith('family:')) {
+    const family = id.slice('family:'.length);
+    const name = rhythmModelName(family);
+    return name === family && label ? label : `Familia de ${name}`;
+  }
+  const name = rhythmModelName(id);
+  if (name === id) return label || id;
+  const seed = /_(\d+)$/.exec(id);
+  return seed ? `${name} · semilla ${seed[1]}` : name;
+}
 export function archiveNumber(value) {
   if (!Number.isFinite(value)) return 'No disponible';
   if (value === 0) return '0';

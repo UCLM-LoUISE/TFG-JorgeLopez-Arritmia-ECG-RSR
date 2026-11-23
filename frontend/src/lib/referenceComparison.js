@@ -137,7 +137,7 @@ export function rhythmReferenceComparison({ entry, criterionRows = [], reference
   const row = matched.length === 1 ? matched[0] : null;
   const criterion = row ? row.result.status === 'available' && ['N', 'AFIB'].includes(row.result.decision)
     ? row.result.decision : row.result.status === 'inconclusive' ? 'No concluyente' : 'No disponible' : null;
-  const agreement = reference.status === 'comparable' && v3 ? reference.label === v3 ? 'Coincidencia V3' : 'Discrepancia V3' : null;
+  const agreement = reference.status === 'comparable' && v3 ? reference.label === v3 ? 'Coincidencia del ensemble' : 'Discrepancia del ensemble' : null;
   return { recordId: MITBIH.exec(window.source_ref)[1], reference, v3, criterion,
     criterionRow: row, agreement,
     criterionAgreement: reference.status === 'comparable' && ['N', 'AFIB'].includes(criterion)

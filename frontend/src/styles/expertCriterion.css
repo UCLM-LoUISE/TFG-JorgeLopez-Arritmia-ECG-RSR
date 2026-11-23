@@ -14,10 +14,11 @@
 .expert-decision-afib .expert-decision-label { color: var(--color-error); }
 .expert-decision-n .expert-decision-label { color: var(--color-signal); }
 .expert-agreement { margin: 4px 0 7px; font-size: .875rem; line-height: 1.4; }
-.expert-opinions { padding: 0; margin: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.expert-vote { display: grid; grid-template-columns: auto 1fr; width: 100%; gap: 1px 7px; align-items: center; padding: 6px 8px; min-height: 44px; border: 1px solid var(--color-border); border-radius: 7px; background: var(--color-surface-soft); color: var(--color-text); font-size: .875rem; text-align: left; }
-.expert-vote strong { justify-self: end; font-size: .875rem; }
-.expert-vote small { grid-column: 1 / -1; color: var(--color-text-muted); font-size: .875rem; }
+.expert-opinions { padding: 0; margin: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 6px; }
+.expert-vote { display: flex; flex-wrap: wrap; width: 100%; height: 100%; gap: 1px 7px; align-items: baseline; align-content: flex-start; padding: 6px 8px; min-height: 44px; border: 1px solid var(--color-border); border-radius: 7px; background: var(--color-surface-soft); color: var(--color-text); font-size: .875rem; text-align: left; overflow-wrap: anywhere; }
+.expert-vote > span { flex-basis: 100%; }
+.expert-vote strong { font-size: .875rem; }
+.expert-vote small { margin-inline-start: auto; color: var(--color-text-muted); font-size: .875rem; }
 .expert-vote:hover { border-color: var(--color-info); background: var(--color-info-soft); }
 .expert-weighted-support { display: flex; flex-direction: column; margin: 8px 0 0; font-size: .875rem; line-height: 1.4; }
 .expert-weighted-support > span { color: var(--color-text-muted); font-size: .875rem; }
@@ -64,11 +65,7 @@
   .expert-history-row { grid-template-columns: 1fr; }
 }
 
-/* Four compact opinions use the desktop sidebar width without hiding a vote. */
 @media (min-width: 1081px) {
-  .expert-opinions { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .expert-vote { grid-template-columns: minmax(0, 1fr); padding: 6px; gap: 1px; }
-  .expert-vote strong { justify-self: start; }
   .expert-weighted-support { flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
 }
 

@@ -69,7 +69,7 @@ export function TechnicalPanel({
       </section>
       {!library && <details className="technical-section"><summary>Criterio de expertos · alcance</summary>
         <p>Disponible únicamente en la biblioteca MIT-BIH, con canal MLII en mV. La caracterización del dispositivo no acredita la entrada de los cuatro expertos.</p>
-        <p>En Directo y Capturas/CSV se conservan la adquisición, la visualización, la FC estimada y V3 experimental cuando su contrato lo permite.</p>
+        <p>En Directo y Capturas/CSV se conservan la adquisición, la visualización, la FC estimada y el análisis experimental con el ensemble de CNN en fuentes compatibles.</p>
       </details>}
       {expertCriterion && <details className="technical-section"><summary>Criterio de expertos · trazabilidad</summary>
         <p>Último recibo conservado. Consultarlo no ejecuta modelos ni representa necesariamente la fuente visible.</p>

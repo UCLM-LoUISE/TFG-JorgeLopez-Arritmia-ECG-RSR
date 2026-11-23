@@ -1,6 +1,7 @@
 import { temporalPolicy, eligibleTemporalWindows, contextProfile, CONTEXT_BINDING_FIELDS, V3_DEFAULT_TEMPORAL_REF } from './v3TemporalPolicy.js';
+import { rhythmModelName } from './rhythmModelNames.js';
 export const OWN_V3_ID = 'own-nafib-c1-mean3-v3';
-export const OWN_V3_LABEL = 'CNN 1D multiescala · ensemble v3';
+export const OWN_V3_LABEL = rhythmModelName(OWN_V3_ID);
 export const OWN_V3_IDENTITY_FIELDS = ['decision_policy_id', 'decision_policy_sha256', 'service_revision',
   'preparation_sha256', 'manifest_sha256', 'ensemble_sha256'];
 const HASH = /^[a-f0-9]{64}$/;

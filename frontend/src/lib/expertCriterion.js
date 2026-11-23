@@ -29,7 +29,7 @@ export function expertScope(source, cursorTick) {
       source.channel.channel_id !== source.channel_ref || source.ticks_per_second !== 360 ||
       source.grid_origin_tick !== 0 || !integer(source.start_tick) || !integer(source.end_tick) ||
       !Number.isFinite(cursorTick)) {
-    throw new Error('Disponible para Replay de la biblioteca MIT-BIH, canal MLII en mV. Esta fuente no admite el criterio; el monitor y V3 siguen disponibles.');
+    throw new Error('Disponible para Replay de la biblioteca MIT-BIH, canal MLII en mV. El monitor y el ensemble de CNN siguen disponibles para esta fuente.');
   }
   const start = Math.ceil(Math.max(source.start_tick, cursorTick) / 3600) * 3600;
   if (start + 3600 > source.end_tick) throw new Error('No queda un segmento completo de 10 s. Retrocede en Replay y vuelve a pulsar Criterio de expertos.');
