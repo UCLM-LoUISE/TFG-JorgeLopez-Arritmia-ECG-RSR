@@ -45,6 +45,8 @@ const ICONS = {
     <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" />
   ),
   pause: <path d="M8.5 5v14M15.5 5v14" />,
+  sound: <path d="M3 9h4l5-4v14l-5-4H3zM15.5 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />,
+  muted: <path d="M3 9h4l5-4v14l-5-4H3zM16 9l5 6m0-6-5 6" />,
   peak: (
     <>
       <path d="M3 16h4l2.2-8 3.2 11 2.4-7H21" />

@@ -3,6 +3,7 @@
 import { createPulseEvidenceTracker } from './pulseEvidence.js';
 export const VISUAL_RECIPE = Object.freeze({ id: 'visual_observed_exp/1.0.0', tauMs: 5, warmupMs: 25 });
 export const OBSERVATION_SCHEMA = 'signal_observation/2.0.0';
+export const ADC_CONTINUITY_LIMIT_MS = 15;
 const finite = x => typeof x === 'number' && Number.isFinite(x);
 const nonempty = x => typeof x === 'string' && x.trim().length > 0;
 
@@ -101,7 +102,7 @@ export function createSignalObservation({ referenceLeads = ['MLII'] } = {}) {
         : !clock ? 'invalid_clock' : !finite(tick) || !finite(value) || conflictingDuplicate ? 'invalid_sample' : null;
       const valid = inputIssue === null;
       const dt = last && finite(time) ? time - last.time_ms : null;
-      const consecutive = lastValid && last && finite(last.value) && dt > 0 && (adc ? dt <= 15 : tick - last.time_ticks === 1) &&
+      const consecutive = lastValid && last && finite(last.value) && dt > 0 && (adc ? dt <= ADC_CONTINUITY_LIMIT_MS : tick - last.time_ticks === 1) &&
         (index == null && last.sample_index == null || Number.isSafeInteger(index) && index === last.sample_index + 1);
       if (!valid || !consecutive) {
         lastResetReason = !valid ? inputIssue : last ? 'discontinuity' : lastResetReason;

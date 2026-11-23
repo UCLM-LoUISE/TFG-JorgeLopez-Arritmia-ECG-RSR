@@ -1,8 +1,18 @@
 import { isPulseEstimateStale, pulseReceiptExpiryAt } from './ecgPulse.js';
 import { resolveFcSupport } from './eventPresentation.js';
+import { ADC_CONTINUITY_LIMIT_MS } from './signalObservation.js';
 
 export const FC_VISUAL_PERIODS = Object.freeze([1000, 500]);
 export const DEFAULT_FC_VISUAL_PERIOD_MS = FC_VISUAL_PERIODS[0];
+
+// The Replay cursor keeps advancing inside a recorded hole even though the
+// last delivered original row and the estimator revision are unchanged.
+export function isFcReplayGap(replayState, nominalHz = replayState?.previewSample?.acquisition_sampling_rate_hz) {
+  return nominalHz === 200 &&
+    replayState != null &&
+    Number.isFinite(replayState.currentTimeMs) && Number.isFinite(replayState.lastSamplePositionMs) &&
+    replayState.currentTimeMs - replayState.lastSamplePositionMs > ADC_CONTINUITY_LIMIT_MS;
+}
 
 // These are the existing StatusPanel guards. Receipt age is wall time;
 // presentation cadence below is monotonic time. Replay retains its history.
@@ -14,7 +24,8 @@ export function resolveFcValidity(input, wallNow) {
   const integrationError = pulseEstimate?.integrationStatus === 'error';
   const quality = pulseEstimate?.quality?.sufficient === true && !integrationError;
   const unverifiedTime = lastSample?.time_source === 'unverified';
-  const usable = !referenceProfile && !stale && !disconnected && !unverifiedTime && quality;
+  const replayGap = replay && input.replayGap;
+  const usable = !referenceProfile && !stale && !disconnected && !unverifiedTime && !replayGap && quality;
   const availabilityMessage = {
     no_recent_event: 'No hay eventos recientes para estimar la FC en este punto.',
     out_of_scope: 'El último intervalo queda fuera del rango del estimador.',
@@ -23,6 +34,7 @@ export function resolveFcValidity(input, wallNow) {
   }[pulseEstimate?.availability?.state];
   const reason = referenceProfile ? 'FC no disponible para este perfil' : integrationError ? pulseEstimate.quality.reason
     : disconnected ? 'Señal interrumpida' : stale ? 'Lectura no reciente' : unverifiedTime ? 'Tiempo no verificable'
+      : replayGap ? 'Tramo sin muestras en la grabación'
       : quality ? availabilityMessage || pulseEstimate?.availability?.reason || 'Faltan eventos consecutivos para calcular la FC.'
         : pulseEstimate?.quality?.reason || 'Faltan eventos consecutivos para calcular la FC.';
   return { usable, valid: usable && Number.isFinite(pulseEstimate?.pulseBpm) && pulseEstimate.pulseBpm > 0,

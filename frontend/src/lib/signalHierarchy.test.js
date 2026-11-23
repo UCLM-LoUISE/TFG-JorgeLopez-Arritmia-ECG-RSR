@@ -27,6 +27,7 @@ export function useFcVisualRetention(input, _period, checkedAt){
 }`);
 const elementModule = moduleUrl(`export function AppDialog(props){return {type:"dialog",attributes:props,children:props.children};}
 export function FcReferenceDialog(){return null;}
+export function FcSoundControl(){return null;}
 export function InferenceTechnicalDetails(){return {type:"section",attributes:{className:"inference-technical-details"},children:["Inference metadata preserved"]};}
 export function ExpertTechnicalDetails(){return {type:"section",attributes:{className:"expert-technical-details"},children:["Expert metadata preserved"]};}
 export function Icon(){return null;}`);
@@ -39,7 +40,7 @@ async function component(name) {
   const source = result.code.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
     if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
     if (specifier === "../hooks/useFcVisualRetention.js") return `from ${JSON.stringify(retentionUrl)}`;
-    if (["./AppDialog", "./FcReferenceDialog", "./InferenceTechnicalDetails", "./ExpertCriterionDetails.jsx", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
+    if (["./AppDialog", "./FcReferenceDialog", "./FcSoundControl", "./InferenceTechnicalDetails", "./ExpertCriterionDetails.jsx", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
     return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
   });
   return (await import(moduleUrl(`const fixtureFragment="fragment"; const fixtureJsx=(...args)=>globalThis.${KEY}.jsx(...args);\n${source}`)))[name];

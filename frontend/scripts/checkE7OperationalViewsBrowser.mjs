@@ -14,6 +14,7 @@ import {createServer} from '../node_modules/vite/dist/node/index.js';
 import react from '../node_modules/@vitejs/plugin-react/dist/index.js';
 import {createE7Fixture} from './e7BrowserFixtures.mjs';
 import {checkFcReference} from './checkFcReference.mjs';
+import {checkFcSound} from './checkFcSound.mjs';
 import contextContract from '../../shared/v3ContextProfiles.json' with {type:'json'};
 const root=fileURLToPath(new URL('../..',import.meta.url));
 const frontendRoot=process.env.E7_BASELINE_ROOT||path.join(root,'frontend');
@@ -38,7 +39,7 @@ try{
  ws.onmessage=({data})=>{const m=JSON.parse(data);if(m.method==='Runtime.exceptionThrown')evidence.exceptions.push(m.params.exceptionDetails);if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')evidence.consoleErrors.push(m.params.args.map(a=>a.value??a.description));if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p.reject(Error(JSON.stringify(m.error)));else p.resolve(m.result);}};
  const call=(method,params={},sessionId)=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});
  const{targetId}=await call('Target.createTarget',{url:'about:blank'}),{sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});const cmd=(method,params={})=>call(method,params,sessionId);
- const evaluate=async expression=>{const r=await cmd('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;};
+ const evaluate=async expression=>{const r=await cmd('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:phase!=='fc-sound'});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;};
  const until=async expression=>{for(let i=0;i<300;i++){if(await evaluate('Boolean('+expression+')'))return;await delay(100);}throw Error('Timeout '+expression+'\n'+await evaluate('document.body.innerText'));};
  const click=async label=>{await evaluate(`(()=>{const x=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)});if(!x||x.disabled)throw Error('Missing/disabled button '+${JSON.stringify(label)});x.focus();x.click()})()`);await delay(100);};
  const key=async(key,code)=>{await cmd('Input.dispatchKeyEvent',{type:'keyDown',key,windowsVirtualKeyCode:code});await cmd('Input.dispatchKeyEvent',{type:'keyUp',key,windowsVirtualKeyCode:code});await delay(40);};
@@ -102,6 +103,12 @@ try{
  const upload=async()=>{const csv=fixture.archived?.csv;const text=csv?.text||['device_id,device_session_id,firmware_build_id,source,sample_index,time_ms,acquisition_sampling_rate_hz,value',...Array.from({length:6001},(_,i)=>['ARTIFICIAL-E7','ARTIFICIAL-FC','test-fw','A0',i,i*5,200,500+200*Math.exp(-(((i%160-60)/4)**2))].join(','))].join('\n');await evaluate(`(()=>{const d=new DataTransfer();d.items.add(new File([${JSON.stringify(text)}],${JSON.stringify(csv?.name||'E7-ARTIFICIAL.csv')},{type:'text/csv'}));const x=document.querySelector('input[type=file]');x.files=d.files;x.dispatchEvent(new Event('change',{bubbles:true}));})()`);await until("!document.querySelector('[aria-label=\"Avanzar 5 segundos\"]').disabled");};
  if (phase === 'fc-reference') {
    await checkFcReference({ evaluate, until, click, key, cmd, fixture, view, theme, viewport, check, shot, upload, play, pause });
+   assert.deepEqual(evidence.consoleErrors, []);
+ } else if (phase === 'fc-sound') {
+   evidence.kind='Archived physical device recordings via local CSV Replay or a local WebSocket fixture; real frontend and Web Audio scheduler';
+   evidence.limitations=['Archived captures have no independent heart-rate or rhythm reference.', 'Audio scheduling is observed in Chromium. Physical audibility, a new Directo acquisition and clinical performance are outside this test.'];
+   await evaluate("document.querySelector('#e7-review-badge').textContent='PRUEBA · captura física archivada · sin referencia clínica'");
+   await checkFcSound({ evaluate, until, click, cmd, fixture, view, theme, check, shot, pause, delay, root, output });
    assert.deepEqual(evidence.consoleErrors, []);
  } else {
  await shot('directo-sin-senal-light');

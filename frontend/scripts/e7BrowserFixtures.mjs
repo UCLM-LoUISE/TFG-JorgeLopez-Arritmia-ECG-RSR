@@ -116,6 +116,7 @@ await new Promise(done=>api.listen(0,'127.0.0.1',done));
 return {archived,url:'http://127.0.0.1:'+api.address().port,requests,behavior,held,
  counts:()=>({sockets:socketConnections,openSockets:wsServer.clients.size,starts:requests.filter(r=>r.created_session_id).length,stops:requests.filter(r=>r.stopped_session_id).length,windows:requests.filter(r=>r.url.endsWith('/windows')).length}),
  release:kind=>{for(const x of held[kind].splice(0))x.item.deliveredOnRelease=sendResponse(x.res,x.data);},
+ archivedBatch:batch=>{for(const c of wsServer.clients)c.send(JSON.stringify({...batch,received_at:new Date().toISOString()}));},
  live:(start=0,count=4001)=>{for(const c of wsServer.clients)c.send(JSON.stringify({type:'ecg_batch',device_id:'ARTIFICIAL-E7',session_id:'ARTIFICIAL-FC',device_session_id:'ARTIFICIAL-FC',firmware_build_id:'test-fw',source:'A0',unit:'ADC_count',acquisition_sampling_rate_hz:200,received_at:new Date().toISOString(),samples:Array.from({length:count},(_,j)=>{const i=start+j;return{sample_index:i,time_ms:i*5,value:500+200*Math.exp(-(((i%160-60)/4)**2))};})}));},
  disconnect:()=>{for(const c of wsServer.clients)c.close();},
  close:async()=>{for(const c of wsServer.clients)c.terminate();wsServer.close();api.closeAllConnections();await new Promise(done=>api.close(done));}};

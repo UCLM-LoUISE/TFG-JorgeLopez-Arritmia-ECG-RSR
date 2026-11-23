@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { DEFAULT_FC_REFERENCE, fcColorLegend, formatFcRange, heartRatePresentation } from "../lib/heartRatePresentation";
 import { FcReferenceDialog } from "./FcReferenceDialog";
+import { FcSoundControl } from "./FcSoundControl";
 import { eventTimeLabel } from "../lib/eventPresentation.js";
-import { createFcSnapshot, resolveFcValidity, DEFAULT_FC_VISUAL_PERIOD_MS } from "../lib/fcVisualRetention.js";
+import { createFcSnapshot, isFcReplayGap, resolveFcValidity, DEFAULT_FC_VISUAL_PERIOD_MS } from "../lib/fcVisualRetention.js";
 import { useFcVisualRetention } from "../hooks/useFcVisualRetention.js";
 
 function ReferenceControl({ reference, replay, onSave }) {
@@ -23,14 +24,15 @@ export function StatusPanel({ connection, children, referenceProfile = false, li
   // Other reference examples keep their existing availability presentation;
   // Directo and captures always retain FC, even without usable samples.
   const showFc = !(replay && libraryActive);
+  const replayGap = replay && !referenceProfile && isFcReplayGap(replayState, lastSample?.acquisition_sampling_rate_hz);
   const legend = useMemo(() => fcColorLegend(fcReference), [fcReference]);
   const input = useMemo(() => {
-    const current = { contextKey: presentationContext, referenceProfile, dataSourceMode,
+    const current = { contextKey: presentationContext, referenceProfile, dataSourceMode, replayGap,
       connection: { websocketConnected: connection.websocketConnected, mqttConnected: connection.mqttConnected },
       monitorStats: { lastReceivedAt: monitorStats.lastReceivedAt },
       lastSample: { time_ms: lastSample?.time_ms, time_source: lastSample?.time_source }, pulseEstimate };
     return { ...current, snapshot: createFcSnapshot(current) };
-  }, [presentationContext, referenceProfile, dataSourceMode, connection.websocketConnected, connection.mqttConnected,
+  }, [presentationContext, referenceProfile, dataSourceMode, replayGap, connection.websocketConnected, connection.mqttConnected,
     monitorStats.lastReceivedAt, lastSample?.time_ms, lastSample?.time_source, pulseEstimate]);
   const { snapshot: main, checkedAt } = useFcVisualRetention(input, DEFAULT_FC_VISUAL_PERIOD_MS, now);
   const { usable, reason, availabilityMessage } = resolveFcValidity(input, checkedAt);
@@ -71,10 +73,15 @@ export function StatusPanel({ connection, children, referenceProfile = false, li
           </ul>
           <p>Los colores de FC no clasifican N/AFIB.</p>
         </div>
+        {onSaveFcReference && <FcSoundControl context={presentationContext} reference={fcReference}
+          snapshot={input.snapshot} replay={replay}
+          monitoring={usable && pulseEstimate?.availability?.state === 'available' &&
+            (!replay || replayState?.status === 'playing')} />}
       </>}
       {!referenceProfile && <details className="fc-support">
         <summary>Cálculo y actualización de FC</summary>
         <p>Eventos provisionales · R no identificada.</p>
+        {onSaveFcReference && <p>Con el sonido activo, dos pitidos avisan si la FC permanece fuera del rango durante al menos cinco segundos de señal con tres estimaciones válidas o más. Si persiste, el aviso se repite con al menos 15 segundos reales de separación. Tres estimaciones consecutivas dentro del rango confirman la recuperación. En Replay se evalúa la grabación.</p>}
         <p>La primera estimación válida aparece de inmediato. Después, la cifra grande se actualiza como máximo una vez por segundo y se retira si deja de ser válida. La lectura pequeña muestra la estimación más reciente; el ECG sigue su propia cadencia.</p>
         <p>Intervalos entre máximos detectados; no son R-R anatómicos verificados. La estimación eléctrica no confirma pulso mecánico.</p>
         <p>Último intervalo recibido (independiente de la cifra retenida): <strong>{rr ?? '—'} ms</strong>. FC de ese intervalo: <strong>{instantaneous} lpm</strong>.</p>

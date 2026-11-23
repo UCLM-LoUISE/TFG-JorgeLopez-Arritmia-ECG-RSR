@@ -62,8 +62,8 @@ export function FcReferenceDialog({ open, reference, replay, onSave, onClose }) 
     className="fc-reference-dialog" initialFocusRef={lowerRef} descriptionId={descriptionId}>
     {open && <>
       <p className="fc-reference-description" id={descriptionId}>
-        Referencia visual para {replay ? "esta captura" : "esta sesión en directo"}.
-        El rango por defecto es de <strong>{formatFcRange()}</strong>.
+        Este rango determina el color de la FC y los límites del aviso sonoro para {replay ? "esta captura" : "esta sesión en directo"}.
+        El valor por defecto es <strong>{formatFcRange()}</strong>.
       </p>
       <RangeForm reference={reference} lowerRef={lowerRef} onSave={onSave} onClose={onClose} />
     </>}

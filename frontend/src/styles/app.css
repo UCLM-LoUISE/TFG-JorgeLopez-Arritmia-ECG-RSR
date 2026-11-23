@@ -2208,6 +2208,20 @@ dd {
   border-radius: var(--radius-sm);
 }
 .fc-reference-trigger:hover { background: var(--color-info-soft); }
+.fc-sound-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+.fc-sound-status { font-size: .8125rem; color: var(--color-text-soft); }
+.fc-sound-toggle[data-enabled="true"] {
+  color: var(--color-info);
+  border-color: var(--color-info);
+  background: var(--color-info-soft);
+}
 .fc-reference-dialog { width: min(28rem, calc(100% - 24px)); }
 .fc-reference-dialog .dialog-header { min-height: 0; }
 .fc-reference-dialog .dialog-header h2 { margin: 0; }

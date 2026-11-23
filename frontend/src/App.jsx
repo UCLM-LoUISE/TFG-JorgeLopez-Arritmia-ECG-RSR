@@ -693,7 +693,7 @@ function App() {
           example={activeExample} libraryActive={libraryActive} />
 
         <StatusPanel
-          key={`${dataSourceMode}:${profileSource}`}
+          key={fcRange.sessionRevision}
           libraryActive={libraryActive}
           referenceProfile={referenceProfile}
           presentationContext={fcPresentationContext({ mode: dataSourceMode, referenceProfile, observation,
