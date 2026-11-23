@@ -46,7 +46,7 @@ El firmware mantiene adquisición A0/ADC y transmisión RAW como base de Directo
 
 La web deberá permitir filtro OFF/ON preservando RAW y la receta científica del modelo, FC estimada y zonas visuales de 50–100 % de una FC máxima todavía por justificar. HF > 200 lpm y LF < 25 lpm expresan extremos de FC, independientes de las zonas; FN sigue pendiente. Estas funciones y la localización de episodios permanecen pendientes y no establecen cambios de firmware ni ubicación de cómputo.
 
-Las capturas propias tendrán presencia en IA mediante compatibilidad de dominio, evaluación técnica o inferencia experimental; entrenamiento/adaptación requiere justificación y no permite inventar etiquetas clínicas. La FIFO512 y la configuración de adquisición se conservan como baseline: cualquier intervención exige medir primero y comparar antes/después. Véanse las [decisiones post-tutoría](../../docs/architecture/decisiones_post_tutoria_2026-10-06.md) y el [plan revisado de Sprint 08](../../docs/sprint/planSprint08_post_tutoria.md).
+Las capturas propias tendrán presencia en IA mediante compatibilidad de dominio, evaluación técnica o inferencia experimental; entrenamiento/adaptación requiere justificación y no permite inventar etiquetas clínicas. La FIFO de 512 lecturas es la referencia histórica para comparar cambios de adquisición. Véanse las [decisiones post-tutoría](../../docs/architecture/decisiones_post_tutoria_2026-10-06.md) y el [plan revisado de Sprint 08](../../docs/sprint/planSprint08_post_tutoria.md).
 
 ## Configuración física
 
@@ -255,9 +255,36 @@ Por tanto:
 200 Hz objetivo de adquisición ≠ 200 muestras/s transmitidas
 ```
 
-La Issue #84 sustituye esa sobrescritura por una FIFO estática de 512 lecturas y lotes de hasta 32 objetos. Se conserva el topic existente. Una cola llena rechaza lecturas nuevas e incrementa `dropped_samples`, sin sobrescribir las pendientes. Se comprueban 100 ms desde el inicio del envío anterior, con un lote como máximo por vuelta del loop; TLS puede alargar ese intervalo.
+El firmware publica lotes de hasta 32 lecturas en orden. Tras un envío aceptado, mide la espera desde el inicio de ese envío. Espera 100 ms en condiciones ordinarias y puede enviar a partir de los 50 ms cuando quedan al menos 64 lecturas pendientes. Tras un fallo, espera 100 ms desde que terminó el intento antes de reintentar. Cada vuelta del bucle atiende la adquisición y MQTT antes de enviar como máximo un lote.
 
-La FIFO cubre aproximadamente 2,56 s al objetivo si empieza vacía (6144 bytes). El límite calculado del payload es 2505 bytes y PubSubClient dispone de 2560 bytes para payload, topic y cabeceras. El buffer de salida TLS usa 4096 bytes de aplicación para alojar un lote completo. Fórmula, contrato y semántica de diagnósticos: [formato de muestras](../../docs/architecture/formato_muestras_ecg.md#memoria-y-tamaño-máximo).
+La FIFO compacta conserva hasta 4096 lecturas en 6144 bytes de almacenamiento de muestras. A 200 lecturas/s y partiendo de una cola vacía, equivale a un máximo nominal de 20,48 s. Las variaciones de cadencia y las discontinuidades pueden reducir ese margen. Si falta espacio, la FIFO conserva las lecturas pendientes y contabiliza la nueva como descartada. Cada lote transporta el índice, el tiempo y el valor ADC originales. [Contrato de muestras y límites de memoria](../../docs/architecture/formato_muestras_ecg.md#memoria-y-tamaño-máximo)
+
+**Prueba en placa del 23 de noviembre de 2026.** Con la FIFO de 512 lecturas se perdieron 1422 muestras a las 17:07 y otras 1360 a las 17:17 (hora de Madrid). En ambos casos, los saltos de índice recibidos por MQTT y WebSocket coincidieron con los descartes de la placa. Los dos episodios observados con el firmware de 4096 produjeron los siguientes resultados.
+
+| Hora | Máxima pausa entre entregas | Máxima antigüedad de una muestra pendiente | Lecturas descartadas | Índices ausentes en MQTT y WebSocket |
+| --- | ---: | ---: | ---: | ---: |
+| 17:37 | 4,61 s | 9,85 s | 0 | 0 |
+| 17:47 | 7,80 s | 8,93 s | 0 | 0 |
+
+Desde el primer lote del nuevo arranque a las 17:31:07 hasta el cierre a las 17:50:47, la sonda WebSocket recibió 223 242 lecturas en 11 555 lotes, con índices consecutivos y cero descartes declarados. A las 17:37 la cola llegó a almacenar 1939 lecturas. En ambos episodios el intervalo máximo entre lecturas consecutivas fue de 14 ms durante el corte y el drenaje. Después la cola volvió a 19 muestras pendientes y la más antigua llevaba 92 ms. Durante el segundo episodio también aumentaron los reintentos de transmisión Wi-Fi del portátil. Son contadores de toda su interfaz y por sí solos no identifican el origen de la pausa.
+
+**Recuperación del directo.** A las 19:04, con la cadencia fija de 100 ms, MQTT y WebSocket registraron dos pausas de 4,45 y 4,52 s. La cola llegó a 1885 muestras, con 9,75 s de antigüedad, y ambos canales volvieron a recibir índices consecutivos. Para comparar los planificadores se usaron las duraciones de envío observadas en esa ráfaga en una prueba nativa con adquisición simulada a 200 Hz. Desde que terminó el último bloqueo hasta quedar como máximo 20 pendientes transcurrieron 16,03 s con el intervalo fijo y 4,56 s con el drenaje acelerado. La prueba comprueba el orden, los tiempos y los valores de las muestras. La duración del silencio inicial depende de la disponibilidad del enlace.
+
+En la misma red de 2,4 GHz de un punto de acceso Samsung A54 se midieron interrupciones espontáneas antes y después de cambiar el planificador de la placa. Se excluyó el reinicio por USB entre versiones. Se midió la recuperación en el receptor desde el final de la última pausa de al menos 1 s hasta recibir un lote con como máximo 20 lecturas pendientes y una antigüedad de la primera lectura de como máximo 150 ms. Para esos lotes se comprobó también que el extremo recibido había recuperado su desfase habitual con respecto al reloj del dispositivo, con un margen de 150 ms.
+
+| Hora local | Cadencia durante el vaciado | Pausa máxima entre entregas | Máximo de lecturas pendientes | Recuperación | Índices ausentes / nuevos descartes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 19:14 | Fija | 4,52 s | 1537 | 11,02 s | 0 / 0 |
+| 19:20 | Adaptativa | 4,55 s | 1753 | 4,64 s | 0 / 0 |
+| 19:30 | Adaptativa | 4,39 s | 1553 | 3,63 s | 0 / 0 |
+
+Entre las 19:18:55 y las 19:38:02, tras la carga de la versión adaptativa, la sonda WebSocket recibió 218 577 lecturas con índices consecutivos de 0 a 218 576. El contador de descartes de la placa se mantuvo en cero.
+
+Los cortes tuvieron distinta duración y generaron volúmenes de cola diferentes. Desde el momento en que la cola volvió a bajar de 1000 lecturas, la recuperación restante fue de 7,09 s con el planificador fijo y de 2,41 y 2,33 s con el adaptativo. La mediana entre preparaciones de lotes completos con al menos 64 lecturas pendientes pasó de 100 a 50 ms. Los intervalos máximos entre lecturas consecutivas durante las tres ráfagas fueron de 15, 13 y 17 ms, respectivamente.
+
+Las ráfagas principales de las 19:20 y 19:30 comenzaron con 600,018 s de diferencia. En ambas, las sondas locales al móvil y al ESP8266 también registraron más latencia. Durante la segunda, las 11 sondas a cada destino obtuvieron respuesta, con máximos de 176 ms al móvil y 629 ms a la placa. La interfaz Wi-Fi del portátil registró 104 reintentos y cuatro fallos de transmisión durante los segundos interiores de la ráfaga. Los contadores corresponden al conjunto de la interfaz. Esta medición identifica una degradación del enlace local y deja abierta su causa concreta.
+
+**Cómo comprobar otra interrupción.** Confirmar `queue_capacity` en el lote. Dentro de un mismo arranque, comparar el incremento de `dropped_samples` con los saltos de `sample_index` una vez drenada la cola. Revisar también `time_ms` entre índices consecutivos para detectar periodos en los que la placa no llegó a leer el ADC. En los arranques de las 17:31 y las 19:18 se observaron 886 ms entre dos lecturas consecutivas. La cola solo puede conservar las lecturas que el dispositivo ya realizó. El campo `oldest_sample_age_ms` permite seguir cuánto retraso acumula la señal antes del envío.
 
 ## Modo Serial Plotter
 

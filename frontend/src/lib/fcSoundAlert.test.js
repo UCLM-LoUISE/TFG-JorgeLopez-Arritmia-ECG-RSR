@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFcSoundAlert, createFcSoundMonitor } from './fcSoundAlert.js';
+import { resolveFcValidity } from './fcVisualRetention.js';
 
 const limits = { lower: 50, upper: 120 };
 const reading = (timeMs, bpm, eventId = `event-${timeMs}`) => ({ timeMs, bpm, eventId });
@@ -198,6 +199,24 @@ test('a stalled tab cannot use one new sample to deliver an overdue reminder', (
   assert.equal(at(13000, 50000), null);
   for (let time = 14000; time < 19000; time += 1000) assert.equal(at(time, time + 37000), null);
   assert.equal(at(19000, 56000), 'initial');
+});
+
+test('el aviso de FC descarta la ráfaga atrasada y exige evidencia nueva tras recuperar el directo', () => {
+  const monitor = createFcSoundMonitor();
+  const at = (time, liveBacklog) => {
+    const monitoring = resolveFcValidity({ dataSourceMode: 'live',
+      connection: { websocketConnected: true, mqttConnected: true },
+      monitorStats: { lastReceivedAt: new Date(time).toISOString(), liveBacklog },
+      pulseEstimate: { quality: { sufficient: true }, pulseBpm: 130 } }, time).usable;
+    return monitor.update({ context: 'live', reference: limits, monitoring,
+      snapshot: { value: 130, sourceTimeMs: time, support: { end_time_ms: time, event_ids: [`e-${time}`] } } }, time);
+  };
+  for (let time = 0; time < 6000; time += 1000) assert.equal(at(time, false), null);
+  assert.equal(at(6000, false)?.kind, 'initial');
+  for (let time = 7000; time <= 15000; time += 1000) assert.equal(at(time, true), null);
+  assert.equal(monitor.getConfirmedSide(), null);
+  for (let time = 16000; time < 22000; time += 1000) assert.equal(at(time, false), null);
+  assert.equal(at(22000, false)?.kind, 'initial');
 });
 
 test('revisions of a provisional maximum followed by its withdrawal cannot resolve an alert', () => {

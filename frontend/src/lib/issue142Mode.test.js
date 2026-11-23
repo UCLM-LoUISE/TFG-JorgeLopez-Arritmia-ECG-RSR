@@ -796,6 +796,26 @@ test('E7 view navigation has exactly three named buttons, current state, keyboar
   } finally { app.unmount(); fake.restore(); }
 });
 
+test('la recuperación de la recepción se presenta en Monitor, Panorámica y Revisión', async () => {
+  const fake = platform(), app = hookHarness(App);
+  try {
+    await settle(app);
+    const stream = globalThis[KEY].stream;
+    stream.sampleCount = 20;
+    stream.connection = { websocketConnected: true, mqttConnected: true };
+    stream.monitorStats = { bufferCount: 20, receivedCount: 20, lastReceivedAt: Date.now(), liveBacklog: true };
+    app.flush();
+    for (const view of ['monitor', 'focus', 'review']) {
+      changeOperationalView(app, view);
+      assert.equal(app.props('AppHeader').runtimeState.shortLabel, 'RECUPERANDO');
+      assert.equal(app.props('LiveSourceBar').runtimeState.label, 'Recuperando el directo');
+    }
+    stream.monitorStats = { ...stream.monitorStats, liveBacklog: false };
+    app.flush();
+    assert.equal(app.props('AppHeader').runtimeState.shortLabel, 'DIRECTO');
+  } finally { app.unmount(); fake.restore(); }
+});
+
 test('E7 header renders one view switch immediately before Directo/Replay and preserves its actions', async () => {
   const fake = platform(), app = hookHarness(App);
   const children = node => (node?.children || []).flat(Infinity).filter(child => child && typeof child === 'object');

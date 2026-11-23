@@ -150,7 +150,12 @@ La interfaz distingue:
 - WebSocket disponible pero MQTT no disponible;
 - WebSocket y MQTT disponibles esperando primera muestra;
 - recibiendo muestras;
+- recuperando el directo mientras llegan muestras atrasadas;
 - comunicaciones disponibles sin muestras recientes.
+
+En las tres vistas, la cabecera muestra **RECUPERANDO** si la antigüedad de la primera muestra del lote supera 500 ms y dos periodos de publicación. Cuando falta esa antigüedad, el visor la estima con la profundidad actual de la FIFO y la frecuencia nominal, si están disponibles. El visor también compara el tiempo entre entregas con el tiempo de adquisición entre los finales de dos lotes consecutivos de la misma sesión. Conserva la demora de un envío bloqueado mientras llegan los lotes que ya estaban en tránsito. Un cambio de serie o un salto de índice restablece esa referencia. Si la FIFO y la cadencia de entrega se mantienen normales durante dos veces el umbral, el visor vuelve a tomar la referencia para absorber cambios de reloj. Si cesa la recepción, **Sin muestras recientes** tiene prioridad.
+
+Durante la recuperación, la cifra principal de FC queda en blanco y se suspenden los avisos sonoros. Una estimación válida del lote atrasado aparece en la cifra secundaria con su tiempo de señal. Cuando el visor vuelve a **DIRECTO**, la FC puede mostrarse de nuevo y el aviso vuelve a exigir evidencia posterior a la recuperación.
 
 Estos estados no equivalen a afirmar que el dispositivo físico está correctamente conectado al cuerpo.
 

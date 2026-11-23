@@ -153,6 +153,7 @@ for (const [name, override] of [
   ['missing events', { pulseEstimate: { pulseBpm: null, quality: { sufficient: true }, availability: { state: 'no_events' } } }],
   ['nonfinite', { pulseEstimate: { pulseBpm: NaN, quality: { sufficient: true } } }],
   ['disconnected WS', { dataSourceMode: 'live', connection: { websocketConnected: false, mqttConnected: true } }],
+  ['backlogged live receipt', { dataSourceMode: 'live', monitorStats: { lastReceivedAt: new Date(WALL).toISOString(), liveBacklog: true } }],
   ['disconnected MQTT', { dataSourceMode: 'live', connection: { websocketConnected: true, mqttConnected: false } }]
 ]) test(`E3 immediately invalidates ${name} without waiting for numerical cadence`, () => {
   const c = clock(); c.controller.update(input(118)); c.advance(50); c.controller.update(input(119, 2));

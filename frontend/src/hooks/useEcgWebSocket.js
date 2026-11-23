@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createEcgIngestion } from "../lib/ecgIngestion";
+import { createLiveBacklogTracker } from "../lib/ecgStatus";
 import {
   INITIAL_MONITOR_STATS,
   buildMonitorStats,
@@ -129,6 +130,7 @@ export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onRe
       }
 
       wsRef.current = ws;
+      const hasLiveBacklog = createLiveBacklogTracker();
 
       ws.onopen = () => {
         if (disposed || wsRef.current !== ws) {
@@ -203,13 +205,14 @@ export function useEcgWebSocket({ enabled = true, onWindow, onExpertWindow, onRe
 
             setLastSample(nextLastSample);
             setSampleCount(sampleBufferRef.current.length);
-            setMonitorStats(
-              buildMonitorStats(
+            setMonitorStats({
+              ...buildMonitorStats(
                 sampleBufferRef.current,
                 receivedCountRef.current,
                 droppedCountRef.current
-              )
-            );
+              ),
+              liveBacklog: hasLiveBacklog(incomingSamples[0], nextLastSample)
+            });
 
             setConnection((previous) => ({
               ...previous,

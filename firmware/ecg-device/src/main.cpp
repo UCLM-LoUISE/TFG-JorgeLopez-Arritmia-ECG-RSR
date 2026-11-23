@@ -101,7 +101,7 @@ void diagnosticService(EcgInstrumentation::Service service, Work work) {
 }
 #endif
 
-unsigned long lastPublishTime = 0;
+uint32_t publishPacingAnchorMs = 0;
 unsigned long lastDisplayUpdateTime = 0;
 unsigned long lastStatusTime = 0;
 unsigned long lastSerialPlotterTime = 0;
@@ -599,15 +599,15 @@ void loop() {
   acquireIfDue();
 
   unsigned long currentTime = millis();
-  if (currentTime - lastPublishTime >= PUBLISH_INTERVAL_MS) {
-    // Cadencia desde el INICIO: las lecturas adquiridas durante el envío
-    // quedan para el siguiente lote, sin añadir otros 100 ms de espera.
-    lastPublishTime = currentTime;
+  if (batchPublishDue(currentTime, publishPacingAnchorMs, sampleQueue.size(), lastPublishOk)) {
     if (mqttClient.connected() && sampleQueue.size() > 0) {
       publishEcgBatch();
     } else {
       lastPublishOk = false;
     }
+    // Un éxito se espacia desde el inicio. Un fallo deja un intervalo normal
+    // desde el final del intento, aunque la llamada de red haya sido lenta.
+    publishPacingAnchorMs = lastPublishOk ? currentTime : millis();
     // Un lote por turno, sin bucle de drenaje que monopolice adquisición.
     acquireIfDue();
   }

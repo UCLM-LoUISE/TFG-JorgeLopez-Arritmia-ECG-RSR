@@ -25,7 +25,11 @@ export function resolveFcValidity(input, wallNow) {
   const quality = pulseEstimate?.quality?.sufficient === true && !integrationError;
   const unverifiedTime = lastSample?.time_source === 'unverified';
   const replayGap = replay && input.replayGap;
-  const usable = !referenceProfile && !stale && !disconnected && !unverifiedTime && !replayGap && quality;
+  const liveBacklog = !replay && monitorStats.liveBacklog === true;
+  const usableSignal = !referenceProfile && !stale && !disconnected && !unverifiedTime && !replayGap && quality;
+  const usable = usableSignal && !liveBacklog;
+  const delayedEstimate = usableSignal && liveBacklog && Number.isFinite(lastSample?.time_ms) &&
+    pulseEstimate?.availability?.state === 'available' && Number.isFinite(pulseEstimate.pulseBpm) && pulseEstimate.pulseBpm > 0;
   const availabilityMessage = {
     no_recent_event: 'No hay eventos recientes para estimar la FC en este punto.',
     out_of_scope: 'El último intervalo queda fuera del rango del estimador.',
@@ -34,11 +38,12 @@ export function resolveFcValidity(input, wallNow) {
   }[pulseEstimate?.availability?.state];
   const reason = referenceProfile ? 'FC no disponible para este perfil' : integrationError ? pulseEstimate.quality.reason
     : disconnected ? 'Señal interrumpida' : stale ? 'Lectura no reciente' : unverifiedTime ? 'Tiempo no verificable'
+      : liveBacklog ? 'Recuperando el directo · lectura atrasada'
       : replayGap ? 'Tramo sin muestras en la grabación'
       : quality ? availabilityMessage || pulseEstimate?.availability?.reason || 'Faltan eventos consecutivos para calcular la FC.'
         : pulseEstimate?.quality?.reason || 'Faltan eventos consecutivos para calcular la FC.';
   return { usable, valid: usable && Number.isFinite(pulseEstimate?.pulseBpm) && pulseEstimate.pulseBpm > 0,
-    reason, availabilityMessage };
+    reason, availabilityMessage, delayedEstimate };
 }
 
 export function fcPresentationContext({ mode, referenceProfile, observation, analyticalState, pulseEstimate }) {

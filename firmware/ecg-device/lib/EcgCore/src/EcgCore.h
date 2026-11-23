@@ -16,12 +16,22 @@ constexpr uint32_t SAMPLE_INTERVAL_MS = 5; // Objetivo; no frecuencia garantizad
 constexpr uint32_t ACQUISITION_SAMPLING_RATE_HZ = 1000 / SAMPLE_INTERVAL_MS;
 constexpr uint32_t PUBLISH_INTERVAL_MS = 100;
 
-// 20 lecturas/100 ms nominales. 32 permite drenar backlog (320/s teóricos).
+// Un envío normal agrupa unas 20 lecturas. Tras una pausa se siguen enviando
+// lotes FIFO de hasta 32, con una cadencia temporalmente mayor.
 constexpr size_t MAX_BATCH_SAMPLES = 32;
-// 512 * sizeof(Sample) = 6144 bytes en ESP8266; 2.56 s al objetivo.
-// +3072 bytes frente a session_014; margen para esperas de red de 1.5 s.
-// Una desconexión más larga pierde lecturas nuevas de forma contabilizada.
-constexpr size_t FIFO_CAPACITY = 512;
+constexpr uint32_t RECOVERY_PUBLISH_INTERVAL_MS = 50;
+
+inline bool batchPublishDue(uint32_t nowMs, uint32_t pacingAnchorMs,
+                            size_t queuedSamples, bool lastPublishOk) {
+  const bool draining = lastPublishOk && queuedSamples >= 2 * MAX_BATCH_SAMPLES;
+  const uint32_t interval = draining ? RECOVERY_PUBLISH_INTERVAL_MS : PUBLISH_INTERVAL_MS;
+  return nowMs - pacingAnchorMs >= interval;
+}
+
+// Un símbolo por lectura a 5, 6 o 7 ms, dos o más para otros intervalos.
+// 4096 símbolos de 12 bits = 6144 bytes (hasta 20,48 s a 200 Hz).
+constexpr size_t FIFO_CAPACITY = 4096;
+static_assert((FIFO_CAPACITY & (FIFO_CAPACITY - 1)) == 0, "FIFO circular en potencia de dos");
 
 struct Sample {
   uint32_t sample_index;
@@ -68,6 +78,31 @@ class SampleQueue {
  public:
   explicit SampleQueue(uint32_t firstIndex = 0) : nextIndex_(firstIndex) {}
 
+  struct Cursor {
+    size_t position;
+    Sample previous;
+  };
+
+  Cursor beginRead() const { return head_; }
+
+  // El delta es el tiempo medido entre lecturas conservadas. Si hay un salto
+  // de índice o el delta no cabe, el registro lleva sus coordenadas absolutas.
+  Sample readNext(Cursor& cursor) const {
+    const uint16_t header = readSymbol(cursor.position);
+    const uint16_t code = header >> ADC_BITS;
+    cursor.previous.value = header & ADC_MASK;
+    const uint16_t delta = code == EXTENDED ? readSymbol(cursor.position) : SAMPLE_INTERVAL_MS + code;
+    if (delta >= ABSOLUTE) {
+      cursor.previous.sample_index = readUint32(cursor.position);
+      cursor.previous.time_ms = readUint32(cursor.position);
+      if (delta == ABSOLUTE_WIDE) cursor.previous.value |= readSymbol(cursor.position) << ADC_BITS;
+    } else {
+      ++cursor.previous.sample_index;
+      cursor.previous.time_ms += delta;
+    }
+    return cursor.previous;
+  }
+
   // Compartido por loop y tarea recurrente cooperativa (no ISR). Una lectura
   // real por vencimiento, sin catch-up; protegido frente a entrada anidada.
   // read debe ser breve, sin yield/delay ni operaciones de red/serie.
@@ -91,11 +126,36 @@ class SampleQueue {
     }
     previousTime_ = timeMs;
     hasPrevious_ = true;
-    if (size_ == FIFO_CAPACITY) {
+    // Una cola vacía puede anclarse al nuevo origen, incluso tras un reinicio
+    // del contador de milisegundos o un periodo largo sin ninguna lectura.
+    if (size_ == 0) {
+      head_.previous = {sample.sample_index - 1U, timeMs - SAMPLE_INTERVAL_MS, 0};
+      lastAccepted_ = head_.previous;
+    }
+    const uint32_t delta = timeMs - lastAccepted_.time_ms;
+    const bool wide = value > ADC_MASK;
+    const bool absolute = wide || delta >= ABSOLUTE || sample.sample_index != lastAccepted_.sample_index + 1U;
+    const bool shortDelta = delta >= SAMPLE_INTERVAL_MS && delta < SAMPLE_INTERVAL_MS + EXTENDED;
+    const uint32_t code = !absolute && shortDelta ? delta - SAMPLE_INTERVAL_MS : EXTENDED;
+    // Cabecera, extensión, índice (3 símbolos), tiempo (3), ADC alto opcional.
+    size_t needed = 1;
+    if (code == EXTENDED) ++needed;
+    if (absolute) needed += 6;
+    if (wide) ++needed;
+    if (needed > FIFO_CAPACITY - (tail_ - head_.position)) {
       ++droppedSamples_;
       return false; // Drop-newest: nunca sobrescribir las pendientes.
     }
-    samples_[(head_ + size_) % FIFO_CAPACITY] = sample;
+    writeSymbol((code << ADC_BITS) | (value & ADC_MASK));
+    if (absolute) {
+      writeSymbol(wide ? ABSOLUTE_WIDE : ABSOLUTE);
+      writeUint32(sample.sample_index);
+      writeUint32(timeMs);
+      if (wide) writeSymbol(value >> ADC_BITS);
+    } else if (code == EXTENDED) {
+      writeSymbol(delta);
+    }
+    lastAccepted_ = sample;
     ++size_;
     if (size_ > highWatermark_) highWatermark_ = size_;
     return true;
@@ -106,18 +166,55 @@ class SampleQueue {
   uint32_t nextIndex() const { return nextIndex_; }
   uint32_t droppedSamples() const { return droppedSamples_; }
   uint32_t maxSampleGapMs() const { return maxSampleGapMs_; }
-  const Sample& at(size_t offset) const { return samples_[(head_ + offset) % FIFO_CAPACITY]; }
+  Sample at(size_t offset) const {
+    Cursor cursor = beginRead();
+    for (size_t i = 0; i < offset; ++i) readNext(cursor);
+    return readNext(cursor);
+  }
 
   // count proviene exclusivamente del lote aceptado localmente por publish().
   void acceptPublished(size_t count) {
     if (count > size_) return;
-    head_ = (head_ + count) % FIFO_CAPACITY;
+    for (size_t i = 0; i < count; ++i) readNext(head_);
     size_ -= count;
   }
 
  private:
-  Sample samples_[FIFO_CAPACITY] = {};
-  size_t head_ = 0;
+  static constexpr unsigned ADC_BITS = 10;
+  static constexpr uint16_t ADC_MASK = (1U << ADC_BITS) - 1;
+  static constexpr uint16_t EXTENDED = 3;
+  static constexpr uint16_t ABSOLUTE = 4094;
+  static constexpr uint16_t ABSOLUTE_WIDE = 4095;
+
+  // La posición lógica avanza incluso al dar la vuelta al anillo. Sólo la
+  // dirección física se enmascara. La resta sin signo da los símbolos en uso.
+  uint16_t readSymbol(size_t& position) const {
+    const size_t slot = position++ & (FIFO_CAPACITY - 1);
+    const unsigned shift = (slot & 1) * 4;
+    return low_[slot] | (((upper_[slot / 2] >> shift) & 0x0fU) << 8);
+  }
+  uint32_t readUint32(size_t& position) const {
+    const uint32_t low = readSymbol(position);
+    const uint32_t middle = readSymbol(position);
+    return low | (middle << 12) | (static_cast<uint32_t>(readSymbol(position)) << 24);
+  }
+  void writeSymbol(uint32_t value) {
+    const size_t slot = tail_++ & (FIFO_CAPACITY - 1);
+    const unsigned shift = (slot & 1) * 4;
+    low_[slot] = static_cast<uint8_t>(value);
+    uint8_t& upper = upper_[slot / 2];
+    upper = (upper & ~(0x0fU << shift)) | (((value >> 8) & 0x0fU) << shift);
+  }
+  void writeUint32(uint32_t value) {
+    writeSymbol(value);
+    writeSymbol(value >> 12);
+    writeSymbol(value >> 24);
+  }
+  uint8_t low_[FIFO_CAPACITY];
+  uint8_t upper_[FIFO_CAPACITY / 2] = {}; // Dos símbolos comparten este byte.
+  Cursor head_ = {};
+  Sample lastAccepted_ = {};
+  size_t tail_ = 0;
   size_t size_ = 0;
   size_t highWatermark_ = 0;
   uint32_t nextIndex_ = 0;
@@ -174,8 +271,9 @@ inline size_t serializeBatchWithWriter(const SampleQueue& queue, char* payload, 
   if (written < 0 || static_cast<size_t>(written) >= capacity) return 0;
   size_t used = static_cast<size_t>(written);
   const size_t count = queue.size() < MAX_BATCH_SAMPLES ? queue.size() : MAX_BATCH_SAMPLES;
+  SampleQueue::Cursor cursor = queue.beginRead();
   for (size_t i = 0; i < count; ++i) {
-    const Sample& sample = queue.at(i);
+    const Sample sample = queue.readNext(cursor);
     written = snprintf(payload + used, capacity - used,
       "%s{\"sample_index\":%lu,\"time_ms\":%lu,\"value\":%u}", i ? "," : "",
       static_cast<unsigned long>(sample.sample_index),

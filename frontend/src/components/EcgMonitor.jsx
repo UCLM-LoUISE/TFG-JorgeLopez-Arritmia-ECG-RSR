@@ -56,6 +56,36 @@ function findVisibleStart(samples, latestTime, windowMs) {
   return timelineStart;
 }
 
+function captureHeldFrame(config, bufferRef, lastFrame, clock) {
+  const samples = bufferRef.current;
+  const source = config.recovering ? lastFrame?.config : config;
+  let end = samples.length;
+  if (config.recovering) {
+    // The first delayed batch is already buffered. Take the historical prefix
+    // up to the last painted frame, using the same bound on a RAW/filter switch.
+    const anchor = lastFrame?.lastBufferSample;
+    const sameSource = anchor && source.lastSample?.device_id === config.lastSample?.device_id &&
+      source.lastSample?.session_id === config.lastSample?.session_id;
+    end = sameSource ? samples.lastIndexOf(anchor) + 1 : 0;
+    if (sameSource && end === 0 && bufferRef !== lastFrame.bufferRef) {
+      end = samples.findLastIndex(sample => sample.time_ms === anchor.time_ms &&
+        sample.sample_index === anchor.sample_index) + 1;
+    }
+  }
+  return {
+    samples: samples.slice(0, end),
+    viewTimeMs: config.recovering ? lastFrame?.viewTimeMs : clock?.timeMs,
+    lastSample: end ? source.lastSample : null,
+    sampleCount: end ? source.sampleCount : 0,
+    runtimeState: source?.runtimeState,
+    peaks: source?.peaks || [],
+    intervals: source?.intervals || [],
+    eventRevision: source?.eventRevision,
+    candidateContextKey: source?.candidateContextKey,
+    candidateIntervals: source?.candidateIntervals || EMPTY_CANDIDATES
+  };
+}
+
 function getEmptyState(dataSourceMode, replayState, runtimeState, referenceProfile) {
   if (dataSourceMode === "replay" && referenceProfile) {
     if (replayState?.error) return { title: "No se pudo cargar la referencia", detail: replayState.error, action: "Vuelve a consultar el catálogo de ejemplos." };
@@ -119,6 +149,7 @@ export function EcgMonitor({
   showGrid = true,
   showPeakMarkers = true,
   visualizationPaused = false,
+  liveBacklog = false,
   peaks = [],
   intervals = [],
   eventRevision = null,
@@ -127,39 +158,30 @@ export function EcgMonitor({
 }) {
   const canvasRef = useRef(null);
   const scheduleDrawRef = useRef(null);
-  const frozenSamplesRef = useRef(null);
-  const frozenLastSampleRef = useRef(null);
-  const frozenPeaksRef = useRef([]);
-  const frozenIntervalsRef = useRef([]);
-  const frozenEventRevisionRef = useRef(null);
+  const lastLiveFrameRef = useRef(null);
   const playoutClockRef = useRef(null);
-  const frozenViewTimeRef = useRef(null);
-  const frozenCandidateContextRef = useRef(null);
   const visibleCandidatesCallbackRef = useRef(onVisibleCandidatesChange);
   const visibleCandidateSignatureRef = useRef('');
-  const [frozenMeta, setFrozenMeta] = useState(null);
-  const latestSampleRef = useRef(lastSample);
-  const latestSampleCountRef = useRef(sampleCount);
-  const latestPeaksRef = useRef(peaks);
-  const latestIntervalsRef = useRef(intervals);
-  const latestEventRevisionRef = useRef(eventRevision);
-  const latestRuntimeStateRef = useRef(runtimeState);
+  const [frozenFrame, setFrozenFrame] = useState(null);
   const configRef = useRef({});
-  const freezeActive = dataSourceMode === "live" && visualizationPaused;
-
-  latestSampleRef.current = lastSample;
-  latestSampleCountRef.current = sampleCount;
-  latestPeaksRef.current = peaks;
-  latestIntervalsRef.current = intervals;
-  latestEventRevisionRef.current = eventRevision;
-  latestRuntimeStateRef.current = runtimeState;
+  const recovering = dataSourceMode === "live" && liveBacklog;
+  const freezeActive = dataSourceMode === "live" && (visualizationPaused || recovering);
+  const deviceId = lastSample?.device_id;
+  const sessionId = lastSample?.session_id;
+  const empty = sampleCount === 0;
   visibleCandidatesCallbackRef.current = onVisibleCandidatesChange;
 
   configRef.current = {
     colorMode,
     referenceProfile,
     replayClock: dataSourceMode === "replay",
+    bufferTail: sampleBufferRef.current.at(-1),
     lastSample,
+    sampleCount,
+    runtimeState,
+    frozenFrame,
+    freezeActive,
+    recovering,
     peaks,
     intervals,
     eventRevision,
@@ -173,32 +195,15 @@ export function EcgMonitor({
   };
 
   useEffect(() => {
-    if (freezeActive) {
-      frozenSamplesRef.current = sampleBufferRef.current.slice();
-      frozenLastSampleRef.current = latestSampleRef.current;
-      frozenPeaksRef.current = latestPeaksRef.current.map(event => ({ ...event }));
-      frozenIntervalsRef.current = latestIntervalsRef.current.map(interval => ({ ...interval }));
-      frozenEventRevisionRef.current = latestEventRevisionRef.current;
-      frozenViewTimeRef.current = playoutClockRef.current?.timeMs ?? null;
-      frozenCandidateContextRef.current = configRef.current.candidateContextKey;
-      setFrozenMeta({
-        lastSample: latestSampleRef.current,
-        sampleCount: latestSampleCountRef.current,
-        runtimeState: latestRuntimeStateRef.current
-      });
-    } else {
-      frozenSamplesRef.current = null;
-      frozenLastSampleRef.current = null;
-      frozenPeaksRef.current = [];
-      frozenIntervalsRef.current = [];
-      frozenEventRevisionRef.current = null;
-      frozenViewTimeRef.current = null;
-      frozenCandidateContextRef.current = null;
-      setFrozenMeta(null);
-    }
-
+    const config = configRef.current;
+    setFrozenFrame(freezeActive
+      ? captureHeldFrame(config, sampleBufferRef, lastLiveFrameRef.current, playoutClockRef.current)
+      : null);
+    // Resume at the normal live edge instead of playing out buffered history.
+    if (!freezeActive || empty) playoutClockRef.current = null;
+    if (dataSourceMode !== "live" || empty) lastLiveFrameRef.current = null;
     scheduleDrawRef.current?.();
-  }, [freezeActive, sampleBufferRef]);
+  }, [freezeActive, sampleBufferRef, dataSourceMode, deviceId, sessionId, empty]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -215,22 +220,26 @@ export function EcgMonitor({
 
     function draw() {
       frameId = null;
+      const config = configRef.current;
+      const held = config.freezeActive ? config.frozenFrame : null;
+      if (config.freezeActive && !held) return;
+      const samples = held ? held.samples : sampleBufferRef.current;
+      // Ingestion mutates the buffer before React commits its backlog flag.
+      // Wait for that batch's props rather than paint it with the old status.
+      if (config.livePlayout && samples.at(-1) !== config.bufferTail) return;
       const width = Math.max(1, surface.clientWidth);
       const height = Math.max(1, surface.clientHeight);
 
       resizeCanvas(canvas, width, height);
       const dpr = window.devicePixelRatio || 1;
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const samples = frozenSamplesRef.current || sampleBufferRef.current;
-      const config = configRef.current;
-      let viewTimeMs = frozenSamplesRef.current ? frozenViewTimeRef.current : null;
+      let viewTimeMs = held?.viewTimeMs ?? null;
       if (config.livePlayout && samples.length > 0) {
         playoutClockRef.current = advanceLivePlayout(
           playoutClockRef.current, samples[samples.length - 1], performance.now()
         );
         viewTimeMs = playoutClockRef.current?.timeMs ?? null;
-      } else if (!frozenSamplesRef.current) {
+      } else if (!held) {
         playoutClockRef.current = null;
       }
 
@@ -239,21 +248,21 @@ export function EcgMonitor({
         paletteMode = config.colorMode;
       }
 
+      let candidates = config.candidateIntervals;
+      if (held && held.candidateContextKey !== config.candidateContextKey) candidates = EMPTY_CANDIDATES;
+      else if (held && config.recovering) candidates = held.candidateIntervals;
       const projected = drawMonitor(context, width, height, samples, {
         ...config,
+        ...held,
         viewTimeMs,
         palette,
-        candidateIntervals: !frozenSamplesRef.current || frozenCandidateContextRef.current === config.candidateContextKey
-          ? config.candidateIntervals : EMPTY_CANDIDATES,
-        peaks: frozenSamplesRef.current
-          ? frozenPeaksRef.current
-          : config.peaks,
-        intervals: frozenSamplesRef.current ? frozenIntervalsRef.current : config.intervals,
-        eventRevision: frozenSamplesRef.current ? frozenEventRevisionRef.current : config.eventRevision,
-        lastSample: frozenSamplesRef.current
-          ? frozenLastSampleRef.current
-          : config.lastSample
+        candidateIntervals: candidates
       });
+      if (config.livePlayout) {
+        lastLiveFrameRef.current = {
+          config, viewTimeMs, bufferRef: sampleBufferRef, lastBufferSample: config.bufferTail
+        };
+      }
       // This is only the visible projection of the client's bounded history.
       // Canvas geometry stays exact. The sidebar receives exact fragment times
       // when their rounded display changes, or immediately on identity changes.
@@ -298,18 +307,7 @@ export function EcgMonitor({
   }, [sampleBufferRef]);
 
   useEffect(() => {
-    if (!freezeActive) {
-      scheduleDrawRef.current?.();
-    } else if (sampleCount === 0) {
-      frozenSamplesRef.current = [];
-      frozenLastSampleRef.current = null;
-      frozenPeaksRef.current = [];
-      frozenIntervalsRef.current = [];
-      setFrozenMeta((previous) => previous
-        ? { ...previous, lastSample: null, sampleCount: 0 }
-        : previous);
-      scheduleDrawRef.current?.();
-    }
+    if (!freezeActive) scheduleDrawRef.current?.();
   }, [freezeActive, lastSample, sampleCount]);
 
   useEffect(() => {
@@ -318,7 +316,7 @@ export function EcgMonitor({
 
   useEffect(() => {
     scheduleDrawRef.current?.();
-  }, [overlaySelection]);
+  }, [overlaySelection, frozenFrame, recovering]);
 
   useEffect(() => {
     if (!freezeActive) {
@@ -326,23 +324,23 @@ export function EcgMonitor({
     }
   }, [freezeActive, peaks, intervals, eventRevision]);
 
-  const hasFrozenMeta = freezeActive && frozenMeta;
-  const displayedSample = hasFrozenMeta ? frozenMeta.lastSample : lastSample;
-  const displayedSampleCount = hasFrozenMeta ? frozenMeta.sampleCount : sampleCount;
-  const displayedRuntimeState = hasFrozenMeta ? frozenMeta.runtimeState : runtimeState;
+  const hasFrozenMeta = freezeActive && frozenFrame;
+  const displayedSample = hasFrozenMeta ? frozenFrame.lastSample : lastSample;
+  const displayedSampleCount = hasFrozenMeta ? frozenFrame.sampleCount : sampleCount;
+  const displayedRuntimeState = hasFrozenMeta && !recovering ? frozenFrame.runtimeState : runtimeState;
   const currentValue = Number.isFinite(displayedSample?.value)
     ? referenceProfile ? displayedSample.value.toFixed(3) : Math.round(displayedSample.value)
     : "—";
   const emptyState = getEmptyState(dataSourceMode, replayState, displayedRuntimeState, referenceProfile);
   const ariaLabel = displayedSampleCount > 1
-    ? `Trazado de señal ECG ${visualFilter ? filterReason || "filtrado visual, derivado" : "RAW"}. Buffer de ${displayedSampleCount} muestras originales. Último valor original ${currentValue} ${referenceProfile ? "mV" : "ADC crudo"}.${freezeActive ? " Trazado y eventos históricos congelados; indicadores actuales." : ""}${showPeakMarkers && !visualFilter ? " Eventos provisionales del detector experimental; los corchetes muestran intervalos entre eventos, no R anatómica validada." : ""}`
+    ? `Trazado de señal ECG ${visualFilter ? filterReason || "filtrado visual, derivado" : "RAW"}. Buffer de ${displayedSampleCount} muestras originales. Último valor original ${currentValue} ${referenceProfile ? "mV" : "ADC crudo"}.${freezeActive ? " Trazado y eventos históricos retenidos." : ""}${showPeakMarkers && !visualFilter ? " Eventos provisionales del detector experimental; los corchetes muestran intervalos entre eventos, no R anatómica validada." : ""}`
     : `${emptyState.title}. ${emptyState.detail}`;
 
   return (
     <div className="ecg-monitor">
       {freezeActive && (
         <div className="visual-pause-badge" role="status">
-          Trazado y eventos históricos · indicadores actuales
+          {recovering && !visualizationPaused ? "Trazado retenido · recuperando el directo" : "Trazado y eventos históricos · indicadores actuales"}
         </div>
       )}
       <div className="ecg-monitor-surface">
@@ -437,7 +435,7 @@ function drawMonitor(ctx, width, height, samples, options) {
   if (options.showGrid) drawGrid(ctx, plot, palette);
   drawCandidateWindows(ctx, plot, candidates, palette);
 
-  drawAxes(ctx, plot, range, options.windowSeconds, palette, options.referenceProfile, options.replayClock ? latestTime : null);
+  drawAxes(ctx, plot, range, options.windowSeconds, palette, options.referenceProfile, options.replayClock ? latestTime : null, options.freezeActive);
   drawSignal(ctx, plot, samples, startIndex, endIndex, startTime, windowMs, range, palette);
 
   if (options.showPeakMarkers && options.peaks.length > 0 && endIndex > startIndex) {
@@ -506,7 +504,7 @@ function referenceProfileRange(referenceProfile) {
   return referenceProfile ? { min: -2, max: 2 } : { min: ADC_MIN, max: ADC_MAX };
 }
 
-function drawAxes(ctx, plot, range, windowSeconds, palette, referenceProfile, replayTime) {
+function drawAxes(ctx, plot, range, windowSeconds, palette, referenceProfile, replayTime, held) {
   ctx.save();
   ctx.fillStyle = palette.axis;
   ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -519,7 +517,7 @@ function drawAxes(ctx, plot, range, windowSeconds, palette, referenceProfile, re
   ctx.textAlign = "center";
   ctx.fillText(replayTime !== null ? `${(replayTime / 1000 - windowSeconds / 2).toFixed(1)} s` : `−${windowSeconds / 2} s`, plot.x + plot.width / 2, plot.y + plot.height + 22);
   ctx.textAlign = "right";
-  ctx.fillText(replayTime !== null ? `${(replayTime / 1000).toFixed(1)} s` : "ahora", plot.x + plot.width, plot.y + plot.height + 22);
+  ctx.fillText(replayTime !== null ? `${(replayTime / 1000).toFixed(1)} s` : held ? "fin de la vista" : "ahora", plot.x + plot.width, plot.y + plot.height + 22);
 
   ctx.strokeStyle = palette.baseline;
   ctx.setLineDash([5, 7]);

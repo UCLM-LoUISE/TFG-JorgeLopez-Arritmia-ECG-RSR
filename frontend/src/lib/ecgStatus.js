@@ -1,5 +1,60 @@
+import { toFiniteNumber } from "./ecgStream.js";
+
 const DEFAULT_STALE_AFTER_MS = 3000;
 const STALE_INTERVAL_MULTIPLIER = 5;
+const MIN_BACKLOG_MS = 500;
+
+// One timing baseline per WebSocket. Source millis and receipt time are compared
+// as elapsed intervals, so their absolute origins do not have to match.
+export function createLiveBacklogTracker() {
+  let previous = null;
+  let transportLagMs = 0;
+  let steadyDeliveryMs = 0;
+  return function hasLiveBacklog(first, last = first) {
+    const interval = toFiniteNumber(first.publish_interval_ms);
+    const threshold = Math.max(MIN_BACKLOG_MS, 2 * (interval ?? 0));
+    const oldestAge = toFiniteNumber(first.oldest_sample_age_ms);
+    const depth = toFiniteNumber(first.queue_depth);
+    const hz = toFiniteNumber(first.acquisition_sampling_rate_hz);
+    const queueAge = oldestAge !== null && oldestAge >= 0 ? oldestAge
+      : depth > 0 && hz > 0 ? (depth - 1) * 1000 / hz : null;
+    const prior = previous;
+    previous = last;
+    const arrival = toTimestamp(last.received_at);
+    const priorArrival = toTimestamp(prior?.received_at);
+    const continuous = prior && first.device_id && first.session_id &&
+      prior.device_id === first.device_id && prior.session_id === first.session_id &&
+      last.device_id === first.device_id && last.session_id === first.session_id &&
+      Number.isSafeInteger(prior.sample_index) && first.sample_index === prior.sample_index + 1 &&
+      Number.isFinite(prior.time_ms) && Number.isFinite(first.time_ms) && first.time_ms > prior.time_ms &&
+      Number.isFinite(last.time_ms) && last.time_ms >= first.time_ms &&
+      arrival !== null && priorArrival !== null && arrival >= priorArrival;
+    if (!continuous || queueAge === null) {
+      transportLagMs = 0;
+      steadyDeliveryMs = 0;
+      return queueAge > threshold;
+    }
+
+    const deliveryMs = arrival - priorArrival;
+    const delta = deliveryMs - (last.time_ms - prior.time_ms);
+    // A batch can already be in TCP when its small queue snapshot is delivered.
+    // Carry the measured delay until subsequent original samples catch up.
+    if (transportLagMs > 0 || delta > threshold) {
+      transportLagMs = Math.max(0, transportLagMs + delta);
+    }
+    // Fresh FIFO snapshots at ordinary cadence over a full second (or two
+    // thresholds) establish a new baseline after a wall-clock step/suspension.
+    // Never accumulate steady-state clock drift into a new incident.
+    const nearCadence = Math.abs(delta) <= (interval > 0 ? interval : 100) / 2 && deliveryMs <= threshold;
+    steadyDeliveryMs = transportLagMs > threshold && queueAge <= threshold && nearCadence
+      ? steadyDeliveryMs + deliveryMs : 0;
+    if (transportLagMs <= threshold || steadyDeliveryMs >= 2 * threshold) {
+      transportLagMs = 0;
+      steadyDeliveryMs = 0;
+    }
+    return queueAge > threshold || transportLagMs > threshold;
+  };
+}
 
 const REPLAY_STATES = {
   idle: {
@@ -137,7 +192,8 @@ function liveRuntimeState({
   sampleCount = 0,
   lastReceivedAt,
   now,
-  publishIntervalMs
+  publishIntervalMs,
+  liveBacklog
 }) {
   if (!connection.websocketConnected) {
     return disconnectedRuntimeState(connection);
@@ -179,6 +235,15 @@ function liveRuntimeState({
     };
   }
 
+  if (liveBacklog) {
+    return {
+      label: "Recuperando el directo",
+      shortLabel: "RECUPERANDO",
+      tone: "standby",
+      description: "Están llegando muestras con retraso. El trazado se reanudará cuando se alcance el directo."
+    };
+  }
+
   return {
     label: "Recibiendo muestras",
     shortLabel: "DIRECTO",
@@ -194,7 +259,8 @@ export function deriveRuntimeState({
   sampleCount = 0,
   lastReceivedAt = null,
   now = Date.now(),
-  publishIntervalMs = null
+  publishIntervalMs = null,
+  liveBacklog = false
 } = {}) {
   if (mode === "replay") {
     return replayRuntimeState(replayState);
@@ -205,6 +271,7 @@ export function deriveRuntimeState({
     sampleCount,
     lastReceivedAt,
     now,
-    publishIntervalMs
+    publishIntervalMs,
+    liveBacklog
   });
 }

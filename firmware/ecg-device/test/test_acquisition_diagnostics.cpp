@@ -74,34 +74,35 @@ static void testControlBytesAndFunctionalEquivalence() {
 static void testFailureRetentionAndPreviousIdentity() {
   SampleQueue queue;
   for (uint32_t i = 0; i < FIFO_CAPACITY; ++i) queue.record(i * 5, 512);
+  const uint32_t fullAtMs = FIFO_CAPACITY * SAMPLE_INTERVAL_MS;
   char payload[BASE_MAX_PAYLOAD_BYTES + MAX_ACQUISITION_DIAGNOSTICS_JSON_ADDITION_BYTES + 1];
   AcquisitionDiagnostics observer(fakeMicros);
-  observer.beginAttempt(queue, 2560, fakeMicros());
+  observer.beginAttempt(queue, fullAtMs, fakeMicros());
   assert(!publishBatchWithObserver(queue, payload, sizeof(payload), [&](const char* body, size_t size) {
     const std::string immutable(body, size);
-    for (uint32_t i = 512; i < 516; ++i) queue.record(i * 5, 512);
+    for (uint32_t i = 0; i < 4; ++i) queue.record(fullAtMs + i * SAMPLE_INTERVAL_MS, 512);
     assert(std::string(body, size) == immutable);
     return false;
   }, 0, 0, PublishDiagnostics(), observer));
-  finish(observer, queue, 2600);
+  finish(observer, queue, fullAtMs + 40);
   assert(queue.size() == FIFO_CAPACITY && queue.at(0).sample_index == 0);
   const AttemptRecord& failed = observer.previous();
   assert(failed.fields[P_DISCARD_DELTA] == 4 && failed.fields[P_READS_DURING_ATTEMPT] == 4);
   assert(failed.fields[P_PUBLISH_CALLED] == 1 && failed.fields[P_PUBLISH_OK] == 0);
-  observer.beginAttempt(queue, 2600, fakeMicros());
+  observer.beginAttempt(queue, fullAtMs + 40, fakeMicros());
   assert(!publishBatchWithObserver(queue, payload, sizeof(payload), [](const char*, size_t) { return false; },
     0, 0, PublishDiagnostics(), observer));
   assert(strstr(payload, "\"publish_attempt_id\":2,\"attempt_epoch\":0,\"previous\":[0,1,") != nullptr);
   assert(strstr(payload, "\"attempts\":[2,0,1,0]") != nullptr);
-  finish(observer, queue, 2610);
-  observer.beginAttempt(queue, 2610, fakeMicros());
+  finish(observer, queue, fullAtMs + 50);
+  observer.beginAttempt(queue, fullAtMs + 50, fakeMicros());
   assert(publishBatchWithObserver(queue, payload, sizeof(payload), [](const char*, size_t) { return true; },
     0, 0, PublishDiagnostics(), observer));
   assert(strstr(payload, "\"publish_attempt_id\":3,\"attempt_epoch\":0,\"previous\":[0,2,") != nullptr);
   assert(strstr(payload, "\"attempts\":[3,0,2,0]") != nullptr);
   // This delivered payload caches only attempt 2; attempt 1 was carried by a
   // failed message. Counts preserve failures, not their complete event trace.
-  finish(observer, queue, 2620);
+  finish(observer, queue, fullAtMs + 60);
   assert(queue.size() == FIFO_CAPACITY - MAX_BATCH_SAMPLES && queue.at(0).sample_index == 32);
 }
 
@@ -254,7 +255,7 @@ static std::string maximumPayload() {
 }
 
 static void testBoundsAndExtremes() {
-  assert(FIFO_CAPACITY == 512 && MAX_BATCH_SAMPLES == 32);
+  assert(MAX_BATCH_SAMPLES == 32);
   assert(SAMPLE_INTERVAL_MS == 5 && PUBLISH_INTERVAL_MS == 100 && TLS_TX_BUFFER_BYTES == 4096);
   assert(BASE_MAX_PAYLOAD_BYTES == 2505);
 #if ECG_ACQUISITION_DIAGNOSTICS

@@ -27,7 +27,7 @@ export function useFcVisualRetention(input, _period, checkedAt){
 }`);
 const elementModule = moduleUrl(`export function AppDialog(props){return {type:"dialog",attributes:props,children:props.children};}
 export function FcReferenceDialog(){return null;}
-export function FcSoundControl(){return null;}
+export function FcSoundControl(props){globalThis.${KEY}.soundProps=props;return null;}
 export function InferenceTechnicalDetails(){return {type:"section",attributes:{className:"inference-technical-details"},children:["Inference metadata preserved"]};}
 export function ExpertTechnicalDetails(){return {type:"section",attributes:{className:"expert-technical-details"},children:["Expert metadata preserved"]};}
 export function Icon(){return null;}`);
@@ -215,6 +215,28 @@ test("stale estimate and active technical incident remain visible outside collap
   assert.match(visibleText(tree), /Lectura no reciente/);
   assert.doesNotMatch(visibleText(tree), /72|833|0\s*bpm/);
   assert.equal(nodes(tree).find(node => node.attributes?.role === "alert").attributes.role, "alert");
+});
+
+test("una FC atrasada queda fechada y fuera de la lectura principal y del aviso en directo", () => {
+  function panel(liveBacklog, mode = 'live', now = 10000) {
+    return render(StatusPanel, statusProps({ dataSourceMode: mode, now, replayState: replay({ status: 'playing' }),
+      onSaveFcReference() {}, monitorStats: stats({ lastReceivedAt: new Date(10000).toISOString(), liveBacklog }),
+      lastSample: { time_ms: 5000, time_source: 'recorded', value: 510 },
+      pulseEstimate: { pulseBpm: 130, quality: { sufficient: true }, availability: { state: 'available' } } }));
+  }
+  const delayed = panel(true);
+  assert.match(text(byClass(delayed.tree, 'fc-reading')[0]), /—/);
+  assert.match(text(byClass(delayed.tree, 'fc-state')[0]), /Recuperando el directo/);
+  assert.match(text(byClass(delayed.tree, 'fc-latest')[0]), /FC del lote atrasado.*5 s.*130/);
+  assert.equal(delayed.soundProps.monitoring, false);
+  const silence = panel(true, 'live', 14000);
+  assert.match(text(byClass(silence.tree, 'fc-state')[0]), /Lectura no reciente/);
+  assert.doesNotMatch(text(byClass(silence.tree, 'fc-latest')[0]), /130/);
+  for (const fresh of [panel(false), panel(true, 'replay')]) {
+    assert.match(text(byClass(fresh.tree, 'fc-reading')[0]), /130/);
+    assert.match(text(byClass(fresh.tree, 'fc-latest')[0]), /Última estimación/);
+    assert.equal(fresh.soundProps.monitoring, true);
+  }
 });
 
 test("insufficient pulse quality is explained without opening the peak counts", () => {

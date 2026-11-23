@@ -134,6 +134,8 @@ El selector de la cabecera, junto a **Directo/Replay**, cambia la distribución 
 
 En las tres vistas, **Información técnica** identifica la fuente activa y el estado de la señal. En Directo muestra la última recepción y en Replay identifica el archivo o el registro. La continuidad se refiere al tramo reciente que ha podido evaluarse. **Diagnóstico técnico** despliega los detalles de adquisición y análisis.
 
+Si pasan varios segundos sin muestras en Directo, el visor indica **Sin muestras recientes**. Cuando llegan lotes atrasados, muestra **Recuperando el directo** y mantiene el último trazado visible hasta ponerse al día. La adquisición conserva los tiempos originales. Durante la recuperación se suspende el aviso sonoro de FC y cualquier estimación disponible de ese lote se identifica como atrasada. [Pruebas de recuperación con la placa](firmware/ecg-device/README.md#publicación-mqtt)
+
 En Revisión, **V3** y **Criterio de expertos** seleccionan historiales distintos, aunque sus tiempos y clases puedan coincidir. Pulsa un intervalo para consultar su resultado conservado: la acción no desplaza el ECG ni vuelve a ejecutar el modelo. **Volver al último** devuelve la tarjeta del Criterio al resultado más reciente.
 
 Los controles **5/8/10/20 s** cambian solo la duración visible de la gráfica. El filtro visual actúa sobre el trazado y conserva los datos RAW. Ni la ventana visible ni el refresco visual de FC cambian la longitud que recibe el clasificador.

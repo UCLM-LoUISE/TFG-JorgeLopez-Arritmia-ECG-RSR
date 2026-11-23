@@ -261,7 +261,7 @@ El intervalo nominal de publicación se encuentra actualmente alrededor de:
 
 equivalente a un objetivo de unas 10 publicaciones por segundo, que puede reducirse por las operaciones síncronas.
 
-Antes de #84 se publicaba solo la última lectura disponible, sobrescribiendo muestras ya adquiridas. La implementación actual conserva hasta 512 lecturas en una FIFO estática y publica hasta 32 por lote `ecg_batch`, con el objetivo de 100 ms entre publicaciones.
+Antes de #84 se publicaba solo la última lectura disponible, sobrescribiendo muestras ya adquiridas. El firmware actual conserva hasta 4096 lecturas en una FIFO compacta y publica hasta 32 por lote `ecg_batch`. En condiciones ordinarias el intervalo es de 100 ms. Durante el vaciado de la cola puede reducirse a 50 ms según el [planificador de publicación](../architecture/formato_muestras_ecg.md#memoria-y-tamaño-máximo). Las sesiones citadas a continuación se adquirieron con la FIFO histórica.
 
 El overflow rechaza lecturas nuevas y aumenta `dropped_samples`. Las pendientes solo se retiran tras el éxito local de `PubSubClient::publish()`; con QoS 0 esto no significa ACK del broker. La FIFO no reconstruye periodos en los que no se ejecutó `analogRead()`.
 

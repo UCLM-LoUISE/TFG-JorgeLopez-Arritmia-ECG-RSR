@@ -316,7 +316,7 @@ Estas cadencias no certifican la frecuencia física exacta de conversión ADC. L
 
 Antes de #84 se transmitía únicamente la muestra más reciente disponible en cada publicación, sobrescribiendo lecturas intermedias ya adquiridas (pérdida A).
 
-La implementación de #84 utiliza una FIFO estática de 512 lecturas y hasta 32 muestras por lote, manteniendo el objetivo de publicación de 100 ms. Cuando la cola se llena se rechaza la lectura nueva y se incrementa `dropped_samples`; las pendientes conservan su orden.
+La implementación de #84 utilizaba una FIFO de 512 lecturas. La versión compacta admite hasta 4096 con el mismo almacenamiento para muestras. Envía lotes de hasta 32 lecturas cada 100 ms en condiciones ordinarias. Para recuperar el directo puede acortar el intervalo a 50 ms con al menos dos lotes pendientes y un envío anterior aceptado. Si falta espacio para una nueva lectura, se incrementa `dropped_samples` y se conservan las pendientes en orden.
 
 Solo se retira el lote cuando `PubSubClient::publish()` devuelve éxito local. MQTT QoS 0 no proporciona ACK del broker ni confirmación extremo a extremo.
 

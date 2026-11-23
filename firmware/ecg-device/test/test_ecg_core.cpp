@@ -1,6 +1,8 @@
 #include <EcgCore.h>
 #include <assert.h>
 #include <string.h>
+#include <algorithm>
+#include <deque>
 #include <iostream>
 #include <string>
 
@@ -98,7 +100,8 @@ void testNetworkStalls() {
   char payload[PAYLOAD_BUFFER_BYTES];
   uint32_t now = 100;
   uint32_t delivered = 0;
-  auto read = []() -> uint16_t { return 512; };
+  uint32_t reads = 0;
+  auto read = [&]() -> uint16_t { return (73 * reads++) % 1024; };
   for (uint32_t t = 0; t <= now; t += 5) queue.acquireIfDue(t, read);
   auto send = [&](uint32_t durationMs, bool success) {
     const size_t count = queue.size() < MAX_BATCH_SAMPLES ? queue.size() : MAX_BATCH_SAMPLES;
@@ -111,11 +114,19 @@ void testNetworkStalls() {
       const std::string snapshot(body, bytes);
       assert(snapshot.find(expectedDepth) != std::string::npos);
       assert(snapshot.find("\"free_heap_bytes\":12000") != std::string::npos);
-      const uint32_t end = now + durationMs;
-      while (now < end) {
-        now += 5;
-        queue.acquireIfDue(now, read);
+      std::string samples = "\"samples\":[";
+      for (size_t i = 0; i < count; ++i) {
+        const uint32_t index = delivered + i;
+        if (i) samples += ",";
+        samples += "{\"sample_index\":" + std::to_string(index)
+          + ",\"time_ms\":" + std::to_string(index * SAMPLE_INTERVAL_MS)
+          + ",\"value\":" + std::to_string((73 * index) % 1024) + "}";
       }
+      assert(snapshot.find(samples + "]") != std::string::npos);
+      const uint32_t end = now + durationMs;
+      for (uint32_t t = (now / SAMPLE_INTERVAL_MS + 1) * SAMPLE_INTERVAL_MS;
+           t <= end; t += SAMPLE_INTERVAL_MS) queue.acquireIfDue(t, read);
+      now = end;
       assert(std::string(body, bytes) == snapshot);
       return success;
     }, 0, 0, diagnostics) == success);
@@ -135,21 +146,189 @@ void testNetworkStalls() {
   assert(queue.size() == 20 && queue.droppedSamples() == 0);
   assert(delivered + queue.size() == queue.nextIndex());
 
-  // Límite explícito: 3 s sin retirar muestras todavía desbordan una FIFO de 512.
+  // Duraciones de publicación observadas el 23/11 a las 17:07. Simulamos
+  // las lecturas a 200 Hz durante las esperas, no el enlace WiFi/TLS.
+  send(1430, true);
+  send(4413, true);
+  send(4491, true);
+  assert(queue.size() > 1900 && queue.droppedSamples() == 0);
+  while (queue.size() > 20) send(100, true);
+  assert(queue.size() == 20 && queue.droppedSamples() == 0);
+  assert(delivered + queue.size() == reads && reads == queue.nextIndex());
+
+  // Incluso con la cola ampliada, una espera superior al margen disponible
+  // debe conservar las muestras pendientes y contabilizar las rechazadas.
   const uint32_t priorIndex = queue.nextIndex();
-  send(3000, true);
-  assert(queue.droppedSamples() == 108); // 20 pendientes + 600 lecturas - 512.
-  assert(queue.nextIndex() == priorIndex + 600);
+  const uint32_t newReads = FIFO_CAPACITY - queue.size() + 108;
+  send(newReads * SAMPLE_INTERVAL_MS, true);
+  assert(queue.droppedSamples() == 108);
+  assert(queue.nextIndex() == priorIndex + newReads);
   assert(queue.highWatermark() == FIFO_CAPACITY);
   assert(queue.size() == FIFO_CAPACITY - 20);
 }
 
+static void assertSample(const Sample& actual, const Sample& expected) {
+  assert(actual.sample_index == expected.sample_index);
+  assert(actual.time_ms == expected.time_ms);
+  assert(actual.value == expected.value);
+}
+
+static void testPublishCadence() {
+  const uint32_t anchor = UINT32_MAX - 20;
+  const size_t backlog = 2 * MAX_BATCH_SAMPLES;
+  assert(!batchPublishDue(anchor + 49U, anchor, backlog, true));
+  assert(batchPublishDue(anchor + 50U, anchor, backlog, true));
+  assert(!batchPublishDue(anchor + 99U, anchor, backlog - 1, true));
+  assert(batchPublishDue(anchor + 100U, anchor, backlog - 1, true));
+  assert(!batchPublishDue(anchor + 99U, anchor, backlog, false));
+  assert(batchPublishDue(anchor + 100U, anchor, backlog, false));
+}
+
+static uint32_t simulateBacklogRecovery(bool adaptive) {
+  // Duración de cinco intentos de publicación observados el 23/11 a las
+  // 19:04. Las lecturas a 200 Hz y los envíos posteriores de 25 ms son simulados.
+  const uint32_t observed[] = {1442, 26, 4377, 65, 4448};
+  const size_t incidentAttempts = sizeof(observed) / sizeof(observed[0]);
+  SampleQueue queue;
+  char payload[PAYLOAD_BUFFER_BYTES];
+  uint32_t readAt = 0, started = 0, now = 0, recoveredLinkAt = 0, delivered = 0;
+  size_t attempts = 0;
+  auto acquireThrough = [&](uint32_t end) {
+    while (readAt <= end) {
+      const uint16_t adc = queue.nextIndex() % 1024;
+      assert(queue.acquireIfDue(readAt, [adc]() { return adc; }));
+      readAt += SAMPLE_INTERVAL_MS;
+    }
+  };
+  while (now < 60000) {
+    acquireThrough(now);
+    const bool due = adaptive ? batchPublishDue(now, started, queue.size(), attempts != 0)
+                              : now - started >= PUBLISH_INTERVAL_MS;
+    if (!due) {
+      ++now;
+      continue;
+    }
+    started = now;
+    const size_t count = std::min(queue.size(), MAX_BATCH_SAMPLES);
+    for (size_t i = 0; i < count; ++i) {
+      const uint32_t index = delivered + i;
+      assertSample(queue.at(i), {index, index * SAMPLE_INTERVAL_MS,
+                                 static_cast<uint16_t>(index % 1024)});
+    }
+    const uint32_t duration = attempts < incidentAttempts ? observed[attempts] : 25U;
+    assert(publishBatch(queue, payload, sizeof(payload), [&](const char*, size_t) {
+      now += duration;
+      acquireThrough(now);
+      return true;
+    }));
+    delivered += count;
+    ++attempts;
+    assert(queue.droppedSamples() == 0 && delivered + queue.size() == queue.nextIndex());
+    if (attempts == incidentAttempts) recoveredLinkAt = now;
+    if (attempts > incidentAttempts && queue.size() <= PUBLISH_INTERVAL_MS / SAMPLE_INTERVAL_MS) {
+      return now - recoveredLinkAt;
+    }
+  }
+  assert(false && "La cola debe recuperar la profundidad normal");
+  return 0;
+}
+
+static void testIrregularReadsAcrossRingWraps() {
+  uint32_t index = UINT32_MAX - 100;
+  uint32_t time = UINT32_MAX - 200;
+  SampleQueue queue(index);
+  std::deque<Sample> expected;
+  const uint32_t gaps[] = {0, 5, 6, 7, 8, 62, 63, 4093, 4094, 4095, 120000};
+  // Mezclar lecturas compactas con saltos largos mientras ambos extremos
+  // de la cola atraviesan varias veces el final del almacenamiento.
+  for (size_t i = 0; i < 3 * FIFO_CAPACITY; ++i) {
+    time += gaps[i % (sizeof(gaps) / sizeof(gaps[0]))];
+    const uint16_t value = i % 17 == 0 ? UINT16_MAX : (71 * i) % 1024;
+    assert(queue.record(time, value));
+    expected.push_back({index++, time, value});
+    if (expected.size() == MAX_BATCH_SAMPLES) {
+      for (size_t j = 0; j < expected.size(); ++j) assertSample(queue.at(j), expected[j]);
+      queue.acceptPublished(7);
+      for (unsigned j = 0; j < 7; ++j) expected.pop_front();
+    }
+  }
+  while (!expected.empty()) {
+    assertSample(queue.at(0), expected.front());
+    queue.acceptPublished(1);
+    expected.pop_front();
+  }
+  assert(queue.size() == 0 && queue.droppedSamples() == 0);
+  assert(queue.record(time + 70, 1023));
+  assertSample(queue.at(0), {index, time + 70, 1023});
+}
+
+static void testHistoricalBacklogWithAcquisitionJitter() {
+  // El pico de 3310 lecturas procede de las oportunidades de envío del
+  // 16/11. Los tiempos y valores de esta prueba son sintéticos.
+  constexpr uint32_t historicalBacklog = 3310;
+  const uint32_t gaps[] = {5, 5, 6, 5, 7, 5, 5, 8, 5, 5, 6, 5, 5, 13, 5, 5};
+  uint32_t time = UINT32_MAX - 1000;
+  SampleQueue queue;
+  std::deque<Sample> expected;
+  for (uint32_t index = 0; index < historicalBacklog; ++index) {
+    time += gaps[index % (sizeof(gaps) / sizeof(gaps[0]))];
+    const uint16_t adc = (index * 773U + 59U) % 1024;
+    assert(queue.record(time, adc));
+    expected.push_back({index, time, adc});
+  }
+  assert(queue.size() == historicalBacklog && queue.droppedSamples() == 0);
+  while (!expected.empty()) {
+    const size_t count = std::min(expected.size(), MAX_BATCH_SAMPLES);
+    for (size_t i = 0; i < count; ++i) {
+      assertSample(queue.at(i), expected.front());
+      expected.pop_front();
+    }
+    queue.acceptPublished(count);
+  }
+  assert(queue.size() == 0);
+}
+
+static void testCapacityWithLongGaps() {
+  SampleQueue queue;
+  uint32_t time = 100;
+  size_t accepted = 0;
+  while (accepted < FIFO_CAPACITY && queue.record(time, 1023)) {
+    ++accepted;
+    time += 1000;
+  }
+  // Una sucesión de marcas temporales distantes puede agotar el espacio
+  // disponible para la codificación antes del máximo nominal de lecturas.
+  assert(accepted > MAX_BATCH_SAMPLES && accepted < FIFO_CAPACITY);
+  assert(queue.size() == accepted && queue.droppedSamples() == 1);
+  uint32_t next = queue.nextIndex();
+  assert(!queue.record(time + 5, 1000));
+  assert(queue.nextIndex() == next + 1 && queue.droppedSamples() == 2);
+  queue.acceptPublished(MAX_BATCH_SAMPLES);
+  assert(queue.record(time + 10, 1001));
+  for (size_t i = MAX_BATCH_SAMPLES; i < accepted; ++i) {
+    assertSample(queue.at(0), {static_cast<uint32_t>(i),
+      static_cast<uint32_t>(100 + 1000 * i), 1023});
+    queue.acceptPublished(1);
+  }
+  assert(queue.size() == 1);
+  assertSample(queue.at(0), {next + 1, time + 10, 1001});
+}
+
 int main(int argc, char**) {
+  static_assert(sizeof(SampleQueue) <= 6144 + 128, "Presupuesto RAM de la FIFO y su estado");
+  static_assert(FIFO_CAPACITY >= 4096, "Capacidad nominal con lecturas ordinarias");
   testCooperativeAcquisition();
   testNetworkStalls();
+  testPublishCadence();
+  const uint32_t fixedRecoveryMs = simulateBacklogRecovery(false);
+  const uint32_t adaptiveRecoveryMs = simulateBacklogRecovery(true);
+  assert(adaptiveRecoveryMs < fixedRecoveryMs / 2);
+  testIrregularReadsAcrossRingWraps();
+  testHistoricalBacklogWithAcquisitionJitter();
+  testCapacityWithLongGaps();
   SampleQueue queue;
   for (size_t i = 0; i < FIFO_CAPACITY; ++i) {
-    assert(queue.record(static_cast<uint32_t>(i * 5), static_cast<uint16_t>(i)));
+    assert(queue.record(static_cast<uint32_t>(i * 5), static_cast<uint16_t>(i % 1024)));
   }
   assert(!queue.record(FIFO_CAPACITY * 5, 1023));
   assert(queue.droppedSamples() == 1 && queue.nextIndex() == FIFO_CAPACITY + 1);
@@ -217,7 +396,8 @@ int main(int argc, char**) {
   serializeBatch(maximum, payload, sizeof(payload), count, UINT32_MAX, UINT32_MAX, maximumDiagnostics);
   if (argc > 1) std::cout << payload << '\n'; // Fixture sintético para validar JSON extremo a extremo.
   else std::cout << "EcgCore OK: sample=" << sizeof(Sample)
-    << " fifo=" << sizeof(Sample) * FIFO_CAPACITY
+    << " fifo_capacity=" << FIFO_CAPACITY << " fifo_object_bytes=" << sizeof(SampleQueue)
+    << " simulated_recovery_ms=" << adaptiveRecoveryMs << " fixed_recovery_ms=" << fixedRecoveryMs
     << " header=" << MAX_HEADER_BYTES << " sample_json=" << MAX_SAMPLE_BYTES
     << " payload=" << MAX_PAYLOAD_BYTES << " mqtt_required=" << REQUIRED_MQTT_BYTES
     << " mqtt_buffer=" << MQTT_BUFFER_BYTES << " tls_tx=" << TLS_TX_BUFFER_BYTES << '\n';

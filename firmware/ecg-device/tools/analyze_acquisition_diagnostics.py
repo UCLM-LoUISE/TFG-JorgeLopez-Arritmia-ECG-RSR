@@ -20,6 +20,8 @@ import re
 ROOT = Path(__file__).resolve().parents[3]
 UINT32_MAX = 2**32 - 1
 SCHEMA = "acq108/1"
+HISTORICAL_FIFO_CAPACITY = 512
+SUPPORTED_FIFO_CAPACITIES = (HISTORICAL_FIFO_CAPACITY, 2560, 4096)
 RUN_DURATION_S = 180
 DURATION_TOLERANCE_S = 1.0
 RUN_ORDER = ("C1", "I1", "I2", "C2", "C3", "I3")
@@ -109,7 +111,7 @@ def _capture_times(metadata):
             datetime.fromisoformat(end.replace("Z", "+00:00")))
 
 
-def _previous(array, carrier, issues):
+def _previous(array, carrier, issues, fifo_capacity=HISTORICAL_FIFO_CAPACITY):
     if not isinstance(array, list) or len(array) != 31:
         issues.append("previous_must_have_31_fields")
         return None
@@ -149,7 +151,7 @@ def _previous(array, carrier, issues):
     # serialized batch cannot reach publish; truncation resets count to zero.
     if record["publish_called"] != (record["batch_size"] > 0):
         issues.append("publish_call_disagrees_with_serialized_batch_support")
-    if record["batch_size"] > 32 or max(record["queue_before"], record["queue_after"]) > 512:
+    if record["batch_size"] > 32 or max(record["queue_before"], record["queue_after"]) > fifo_capacity:
         issues.append("batch_or_queue_exceeds_frozen_capacity")
     # Same tracker begin/end scope, one producer, drop-newest; only an accepted
     # publication removes the selected batch. No equality to nominal ADC slots.
@@ -174,7 +176,7 @@ def _previous(array, carrier, issues):
     return record
 
 
-def _telemetry(messages):
+def _telemetry(messages, fifo_capacity):
     legacy = _legacy93()
     issues, current, reports, acquisition, totals = [], [], {}, [], []
     service_calls = {name: {} for name in SERVICES}
@@ -223,7 +225,7 @@ def _telemetry(messages):
             issues.append(f"line_{line}:missing_completed_attempt_before_carrier")
         elif diag["previous"] is not None:
             errors = []
-            report = _previous(diag["previous"], key, errors)
+            report = _previous(diag["previous"], key, errors, fifo_capacity)
             issues.extend(f"line_{line}:{error}" for error in errors)
             if report is not None and not errors:
                 previous_key = _id(report)
@@ -294,6 +296,10 @@ def analyze_run(messages, receipts, metadata):
     """Analyze explicit in-memory inputs without modifying them or reading ECG."""
     legacy = _legacy93()
     issues, batches = [], []
+    fifo_capacity = _mapping(metadata.get("build")).get("fifo_capacity", HISTORICAL_FIFO_CAPACITY)
+    if type(fifo_capacity) is not int or fifo_capacity not in SUPPORTED_FIFO_CAPACITIES:
+        issues.append("unsupported_build_fifo_capacity")
+        fifo_capacity = 0
     for line, message in enumerate(messages, 1):
         if not isinstance(message, dict) or message.get("type") != "ecg_batch":
             issues.append(f"line_{line}:invalid_or_non_batch_message")
@@ -310,7 +316,7 @@ def analyze_run(messages, receipts, metadata):
         if any(not isinstance(message.get(k), str) or not _present(message[k])
                for k in ("device_id", "session_id")):
             issues.append(f"line_{line}:missing_device_or_device_session_identity")
-        if message.get("queue_capacity") != 512 or len(samples) > 32:
+        if message.get("queue_capacity") != fifo_capacity or len(samples) > 32:
             issues.append(f"line_{line}:capacity_or_batch_changed")
         if any(not _u32(message.get(k)) for k in legacy.DIAGNOSTICS):
             issues.append(f"line_{line}:missing_legacy_diagnostics")
@@ -349,7 +355,7 @@ def analyze_run(messages, receipts, metadata):
                 issues.append(f"line_{line}:receipt_device_identity_mismatch")
         if metadata.get("topic") is not None and receipt.get("topic") != metadata["topic"]:
             issues.append(f"line_{line}:receipt_topic_mismatch")
-    telemetry = _telemetry(messages)
+    telemetry = _telemetry(messages, fifo_capacity)
     issues.extend(telemetry["issues"])
     summary = None
     if not issues and batches:
@@ -419,6 +425,10 @@ def compare_pairs(runs, protocol=None):
     protocol = protocol or {"duration_s": RUN_DURATION_S, "duration_tolerance_s": DURATION_TOLERANCE_S,
                             "order": list(RUN_ORDER), "pairs": [list(p) for p in PAIRS]}
     issues, comparisons = [], []
+    # Manifiestos de la campaña #108 anteriores al cambio de FIFO.
+    fifo_capacity = protocol.get("fifo_capacity", HISTORICAL_FIFO_CAPACITY)
+    if type(fifo_capacity) is not int or fifo_capacity not in SUPPORTED_FIFO_CAPACITIES:
+        issues.append("protocol_fifo_capacity_unsupported")
     if (protocol.get("duration_s") != 180 or protocol.get("duration_tolerance_s") != 1.0 or
             protocol.get("order") != list(RUN_ORDER) or protocol.get("pairs") != [list(p) for p in PAIRS]):
         issues.append("protocol_differs_from_frozen_180s_order_pairs_or_tolerance")
@@ -505,7 +515,7 @@ def compare_pairs(runs, protocol=None):
             if name not in cb or name not in ib or cb[name] != ib[name] or cb[name] is None:
                 pair_issues.append(f"functional_build_mismatch_or_missing:{name}")
         for build, enabled in ((cb, False), (ib, True)):
-            fixed = {"board": "d1_mini", "cpu_hz": 160000000, "fifo_capacity": 512,
+            fixed = {"board": "d1_mini", "cpu_hz": 160000000, "fifo_capacity": fifo_capacity,
                      "batch_max": 32, "nominal_hz": 200, "publish_interval_ms": 100,
                      "qos": 0, "tls": True}
             if any(type(build.get(k)) is not type(v) or build.get(k) != v

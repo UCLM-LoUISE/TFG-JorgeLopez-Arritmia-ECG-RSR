@@ -337,6 +337,52 @@ test("actual replay hook rejects a late file read after source replacement and u
   } finally { harness?.unmount(); platform.restore(); }
 });
 
+test("el WebSocket identifica el primer lote retenido, el vaciado y la vuelta al directo", () => {
+  const platform = makePlatform();
+  const harness = makeHookHarness(useEcgWebSocket);
+  try {
+    const socket = platform.sockets[0];
+    socket.open();
+    const send = (index, timeMs, receivedAt, age, session = "A") => {
+      socket.message({ type: "ecg_batch", device_id: "artificial", session_id: session,
+        oldest_sample_age_ms: age, received_at: new Date(receivedAt).toISOString(),
+        samples: [{ sample_index: index, time_ms: timeMs, value: 450 }] });
+      harness.flush();
+      return harness.value.monitorStats.liveBacklog;
+    };
+    assert.equal(send(100, 500, 10000, 91), false);
+    assert.equal(send(101, 505, 14500, 92), true, "la edad inicial se tomó antes del envío bloqueado");
+    assert.equal(send(102, 510, 14525, 4400), true);
+    assert.equal(send(103, 515, 14550, 92), true, "continúan llegando lotes preparados antes del bloqueo");
+    assert.equal(send(104, 5020, 14600, 92), false, "el extremo adquirido alcanza al recibido");
+    assert.equal(send(105, 9020, 18600, 92), false, "la propia adquisición también avanzó cuatro segundos");
+    assert.equal(send(106, 9025, 22600, 92, "B"), false, "otra sesión tiene su propio reloj");
+    assert.equal(harness.value.sampleBufferRef.current.length, 7);
+  } finally { harness.unmount(); platform.restore(); }
+});
+
+test("el retraso compara el fin de cada lote y descuenta toda la señal adquirida", () => {
+  const platform = makePlatform();
+  const harness = makeHookHarness(useEcgWebSocket);
+  try {
+    const socket = platform.sockets[0];
+    socket.open();
+    const send = (start, end, receivedAt) => {
+      const samples = Array.from({ length: end - start + 1 }, (_, offset) => {
+        const index = start + offset;
+        return { sample_index: index, time_ms: index * 5, value: 450 };
+      });
+      socket.message({ type: "ecg_batch", device_id: "artificial", session_id: "A",
+        oldest_sample_age_ms: 95, received_at: new Date(receivedAt).toISOString(), samples });
+      harness.flush();
+      return harness.value.monitorStats.liveBacklog;
+    };
+    assert.equal(send(81, 100, 10000), false);
+    assert.equal(send(101, 120, 10599), false, "599 ms entre entregas menos 100 ms adquiridos dejan 499 ms");
+    assert.equal(send(121, 140, 11200), true, "601 ms entre entregas menos 100 ms adquiridos dejan 501 ms");
+  } finally { harness.unmount(); platform.restore(); }
+});
+
 test("actual WebSocket hook analyzes before retention and ignores obsolete callbacks across reconnect and mode change", () => {
   const platform = makePlatform();
   let harness;

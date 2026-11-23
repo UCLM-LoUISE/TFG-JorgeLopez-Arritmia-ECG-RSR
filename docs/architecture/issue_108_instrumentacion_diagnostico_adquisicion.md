@@ -6,6 +6,8 @@
 
 ## Estado actual después de Fase 2
 
+La campaña de octubre corresponde a una FIFO de 512 lecturas. Para ensayar el firmware con FIFO compacta de 12 bits, el wrapper conserva los nuevos binarios e identidades en `firmware/ecg-device/.pio/issue108/fifo-4096/{control,instrumented}/`. En el manifiesto del nuevo ensayo se debe declarar `protocol.fifo_capacity = 4096`. El analizador contrasta esa capacidad con las identidades de los seis builds y con la telemetría de cada adquisición. Los manifiestos históricos conservan su valor implícito de 512. La variante intermedia requiere declarar 2560.
+
 La campaña física C1–I3 del **12 de octubre de 2026** superó el gate predeclarado en las tres parejas. La evaluación posterior localiza el tiempo de envío observado en la frontera medida de la llamada síncrona MQTT publish. No localiza su causa interna ni reproduce las pérdidas históricas de #93. El apartado 11 identifica evidencias, límites y trabajo posterior. #108 queda técnicamente listo para revisión y cierre manual del diagnóstico, sin declarar solucionada la adquisición.
 
 Las secciones de Fase 1/1B siguientes son históricas: los estados NO/PENDING y los hashes preliminares describen ese momento, no la campaña física posterior. Esta revisión no realizó nuevas capturas, cargas de firmware o intervenciones.

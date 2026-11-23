@@ -207,6 +207,7 @@ function App() {
       replayState: activeReplay.replayState,
       sampleCount: activeStream.sampleCount,
       lastReceivedAt: activeStream.monitorStats.lastReceivedAt,
+      liveBacklog: activeStream.monitorStats.liveBacklog,
       now,
       publishIntervalMs: activeStream.monitorStats.publishIntervalMs
     });
@@ -223,6 +224,7 @@ function App() {
     [
       activeStream.connection,
       activeStream.monitorStats.lastReceivedAt,
+      activeStream.monitorStats.liveBacklog,
       activeStream.monitorStats.publishIntervalMs,
       activeStream.sampleCount,
       dataSourceMode,
@@ -636,6 +638,7 @@ function App() {
           </div>
 
           <EcgMonitor
+            liveBacklog={activeStream.monitorStats.liveBacklog}
             overlaySelection={overlaySelection}
             onVisibleCandidatesChange={setVisibleCandidates}
             visualFilter={visualFilter}

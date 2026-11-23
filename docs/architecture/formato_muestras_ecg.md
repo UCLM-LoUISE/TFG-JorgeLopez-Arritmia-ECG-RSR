@@ -198,7 +198,7 @@ Su finalidad es únicamente facilitar la visualización local.
 | Proceso | Constante | Intervalo nominal | Frecuencia nominal | Significado |
 |---|---|---:|---:|---|
 | Adquisición | `SAMPLE_INTERVAL_MS` | 5 ms | 200 Hz | Objetivo programado de lectura de `A0` |
-| Publicación MQTT | `PUBLISH_INTERVAL_MS` | 100 ms desde inicio del envío anterior | Hasta ~10 mensajes/s | Hasta 32 muestras por lote; si el envío dura más, alarga el intervalo |
+| Publicación MQTT | `PUBLISH_INTERVAL_MS` | 100 ms ordinarios, 50 ms durante el drenaje | Hasta 10 o 20 mensajes/s, respectivamente | Hasta 32 muestras por lote, sujeto a la duración del envío |
 | Serial Plotter | `SERIAL_PLOTTER_INTERVAL_MS` | 40 ms | ~25 valores/s | Opcional; desactivado por defecto |
 | OLED periódica | `DISPLAY_UPDATE_INTERVAL_MS` | 1000 ms | ~1 actualización/s | Opcional; desactivada por defecto; se mantienen avisos de conexión |
 | Logs de estado | `STATUS_INTERVAL_MS` | 60000 ms | 1/min | Información periódica |
@@ -244,7 +244,7 @@ ecg/devices/ecg_001/samples
 | `sample_index` | integer | `125` | Índice incremental de la muestra adquirida |
 | `time_ms` | integer | `12345` | Tiempo relativo en milisegundos asociado a la adquisición |
 | `acquisition_sampling_rate_hz` | integer | `200` | Frecuencia objetivo configurada en firmware |
-| `publish_interval_ms` | integer | `100` | Intervalo nominal entre publicaciones MQTT |
+| `publish_interval_ms` | integer | `100` | Intervalo nominal de publicación ordinaria. Durante el drenaje los lotes pueden salir antes |
 | `value` | integer | `532` | Valor ADC crudo leído mediante `analogRead(A0)` |
 
 ## Significado de `source` y `lead`
@@ -279,7 +279,7 @@ El valor de `lead` solo deberá cambiarse si existe evidencia técnica suficient
 
 ## Significado de `sample_index` y `time_ms`
 
-Cada entrada FIFO conserva la lectura junto a su índice y tiempo:
+Al leer la FIFO, el firmware recupera exactamente los tres campos que componen cada muestra:
 
 ```cpp
 struct Sample {
@@ -312,7 +312,7 @@ No debe confundirse con una marca temporal clínica absoluta.
 
 ## Conservación y límites: pérdidas A y B
 
-Antes de #84 se sobrescribían las lecturas intermedias antes de MQTT (pérdida A). Ahora una FIFO estática conserva 512 entradas en orden. Si se llena, rechaza la lectura nueva y aumenta `dropped_samples`; el índice avanza igualmente, haciendo observable el descarte. No sobrescribe las pendientes.
+Antes de #84 se sobrescribían las lecturas intermedias antes de MQTT (pérdida A). La FIFO actual conserva en orden hasta 4096 lecturas. Si falta espacio para el siguiente registro, se rechaza la lectura nueva y aumenta `dropped_samples`. El índice avanza igualmente y permite localizar el descarte en los lotes siguientes.
 
 Una llamada que no llega a ejecutarse por ocupación del loop (pérdida B) no crea entrada ni índice. El hueco aparece en `time_ms`; no se generan lecturas de compensación. Por tanto:
 
@@ -451,7 +451,7 @@ Se mantiene `ecg/devices/ecg_001/samples`. Ejemplo ilustrativo del JSON implemen
 | `max_sample_gap_ms` | Máximo intervalo entre llamadas de adquisición desde arranque, incluidas lecturas descartadas |
 | `max_publish_duration_ms` | Máximo tiempo de serialización + `publish()` desde arranque; el lote actual sólo puede informar de envíos anteriores |
 | `last_publish_duration_ms` | Duración de serialización + publicación del intento anterior, también si falló; cero antes del primer intento. No es un máximo ni la duración del lote que lo contiene |
-| `queue_capacity` | Capacidad configurada de FIFO: 512 desde el ensayo posterior a `session_014` |
+| `queue_capacity` | Límite superior de lecturas pendientes del firmware emisor. La FIFO histórica declaraba 512, la variante intermedia 2560 y la compacta de 12 bits declara 4096. La ocupación alcanzable depende del espacio que requieran las lecturas |
 | `queue_depth` | Lecturas pendientes justo antes de serializar, incluidas las del lote que se enviará |
 | `queue_high_watermark` | Máxima ocupación de FIFO desde arranque; no se reinicia al iniciar captura ni al retirar muestras |
 | `free_heap_bytes` | Heap libre observado en loop antes de serializar con TLS conectado; no incluye mínimos transitorios del handshake ni mide fragmentación |
@@ -474,9 +474,9 @@ Las cotas se calculan en `lib/EcgCore/src/EcgCore.h` con los identificadores con
 - payload máximo: `520 + 32 × 61 + 31 + 2 = 2505` bytes; buffer C de 2506 con NUL;
 - reserva MQTT: `5 + 2 + 27 + 2505 = 2539` bytes (cabecera máxima de PubSubClient, longitud del topic y topic);
 - buffer MQTT: 2560 bytes, redondeado al bloque superior de 128, margen 21 bytes;
-- FIFO: 512 × 12 = 6144 bytes en ESP8266, aproximadamente 2,56 s al objetivo si empieza vacía. No cubre desconexiones indefinidas.
+- La FIFO compacta almacena 4096 símbolos de 12 bits en 6144 bytes. Una lectura consecutiva de A0 a los 5, 6 o 7 ms ocupa un símbolo con el ADC y el intervalo. Para otros intervalos inferiores a 4094 ms usa dos símbolos. Un salto de índice o un intervalo mayor o igual a 4094 ms requiere codificar el índice y el tiempo absolutos. La duración nominal máxima desde vacío es 20,48 s a 200 Hz. Las capturas históricas con FIFO de 512 lecturas corresponden a 2,56 s nominales y al mismo presupuesto de almacenamiento para las muestras.
 
-32 entradas/lote supera las 20 esperadas por 100 ms a 200 Hz, dando margen teórico para drenar backlog. No supone que se alcancen 320 muestras/s: los 100 ms se cuentan desde el inicio del envío, y TLS puede tardar más. Se publica como máximo un lote por vuelta del loop.
+Tras un envío aceptado, el siguiente lote puede comenzar a los 100 ms de su inicio o a los 50 ms si quedan al menos 64 lecturas pendientes. Tras un fallo, la espera de 100 ms empieza al terminar el intento. El bucle intenta un solo lote por vuelta. El tiempo que ocupe la escritura TLS limita la cadencia efectiva.
 
 Tras `session_011`, una tarea recurrente cooperativa del core comprueba adquisición durante las cesiones de CPU de red, además del loop. Ejecuta en contexto de usuario, sin ISR, con el mismo control de vencimiento de 5 ms y sin compensar lecturas pasadas. El registro de la tarea reserva memoria una vez; las lecturas no reservan. Las muestras añadidas durante un envío permanecen para el siguiente lote. Las secciones sin cesiones pueden seguir causando huecos: véanse las [mediciones de adquisición cooperativa](../../firmware/ecg-device/README.md#segunda-validación-física-session_011).
 
@@ -532,8 +532,8 @@ SAMPLE_INTERVAL_MS = 5 ms
 → 200 Hz programados
 
 Publicación:
-PUBLISH_INTERVAL_MS = 100 ms desde inicio de envío
-→ hasta ~10 mensajes/s, cada uno con 1–32 muestras
+PUBLISH_INTERVAL_MS = 100 ms ordinarios desde el inicio del envío
+→ hasta 10 lotes/s en régimen ordinario y hasta 20 lotes/s durante el drenaje
 
 Serial Plotter:
 SERIAL_PLOTTER_INTERVAL_MS = 40 ms

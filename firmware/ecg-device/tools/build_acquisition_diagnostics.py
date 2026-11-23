@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compila CONTROL/INSTRUMENTED con herramientas existentes, sin upload ni monitor.
 
-Conserva binario, ELF, log e identidad en .pio/issue108/<condición>/ (privado,
+Conserva binario, ELF, log e identidad en .pio/issue108/fifo-4096/<condición>/ (privado,
 ignorado). Una compilación nunca sustituye el control físico del overhead.
 """
 from __future__ import annotations
@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 
 PROJECT = Path(__file__).resolve().parents[1]
 ROOT = PROJECT.parents[1]
+FIFO_CAPACITY = 4096
 
 
 def digest(path):
@@ -44,7 +45,7 @@ def compile_build(condition, pio):
     if settings.get("board_build.f_cpu") != "160000000L":
         raise RuntimeError("CPU distinta de la base auditada; no cambiarla automáticamente.")
     core = (PROJECT / "lib" / "EcgCore" / "src" / "EcgCore.h").read_text()
-    for name, expected in (("FIFO_CAPACITY", 512), ("MAX_BATCH_SAMPLES", 32),
+    for name, expected in (("FIFO_CAPACITY", FIFO_CAPACITY), ("MAX_BATCH_SAMPLES", 32),
                            ("SAMPLE_INTERVAL_MS", 5), ("PUBLISH_INTERVAL_MS", 100)):
         match = re.search(rf"constexpr\s+\w+\s+{name}\s*=\s*(\d+)\s*;", core)
         if not match or int(match[1]) != expected:
@@ -63,7 +64,7 @@ def compile_build(condition, pio):
     sources = source_identity()
     flag = int(condition == "INSTRUMENTED")
     build_flags = f"-DECG_ACQUISITION_DIAGNOSTICS={flag}"
-    output_dir = PROJECT / ".pio" / "issue108" / condition.lower()
+    output_dir = PROJECT / ".pio" / "issue108" / f"fifo-{FIFO_CAPACITY}" / condition.lower()
     output_dir.mkdir(parents=True, exist_ok=True)
     environment = os.environ.copy()
     environment.update(PLATFORMIO_BUILD_FLAGS=build_flags,
@@ -107,7 +108,7 @@ def compile_build(condition, pio):
         "branch": subprocess.check_output(["git", "branch", "--show-current"], cwd=ROOT, text=True).strip(),
         "environment": env_name, "board": "d1_mini", "cpu_hz": 160000000,
         "build_flags": build_flags, "diagnostics_enabled": bool(flag),
-        "fifo_capacity": 512, "batch_max": 32, "nominal_hz": 200,
+        "fifo_capacity": FIFO_CAPACITY, "batch_max": 32, "nominal_hz": 200,
         "publish_interval_ms": 100, "qos": 0, "tls": True,
         "functional_flags": settings.get("build_flags", ""),
         "source_identity": hashlib.sha256(json.dumps(sources, sort_keys=True,

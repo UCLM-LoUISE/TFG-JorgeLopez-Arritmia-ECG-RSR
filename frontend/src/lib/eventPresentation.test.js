@@ -272,6 +272,76 @@ test('production frozen AFIB viewport accepts late same-context evidence and rej
   } finally {ui?.unmount();env.restore();}
 });
 
+test('Directo holds the last painted trace during batch recovery and resumes at the live edge', () => {
+  const env = environment(), canvas = canvasFixture(), ref = { current: arrhythmiaSamples(22000) };
+  const candidate = arrhythmiaFixture();
+  let ui;
+  const advanceBuffer = end => {
+    const next = arrhythmiaSamples(end).slice(ref.current.length);
+    for (const row of next) ref.current.push({ ...row, value: 800 });
+    return { sampleCount: ref.current.length, lastSample: ref.current.at(-1) };
+  };
+  const axis = () => canvas.calls.filter(call => call[0] === 'fillText').map(call => call[1]);
+  const path = () => canvas.calls.filter(call => ['moveTo', 'lineTo'].includes(call[0]));
+  try {
+    ui = harness(EcgMonitor, { dataSourceMode: 'live', sampleBufferRef: ref, sampleCount: ref.current.length,
+      lastSample: ref.current.at(-1), showGrid: false, showPeakMarkers: false, scaleMode: 'full',
+      overlaySelection: { ...candidate.selection, intervals: [] } }, canvas);
+    env.frame();
+    const before = path();
+    assert.ok(axis().includes('ahora'));
+    canvas.calls.length = 0;
+    const delayed = advanceBuffer(26500);
+    env.frame();
+    assert.equal(canvas.calls.length, 0, 'a pending frame before the batch props commit cannot paint late data');
+    ui.render({ ...delayed, liveBacklog: true, overlaySelection: candidate.selection });
+    env.frame();
+    assert.deepEqual(path(), before, 'first late receipt must not advance the displayed waveform');
+    assert.equal(afibRects(canvas).length, 0, 'new overlapping results do not alter the recovery snapshot');
+    assert.ok(axis().includes('fin de la vista'));
+    assert.match(textOf(ui.value), /Trazado retenido/);
+    canvas.calls.length = 0;
+    ui.render(advanceBuffer(30000)); env.frame();
+    assert.equal(canvas.calls.length, 0, 'the next batch does not start a drawing loop');
+    ui.render({ colorMode: 'light' }); env.resize(); env.frame();
+    assert.deepEqual(path(), before, 'theme and layout redraw the same historical samples');
+    canvas.calls.length = 0;
+    ui.render({ liveBacklog: false }); env.frame();
+    assert.ok(axis().includes('ahora'));
+    assert.doesNotMatch(textOf(ui.value), /Trazado retenido/);
+    assert.ok(path().length > 100);
+    assert.ok(path().filter(call => call[0] === 'lineTo' && call[2] < 100).length > 100,
+      'the first frame after recovery already contains the high-amplitude newest samples');
+    assert.equal(ref.current.length, 6001);
+    assert.equal(ref.current.at(-1).time_ms, 30000);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+test('manual freeze outlasts recovery, and a delayed first batch from another session stays hidden', () => {
+  const env = environment(), canvas = canvasFixture(), ref = { current: arrhythmiaSamples(22000) };
+  let ui;
+  const sampleProps = () => ({ sampleCount: ref.current.length, lastSample: ref.current.at(-1) });
+  const labels = () => canvas.calls.filter(call => call[0] === 'fillText').map(call => call[1]);
+  try {
+    ui = harness(EcgMonitor, { dataSourceMode: 'live', sampleBufferRef: ref, ...sampleProps() }, canvas);
+    env.frame();
+    ui.render({ liveBacklog: true }); env.frame();
+    ui.render({ visualizationPaused: true, liveBacklog: false, colorMode: 'light' });
+    canvas.calls.length = 0; env.frame();
+    assert.ok(labels().includes('fin de la vista'));
+    assert.match(textOf(ui.value), /Trazado y eventos históricos/);
+    ui.render({ visualizationPaused: false }); env.frame();
+    ref.current = arrhythmiaSamples(1000).map(row => ({ ...row, session_id: 'other-session' }));
+    canvas.calls.length = 0;
+    ui.render({ ...sampleProps(), liveBacklog: true, runtimeState: { label: 'Recuperando el directo' } }); env.frame();
+    assert.match(textOf(ui.value), /Recuperando el directo/);
+    assert.equal(labels().length, 0, 'neither a previous session nor an undrawn late batch becomes the retained trace');
+    ui.render({ dataSourceMode: 'replay' }); env.frame();
+    assert.ok(labels().includes('1.0 s'), 'Replay uses the recording clock even with a backlog flag');
+    assert.doesNotMatch(textOf(ui.value), /Trazado retenido/);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
 test('production normalized MQTT rows support exact AFIB placement without invented source-time fields',()=>{
   const env=environment(),canvas=canvasFixture(),f=arrhythmiaFixture(),visible=[];let ui;
   const samples=arrhythmiaSamples().map(sample=>normalizeSample({time_ms:sample.time_ms,value:sample.value,

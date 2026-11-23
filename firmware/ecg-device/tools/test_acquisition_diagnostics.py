@@ -24,7 +24,7 @@ def diagnostics(attempt=2, epoch=0, report=None):
             "attempts": [attempt, (attempt - 1) & analysis.UINT32_MAX, 0, 0]}
 
 
-def inputs(condition="CONTROL", dt=5, dropped=0):
+def inputs(condition="CONTROL", dt=5, dropped=0, fifo_capacity=512):
     legacy = analysis._legacy93()
     messages, receipts = [], []
     for i in range(2):
@@ -32,7 +32,7 @@ def inputs(condition="CONTROL", dt=5, dropped=0):
         message.update(type="ecg_batch", device_id="technical-device",
                        session_id="technical-device-session", source="A0", lead="unknown",
                        protocol="mqtt_tls", acquisition_sampling_rate_hz=200,
-                       publish_interval_ms=100, queue_capacity=512,
+                       publish_interval_ms=100, queue_capacity=fifo_capacity,
                        free_heap_bytes=4000, oldest_sample_age_ms=10,
                        dropped_samples=dropped if i else 0,
                        samples=[{"sample_index": i * 3 + j + (dropped if i else 0),
@@ -65,7 +65,7 @@ def inputs(condition="CONTROL", dt=5, dropped=0):
         "sample_range": {"first_sample_index": 0, "last_sample_index": 5 + dropped,
                          "first_time_ms": 0, "last_time_ms": 5 * dt},
         "build": {"source_identity": "c" * 64, "board": "d1_mini",
-                  "cpu_hz": 160000000, "fifo_capacity": 512, "batch_max": 32,
+                  "cpu_hz": 160000000, "fifo_capacity": fifo_capacity, "batch_max": 32,
                   "nominal_hz": 200, "publish_interval_ms": 100,
                   "qos": 0, "tls": True, "functional_flags": [],
                   "diagnostics_enabled": condition == "INSTRUMENTED",
@@ -89,14 +89,14 @@ def fixture_run(condition="CONTROL", dt=5, dropped=0):
     return analysis.analyze_run(*inputs(condition, dt, dropped))
 
 
-def fixture_pairs(instrumented_dt=6, instrumented_dropped=0):
+def fixture_pairs(instrumented_dt=6, instrumented_dropped=0, fifo_capacity=512):
     result = []
     origin = datetime(2026, 10, 12, 12, tzinfo=timezone.utc)
     for i, run_id in enumerate(analysis.RUN_ORDER):
         condition = "CONTROL" if run_id.startswith("C") else "INSTRUMENTED"
         messages, receipts, metadata = inputs(
             condition, instrumented_dt if condition == "INSTRUMENTED" else 5,
-            instrumented_dropped if condition == "INSTRUMENTED" else 0)
+            instrumented_dropped if condition == "INSTRUMENTED" else 0, fifo_capacity)
         metadata["run_id"] = run_id
         metadata["session_id"] = f"technical-backend-capture-{run_id}"
         start = origin + timedelta(seconds=i * 240)
@@ -109,6 +109,30 @@ def fixture_pairs(instrumented_dt=6, instrumented_dropped=0):
 
 
 class AcquisitionDiagnosticsTest(unittest.TestCase):
+    def test_historical_run_without_build_defaults_to_original_fifo_limit(self):
+        messages, receipts, metadata = inputs("INSTRUMENTED")
+        del metadata["build"]
+        self.assertTrue(analysis.analyze_run(messages, receipts, metadata)["valid"])
+        messages[0]["queue_capacity"] = 4096
+        self.assertIn("line_1:capacity_or_batch_changed",
+                      analysis.analyze_run(messages, receipts, metadata)["issues"])
+
+    def test_compact_fifo_requires_matching_build_batches_and_declared_protocol(self):
+        messages, receipts, metadata = inputs("INSTRUMENTED", fifo_capacity=4096)
+        previous_attempt = messages[0]["acquisition_diagnostics"]["previous"]
+        previous_attempt[15:17] = [600, 597]  # 3 muestras publicadas durante el intento.
+        self.assertTrue(analysis.analyze_run(messages, receipts, metadata)["valid"])
+        messages[1]["queue_capacity"] = 512
+        self.assertIn("line_2:capacity_or_batch_changed",
+                      analysis.analyze_run(messages, receipts, metadata)["issues"])
+
+        runs = fixture_pairs(fifo_capacity=4096)
+        self.assertIsNone(analysis.compare_pairs(runs)["criteria_pass"])
+        protocol = {"duration_s": 180, "duration_tolerance_s": 1.0,
+                    "order": list(analysis.RUN_ORDER), "pairs": [list(p) for p in analysis.PAIRS],
+                    "fifo_capacity": 4096}
+        self.assertTrue(analysis.compare_pairs(runs, protocol)["criteria_pass"])
+
     def test_reuses_historical_lower_percentiles(self):
         self.assertEqual(analysis._legacy93().stats([1, 2, 3, 100])["p95"], 3)
 

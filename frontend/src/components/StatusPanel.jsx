@@ -29,15 +29,16 @@ export function StatusPanel({ connection, children, referenceProfile = false, li
   const input = useMemo(() => {
     const current = { contextKey: presentationContext, referenceProfile, dataSourceMode, replayGap,
       connection: { websocketConnected: connection.websocketConnected, mqttConnected: connection.mqttConnected },
-      monitorStats: { lastReceivedAt: monitorStats.lastReceivedAt },
+      monitorStats: { lastReceivedAt: monitorStats.lastReceivedAt, liveBacklog: monitorStats.liveBacklog },
       lastSample: { time_ms: lastSample?.time_ms, time_source: lastSample?.time_source }, pulseEstimate };
     return { ...current, snapshot: createFcSnapshot(current) };
   }, [presentationContext, referenceProfile, dataSourceMode, replayGap, connection.websocketConnected, connection.mqttConnected,
-    monitorStats.lastReceivedAt, lastSample?.time_ms, lastSample?.time_source, pulseEstimate]);
+    monitorStats.lastReceivedAt, monitorStats.liveBacklog, lastSample?.time_ms, lastSample?.time_source, pulseEstimate]);
   const { snapshot: main, checkedAt } = useFcVisualRetention(input, DEFAULT_FC_VISUAL_PERIOD_MS, now);
-  const { usable, reason, availabilityMessage } = resolveFcValidity(input, checkedAt);
+  const { usable, reason, availabilityMessage, delayedEstimate } = resolveFcValidity(input, checkedAt);
   const reading = heartRatePresentation(main?.value, { usable, profile: true, reason, reference: fcReference });
-  const latest = heartRatePresentation(pulseEstimate?.pulseBpm, { usable, profile: true, reason, reference: fcReference });
+  const latest = heartRatePresentation(pulseEstimate?.pulseBpm, { usable: usable || delayedEstimate, profile: true, reason, reference: fcReference });
+  const delayedBatch = !replay && monitorStats.liveBacklog;
   const incident = !replay && (connection.error || connection.lastMqttError);
   const rr = usable && Number.isFinite(pulseEstimate?.latestIntervalMs) ? Math.round(pulseEstimate.latestIntervalMs) : null;
   const instantaneous = usable && Number.isFinite(pulseEstimate?.instantaneousBpm)
@@ -50,7 +51,7 @@ export function StatusPanel({ connection, children, referenceProfile = false, li
       <div className="metric-section-heading"><h2 id="pulse-title" aria-label="Frecuencia cardíaca estimada">FC estimada</h2><span className="fc-tag" title="Estimador de máximos no validado: puede omitir o duplicar eventos. No acredita pulso mecánico.">Experimental</span></div>
       {!referenceProfile && <div className="fc-values">
         <div className="fc-reading"><strong>{reading.value}</strong><span>lpm</span></div>
-        <p className="fc-latest"><span>Última estimación:</span><span><strong>{latest.value}</strong> lpm</span></p>
+        <p className="fc-latest"><span>{delayedEstimate ? `FC del lote atrasado · ${eventTimeLabel(lastSample.time_ms)}` : 'Última estimación:'}</span><span><strong>{latest.value}</strong> lpm</span></p>
       </div>}
       <p className="fc-state">{reading.label}</p>
       {incident && <p className="fc-incident" role="alert">{incident}</p>}
@@ -105,9 +106,9 @@ export function StatusPanel({ connection, children, referenceProfile = false, li
       </details>}
     </section>}
     {children}
-    {!referenceProfile && <section className="paired-metrics" aria-label="Intervalo entre eventos y valor ADC actuales">
+    {!referenceProfile && <section className="paired-metrics" aria-label={delayedBatch ? 'Intervalo entre eventos y ADC del lote atrasado' : 'Intervalo entre eventos y valor ADC actuales'}>
       <div className="compact-reading"><span title="Tiempo entre los últimos eventos aceptados; no R-R anatómico verificado">Último intervalo</span><strong>{rr ?? '—'}<small> ms</small></strong></div>
-      <div className="compact-reading"><span>ADC actual</span><strong>{Number.isFinite(lastSample?.value) ? Math.round(lastSample.value) : '—'}<small> ADC</small></strong></div>
+      <div className="compact-reading"><span>{delayedBatch ? 'ADC del lote atrasado' : 'ADC actual'}</span><strong>{Number.isFinite(lastSample?.value) ? Math.round(lastSample.value) : '—'}<small> ADC</small></strong></div>
     </section>}
   </aside>;
 }
