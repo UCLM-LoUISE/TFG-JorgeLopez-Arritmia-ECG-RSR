@@ -21,6 +21,7 @@ const INITIAL_REPLAY_STATE = {
   detectedSamplingRateHz: null,
   previewSample: null,
   currentTimeMs: 0,
+  lastSamplePositionMs: null,
   playedCount: 0,
   speed: 1,
   error: null
@@ -354,6 +355,7 @@ export function useEcgReplay({ enabled = true, onWindow, onExpertWindow, onReset
           ...previous.replayState,
           status: nextStatus,
           currentTimeMs: targetTimeMs,
+          lastSamplePositionMs: timelineRef.current[rebuilt.playedCount - 1] ?? null,
           playedCount: rebuilt.playedCount,
           error: null
         }
@@ -412,6 +414,7 @@ export function useEcgReplay({ enabled = true, onWindow, onExpertWindow, onReset
           status: "playing",
           loading: false,
           currentTimeMs: startTimeMs,
+          lastSamplePositionMs: shouldRestart ? null : previous.replayState.lastSamplePositionMs,
           playedCount: shouldRestart ? 0 : previous.replayState.playedCount,
           error: null
         }
@@ -451,6 +454,7 @@ export function useEcgReplay({ enabled = true, onWindow, onExpertWindow, onReset
         status: previous.replayState.loadedCount > 0 ? "ready" : "idle",
         loading: false,
         currentTimeMs: 0,
+        lastSamplePositionMs: null,
         playedCount: 0,
         error: null
       }
@@ -562,6 +566,7 @@ export function useEcgReplay({ enabled = true, onWindow, onExpertWindow, onReset
             ...previous.replayState,
             status: finished ? "finished" : "playing",
             currentTimeMs: targetTimeMs,
+            lastSamplePositionMs: timeline[nextPlayedCount - 1] ?? null,
             playedCount: nextPlayedCount
           }
         }));

@@ -62,6 +62,7 @@ const { AppHeader } = await import(headerUrl);
 AppHeader.fixtureName = "AppHeader";
 const { OperationalViewNav } = await import(await productionUrl('../components/OperationalViewNav.jsx', { jsx: true }));
 const appBindings = {
+  "./hooks/useFcReference": await productionUrl("../hooks/useFcReference.js"),
   "./components/AppHeader": headerUrl,
   "./hooks/useEcgCapture": captureUrl, "./hooks/useEcgReplay": replayUrl,
   "./hooks/useEcgWebSocket": webSocketUrl,
@@ -1478,6 +1479,8 @@ test('#143 F01/F03/V02/V03: productive App controls preserve original FC, RR and
     const initialFcContext = presentationContext();
     const state = JSON.stringify(inference(app).state), requests = fake.requests.length;
     const raw = app.props('EcgMonitor').sampleBufferRef.current;
+    const range = { lower: 80, upper: 110 };
+    app.props('StatusPanel').onSaveFcReference(range); app.flush();
     assertViewCyclePreservesOperation(app, fake);
     assertNoDeviceCommittee(app);
     for(const seconds of [5,8,10,20]) {
@@ -1486,6 +1489,7 @@ test('#143 F01/F03/V02/V03: productive App controls preserve original FC, RR and
       app.props('AppHeader').onToggleColorMode(); app.flush();
       app.props('EcgToolbar').onToggleFilter(); app.flush();
       assert.equal(reading().pulseBpm,75); assert.equal(reading().latestRrMs,800);
+      assert.deepEqual(app.props('StatusPanel').fcReference, range);
       assert.equal(presentationContext(), initialFcContext, 'E3 decoration cannot reset retention');
       assert.equal(JSON.stringify(inference(app).state),state); assert.equal(fake.requests.length,requests);
     }
@@ -1500,8 +1504,10 @@ test('#143 F01/F03/V02/V03: productive App controls preserve original FC, RR and
     assert.notEqual(presentationContext(), initialFcContext, 'same file and FC, new seek execution');
     transport(app).onSeek(10); await settle(app); assert.equal(reading().pulseBpm,null);
     transport(app).onSeek(100); await settle(app); assert.equal(reading().pulseBpm,75);
+    assert.deepEqual(app.props('StatusPanel').fcReference, range);
     const eofFcContext = presentationContext();
     transport(app).onRestart(); app.flush(); assert.equal(reading().pulseBpm,null);
+    assert.deepEqual(app.props('StatusPanel').fcReference, range);
     assert.notEqual(presentationContext(), eofFcContext, 'restart cannot retain the previous execution');
   } finally { app.unmount(); fake.restore(); }
 });
@@ -1515,13 +1521,13 @@ test('#143 F02: productive Directo FC remains current while only the trace is fr
     const stream = globalThis[KEY].stream;
     ingress = createEcgIngestion({ sourceId: 'artificial-freeze-fc', bufferRef: stream.sampleBufferRef });
     stream.analyticalIngestionRef = { current: ingress };
-    function feed(start, end, period) {
+    function feed(start, end, period, session = 'same-session') {
       for (let k=start;k<end;k+=100) {
         const samples=Array.from({length:Math.min(100,end-k)},(_,j)=>{
           const i=k+j;return {source:'A0',lead:'unknown',acquisition_sampling_rate_hz:200,
             sample_index:i,time_ms:i*5,value:500+200*Math.exp(-(((i%period-60)/4)**2))};
         });
-        ingress.ingestMessage({type:'ecg_batch',device_id:'ARTIFICIAL-FC',session_id:'same-session',samples});
+        ingress.ingestMessage({type:'ecg_batch',device_id:'ARTIFICIAL-FC',session_id:session,samples});
       }
       stream.sampleCount=end;stream.lastSample=stream.sampleBufferRef.current.at(-1);
       stream.monitorStats={receivedCount:end,lastReceivedAt:Date.now()};
@@ -1529,6 +1535,9 @@ test('#143 F02: productive Directo FC remains current while only the trace is fr
     }
     feed(0,2400,160);
     assert.equal(app.props('StatusPanel').pulseEstimate.pulseBpm,75);
+    const saveInOriginalSession = app.props('StatusPanel').onSaveFcReference;
+    const range = { lower: 70, upper: 110 };
+    saveInOriginalSession(range); app.flush();
     assertViewCyclePreservesOperation(app, fake);
     assertNoDeviceCommittee(app);
     const fcContext = app.props('StatusPanel').presentationContext;
@@ -1540,7 +1549,12 @@ test('#143 F02: productive Directo FC remains current while only the trace is fr
     assert.equal(app.props('StatusPanel').pulseEstimate.latestRrMs,1000);
     assert.equal(app.props('StatusPanel').lastSample.sample_index,4999);
     assert.equal(app.props('StatusPanel').presentationContext,fcContext, 'freezing only the trace preserves FC context');
+    assert.deepEqual(app.props('StatusPanel').fcReference, range);
     assertViewCyclePreservesOperation(app, fake);
     assert.equal(fake.requests.length,0);
+    feed(0,2400,160,'next-session');
+    assert.deepEqual(app.props('StatusPanel').fcReference, { lower: 60, upper: 100 });
+    saveInOriginalSession(range); app.flush();
+    assert.deepEqual(app.props('StatusPanel').fcReference, { lower: 60, upper: 100 });
   } finally { ingress?.dispose();app.unmount();fake.restore(); }
 });

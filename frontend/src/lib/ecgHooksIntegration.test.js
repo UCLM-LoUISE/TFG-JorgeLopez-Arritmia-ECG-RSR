@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { transformSync } from "rolldown/utils";
 import { MAX_BUFFER_SIZE } from "./ecgStream.js";
+import { isFcReplayGap } from "./fcVisualRetention.js";
 
 // Technical CPU fixtures only. These tests execute production hook/component
 // bodies; this minimal hook scheduler is not React DOM or a browser E2E test.
@@ -175,6 +176,44 @@ test('v3 replay session boundary uses original time_ms when optional original-cl
     assert.equal(windows[0].start_tick, 0);
     assert.equal(windows[0].end_tick, 10000);
     assert.deepEqual(windows[0].X, input.filter(row => row.time_ms < 10000).map(row => row.value));
+  } finally { harness?.unmount(); platform.restore(); }
+});
+
+test('Replay FC gap detection uses the last delivered playback position after a device clock reset and a seek', async () => {
+  const platform = makePlatform(); let harness;
+  try {
+    harness = makeHookHarness(useEcgReplay);
+    const times = [1255000, 1255005, 1255010, 1255015, 1255020, 20, 25, 30, 35, 1832, 1837];
+    await harness.value.loadCsvText(csv(rows(times.length).map((row, i) => ({ ...row, time_ms: times[i] }))), 'clock-reset.csv');
+    harness.flush();
+    const replay = () => harness.value.replayState;
+    assert.equal(isFcReplayGap(replay()), false, 'preview alone cannot trigger a gap');
+    harness.value.play(); harness.flush();
+    for (const frame of [16, 4, 6, 11, 3]) {
+      platform.frame(frame); harness.flush();
+      assert.equal(isFcReplayGap(replay()), false, 'continuous rows on either device clock');
+    }
+    assert.equal(harness.value.analyticalIngestionRef.current.observation.getState().lastSample.time_ms, 35);
+    assert.equal(replay().currentTimeMs, 40);
+    assert.equal(replay().lastSamplePositionMs, 40);
+    platform.frame(105); harness.flush();
+    assert.equal(isFcReplayGap(replay()), true);
+    assert.equal(replay().lastSamplePositionMs, 40);
+    harness.value.pause(); harness.flush();
+    harness.value.skipByMs(30); harness.flush();
+    assert.equal(isFcReplayGap(replay()), true, 'seek within a recorded hole');
+    harness.value.skipByMs(-145); harness.flush();
+    assert.equal(isFcReplayGap(replay()), false, 'seek back onto the second clock after reset');
+    harness.value.setSpeed(2); harness.flush(); harness.value.play(); harness.flush();
+    platform.frame(1200); harness.flush();
+    assert.equal(replay().status, 'finished');
+    assert.equal(isFcReplayGap(replay()), false);
+    assert.equal(replay().lastSamplePositionMs, replay().durationMs);
+    harness.value.play(); harness.flush();
+    assert.equal(replay().lastSamplePositionMs, null, 'playing again from EOF clears the last delivered position');
+    harness.value.restart(); harness.flush();
+    assert.equal(isFcReplayGap(replay()), false);
+    assert.equal(replay().lastSamplePositionMs, null);
   } finally { harness?.unmount(); platform.restore(); }
 });
 const project = (w) => ({ start_tick: w.start_tick, end_tick: w.end_tick,

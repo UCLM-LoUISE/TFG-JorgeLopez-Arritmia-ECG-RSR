@@ -26,6 +26,8 @@ export function useFcVisualRetention(input, _period, checkedAt){
   return {snapshot:resolveFcValidity(input,checkedAt).valid ? input.snapshot : null,checkedAt};
 }`);
 const elementModule = moduleUrl(`export function AppDialog(props){return {type:"dialog",attributes:props,children:props.children};}
+export function FcReferenceDialog(){return null;}
+export function FcSoundControl(){return null;}
 export function InferenceTechnicalDetails(){return {type:"section",attributes:{className:"inference-technical-details"},children:["Inference metadata preserved"]};}
 export function ExpertTechnicalDetails(){return {type:"section",attributes:{className:"expert-technical-details"},children:["Expert metadata preserved"]};}
 export function Icon(){return null;}`);
@@ -38,7 +40,7 @@ async function component(name) {
   const source = result.code.replace(/from\s+(["'])([^"']+)\1/g, (_match, _quote, specifier) => {
     if (specifier === "react") return `from ${JSON.stringify(reactUrl)}`;
     if (specifier === "../hooks/useFcVisualRetention.js") return `from ${JSON.stringify(retentionUrl)}`;
-    if (["./AppDialog", "./InferenceTechnicalDetails", "./ExpertCriterionDetails.jsx", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
+    if (["./AppDialog", "./FcReferenceDialog", "./FcSoundControl", "./InferenceTechnicalDetails", "./ExpertCriterionDetails.jsx", "./Icons"].includes(specifier)) return `from ${JSON.stringify(elementModule)}`;
     return `from ${JSON.stringify(new URL(specifier.endsWith(".js") ? specifier : `${specifier}.js`, url).href)}`;
   });
   return (await import(moduleUrl(`const fixtureFragment="fragment"; const fixtureJsx=(...args)=>globalThis.${KEY}.jsx(...args);\n${source}`)))[name];
@@ -397,19 +399,33 @@ test("#143 U06: contextual green FC and fabricated AFIB remain distinct and simu
     pulseEstimate: { pulseBpm: 72, latestRrMs: 800, quality: { sufficient: true } } }));
   assert.equal(byClass(tree,"fc-green").length,1);assert.match(visibleText(tree),/72/);assert.match(visibleText(tree),/AFIB/);
 });
-test("valid FC uses a fixed colour reference immediately, without settings or patient confirmation", () => {
+test("valid FC uses the default colour reference immediately when no adjustment has been saved", () => {
   for (const mode of ['live', 'replay']) for (const sourceKey of [null, 'original', 'another-source']) {
     for (const [pulseBpm, tone] of [[50, 'cyan'], [75, 'green'], [101.8, 'orange']]) {
       const { tree } = render(StatusPanel, statusProps({ dataSourceMode: mode, sourceKey,
         monitorStats: stats({ lastReceivedAt: new Date(10000).toISOString() }),
         pulseEstimate: { pulseBpm, quality: { sufficient: true } } }));
       assert.equal(byClass(tree, `fc-${tone}`).length, 1);
-      assert.match(visibleText(tree), /Referencia de color: adulto en reposo/);
+      assert.match(visibleText(tree), /Rango de referencia\s+60–100 lpm/);
       assert.doesNotMatch(text(tree), /Ajustar FC|Sin perfil|confirmado para esta fuente/);
       assert.equal(nodes(tree).filter(n => ['button', 'dialog'].includes(n.type)).length, 0);
       const selectors = nodes(tree).filter(n => n.type === 'select');
       assert.equal(selectors.length, 0);
     }
+  }
+});
+test("an editable range uses one control and classifies the same FC against the displayed limits", () => {
+  const props = statusProps({ dataSourceMode: "replay", onSaveFcReference: () => {},
+    pulseEstimate: { pulseBpm: 75, quality: { sufficient: true } } });
+  const original = render(StatusPanel, props).tree;
+  const updated = render(StatusPanel, { ...props, fcReference: { lower: 80, upper: 110 } }).tree;
+  assert.equal(byClass(original, "fc-green").length, 1);
+  assert.equal(byClass(updated, "fc-cyan").length, 1);
+  assert.equal(text(byClass(original, "fc-reading")[0]), text(byClass(updated, "fc-reading")[0]));
+  assert.match(text(byClass(updated, "fc-reference-bar")[0]), /80–110 lpm/);
+  assert.deepEqual(byClass(updated, "fc-reference-trigger").map(text), ["Ajustar rango"]);
+  for (const propsOverride of [{ referenceProfile: true }, { onSaveFcReference: undefined }]) {
+    assert.equal(byClass(render(StatusPanel, { ...props, ...propsOverride }).tree, "fc-reference-trigger").length, 0);
   }
 });
 test("paused and finished Replay retain historical FC colours independently of live transport", () => {

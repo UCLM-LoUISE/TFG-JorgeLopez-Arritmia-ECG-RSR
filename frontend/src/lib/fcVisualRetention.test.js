@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFcVisualRetention, createFcSnapshot, resolveFcValidity, fcPresentationContext,
+import { createFcVisualRetention, createFcSnapshot, resolveFcValidity, fcPresentationContext, isFcReplayGap,
   DEFAULT_FC_VISUAL_PERIOD_MS, FC_VISUAL_PERIODS } from './fcVisualRetention.js';
 import { createPulseEvidenceTracker } from './pulseEvidence.js';
 import { createEcgIngestion } from './ecgIngestion.js';
@@ -130,10 +130,24 @@ test('E3 retained number controls colour even when the latest number crosses a b
   assert.equal(heartRatePresentation(c.controller.getSnapshot().value, { profile: true }).tone, 'orange');
 });
 
+test('the 200 Hz capture cursor uses elapsed recording time and distinguishes 15 from 16 ms without samples', () => {
+  const previewSample = { acquisition_sampling_rate_hz: 200, time_ms: 1184945 };
+  const state = { previewSample, currentTimeMs: 324, lastSamplePositionMs: 309 };
+  assert.equal(isFcReplayGap(state), false);
+  assert.equal(isFcReplayGap({ ...state, currentTimeMs: 325 }), true);
+  assert.equal(isFcReplayGap({ ...state, currentTimeMs: 329, lastSamplePositionMs: 329 }), false);
+  assert.equal(isFcReplayGap(undefined), false);
+  assert.equal(isFcReplayGap({ ...state, lastSamplePositionMs: null }), false);
+  const partialMetadata = { ...state, previewSample: { time_ms: 1184945 }, currentTimeMs: 325 };
+  assert.equal(isFcReplayGap(partialMetadata, 200), true);
+  assert.equal(isFcReplayGap(partialMetadata, 100), false);
+});
+
 for (const [name, override] of [
   ['quality insufficient', { pulseEstimate: { pulseBpm: 118, quality: { sufficient: false, reason: 'artificial rejected quality' } } }],
   ['integration error', { pulseEstimate: { pulseBpm: 118, quality: { sufficient: true, reason: 'artificial integration error' }, integrationStatus: 'error' } }],
   ['unverified clock', { lastSample: { time_source: 'unverified' } }],
+  ['advancing cursor inside a recorded gap', { replayGap: true }],
   ['reference MLII', { referenceProfile: true }],
   ['empty source', { pulseEstimate: null, lastSample: null }],
   ['missing events', { pulseEstimate: { pulseBpm: null, quality: { sufficient: true }, availability: { state: 'no_events' } } }],

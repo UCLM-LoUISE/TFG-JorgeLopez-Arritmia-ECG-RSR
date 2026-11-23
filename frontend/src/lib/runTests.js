@@ -25,6 +25,8 @@ const files = [
   "./inferencePresentation.test.js",
   "./signalHierarchy.test.js",
   "./heartRatePresentation.test.js",
+  "./fcSoundAlert.test.js",
+  "./fcWarningAudio.test.js",
   "./fcVisualRetention.test.js",
   "./fcVisualRetentionHook.test.js",
   "./monitorPresentation.test.js",

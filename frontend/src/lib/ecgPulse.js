@@ -1,9 +1,12 @@
 import { expectedSampleIntervalMs, isSampleDiscontinuity } from "./ecgStream.js";
 
+export const MAX_RR_INTERVAL_MS = 2200;
+export const MIN_PEAK_DISTANCE_MS = 300;
+
 const DEFAULT_OPTIONS = {
   lookbackMs: 10000,
-  minPeakDistanceMs: 300,
-  maxRrIntervalMs: 2200,
+  minPeakDistanceMs: MIN_PEAK_DISTANCE_MS,
+  maxRrIntervalMs: MAX_RR_INTERVAL_MS,
   minRrIntervalMs: 300,
   minSignalRange: 35,
   thresholdRatio: 0.65,

@@ -3,7 +3,7 @@ import { Icon } from "./Icons";
 
 let scrollLocks = 0, previousOverflow;
 
-export function AppDialog({ open, title, eyebrow, onClose, className = "", children }) {
+export function AppDialog({ open, title, eyebrow, onClose, className = "", descriptionId, initialFocusRef, children }) {
   const dialogRef = useRef(null);
   const openerRef = useRef(null);
 
@@ -26,11 +26,12 @@ export function AppDialog({ open, title, eyebrow, onClose, className = "", child
     if (open && !dialog.open) {
       openerRef.current = document.activeElement;
       dialog.showModal();
+      initialFocusRef?.current?.focus({ preventScroll: true });
     } else if (!open && dialog.open) {
       dialog.close();
       if (openerRef.current?.isConnected) openerRef.current.focus();
     }
-  }, [open]);
+  }, [open, initialFocusRef]);
 
   function keepFocusInDialog(event) {
     if (event.key !== "Tab") return;
@@ -58,6 +59,7 @@ export function AppDialog({ open, title, eyebrow, onClose, className = "", child
       ref={dialogRef}
       className={`app-dialog ${className}`}
       aria-labelledby={`${className || "app"}-dialog-title`}
+      aria-describedby={descriptionId}
       onKeyDown={keepFocusInDialog}
       onCancel={(event) => {
         event.preventDefault();

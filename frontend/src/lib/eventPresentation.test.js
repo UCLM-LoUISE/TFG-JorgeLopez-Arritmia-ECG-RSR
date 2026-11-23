@@ -80,6 +80,8 @@ async function loadComponent(relative) {
   const url = new URL(relative, import.meta.url);
   let source = await readFile(url, 'utf8');
   source = source.replace(/import \{ AppDialog \} from [^;]+;/, 'const AppDialog = () => null;');
+  source = source.replace(/import \{ FcReferenceDialog \} from [^;]+;/, 'const FcReferenceDialog = () => null;');
+  source = source.replace(/import \{ FcSoundControl \} from [^;]+;/, 'const FcSoundControl = () => null;');
   source = transformSync(url.pathname, source, { lang: 'jsx', jsx: { runtime: 'classic', pragma: 'fixtureJsx', pragmaFrag: 'fixtureFragment' } }).code;
   source = source.replace(/from\s+(["'])([^"']+)\1/g, (_, quote, specifier) =>
     `from ${JSON.stringify(specifier === 'react' ? react : specifier === '../hooks/useFcVisualRetention.js' ? retention
@@ -572,6 +574,36 @@ test('production card hides stale/current disconnected evidence but labels Repla
     assert.match(textOf(ui.value), /Reproducción pausada/);
     assert.match(textOf(ui.value), /Los tiempos corresponden a la grabación/);
     assert.equal(nodesOf(ui.value, node => node.attributes?.['data-interval-id']).length, 3);
+  } finally { ui?.unmount(); env.restore(); }
+});
+
+test('Replay withdraws the FC readout and disables audio evaluation inside a recorded gap', () => {
+  const env = environment(); let ui;
+  const previewSample = { time_ms: 100 };
+  const pulse = { ...fixture(), availability: { state: 'available' } };
+  const at = (currentTimeMs, lastSamplePositionMs = 2600) => ({ status: 'playing', previewSample, currentTimeMs, lastSamplePositionMs });
+  const byClass = name => nodesOf(ui.value, node => node.attributes?.className === name)[0];
+  const audio = () => nodesOf(ui.value, node => Object.hasOwn(node.attributes || {}, 'monitoring'))[0].attributes;
+  try {
+    ui = harness(StatusPanel, { dataSourceMode: 'replay', replayState: at(2615), onSaveFcReference() {},
+      pulseEstimate: pulse, lastSample: { value: 500, time_ms: 2700, time_source: 'recorded', acquisition_sampling_rate_hz: 200 },
+      connection: {}, monitorStats: {} });
+    assert.match(textOf(byClass('fc-reading')), /75/);
+    assert.equal(audio().monitoring, true);
+    // Only the cursor advances; revision, accepted events and ADC stay identical.
+    ui.render({ replayState: at(2616) });
+    assert.match(textOf(byClass('fc-reading')), /—/);
+    assert.match(textOf(byClass('fc-latest')), /—/);
+    assert.match(textOf(byClass('fc-state')), /sin muestras en la grabación/);
+    assert.equal(nodesOf(ui.value, n => n.attributes?.['data-interval-id']).length, 0);
+    assert.equal(audio().monitoring, false);
+    ui.render({ replayState: at(3100) });
+    assert.equal(audio().monitoring, false);
+    // Resumed acquisition of rows alone cannot supply fresh accepted intervals.
+    ui.render({ replayState: at(3100, 3100), lastSample: { value: 500, time_ms: 3200, time_source: 'recorded' },
+      pulseEstimate: { pulseBpm: null, quality: { sufficient: true }, availability: { state: 'collecting_intervals' } } });
+    assert.equal(audio().monitoring, false);
+    assert.match(textOf(byClass('fc-reading')), /—/);
   } finally { ui?.unmount(); env.restore(); }
 });
 
