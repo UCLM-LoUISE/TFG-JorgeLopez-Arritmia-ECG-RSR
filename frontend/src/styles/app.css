@@ -2522,8 +2522,8 @@ dd {
 .inference-operational .rhythm-result .rhythm-decision-output:is([data-result="N"],[data-result="AFIB"]) { font-size:1.65rem; font-weight:750; line-height:1.15; }
 .light-theme .rhythm-decision-output[data-result="N"] { color:var(--color-fc-green-text); }
 .light-theme .rhythm-decision-output[data-result="AFIB"] { color:var(--color-fc-red-text); }
-.light-theme .inference-operational .rhythm-result .rhythm-decision-output[data-result="N"] { color:var(--color-fc-green-mark); }
-.light-theme .inference-operational .rhythm-result .rhythm-decision-output[data-result="AFIB"] { color:var(--color-fc-red-mark); }
+.light-theme :is(.inference-operational .rhythm-result, .expert-explanation-content, .expert-history-content) .rhythm-decision-output[data-result="N"] { color:var(--color-fc-green-mark); }
+.light-theme :is(.inference-operational .rhythm-result, .expert-explanation-content, .expert-history-content) .rhythm-decision-output[data-result="AFIB"] { color:var(--color-fc-red-mark); }
 .analysis-auto-state[data-phase="stopped"] { color:var(--color-text); font-weight:650; }
 .analysis-auto-state[data-phase="stop_unconfirmed"], .analysis-auto-state[data-phase="error"] { color:var(--color-error); font-weight:650; }
 .reference-comparison { min-width:0; margin-top:6px; }

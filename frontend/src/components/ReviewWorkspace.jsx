@@ -89,7 +89,8 @@ export function ReviewWorkspace({ visible, inference, criterion, context, refere
             {pairedV3 ? <ReferenceComparison entry={pairedV3.raw} criterionRows={[selected.raw]} referenceContext={referenceContext} historical />
               : <p>Referencia anotada independiente: {criterionReference?.label || 'No disponible'}. No hay una predicción del ensemble de CNN para ese mismo intervalo.</p>}
             <details className="review-explanation"><summary>Cómo se obtuvo esta decisión</summary>
-              <ExpertDecisionExplanation row={selected.raw} selectedExpert={view.expert} onSelectExpert={expert => update({ expert })} onTechnical={() => update({ technical: !view.technical })} />
+              <ExpertDecisionExplanation row={selected.raw} selectedExpert={view.expert} onSelectExpert={expert => update({ expert })}
+                technicalOpen={view.technical} onTechnical={() => update({ technical: !view.technical })} />
               {view.technical && <ExpertTechnicalDetails row={selected.raw} />}
             </details>
           </>}

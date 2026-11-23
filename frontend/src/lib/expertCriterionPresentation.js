@@ -56,21 +56,22 @@ export function expertDiagnostic(message) {
   return 'No se obtuvo un resultado verificable. El recibo original conserva el diagnóstico.';
 }
 export function expertAgreement(result) {
-  if (!result) return 'Opiniones no disponibles';
-  if (result.status === 'unavailable') return 'Falta una respuesta válida';
+  if (!result) return 'Votos no disponibles';
+  if (result.status === 'unavailable' || result.agreement?.unavailable > 0) return 'Falta una respuesta válida';
   const n = result.agreement?.N, afib = result.agreement?.AFIB;
-  if (![n, afib].every(Number.isFinite)) return result.disagreement ? 'Desacuerdo entre expertos' : 'Acuerdo no disponible';
-  const total = result.experts?.length ?? n + afib;
+  if (![n, afib].every(Number.isInteger) || n < 0 || afib < 0 || n + afib === 0) return 'Recuento de votos no disponible';
   if (result.status === 'inconclusive') return `Empate ponderado · ${n} N / ${afib} AFIB`;
+  if (!['N', 'AFIB'].includes(result.decision)) return 'Decisión no disponible';
   const votes = result.decision === 'AFIB' ? afib : n;
-  return `${votes} de ${total} votan ${result.decision}${result.disagreement ? ' · Desacuerdo' : ' · Acuerdo'}`;
+  if (n + afib === 1) return `1 modelo vota ${afib ? 'AFIB' : 'N'}`;
+  return `${votes} de ${n + afib} modelos ${votes === 1 ? 'vota' : 'votan'} ${result.decision}`;
 }
 export function expertMajorityNote(result) {
   if (result?.status !== 'available') return null;
   const { N: n, AFIB: afib } = result.agreement || {};
   if (![n, afib].every(Number.isFinite)) return null;
   if (n === afib) return 'Hay empate en el número de votos. Los pesos distintos permiten una decisión conjunta.';
-  if ((n > afib ? 'N' : 'AFIB') !== result.decision) return 'La mayoría de votos y la decisión ponderada difieren: los expertos tienen pesos distintos.';
+  if ((n > afib ? 'N' : 'AFIB') !== result.decision) return 'La clase con más votos difiere del resultado porque cada modelo tiene un peso distinto.';
   return null;
 }
 export function expertHistoryPage(rows, requestedPage = 0) {

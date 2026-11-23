@@ -66,47 +66,67 @@ export function ExpertTechnicalDetails({ row }) {
   </section>;
 }
 
-export function ExpertDecisionExplanation({ row, selectedExpert, onSelectExpert, onTechnical }) {
+export function ExpertDecisionExplanation({ row, selectedExpert, onSelectExpert, onTechnical, technicalOpen }) {
   const result = row?.result;
   if (!row) return null;
   const experts = result?.experts || [], expert = experts.find(item => item.id === selectedExpert) || experts[0];
   const member = row.policy?.members?.find(item => item.id === expert?.id);
   const reference = referenceSummary(row.reference?.intervals ?? null, row.binding.start_tick, row.binding.end_tick);
   const majorityNote = expertMajorityNote(result);
+  const decision = expertDecisionLabel(row);
+  const mass = result?.vote_mass;
+  const hasSupport = [mass?.N, mass?.AFIB].every(value => Number.isFinite(value) && value >= 0 && value <= 1);
+  const partialSupport = result?.status === 'unavailable' || result?.agreement?.unavailable > 0;
   return <div className="expert-explanation-content">
-    <p className="expert-detail-context">{expertSourceLabel(row)} · {expertInterval(row)} · recibo conservado</p>
+    <p className="expert-detail-context">{expertSourceLabel(row)} · {expertInterval(row)}</p>
     <div className="expert-explanation-summary">
-      <strong className="expert-explanation-outcome">{expertDecisionLabel(row)}</strong>
       <div className="expert-explanation-summary-body">
-      <p>{expertAgreement(result)}</p>
-      {result?.status === 'available' ? <p>{result.decision} acumuló más peso: <strong>{expertPercent(result.vote_mass?.[result.decision], 2)}</strong> frente a {expertPercent(result.vote_mass?.[result.decision === 'N' ? 'AFIB' : 'N'], 2)}.</p>
-        : <p>{result?.status === 'inconclusive' ? 'Los pesos quedaron empatados; no se asigna una clase.' : 'Falta una respuesta válida. No se asigna N ni se redistribuyen los pesos.'}</p>}
-      <p>Apoyo ponderado: <strong>N {expertPercent(result?.vote_mass?.N, 2)} · AFIB {expertPercent(result?.vote_mass?.AFIB, 2)}</strong></p>
-      {majorityNote && <p>{majorityNote}</p>}
+        <span className="expert-detail-note">Decisión del comité</span>
+        <strong className="expert-explanation-outcome rhythm-decision-output" data-result={decision}>{decision}</strong>
+        <p>{expertAgreement(result)}</p>
       </div>
+      {hasSupport && <div className="expert-support">
+        <span className="expert-detail-note">{partialSupport ? 'Apoyo parcial · faltan votos' : 'Apoyo ponderado'}</span>
+        <div className="expert-support-labels">
+          <strong><span className="rhythm-decision-output" data-result="N">N</span> {expertPercent(mass.N, 2)}</strong>
+          <strong><span className="rhythm-decision-output" data-result="AFIB">AFIB</span> {expertPercent(mass.AFIB, 2)}</strong>
+        </div>
+        <div className="expert-support-track" aria-hidden="true">
+          <span style={{ width: `${mass.N * 100}%` }} /><span style={{ width: `${mass.AFIB * 100}%` }} />
+        </div>
+      </div>}
+      {majorityNote && <p className="expert-majority-note">{majorityNote}</p>}
+      {row.error && <p className="expert-majority-note">{expertDiagnostic(row.error)}</p>}
     </div>
-    <p>Los pesos representan influencia matemática, <strong>no probabilidades clínicas</strong>.</p>
-    {['live','capture_replay'].includes(row.source_type) && <p>Dominio experimental de dispositivo. Se conservan pesos ajustados sobre MIT-BIH; su eficacia y optimalidad en este dispositivo no se han evaluado.</p>}
-    <div className="expert-contributions" role="group" aria-label="Contribuciones registradas">
-      {experts.map(item => <button className={`expert-contribution${item.id === expert?.id ? ' selected' : ''}`} type="button"
-        key={item.id} aria-pressed={item.id === expert?.id} onClick={() => onSelectExpert(item.id)}>
-        <strong>{expertShortName(item)}</strong><span>{item.vote || 'No disponible'}</span>
-        <span>{expertPercent(item.weight, 2)} de peso</span>
-      </button>)}
-    </div>
+    {experts.length > 0 && <div className="expert-model-votes">
+      <h3>Votos de los modelos</h3>
+      <div className="expert-contributions" role="group" aria-label="Votos de los modelos">
+        {experts.map(item => <button className={`expert-contribution${item.id === expert?.id ? ' selected' : ''}`} type="button"
+          key={item.id} aria-pressed={item.id === expert?.id} onClick={() => onSelectExpert(item.id)}>
+          <strong>{expertShortName(item)}</strong>
+          <b className="rhythm-decision-output" data-result={item.vote}>{item.vote || 'No disponible'}</b>
+          <span className="expert-vote-weight">Peso {expertPercent(item.weight, 2)}</span>
+        </button>)}
+      </div>
+    </div>}
     {expert && <section className="expert-individual" aria-label={`Detalle de ${expertShortName(expert)}`}>
-      <h3>{rhythmModelName(expert.id, expert.label || member?.label || expert.id)} · {expert.vote || 'No disponible'}</h3>
-      <dl className="expert-detail-grid expert-individual-metrics">
-        <div><dt>Score AFIB original</dt><dd title={String(expert.native_score)}>{archiveNumber(expert.native_score)}</dd></div>
-        <div><dt>Peso fijo</dt><dd title={String(expert.weight)}>{expertPercent(expert.weight, 4)}</dd></div>
-        <div><dt>Aportación a N</dt><dd>{expertPercent(expert.contribution_N, 4)}</dd></div>
-        <div><dt>Aportación a AFIB</dt><dd>{expertPercent(expert.contribution_AFIB, 4)}</dd></div>
-      </dl>
-      {Number.isFinite(member?.native_rule?.threshold) ? <p>Regla: AFIB si el score supera <strong title={String(member.native_rule.threshold)}>{archiveNumber(member.native_rule.threshold)}</strong>. En caso contrario, N.{expert.id === 'V3' && ' El ensemble utiliza la media de las puntuaciones AFIB de sus tres redes.'}</p>
-        : Array.isArray(expert.native_logits) ? <p>Regla: gana la salida mayor. Salida N: <strong>{archiveNumber(expert.native_logits[0])}</strong>; salida AFIB: <strong>{archiveNumber(expert.native_logits[1])}</strong>. Empate: N.</p>
-          : <p>La regla individual no está disponible en este recibo.</p>}
+      <h3>{rhythmModelName(expert.id, expert.label || member?.label || expert.id)} · <span className="rhythm-decision-output" data-result={expert.vote}>{expert.vote || 'No disponible'}</span></h3>
+      {Number.isFinite(member?.native_rule?.threshold) ? <p>
+        Puntuación AFIB <strong title={String(expert.native_score)}>{archiveNumber(expert.native_score)}</strong>.
+        {' '}El modelo vota AFIB si la puntuación supera <strong title={String(member.native_rule.threshold)}>{archiveNumber(member.native_rule.threshold)}</strong>.
+        {expert.id === 'V3' && ' Las tres redes aportan una puntuación cada una y su media determina un único voto.'}
+      </p> : Array.isArray(expert.native_logits) ? <p>
+        Salida N <strong>{archiveNumber(expert.native_logits[0])}</strong> · salida AFIB <strong>{archiveNumber(expert.native_logits[1])}</strong>.
+        {' '}Gana la clase con mayor salida. En caso de empate, el modelo vota N.
+      </p> : <p>La regla individual no está disponible en este recibo.</p>}
       {expert.weight === 0 && <p>Su peso cero no influye en la decisión conjunta.</p>}
-      <details><summary>Cómo se justificó su peso</summary>
+      <details><summary>Peso y aportaciones</summary>
+        <dl className="expert-detail-grid expert-individual-metrics">
+          <div><dt>Puntuación AFIB original</dt><dd title={String(expert.native_score)}>{archiveNumber(expert.native_score)}</dd></div>
+          <div><dt>Peso fijo</dt><dd title={String(expert.weight)}>{expertPercent(expert.weight, 4)}</dd></div>
+          <div><dt>Aportación a N</dt><dd>{expertPercent(expert.contribution_N, 4)}</dd></div>
+          <div><dt>Aportación a AFIB</dt><dd>{expertPercent(expert.contribution_AFIB, 4)}</dd></div>
+        </dl>
         <p>Fiabilidad = macro-F1 × sensibilidad AFIB. Las fiabilidades se normalizaron para obtener pesos fijos antes de esta ejecución.</p>
         {member?.fit_metrics ? <dl className="expert-detail-grid">
           <div><dt>Macro-F1 de ajuste</dt><dd>{archiveNumber(member.fit_metrics.macro_f1)}</dd></div>
@@ -118,15 +138,18 @@ export function ExpertDecisionExplanation({ row, selectedExpert, onSelectExpert,
       </details>
     </section>}
     <div className="expert-secondary-explanations">
-    <details><summary>Regla y alcance de esta explicación</summary>
-      <p>Se suman los pesos de los votos de cada clase. AFIB requiere más del 50 %; el empate es no concluyente. Si falta una respuesta válida no se redistribuyen los pesos.</p>
-      <p>Se explica el cálculo de la decisión, no un hallazgo fisiológico. Los mapas de señal no superaron los controles de validación y no están habilitados. Atribución no calculada para esta decisión; revisión experta pendiente.</p>
+    <details><summary>Cómo se combinan los votos</summary>
+      <p>El apoyo de cada clase es la suma de los pesos de quienes votan por ella. Estos porcentajes expresan peso de voto, no probabilidades clínicas. Gana la clase con más del 50 % del peso. El empate es no concluyente. Si falta una respuesta válida, los pesos se mantienen y la decisión queda sin determinar.</p>
+      <p>Los mapas de señal no superaron los controles de validación. Atribución no calculada para esta decisión · revisión experta pendiente.</p>
       <p>Una predicción N no descarta otras alteraciones. El criterio no ha demostrado una mejora general frente al ensemble de CNN.</p>
     </details>
     <details><summary>Referencia anotada · independiente de la predicción</summary>
       {['live','capture_replay'].includes(row.source_type) ? <p>Referencia clínica independiente: no disponible.</p> : <><p>{reference?.label || 'Sin referencia anotada disponible'}.</p><p>Las anotaciones del registro no se envían al criterio ni determinan sus votos.</p></>}
     </details>
     </div>
-    <button type="button" className="tool-button" onClick={onTechnical}>Información técnica de esta decisión</button>
+    {['live','capture_replay'].includes(row.source_type) && <p className="expert-detail-note">Señal experimental del dispositivo. La eficacia de los pesos ajustados con MIT-BIH está pendiente de evaluación en esta fuente.</p>}
+    <button type="button" className="tool-button" aria-expanded={technicalOpen} onClick={onTechnical}>
+      {technicalOpen ? 'Ocultar información técnica' : 'Información técnica de esta decisión'}
+    </button>
   </div>;
 }

@@ -34,6 +34,12 @@ function fixture(criterion, extra = {}) {
     render() { cursor = 0; globalThis[KEY] = f; f.tree = ExpertCriterionPanel(props); return f.tree; },
     click(label) { const found = nodes(f.tree).filter(n => n.type === 'button' && (normalized(n) === label || n.attributes['aria-label'] === label));
       assert.equal(found.length, 1, label); assert.notEqual(found[0].attributes.disabled, true); found[0].attributes.onClick(); f.render(); },
+    selectHistoryInterval(interval) {
+      const rows = nodes(f.tree).filter(node => node.attributes.className === 'expert-history-row' && normalized(node).includes(interval));
+      assert.equal(rows.length, 1, interval);
+      rows[0].attributes.onClick();
+      f.render();
+    },
     close() { nodes(f.tree).find(n => n.type === 'dialog').attributes.onClose(); f.render(); },
     get starts() { return starts; }, get stops() { return stops; } }; f.render(); return f;
 }
@@ -73,7 +79,7 @@ test('UX paused transport asks for playback without starting it', () => {
 test('UX compact votes, weights and received decision are immediately visible, no JSON or details', () => {
   const r = row(), f = fixture({ state: 'ACTIVE', session: { session_id: r.session_id }, rows: [r] });
   const before = JSON.stringify(r); assert.equal(normalized(nodes(f.tree).find(n => n.attributes.className === 'expert-decision-label')), 'N');
-  assert.match(normalized(f.tree), /Desacuerdo/); assert.match(normalized(f.tree), /N 80 % · AFIB 20 %/);
+  assert.match(normalized(f.tree), /1 de 2 modelos vota N/); assert.match(normalized(f.tree), /N 80 % · AFIB 20 %/);
   assert.equal(nodes(f.tree).some(n => n.type === 'pre' || n.type === 'details' || n.type === 'dialog'), false);
   const votes = nodes(f.tree).filter(node => node.attributes.className === 'expert-vote').map(normalized);
   assert.deepEqual(votes, ['Ensemble de 3 CNN AFIB Peso 20 %', 'CNN dilatada N Peso 80 %']);
@@ -81,14 +87,15 @@ test('UX compact votes, weights and received decision are immediately visible, n
 });
 test('UX mathematical explanation and model detail only open on request, reference stays distinct', () => {
   const f = fixture({ state: 'ACTIVE', rows: [row()] }); f.click('¿Por qué esta decisión?');
-  const body = normalized(f.tree); assert.match(body, /no probabilidades clínicas/); assert.match(body, /Regla: AFIB si el score supera 0,215/);
+  const body = normalized(f.tree); assert.match(body, /no probabilidades clínicas/); assert.match(body, /El modelo vota AFIB si la puntuación supera 0,215/);
   assert.match(body, /Referencia anotada · independiente/); assert.match(body, /no se envían al criterio/);
   assert.match(body, /revisión experta pendiente/); assert.match(body, /mapas de señal no superaron/);
   assert.equal(nodes(f.tree).some(n => n.type === 'pre'), false); assert.equal(f.starts, 0); assert.equal(f.stops, 0);
 });
 test('UX expert click uses that expert native logits and original contribution', () => {
   const f = fixture({ rows: [row()] }); f.click('Explicar voto de CNN dilatada · N · Peso 80 %');
-  assert.match(normalized(f.tree), /Regla: gana la salida mayor. Salida N: 2 ; salida AFIB: 1/);
+  assert.match(normalized(f.tree), /Salida N 2 · salida AFIB 1/);
+  assert.match(normalized(f.tree), /Gana la clase con mayor salida/);
   assert.match(normalized(f.tree), /Aportación a N 80 %/); assert.equal(f.starts, 0);
 });
 test('UX historical dialog paginates 100 rows in 10 and main card has no history list', () => {
@@ -100,7 +107,7 @@ test('UX historical dialog paginates 100 rows in 10 and main card has no history
 });
 test('UX selecting old history preserves original identity and source without inference; latest return works', () => {
   const old = row(), latest = row(1), f = fixture({ state: 'ACTIVE', session: { session_id: old.session_id }, rows: [old, latest] });
-  f.click('Historial (2)'); f.click('Registro 203 · 0–10 s N Histórico · Desacuerdo');
+  f.click('Historial (2)'); f.selectHistoryInterval('0–10 s');
   assert.equal(nodes(f.tree).some(n => n.type === 'dialog'), false); assert.match(normalized(f.tree), /Histórico Registro 203 · 0–10 s/);
   f.click('Volver al último'); assert.match(normalized(f.tree), /Último analizado Registro 203 · 10–20 s/);
   assert.equal(f.starts, 0); assert.equal(f.stops, 0);
@@ -118,7 +125,25 @@ test('UX explanation is pinned to its original receipt while new results arrive'
 test('UX history snapshot does not reorder its page when a new result arrives', () => {
   const f = fixture({ rows: Array.from({ length: 48 }, (_, i) => row(i)) }); f.click('Historial (48)');
   f.props.criterion.rows.push(row(48)); f.render(); const modal = nodes(f.tree).find(n => n.type === 'dialog');
-  assert.match(normalized(modal), /48 decisiones/); assert.doesNotMatch(normalized(modal), /480–490 s/);
+  assert.match(normalized(modal), /48 intervalos/); assert.doesNotMatch(normalized(modal), /480–490 s/);
+});
+test('A one-page history identifies its source, distinguishes missing votes and keeps neutral results', () => {
+  const partial = row(), missing = row(1);
+  partial.result = { status: 'inconclusive', agreement: { N: 1, AFIB: 1, unavailable: 2 }, vote_mass: { N: .3, AFIB: .2 } };
+  missing.result = null;
+  const f = fixture({ rows: [partial, missing] });
+  f.click('Historial (2)');
+  const modal = nodes(f.tree).find(n => n.type === 'dialog');
+  const entries = nodes(modal).filter(n => n.attributes.className === 'expert-history-row');
+  assert.match(normalized(modal), /Registro 203 · 2 intervalos/);
+  assert.doesNotMatch(normalized(modal), /Más antiguos|Más recientes/);
+  assert.match(entries[0].attributes['aria-label'], /10–20 s.*No disponible.*Recuento no disponible/);
+  assert.match(entries[1].attributes['aria-label'], /0–10 s.*No concluyente.*1 N · 1 AFIB · 2 sin voto/);
+  f.selectHistoryInterval('0–10 s');
+  f.click('¿Por qué esta decisión?');
+  assert.match(normalized(f.tree), /Apoyo parcial · faltan votos N 30 % AFIB 20 %/);
+  assert.match(expertAgreement(partial.result), /Falta una respuesta válida/);
+  assert.equal(f.starts, 0);
 });
 test('UX same-source stopped receipts are historical but incompatible sources show no previous result', () => {
   const r = row();
@@ -142,9 +167,9 @@ test('UX a missing expert and exact tie are explicitly distinct', () => {
 });
 test('UX minority winner is explained without recomputing a supplied decision', () => {
   const r = row(); r.result.agreement = { N: 1, AFIB: 3 }; r.result.decision = 'N';
-  assert.match(expertMajorityNote(r.result), /mayoría de votos y la decisión ponderada difieren/);
+  assert.match(expertMajorityNote(r.result), /clase con más votos difiere del resultado/);
   const f = fixture({ rows: [r] }); assert.equal(normalized(nodes(f.tree).find(n => n.attributes.className === 'expert-decision-label')), 'N');
-  f.click('¿Por qué esta decisión?'); assert.match(normalized(f.tree), /mayoría de votos y la decisión ponderada difieren/);
+  f.click('¿Por qué esta decisión?'); assert.match(normalized(f.tree), /clase con más votos difiere del resultado/);
 });
 test('UX tiny positive and zero weights remain distinguishable', () => {
   assert.notEqual(expertPercent(1e-12), expertPercent(0)); assert.match(expertPercent(1e-12), /E-10/);
@@ -198,7 +223,7 @@ test('UX diagnostic preserves actionable cause but never prints internal path or
 });
 test('UX selecting the latest receipt through history is still an explicit historical consultation', () => {
   const r = row(), f = fixture({ state: 'ACTIVE', session: { session_id: r.session_id }, rows: [r] });
-  f.click('Historial (1)'); f.click('Registro 203 · 0–10 s N Histórico · Desacuerdo');
+  f.click('Historial (1)'); f.selectHistoryInterval('0–10 s');
   assert.match(normalized(f.tree), /Histórico Registro/); assert.doesNotMatch(normalized(f.tree), /Último analizado/);
   f.click('Volver al último'); assert.match(normalized(f.tree), /Último analizado/);
 });
@@ -225,7 +250,7 @@ test('Correction incompatible source after STOP failure offers only safe retry a
 });
 test('Correction returning to MIT-BIH cannot reopen retired technical or history selection', () => {
   const r = row(), f = fixture({ rows: [r], resetGeneration: 0 }, { sourceCompatible: true, visibleSourceKey: 'mitbih-203' });
-  f.click('Historial (1)'); f.click('Registro 203 · 0–10 s N Histórico · Desacuerdo'); f.click('¿Por qué esta decisión?');
+  f.click('Historial (1)'); f.selectHistoryInterval('0–10 s'); f.click('¿Por qué esta decisión?');
   f.props.sourceCompatible = false; f.props.visibleSourceKey = 'csv'; f.props.criterion.rows = []; f.props.criterion.resetGeneration = 1; f.render();
   f.props.sourceCompatible = true; f.props.visibleSourceKey = 'mitbih-203'; f.props.criterion.resetGeneration = 2; f.render();
   assert.equal(nodes(f.tree).some(n => n.type === 'dialog'), false); assert.doesNotMatch(normalized(f.tree), /Registro 203|AFIB|Histórico/);
@@ -240,7 +265,7 @@ test('Correction new record and channel immediately reject previous bound rows',
 });
 test('Correction seek generation clears selected history and pinned explanation in the same render', () => {
   const f = fixture({ rows: [row(), row(1)], resetGeneration: 0 }, { sourceCompatible: true, visibleSourceKey: '203-MLII' });
-  f.click('Historial (2)'); f.click('Registro 203 · 0–10 s N Histórico · Desacuerdo'); f.click('¿Por qué esta decisión?');
+  f.click('Historial (2)'); f.selectHistoryInterval('0–10 s'); f.click('¿Por qué esta decisión?');
   f.props.criterion.resetGeneration = 1; f.props.criterion.rows = []; f.props.criterion.state = 'STOPPING'; f.render();
   assert.equal(nodes(f.tree).some(n => n.type === 'dialog'), false); assert.doesNotMatch(normalized(f.tree), /Registro 203|AFIB|Volver al último/);
 });
@@ -265,8 +290,8 @@ test('Correction technical back is a real button and preserves selected expert a
 });
 test('Correction explanation includes decision, received agreement and both masses', () => {
   const f = fixture({ rows: [row()] }); f.click('¿Por qué esta decisión?');
-  const modal = nodes(f.tree).find(n => n.type === 'dialog'); assert.match(normalized(modal), /1 de 2 votan N · Desacuerdo/);
-  assert.match(normalized(modal), /Apoyo ponderado: N 80 % · AFIB 20 %/);
+  const modal = nodes(f.tree).find(n => n.type === 'dialog'); assert.match(normalized(modal), /1 de 2 modelos vota N/);
+  assert.match(normalized(modal), /Apoyo ponderado N 80 % AFIB 20 %/);
   assert.equal(nodes(modal).filter(n => n.attributes.className === 'expert-individual').length, 1);
 });
 

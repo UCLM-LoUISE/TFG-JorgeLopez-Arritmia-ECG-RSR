@@ -8,6 +8,13 @@ import '../styles/expertCriterion.css';
 
 const emptyView = scope => ({ scope, selectedRow: null, dialog: null, detailRow: null, selectedExpert: null, historyRows: [], pageIndex: 0 });
 
+function historyVotes(result) {
+  const counts = result?.agreement;
+  if (!Number.isInteger(counts?.N) || !Number.isInteger(counts?.AFIB)) return 'Recuento no disponible';
+  const votes = `${counts.N} N · ${counts.AFIB} AFIB`;
+  return counts.unavailable > 0 ? `${votes} · ${counts.unavailable} sin voto` : votes;
+}
+
 export function ExpertCriterionPanel({ criterion, onStart, replayStatus, visibleSourceRef, visibleSourceKey,
   visibleSourceIdentity, sourceCompatible, sourceReadiness, automation = null }) {
   const compatible = sourceCompatible ?? visibleSourceRef !== null;
@@ -40,7 +47,11 @@ export function ExpertCriterionPanel({ criterion, onStart, replayStatus, visible
     target?.focus();
   }, [activeDialog]);
   const historical = Boolean(selectedRow) || expertIsHistorical(row, criterion, visibleSourceRef), result = row?.result;
-  const action = expertAction(criterion.state), page = expertHistoryPage(historyRows.filter(visibleRow), pageIndex);
+  const action = expertAction(criterion.state);
+  const visibleHistory = activeDialog === 'history' ? historyRows.filter(visibleRow) : [];
+  const page = expertHistoryPage(visibleHistory, pageIndex);
+  const historySources = new Set(visibleHistory.map(expertSourceLabel));
+  const commonSource = historySources.size === 1 ? expertSourceLabel(visibleHistory[0]) : null;
   const decision = expertDecisionLabel(row);
   const critical = ['ERROR', 'STOP_UNCONFIRMED', 'INCOMPATIBLE'].includes(criterion.state);
   const pendingStop = ['STOPPING', 'STOP_UNCONFIRMED'].includes(criterion.state);
@@ -105,23 +116,38 @@ export function ExpertCriterionPanel({ criterion, onStart, replayStatus, visible
       <button type="button" className="tool-button" disabled={!row} onClick={() => explain()}>¿Por qué esta decisión?</button>
       <button type="button" className="tool-button" disabled={!rows.length} onClick={showHistory}>{`Historial (${rows.length})`}</button>
     </nav>}
-    <AppDialog open={activeDialog !== null} title={activeDialog === 'history' ? 'Historial del criterio' : activeDialog === 'technical' ? 'Información técnica del criterio' : '¿Por qué esta decisión?'}
+    <AppDialog open={activeDialog !== null} title={activeDialog === 'history' ? 'Historial de decisiones' : activeDialog === 'technical' ? 'Información técnica del criterio' : '¿Por qué esta decisión?'}
       eyebrow="Criterio de expertos" className="expert-criterion-dialog" onClose={() => setDialog(null)}>
       <div ref={dialogContent}>
       {activeDialog === 'history' && <div className="expert-history-content">
-        <p>Resultados conservados, del más reciente al más antiguo. Consultarlos no vuelve a ejecutar los modelos.</p>
-        <div className="expert-history-toolbar"><span role="status">Página {page.page + 1} de {page.pages} · {historyRows.length} decisiones</span>
-          <button type="button" className="tool-button" onClick={() => { setSelectedRow(null); setDialog(null); }}>Volver al último resultado</button></div>
-        <ol className="expert-history-list">{page.rows.map(item => <li key={expertRowKey(item)}>
-          <button type="button" className="expert-history-row" onClick={() => { setSelectedRow(item); setDialog(null); }}>
-            <span><strong>{expertSourceLabel(item)}</strong> · {expertInterval(item)}</span><strong>{expertDecisionLabel(item)}</strong>
-            <span>Histórico{item.result?.disagreement ? ' · Desacuerdo' : ''}</span>
-          </button>
-        </li>)}</ol>
-        <nav className="expert-history-pagination" aria-label="Páginas del historial">
+        <div className="expert-history-toolbar">
+          <div>
+            <p>{commonSource && <><strong>{commonSource}</strong> · </>}{visibleHistory.length} {visibleHistory.length === 1 ? 'intervalo' : 'intervalos'}</p>
+            <p className="expert-history-help">Selecciona un intervalo para verlo en el panel.</p>
+          </div>
+          {selectedRow && <button type="button" className="tool-button" onClick={() => { setSelectedRow(null); setDialog(null); }}>Volver al último resultado</button>}
+        </div>
+        <div className="expert-history-records">
+          <div className="expert-history-columns" aria-hidden="true"><span>Intervalo</span><span>Resultado</span><span>Votos por clase</span></div>
+          <ol className="expert-history-list" aria-label="Intervalos, del más reciente al más antiguo">{page.rows.map(item => {
+            const interval = expertInterval(item), outcome = expertDecisionLabel(item), votes = historyVotes(item.result);
+            const key = expertRowKey(item);
+            return <li key={key}><button type="button" className="expert-history-row"
+              aria-label={`Ver ${expertSourceLabel(item)} · ${interval}. Resultado: ${outcome}. Votos: ${votes}.`}
+              aria-current={selectedRow && expertRowKey(selectedRow) === key ? 'true' : undefined}
+              onClick={() => { setSelectedRow(item); setDialog(null); }}>
+              <span className="expert-history-interval"><strong>{interval}</strong>{!commonSource && <small>{expertSourceLabel(item)}</small>}</span>
+              <strong className="expert-history-result rhythm-decision-output" data-result={outcome}>{outcome}</strong>
+              <span className="expert-history-votes">{votes}</span>
+              <span className="expert-history-open" aria-hidden="true">›</span>
+            </button></li>;
+          })}</ol>
+        </div>
+        {page.pages > 1 && <nav className="expert-history-pagination" aria-label="Páginas del historial">
           <button type="button" className="tool-button" disabled={page.page === 0} onClick={() => setPageIndex(page.page - 1)}>Más recientes</button>
+          <span role="status">Página {page.page + 1} de {page.pages}</span>
           <button type="button" className="tool-button" disabled={page.page === page.pages - 1} onClick={() => setPageIndex(page.page + 1)}>Más antiguos</button>
-        </nav>
+        </nav>}
       </div>}
       {activeDialog === 'explanation' && <ExpertDecisionExplanation row={detailRow} selectedExpert={selectedExpert}
         onSelectExpert={setSelectedExpert} onTechnical={() => setDialog('technical')} />}

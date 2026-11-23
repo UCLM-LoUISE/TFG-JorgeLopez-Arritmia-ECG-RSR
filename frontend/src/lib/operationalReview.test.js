@@ -218,7 +218,14 @@ test('review UX: criterion explanation reuses received weights and contributions
   const rows = [criterionRow()], before = JSON.stringify(rows), f = fixture([entry()], rows);
   f.click('Criterio de expertos (1)'); f.click('0,00–10,00 s AFIB');
   assert.match(normalized(f.detail()), /AFIB 80 %/); assert.match(normalized(f.detail()), /no probabilidades clínicas/);
-  assert.match(normalized(f.detail()), /revisión experta pendiente/); assert.equal(JSON.stringify(rows), before); assert.equal(f.operations, 0);
+  assert.match(normalized(f.detail()), /revisión experta pendiente/);
+  f.click('Información técnica de esta decisión');
+  const closeDetails = nodes(f.detail()).find(node => node.type === 'button' && normalized(node) === 'Ocultar información técnica');
+  assert.equal(closeDetails.attributes['aria-expanded'], true);
+  assert.match(normalized(f.detail()), /Exportar información técnica/);
+  f.click('Ocultar información técnica');
+  assert.doesNotMatch(normalized(f.detail()), /Exportar información técnica/);
+  assert.equal(JSON.stringify(rows), before); assert.equal(f.operations, 0);
 });
 test('review UX: one inspected receipt remains bounded and readable after it leaves rolling history', () => {
   const f = fixture(); f.click('0,00–10,00 s N');
