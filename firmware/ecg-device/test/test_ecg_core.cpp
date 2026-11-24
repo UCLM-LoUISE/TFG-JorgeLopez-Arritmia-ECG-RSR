@@ -1,5 +1,8 @@
 #include <EcgCore.h>
 #include <assert.h>
+#ifdef NDEBUG
+#error "EcgCore tests require assertions. Compile without -DNDEBUG."
+#endif
 #include <string.h>
 #include <algorithm>
 #include <deque>

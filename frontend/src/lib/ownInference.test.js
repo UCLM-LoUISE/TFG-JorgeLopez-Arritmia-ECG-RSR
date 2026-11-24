@@ -176,10 +176,16 @@ test('v2 policy change with identical weights resets cache/history and rejects a
   client.configure(next);assert.ok(client.getState().generation>firstGeneration);client.submitWindow(w);await flush();
   pending[0].resolve(v2Response(pending[0].request));await flush();assert.equal(client.getState().results.length,0);
   pending[1].resolve(v2Response(pending[1].request,next));await flush();
-  assert.equal(client.getState().results.length,1);assert.equal(client.getState().results[0].decision_policy_sha256,next.decision_policy_sha256);
-  const old=structuredClone(client.getState().results[0]);
-  client.configure({...next,service_revision:'own-nafib-service/future'});assert.equal(client.getState().results.length,0);
-  assert.equal(old.result.predicted_class,'AFIB','Previously emitted value is never rewritten');client.dispose();
+  const {results} = client.getState();
+  assert.equal(results.length, 1);
+  const [receipt] = results;
+  assert.equal(receipt.decision_policy_sha256, next.decision_policy_sha256);
+  assert.equal(receipt.result.predicted_class, 'AFIB');
+  const beforeChange = structuredClone(receipt);
+  client.configure({...next, service_revision:'own-nafib-service/future'});
+  assert.equal(client.getState().results.length, 0);
+  assert.deepEqual(receipt, beforeChange, 'changing models must preserve the receipt already delivered to the consumer');
+  client.dispose();
 });
 
 test('v2 incremental original consumer is invariant to batches and visual retention; gaps abstain and resets reject late results',async()=>{

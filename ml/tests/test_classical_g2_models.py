@@ -322,8 +322,9 @@ class ModelTests(unittest.TestCase):
                                     predict=lambda X: np.zeros(len(X), dtype=int),
                                     predict_proba=lambda X: np.full((len(X), 2), 0.5))
         labels, scores, _ = models.predict_scores("lightgbm", estimator, self.validation)
-        self.assertTrue(np.all(labels == 0))
-        self.assertTrue(np.all(scores == 0.5))
+        self.assertGreater(len(self.validation), 0)
+        np.testing.assert_array_equal(labels, np.zeros(len(self.validation), dtype=int))
+        np.testing.assert_array_equal(scores, np.full(len(self.validation), 0.5))
 
     def test_untrusted_classes_nan_and_class_score_divergence_rejected(self):
         cases = [([1, 0], [[0.8, 0.2]], [0]), ([0, 1], [[np.nan, np.nan]], [0]),

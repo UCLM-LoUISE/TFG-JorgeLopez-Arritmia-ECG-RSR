@@ -31,6 +31,28 @@ compromisos de las tres vistas y pasos de uso.
 
 ## Pruebas automatizadas
 
+### Verificación del frontend del 24 de noviembre de 2026
+
+Se ejecutaron **1.074 casos en 47 archivos**. Todos se superaron, con cero omisiones,
+cancelaciones o casos pendientes. `npm --prefix frontend test` descubre los
+archivos `*.test.js` de `frontend/src`, exige un recuento de casos por archivo
+y muestra el total. El análisis estático y la compilación también finalizaron correctamente.
+
+En un segundo pase se hizo fallar una aserción dentro de cada uno de los
+1.074 casos. El ejecutor identificó los 1.074 fallos por archivo y nombre.
+En pruebas separadas se introdujeron 22 cambios de comportamiento en copias
+aisladas. Las pruebas detectaron los 22, entre ellos la desconexión de la salida
+de audio, la pérdida de un resultado al terminar Replay y la unión de dos
+tramos de ECG separados por un hueco.
+
+En Chromium, el recorrido visual verificó 36 combinaciones de vista, tema y
+tamaño de pantalla. Al medir el contraste exigió los tres selectores de vista,
+el título del panel de análisis y el resultado del comité. Una prueba de
+control confirmó que la ausencia de los elementos medidos hace fallar el
+recorrido. Las comprobaciones de navegador se cuentan por separado.
+
+### Verificación del 11 de noviembre de 2026
+
 **1.013 pruebas distintas aprobadas, 0 fallos, 0 omitidas, en 44 archivos.**
 Incluyen los 29 casos de revisión histórica y las regresiones de App/navegación
 y renderer. No se suman de nuevo esos subconjuntos. La nueva prueba de cabecera
@@ -131,7 +153,7 @@ contenido y distribución. La guía explica el desplazamiento con poca altura.
 
 La nueva matriz comprueba **36 combinaciones**: tres vistas × seis tamaños ×
 dos temas. Tamaños: 1920 × 1080, 1536 × 864, 1366 × 768, 1280 × 800,
-390 × 844 y 320 × 844. Incluye un solo canvas, ausencia de desbordamiento
+390 × 844 y 320 × 740. Incluye un solo canvas, ausencia de desbordamiento
 horizontal, controles sin superposición al ECG, posición del selector en la
 cabecera y equivalencia de colores/estilo de sus selecciones. Se añade clic real
 mediante CDP, hit-testing, teclado, foco visible, zoom nativo al 200 %, pantalla

@@ -34,10 +34,28 @@ test('E5-C independent original 10/10 consumer preserves V3 duration, crop, sour
   const before=c.getState().expertSource.execution_id;await c.seek(7200);assert.notEqual(c.getState().expertSource.execution_id,before);
   c.setTemporalPolicy(V3_DEFAULT_TEMPORAL_REF);assert.equal(c.getState().expertSource.temporal_policy_ref,V3_DEFAULT_TEMPORAL_REF);c.cancel();
 });
-test('48 metadata rows validate and protected sources cannot be promoted', () => {
-  const c = { ...catalog, inference_authorized:false, records:catalog.records.map(r => record(r.record_id,{authorized:false,scope:null})) };
-  assert.equal(validateCatalog(c).records.length,48);
-  c.records[0].record_id=c.records[1].record_id;assert.throws(()=>validateCatalog(c));
+test('the library catalog permits display grants only for development records and requires 48 distinct IDs', () => {
+  const metadata = {
+    ...catalog,
+    inference_authorized: false,
+    records: catalog.records.map(row => record(row.record_id, {
+      authorized: false, annotations_authorized: false, scope: null
+    }))
+  };
+  assert.equal(validateCatalog(metadata).records.length, 48);
+  for (const split of ['train', 'validation', 'test', 'excluded']) {
+    const granted = structuredClone(metadata);
+    const index = granted.records.findIndex(row => row.split === split);
+    assert.notEqual(index, -1, split);
+    granted.records[index] = record(granted.records[index].record_id);
+    if (split === 'train' || split === 'validation') {
+      assert.equal(validateCatalog(granted).records[index].authorized, true, split);
+    } else {
+      assert.throws(() => validateCatalog(granted), /Registro del catálogo incoherente/, split);
+    }
+  }
+  metadata.records[0].record_id = metadata.records[1].record_id;
+  assert.throws(() => validateCatalog(metadata), /Catálogo MIT-BIH incoherente/);
 });
 test('fractional Replay cursor survives cancellation and subsequent library reload without changing source ticks',async()=>{
  const windows=[];const c=createLibraryReplay({readPage:async q=>page(q),onExpertWindow:w=>windows.push(w)});

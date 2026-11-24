@@ -278,6 +278,10 @@ class RhythmDevelopmentBuildTest(unittest.TestCase):
                     signal = np.zeros(7200) if rid == "222" else synthetic_signal(7200)
                     windows.extend(self.windows(record, signal, seconds))
         result = development.coverage(windows, records)
+        self.assertCountEqual(
+            [(row["split"], row["duration_s"]) for row in result["afib_gate"]],
+            [("train", 5), ("train", 10), ("validation", 5), ("validation", 10)],
+        )
         for row in result["afib_gate"]:
             if row["split"] == "train":
                 self.assertFalse(row["pass"])
@@ -294,8 +298,15 @@ class RhythmDevelopmentBuildTest(unittest.TestCase):
                 records.append(record)
                 windows.extend(self.windows(record))
         result = development.coverage(windows, records)
-        self.assertTrue(all(row["passes_necessary_group_condition"] for row in result["b_evidence"]))
-        self.assertTrue(all(not row["accepted_main_class"] for row in result["b_evidence"]))
+        evidence = result["b_evidence"]
+        self.assertCountEqual([(row["split"], row["duration_s"]) for row in evidence],
+                              [("train", 5), ("validation", 5)])
+        expected_counts = {"train": {"mitdb_subject_100": 1, "mitdb_subject_201": 1},
+                           "validation": {"mitdb_subject_203": 1, "mitdb_subject_204": 1}}
+        for row in evidence:
+            self.assertEqual(row["valid_by_annotated_group"], expected_counts[row["split"]])
+            self.assertTrue(row["passes_necessary_group_condition"])
+            self.assertFalse(row["accepted_main_class"])
 
     def test_authorized_signal_uses_selected_name_index_and_actual_wfdb_dac(self):
         assignment = {"records": {"train": ["100"], "validation": ["201"], "test": ["205"]}}

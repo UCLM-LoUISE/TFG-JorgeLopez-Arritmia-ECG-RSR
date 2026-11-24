@@ -317,13 +317,18 @@ test("real source notice never claims artificial data and a real loading denial 
   } finally { h.dispose(); }
 });
 
-test('E2 demonstrations are delegated to the library and have no duplicate or hidden toolbar action', async () => {
-  const h = fixture(), selected = [];
+test('the library forwards record and demo selections separately without a duplicate toolbar action', async t => {
+  const h = fixture();
+  const loadRecord = t.mock.fn(async () => ({ status: 'loaded' }));
+  const loadDemo = t.mock.fn(async () => ({ status: 'loaded' }));
   try {
     h.props.demoCases = MITBIH_DEMO_CASES;
-    h.props.onLoadDemoCase = id => { selected.push(id); };
+    h.props.onLoadLibrary = loadRecord;
+    h.props.onLoadDemoCase = loadDemo;
     h.flush(); await settle(h);
-    assert.deepEqual(selected, []); assert.deepEqual(h.calls, []);
+    assert.equal(loadRecord.mock.callCount(), 0);
+    assert.equal(loadDemo.mock.callCount(), 0);
+    assert.deepEqual(h.calls, []);
     assert.deepEqual(h.loads, []); assert.deepEqual(h.realLoads, []);
     assert.ok(!nodes(h.tree).some(node => node.attributes.role === 'group' && node.attributes['aria-label'] === 'Casos con referencia anotada'));
     assert.ok(!nodes(h.tree).some(node => node.type === 'button' && MITBIH_DEMO_CASES.some(item => item.name === text(node).trim())));
@@ -331,10 +336,15 @@ test('E2 demonstrations are delegated to the library and have no duplicate or hi
     const library = nodes(h.tree).find(node => node.type?.name === 'MitbihLibrarySelector');
     assert.ok(library);
     assert.equal(library.attributes.demoCases, MITBIH_DEMO_CASES);
-    assert.equal(library.attributes.onLoadDemoCase, h.props.onLoadDemoCase);
-    assert.equal(library.attributes.onLoad, h.props.onLoadLibrary);
     assert.equal(library.attributes.onCancel, h.props.onCancelPendingLoad);
-    assert.deepEqual(selected, []);
+    const selectedRecord = record();
+    assert.deepEqual(await library.attributes.onLoad(selectedRecord, 1), { status: 'loaded' });
+    assert.deepEqual(loadRecord.mock.calls.map(call => call.arguments), [[selectedRecord, 1]]);
+    assert.equal(loadDemo.mock.callCount(), 0);
+    const demoId = MITBIH_DEMO_CASES[0].id;
+    assert.deepEqual(await library.attributes.onLoadDemoCase(demoId), { status: 'loaded' });
+    assert.deepEqual(loadDemo.mock.calls.map(call => call.arguments), [[demoId]]);
+    assert.equal(loadRecord.mock.callCount(), 1);
     assert.deepEqual(h.calls, []); assert.deepEqual(h.loads, []); assert.deepEqual(h.realLoads, []);
   } finally { h.dispose(); }
 });

@@ -887,7 +887,7 @@ class CompleteCompositionTests(unittest.TestCase):
     it never calls a data reader, model, optimizer, CUDA or checkpoint loader.
     """
 
-    def pipeline(self, *, revoke_before_worker=False, corrupt_manifest=False):
+    def pipeline(self, *, revoke_before_worker=False, corrupt_manifest=False, ram_headroom_bytes=0):
         metadata = PersistedFitEvidenceTests(
             "test_valid_nine_epoch_metadata_keeps_the_first_best_epoch")
         self.addCleanup(metadata.doCleanups)
@@ -984,6 +984,11 @@ class CompleteCompositionTests(unittest.TestCase):
 
         stack = ExitStack()
         self.addCleanup(stack.close)
+        # Supply only the host reading. The real reservation check still decides
+        # whether the simulated machine meets the configured memory requirement.
+        available_ram = config["resources"]["minimum_available_ram_bytes"] + ram_headroom_bytes
+        stack.enter_context(patch.object(experiment.workflow.psutil, "virtual_memory",
+            return_value=SimpleNamespace(available=available_ram)))
         for name, value in (("load_config", config), ("implementation_identity", IMPL),
                             ("gate_evidence", gate), ("load_evaluation_contract", contract),
                             ("load_metadata", (contract, rows)), ("parent_environment", (environment, diagnostics)),
@@ -996,6 +1001,15 @@ class CompleteCompositionTests(unittest.TestCase):
         stack.enter_context(patch.object(experiment.workflow.multiprocessing, "get_context",
             return_value=SimpleNamespace(Process=ImmediateProcess)))
         return root, config, register, initial_sha, initial_budget, relative, invocations, amplitudes
+
+    def test_one_byte_below_ram_requirement_blocks_before_ledger_reservation(self):
+        root, _, ledger, before_sha, before_budget, relative, calls, amplitudes = self.pipeline(ram_headroom_bytes=-1)
+        with self.assertRaisesRegex(RuntimeError, "BLOCKED_RAM_BEFORE_RESERVATION"):
+            experiment.execute(root, relative, before_sha)
+        self.assertEqual(sha256_file(ledger.path), before_sha)
+        self.assertEqual(ledger.budget(), before_budget)
+        self.assertEqual(calls, {"process_starts": 0, "scientific_doubles": 0})
+        amplitudes.assert_not_called()
 
     def test_execute_real_worker_and_real_validator_complete_one_temporary_attempt(self):
         root, config, ledger, before_sha, before_budget, relative, calls, amplitudes = self.pipeline()

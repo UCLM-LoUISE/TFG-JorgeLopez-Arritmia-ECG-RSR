@@ -154,8 +154,10 @@ class PrepareWifiDirectoTests(unittest.TestCase):
     def test_invalid_interface_never_reaches_radio_or_sudo(self):
         for interface in ("-bad", "wlo1;touch", "../../wlo1", "a" * 16, "$(id)"):
             with self.subTest(interface=interface):
-                self.run_helper(ECG_WIFI_TEST_ROUTE=f"1.1.1.1 dev {interface} src 192.0.2.20")
-                self.assertTrue(all(row[0] == "ip" for row in self.commands()))
+                previous = len(self.commands())
+                result = self.run_helper(ECG_WIFI_TEST_ROUTE=f"1.1.1.1 dev {interface} src 192.0.2.20")
+                self.assertEqual(self.commands()[previous:], [["ip", "-4", "route", "get", "1.1.1.1"]])
+                self.assertIn("interfaz válida", result.stderr)
 
     def test_route_failure_or_missing_dev_leaves_replay_available(self):
         result = self.run_helper(ECG_WIFI_TEST_ROUTE_ERROR="1")

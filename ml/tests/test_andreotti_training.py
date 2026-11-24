@@ -259,7 +259,7 @@ class FitPersistenceTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.directory = Path(self.tmp.name)
 
-    def test_one_artificial_epoch_persists_timings_before_later_failure_and_reloads(self):
+    def test_one_artificial_epoch_persists_timings_and_reloads_without_changing_telemetry(self):
         config = proposed_config()
         model = build_model(config)
         train_rows, validation_rows = rows(), rows("validation")
@@ -278,9 +278,6 @@ class FitPersistenceTests(unittest.TestCase):
         self.assertEqual(result["class_weights"], [1., 1.])
         self.assertEqual(result["epochs"], 1)
         self.assertTrue((self.directory / "preparation.json").is_file())
-        with self.assertRaisesRegex(RuntimeError, "SIMULATED_LATE_BENCHMARK_FAILURE"):
-            raise RuntimeError("SIMULATED_LATE_BENCHMARK_FAILURE")
-        self.assertEqual(sha256_file(telemetry_path), before)
         restored, _ = training.load_checkpoint(self.directory / "checkpoint.pt", config, IMPL,
             fixture=True, expected_epoch=1, expected_weights=result["class_weights"],
             train_rows_sha256=digest_json(train_rows),
@@ -290,6 +287,7 @@ class FitPersistenceTests(unittest.TestCase):
         saved = read_json(self.directory / "selected_predictions.json")
         self.assertLessEqual(training.compare_reload(predicted, scores, reasons, saved), 1e-5)
         self.assertEqual(telemetry["checkpoint_sha256"], sha256_file(self.directory / "checkpoint.pt"))
+        self.assertEqual(sha256_file(telemetry_path), before)
 
     def test_training_population_hash_and_label_order_checked_before_optimizer_step(self):
         config = proposed_config()

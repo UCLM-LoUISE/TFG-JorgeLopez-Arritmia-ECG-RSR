@@ -33,8 +33,30 @@ test('late readiness for source A is ignored after source B, even when transport
  const pending=[],rows=[];const client=createExpertSourceReadiness({call:(_p,o)=>new Promise(resolve=>pending.push({resolve,signal:o.signal})),onChange:x=>rows.push(x)});
  const a=client.check(source());const b=client.check({...source(),source_ref:'source-B'});assert.equal(pending[0].signal.aborted,true);pending[1].resolve(receipt());await b;pending[0].resolve(receipt());await a;assert.equal(rows.at(-1).source.source_ref,'source-B');assert.equal(rows.filter(r=>r.status==='checked').length,1);
 });
-test('unmount or cancellation suppresses late readiness and errors',async()=>{
- let resolve;const rows=[];const client=createExpertSourceReadiness({call:()=>new Promise(r=>resolve=r),onChange:x=>rows.push(x)});const run=client.check(source());client.cancel();resolve(receipt());await run;assert.equal(rows.length,1);
+test('cancelling an admission check aborts the request and suppresses both late success and late failure', async () => {
+  for (const outcome of ['success', 'failure']) {
+    let finishRequest;
+    const updates = [];
+    const signals = [];
+    const client = createExpertSourceReadiness({
+      call: (_path, { signal }) => {
+        signals.push(signal);
+        return new Promise((resolve, reject) => {
+          finishRequest = outcome === 'success' ? () => resolve(receipt()) : () => reject(new Error('admission service unavailable'));
+        });
+      },
+      onChange: update => updates.push(update)
+    });
+    const descriptor = source();
+    const run = client.check(descriptor);
+    assert.equal(signals.length, 1);
+    assert.equal(signals[0].aborted, false);
+    client.cancel();
+    assert.equal(signals[0].aborted, true);
+    finishRequest();
+    await run;
+    assert.deepEqual(updates, [{ source: descriptor, status: 'checking', response: null }], outcome);
+  }
 });
 test('MIT-BIH descriptor retains scope and excludes temporal preferences, references and samples',()=>{
  const d=expertSourceDescriptor({source:{source_type:'annotated_reference',source_ref:'mitbih_original/1.0.0/203',start_tick:3600,end_tick:7200,temporal_policy_ref:'v3-preference',reference:'AFIB',samples:[1,2],channel:{name:'MLII',unit:'mV',lead:'MLII',private_note:'no'}}});

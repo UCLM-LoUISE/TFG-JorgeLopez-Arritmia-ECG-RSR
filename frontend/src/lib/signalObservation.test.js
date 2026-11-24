@@ -35,16 +35,52 @@ test('V01/V04: irregular clock, gaps, duplicates, invalids, profile and auxiliar
  o.reset();o.ingest(signal(Array(20).fill(500)),{visibleEndTick:50});assert.equal(o.filteredBufferRef.current.length,10);assert.equal(o.pulseBufferRef.current.at(-1).time_ms,45);
  o.reset();o.ingest({...signal([500,501]),channel:{name:'unknown',unit:'mV'}});assert.match(o.getState().filterReason,/no disponible/);assert.equal(o.pulseBufferRef.current.length,0);
 });
-test('F04/V02: original FC, filter and analytical windows invariant across batches and visual eviction',()=>{
- const input=rows(4400);let baseline;
- for(const size of [1,10,32,4400]){
-  const windows=[];const ingress=createEcgIngestion({sourceType:'capture_replay',sourceId:'same-fixture',visualCapacity:3,onWindow:w=>windows.push([w.start_tick,w.end_tick,w.availability,w.reason_code,w.sample_count])});
-  for(let i=0;i<input.length;i+=size)ingress.ingestMessage({type:'ecg_batch',samples:input.slice(i,i+size)});
-  const pulse=estimateExperimentalPulse(ingress.observation.pulseBufferRef.current);
-  assert.equal(pulse.pulseBpm,75);assert.equal(pulse.latestRrMs,800);assert.equal(ingress.bufferRef.current.length,3);
-  const actual={pulse:pulse.pulseBpm,rr:pulse.latestRrMs,windows};if(!baseline)baseline=actual;else assert.deepEqual(actual,baseline);
-  assert.equal(input[60].value,700);assert.equal(input[60].time_ms,300);
- }
+test('F04/V02: original FC, filter and analytical windows invariant across batches and visual eviction', () => {
+  const input = rows(4400);
+  const decay = Math.exp(-1); // Sampling interval and filter time constant are both 5 ms.
+  let value = input[0].value;
+  const expectedFilter = input.map(row => {
+    value = decay * value + (1 - decay) * row.value;
+    return { value, time_ms: row.time_ms, sample_index: row.sample_index };
+  }).filter(row => row.time_ms >= input.at(-1).time_ms - 20000);
+
+  for (const size of [1, 10, 32, input.length]) {
+    const windows = [];
+    const ingress = createEcgIngestion({
+      sourceType: 'capture_replay', sourceId: 'same-fixture', visualCapacity: 3,
+      onWindow: window => windows.push(window)
+    });
+    for (let i = 0; i < input.length; i += size) {
+      ingress.ingestMessage({ type: 'ecg_batch', samples: input.slice(i, i + size) });
+    }
+    const pulse = estimateExperimentalPulse(ingress.observation.pulseBufferRef.current);
+    assert.equal(pulse.pulseBpm, 75);
+    assert.equal(pulse.latestRrMs, 800);
+    assert.equal(ingress.bufferRef.current.length, 3);
+
+    const filtered = ingress.observation.filteredBufferRef.current;
+    assert.equal(filtered.length, expectedFilter.length);
+    for (const [i, actual] of filtered.entries()) {
+      const expected = expectedFilter[i];
+      assert.equal(actual.sample_index, expected.sample_index);
+      assert.equal(actual.time_ms, expected.time_ms);
+      close(actual.value, expected.value);
+    }
+
+    assert.equal(windows.length, 2);
+    for (const [i, window] of windows.entries()) {
+      const raw = input.slice(i * 2000, (i + 1) * 2000);
+      assert.equal(window.start_tick, i * 10000);
+      assert.equal(window.end_tick, (i + 1) * 10000);
+      assert.equal(window.availability, 'ready');
+      assert.equal(window.reason_code, null);
+      assert.equal(window.raw_sample_count, raw.length);
+      assert.equal(window.prepared_sample_count, raw.length);
+      assert.deepEqual(window.X, raw.map(row => row.value));
+    }
+    assert.equal(input[60].value, 700);
+    assert.equal(input[60].time_ms, 300);
+  }
 });
 test('V03/F04: clear preserves causal states, reset does not, future never changes emitted prefix',()=>{
  const o=createSignalObservation(), s=signal(rows(100).map(r=>r.value));o.ingest(s);const before=o.filteredBufferRef.current.map(s=>s.value);const pulse=o.pulseBufferRef.current;

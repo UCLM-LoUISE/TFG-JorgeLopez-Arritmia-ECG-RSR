@@ -31,9 +31,10 @@ function fixture(handler) {
   const oldFetch = globalThis.fetch, slots = [], calls = [];
   let cursor=0, dirty=false, effects=[], mounted=true;
   globalThis.fetch = async (url, options={}) => {
-    const parsed = new URL(url); assert.ok(parsed.pathname.startsWith('/api/research/committee-archive/'));
-    assert.ok(!options.method || options.method === 'GET', 'inspection makes no mutation requests');
+    const parsed = new URL(url);
     calls.push({url:parsed,options});
+    assert.ok(parsed.pathname.startsWith('/api/research/committee-archive/'));
+    assert.ok(!options.method || options.method === 'GET', 'inspection makes no mutation requests');
     return handler ? handler(parsed,options,calls.length) : response(parsed.pathname.endsWith('/catalog') ? catalog : parsed.pathname.endsWith('/decisions') ? page : {decision:full});
   };
   const h={tree:null,props:{open:false,onClose:()=>{}},calls,writesAfterUnmount:0,
@@ -119,8 +120,24 @@ test('weight justification shows fit metrics and bounded-search evidence separat
     const display=text(DecisionDetails({decision:data}));assert.match(display,/Cómo se determinaron los pesos/);assert.match(display,/no a su bloque de evaluación/);assert.match(display,/0,75/);assert.match(display,/FP: 8/);assert.match(display,/FN 2/);assert.match(display,/desempates congelados/);
   }finally{delete globalThis[KEY];}
 });
-test('production inspector has no inference, replay, MQTT or source-changing imports',()=>{
+test('retrying a failed archive read loads the catalog once and only sends read requests', async () => {
   assert.doesNotMatch(productionSource,/useInferenceService|submitWindow|loadOwnModel|startOwnSession|useEcgReplay|useEcgWebSocket|fetchDevelopment|onLoadDemoCase/);
+  const h = fixture((_url, _options, attempt) => attempt === 1
+    ? new Response('{}', { status: 503 })
+    : response(catalog));
+  try {
+    await open(h);
+    h.click('Reintentar archivo');
+    await settle(h);
+    assert.match(text(h.tree), /A · iguales/);
+    assert.equal(h.detail(), undefined);
+    assert.deepEqual(h.calls.map(({ url, options }) => [options.method ?? 'GET', url.pathname]), [
+      ['GET', '/api/research/committee-archive/catalog'],
+      ['GET', '/api/research/committee-archive/catalog'],
+    ]);
+  } finally {
+    h.dispose();
+  }
 });
 const expert = (id, weight, score = .6) => ({id,label:id,family:'fixture',status:'available',effective_weight:weight,nominal_weight:weight,transformed_score:score,native_score:score,native_kind:'afib_score',vote:'AFIB',contribution:weight*score});
 const renderDetail = decision => {

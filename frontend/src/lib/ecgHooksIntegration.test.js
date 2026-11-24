@@ -540,7 +540,7 @@ function makeCanvas(width, height) {
     get(target, name) {
       if (!(name in target)) target[name] = (...args) => {
         for (const arg of args) if (typeof arg === "number") assert.ok(Number.isFinite(arg));
-        calls.push([name, ...args]);
+        calls.push(name === "stroke" ? [name, target.strokeStyle] : [name, ...args]);
       };
       return target[name];
     }
@@ -599,25 +599,56 @@ test("fidelity: canvas never fabricates an X coordinate for missing original tim
   } finally { monitor?.unmount(); platform.restore(); }
 });
 
-test("fidelity: canvas cuts gaps, NaN, missing clocks, indices and epochs instead of joining them", () => {
+function strokedPaths(calls, color) {
+  const paths = [];
+  let path = [];
+  for (const call of calls) {
+    const [method, argument] = call;
+    if (method === 'beginPath') path = [];
+    if (method === 'moveTo' || method === 'lineTo') path.push(call);
+    if (method === 'stroke' && argument === color) paths.push(...path);
+  }
+  return paths;
+}
+
+test("fidelity: canvas strokes valid runs separately and only shows the latest timeline after a reset", () => {
   for (const kind of ['gap', 'NaN', 'clock', 'index', 'epoch', 'duplicate', 'regression']) {
     const platform = makePlatform(); let monitor;
     try {
-      const input = rows(4).map(r => ({ ...r, device_id: 'fixture', session_id: 'one' }));
-      if (kind === 'gap') { input[2].time_ms = 100; input[3].time_ms = 105; }
+      const input = rows(6).map((row, i) => ({
+        ...row, value: i < 3 ? 0 : 1023, device_id: 'fixture', session_id: 'one'
+      }));
       if (kind === 'NaN') input[2].value = NaN;
       if (kind === 'clock') input[2].time_ms = null;
-      if (kind === 'index') { input[2].sample_index = 8; input[3].sample_index = 9; }
-      if (kind === 'epoch') { input[2].session_id = 'two'; input[3].session_id = 'two'; }
-      if (kind === 'duplicate') input[2].time_ms = 5;
-      if (kind === 'regression') input[2].time_ms = 0;
+      for (const row of input.slice(3)) {
+        if (kind === 'gap') row.time_ms += 100;
+        if (kind === 'index') row.sample_index += 5;
+        if (kind === 'epoch') row.session_id = 'two';
+        if (kind === 'duplicate') row.time_ms -= 5;
+        if (kind === 'regression') row.time_ms -= 15;
+      }
+      const signalColor = '#012345';
+      platform.window.getComputedStyle = () => ({
+        getPropertyValue: key => key === '--monitor-signal' ? signalColor : ''
+      });
       const saved = structuredClone(input), canvas = makeCanvas(900, 380);
-      monitor = makeHookHarness(EcgMonitor, { sampleBufferRef: { current: input }, sampleCount: 4,
-        lastSample: input.at(-1), dataSourceMode: 'replay', scaleMode: 'full', showGrid: false }, { canvas });
+      monitor = makeHookHarness(EcgMonitor, { sampleBufferRef: { current: input }, sampleCount: input.length,
+        lastSample: input.at(-1), dataSourceMode: 'replay', scaleMode: 'full', showGrid: false,
+        windowSeconds: 8 }, { canvas });
       platform.frame(16);
-      // One line is the horizontal grid baseline. At most two are legitimate sample segments.
-      const lines = canvas.calls.filter(([name]) => name === 'lineTo');
-      assert.ok(lines.length <= 3, kind);
+      const trace = strokedPaths(canvas.calls, signalColor);
+      assert.ok(trace.length > 0, `missing ECG stroke: ${kind}`);
+      const [, left, top, width, height] = canvas.calls.find(([method]) => method === 'rect');
+      const startTime = input.at(-1).time_ms - 8000;
+      const runs = [[3, 4, 5]];
+      if (kind === 'gap' || kind === 'index') runs.unshift([0, 1, 2]);
+      if (kind === 'NaN' || kind === 'clock') runs.unshift([0, 1]);
+      const expected = runs.flatMap(run => run.map((index, offset) => [
+        offset === 0 ? 'moveTo' : 'lineTo',
+        left + ((input[index].time_ms - startTime) / 8000) * width,
+        input[index].value === 0 ? top + height : top
+      ]));
+      assert.deepEqual(trace, expected, kind);
       assert.deepEqual(input, saved);
     } finally { monitor?.unmount(); platform.restore(); }
   }

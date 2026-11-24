@@ -8,8 +8,16 @@ function fixture() {
   const actions = Object.fromEntries(['prepare', 'start', 'stop'].map(name => [name, async () => { calls.push(name); return true; }]));
   return { policy, actions, calls, evaluate: value => policy.evaluate(input(value), actions) };
 }
-for (const [name, change] of Object.entries({ 'sin fuente': { eligible: false },
-  'catálogo abierto': { eligible: false }, 'registro seleccionado en pausa': { advancing: false },
+test('auto: una fuente no elegible bloquea la preparación hasta ser admitida', async () => {
+  const f = fixture();
+  const unprepared = { prepare: true, ready: false };
+  await f.evaluate({ ...unprepared, eligible: false });
+  assert.deepEqual(f.calls, []);
+  await f.evaluate({ ...unprepared, eligible: true });
+  assert.deepEqual(f.calls, ['prepare']);
+});
+for (const [name, change] of Object.entries({ 'modelo preparado con fuente no elegible': { eligible: false },
+  'registro seleccionado en pausa': { advancing: false },
   'modelo aún no preparado': { ready: false }, 'EOF': { finished: true },
   'STOP pendiente': { blocked: true }, 'error': { error: true }, 'ya activa': { active: true } })) {
   test(`auto: ${name} no crea sesión ni clasifica`, async () => { const f = fixture(); await f.evaluate(change); assert.deepEqual(f.calls, []); });

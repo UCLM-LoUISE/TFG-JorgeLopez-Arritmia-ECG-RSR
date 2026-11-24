@@ -338,11 +338,26 @@ for (const seconds of [5,7]) for (const ending of ['insufficient','exact','tail'
     const h=harness(5,{contextSeconds:seconds,input,holdAt:Infinity});
     try{
       await h.feed();h.ingestion.finishReplay();h.client.finishV3Session();await flush();
-      const windows=h.calls.filter(c=>c.path.endsWith('/windows'));
-      assert.equal(windows.length,ending==='insufficient'?0:1);
-      if(windows.length)assert.equal(windows[0].body.window.end_tick,firstTick+endOffset);
-      assert.equal(h.client.getState().pending,0);assert.equal(h.client.getState().inFlight,0);
-      assert.ok(h.client.getState().results.every(r=>r.result.status==='available'));
+      const windows = h.calls.filter(call => call.path.endsWith('/windows'));
+      const state = h.client.getState();
+      const expectedCount = ending === 'insufficient' ? 0 : 1;
+      assert.equal(windows.length, expectedCount);
+      assert.equal(state.results.length, expectedCount);
+      assert.equal(state.pending, 0);
+      assert.equal(state.inFlight, 0);
+      if (expectedCount === 1) {
+        const end = firstTick + endOffset;
+        const start = end - seconds * 1000;
+        const request = windows[0].body;
+        const { result } = state.results[0];
+        assert.equal(request.window.start_tick, start);
+        assert.equal(request.window.end_tick, end);
+        assert.equal(result.result_id, request.request_id);
+        assert.deepEqual(result.interval, { start_tick: start, end_tick: end, ticks_per_second: 1000 });
+        assert.equal(result.status, 'available');
+        assert.equal(result.predicted_class, 'AFIB');
+        assert.deepEqual(result.scores, [0.75, 0.25]);
+      }
     }finally{await h.close();}
   });
 }

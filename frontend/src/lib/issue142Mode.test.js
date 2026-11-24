@@ -159,19 +159,30 @@ function hookHarness(component) {
       return positions[0];
     },
     renderHeader() {
-      globalThis[KEY].current = instance;
+      // Render the real HeaderAction components down to their native buttons.
+      globalThis[KEY].current = { ...instance, jsx(type, attributes, ...children) {
+        if (typeof type === 'function') return type({ ...attributes, children });
+        return instance.jsx(type, attributes, ...children);
+      } };
       try { return AppHeader(instance.props("AppHeader")); } finally { globalThis[KEY].current = null; }
     },
-    clickMode(name) {
+    clickHeader(label) {
       const header = instance.renderHeader();
       const visit = (node) => {
         if (Array.isArray(node)) return node.flatMap(visit);
         if (!node || typeof node !== "object") return [];
-        return [...(node.type === "button" && node.children.includes(name === "replay" ? "Replay" : "Directo") ? [node] : []), ...visit(node.children)];
+        const matches = node.type === "button" &&
+          (node.attributes?.['aria-label'] === label || node.children.includes(label));
+        return [...(matches ? [node] : []), ...visit(node.children)];
       };
       const buttons = visit(header);
-      assert.equal(buttons.length, 1, "click the actual AppHeader mode button");
-      buttons[0].attributes.onClick(); instance.flush();
+      assert.equal(buttons.length, 1, `expected one header button for ${label}`);
+      const result = buttons[0].attributes.onClick();
+      instance.flush();
+      return result;
+    },
+    clickMode(name) {
+      return instance.clickHeader(name === 'replay' ? 'Replay' : 'Directo');
     },
     unmount() {
       for (const slot of slots) slot?.cleanup?.();
@@ -820,13 +831,12 @@ test('E7 header renders one view switch immediately before Directo/Replay and pr
   const fake = platform(), app = hookHarness(App);
   const children = node => (node?.children || []).flat(Infinity).filter(child => child && typeof child === 'object');
   const nodes = node => [node, ...children(node).flatMap(nodes)];
-  const actions = header => nodes(header).filter(node => node.type?.name === 'HeaderAction')
-    .map(node => ({ label: node.attributes.label, handler: typeof node.attributes.onClick }));
   try {
     await settle(app);
-    const originalActions = actions(app.renderHeader());
-    assert.equal(originalActions.length, 4, 'captures, technical information, full screen and theme remain available');
-    for (const view of ['monitor', 'focus', 'review', 'monitor']) {
+    const screen = { async requestFullscreen() { document.fullscreenElement = screen; } };
+    app.value.attributes.ref.current = screen;
+    document.exitFullscreen = async () => { document.fullscreenElement = null; };
+    for (const view of ['monitor', 'focus', 'review']) {
       changeOperationalView(app, view);
       const slot = app.props('AppHeader').viewNavigation;
       assert.equal(slot?.type?.fixtureName, 'OperationalViewNav', 'the navigation is passed through the header slot');
@@ -841,7 +851,28 @@ test('E7 header renders one view switch immediately before Directo/Replay and pr
       }), 'view navigation immediately precedes the source group in the header DOM order');
       assert.equal(app.props('AppHeader').mode, 'live', 'choosing a view does not switch the source');
       assert.equal(children(source[0]).filter(node => node.type === 'button' && node.attributes['aria-pressed']).length, 1);
-      assert.deepEqual(actions(header), originalActions, 'all header actions retain their labels and handlers');
+      assert.equal(app.props('AppDialog').open, false);
+      app.clickHeader('Capturas');
+      assert.equal(app.props('AppDialog').open, true);
+      assert.equal(app.props('TechnicalPanel').open, false);
+      app.props('AppDialog').onClose(); app.flush();
+
+      app.clickHeader('Información técnica');
+      assert.equal(app.props('TechnicalPanel').open, true);
+      assert.equal(app.props('AppDialog').open, false);
+      app.props('TechnicalPanel').onClose(); app.flush();
+
+      await app.clickHeader('Pantalla completa');
+      assert.equal(document.fullscreenElement, screen);
+      assert.match(app.value.attributes.className, /\bpresentation-mode\b/);
+      await app.clickHeader('Salir de pantalla completa');
+      assert.equal(document.fullscreenElement, null);
+      assert.doesNotMatch(app.value.attributes.className, /\bpresentation-mode\b/);
+
+      app.clickHeader('Modo claro');
+      assert.match(app.value.attributes.className, /\blight-theme\b/);
+      app.clickHeader('Modo oscuro');
+      assert.match(app.value.attributes.className, /\bdark-theme\b/);
     }
     assertViewCyclePreservesOperation(app, fake);
     app.clickMode('replay'); await settle(app);

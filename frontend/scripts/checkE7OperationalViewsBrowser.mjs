@@ -93,7 +93,19 @@ try{
  const contrast=async name=>{const samples=await evaluate(`(()=>{
  const rgba=s=>{const v=s.match(/[0-9.]+/g)?.map(Number)||[0,0,0,0];if(s.startsWith('color(srgb'))return [...v.slice(0,3).map(x=>255*x),v[3]??1];return [...v.slice(0,3),v[3]??1]};
  const luminance=c=>c.map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);
- return [...document.querySelectorAll('[data-view-id],.source-identity,.inference-panel h2,.expert-decision-label')].filter(e=>e.getClientRects().length).map(e=>{const s=getComputedStyle(e);let p=e,a=0,acc=[0,0,0],layers=[];while(p&&a<.999){const b=getComputedStyle(p).backgroundColor,c=rgba(b);layers.push(b);acc=acc.map((x,i)=>x+c[i]*c[3]*(1-a));a+=c[3]*(1-a);p=p.parentElement;}const bg=acc.map(x=>x+255*(1-a));const x=luminance(rgba(s.color).slice(0,3)),y=luminance(bg);return{selector:e.dataset.viewId||e.className||e.tagName,foreground:s.color,backgroundLayers:layers,compositedBackground:bg,ratio:(Math.max(x,y)+.05)/(Math.min(x,y)+.05),fontSize:s.fontSize,fontWeight:s.fontWeight};});})()`);for(const row of samples){const large=parseFloat(row.fontSize)>=24||parseFloat(row.fontSize)>=18.66&&Number(row.fontWeight)>=700;assert.ok(row.ratio>=(large?3:4.5),name+' text contrast '+JSON.stringify(row));}check(name+' sampled text contrast',{samples,scope:'Selected navigation/source/heading/result text; alpha backgrounds composited through ancestors; not complete WCAG audit'});};
+ return [...document.querySelectorAll('[data-view-id],.source-identity,.inference-panel h2,.expert-decision-label')].filter(e=>e.getClientRects().length).map(e=>{const s=getComputedStyle(e);let p=e,a=0,acc=[0,0,0],layers=[];while(p&&a<.999){const b=getComputedStyle(p).backgroundColor,c=rgba(b);layers.push(b);acc=acc.map((x,i)=>x+c[i]*c[3]*(1-a));a+=c[3]*(1-a);p=p.parentElement;}const bg=acc.map(x=>x+255*(1-a));const x=luminance(rgba(s.color).slice(0,3)),y=luminance(bg);return{selector:e.dataset.viewId||e.className||e.tagName,foreground:s.color,backgroundLayers:layers,compositedBackground:bg,ratio:(Math.max(x,y)+.05)/(Math.min(x,y)+.05),fontSize:s.fontSize,fontWeight:s.fontWeight};});})()`);
+  // The visual phase opens an analyzed interval before measuring these five targets.
+  for (const selector of ['monitor', 'focus', 'review', 'H2', 'expert-decision-label']) {
+    assert.ok(samples.some(row => row.selector.split(' ').includes(selector)),
+      `${name}: missing visible contrast sample for ${selector}`);
+  }
+  for (const row of samples) {
+    const size = parseFloat(row.fontSize);
+    const large = size >= 24 || (size >= 18.66 && Number(row.fontWeight) >= 700);
+    assert.ok(row.ratio >= (large ? 3 : 4.5), name + ' text contrast ' + JSON.stringify(row));
+  }
+  check(name + ' sampled text contrast', {samples, scope: 'Selected navigation/source/heading/result text; alpha backgrounds composited through ancestors; not complete WCAG audit'});
+ };
  const play=async()=>{await click('2×');await evaluate("(()=>{const b=[...document.querySelectorAll('button')].find(b=>['Reanudar','Reproducir'].includes(b.textContent.trim()));if(!b)throw Error('Replay action missing');b.click()})()");};
  const pause=async()=>{if(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Pausar')"))await click('Pausar');};
  const record=async id=>{await click('Elegir registro (48)');await until(`document.querySelector('input[value="record:${id}"]')`);await evaluate(`document.querySelector('input[value="record:${id}"]').click()`);await click('Abrir registro');await until("!document.querySelector('dialog[open]')&&!document.querySelector('[aria-label=\"Avanzar 5 segundos\"]').disabled");};
@@ -120,8 +132,13 @@ try{
  if(baseline){for(const t of ['light','dark']){await theme(t);await measure('baseline-'+t);await shot('baseline-'+t);}check('Baseline actual preserved frontend, synthetic boundaries');}
  else{
   // Lifecycle assertions added below: same React node, source, sessions and history.
+  // Pausing ends the run. Wait for the committee to finish preparing the paused source.
+  await until("document.querySelector('.expert-criterion-status')?.dataset.phase === 'ready'");
   await evaluate("window.__e7Canvas=document.querySelector('canvas');true");
   const identity=await evaluate("({source:document.querySelector('.source-identity')?.innerText||document.querySelector('.library-source-notice')?.innerText,clock:document.querySelector('.replay-timeline')?.innerText,v3:document.querySelector('.rhythm-result')?.innerText,expert:document.querySelector('.expert-criterion')?.innerText})");
+  for (const field of ['source', 'clock', 'v3', 'expert']) {
+    assert.ok(identity[field]?.trim(), 'Missing paused view snapshot field: ' + field);
+  }
   const counts=fixture.counts();for(const id of ['focus','review','monitor']){await view(id);assert.ok(await evaluate("window.__e7Canvas===document.querySelector('canvas')"));assert.deepEqual(fixture.counts(),counts,'View switch must not perform network lifecycle work');}
   assert.deepEqual(await evaluate("({source:document.querySelector('.source-identity')?.innerText||document.querySelector('.library-source-notice')?.innerText,clock:document.querySelector('.replay-timeline')?.innerText,v3:document.querySelector('.rhythm-result')?.innerText,expert:document.querySelector('.expert-criterion')?.innerText})"),identity);
   check('Three views preserve paused source, clock, results, exact canvas DOM and network counts',{counts});
@@ -270,6 +287,9 @@ try{
 
 
   if(phase==='all'||phase==='profiles'){
+   const profilesStart = fixture.requests.length;
+   const expectedProfiles = new Set(contextContract.policies.map(profile => profile.ref));
+   assert.ok(expectedProfiles.size > 0, 'The temporal profile contract must declare profiles to exercise');
    for(const profile of contextContract.policies){
     await setup('100');await click('Configurar análisis');
     await until("document.querySelector('[aria-label=\"Perfil de análisis\"]')&&!document.querySelector('[aria-label=\"Perfil de análisis\"]').disabled");
@@ -279,14 +299,25 @@ try{
     await until(`[...document.querySelector('[aria-label="Perfil de análisis"]').options].some(option=>option.value===${ref}&&!option.disabled)`);
     await evaluate(`(()=>{const x=document.querySelector('[aria-label="Perfil de análisis"]');const option=[...x.options].find(o=>o.value===${ref});if(!option||option.disabled)throw Error('Existing profile unavailable');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(x,${ref});x.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     await key('Escape',27);await until("!document.querySelector('dialog[open]')");
+    const startIndex = fixture.requests.length;
     await play();await until("document.querySelector('.inference-panel .reference-cell:nth-child(2) dd')?.textContent==='N'");await pause();
-    const request=fixture.requests.filter(r=>r.url==='/api/inference/windows').at(-1),binding=request.body.window;
-    assert.equal(binding.temporal_policy_ref,profile.ref);assert.equal(binding.end_tick-binding.start_tick,profile.context_seconds*binding.timebase.ticks_per_second);
+    const windows = fixture.requests.slice(startIndex).filter(r => r.url === '/api/inference/windows');
+    assert.ok(windows.length > 0, 'Playback must submit a window for ' + profile.ref);
+    for (const {body: {window}} of windows) {
+      assert.equal(window.temporal_policy_ref, profile.ref);
+      assert.equal(window.end_tick - window.start_tick, profile.context_seconds * window.timebase.ticks_per_second);
+    }
+    const request = windows.at(-1), binding = request.body.window;
     const counter=fixture.counts(),result=await evaluate("document.querySelector('.rhythm-result').innerText");
     for(const id of ['focus','review','monitor']){await view(id);assert.equal(await evaluate("document.querySelector('.inference-panel [data-temporal-policy-ref]').dataset.temporalPolicyRef"),profile.ref);assert.equal(await evaluate("document.querySelector('.rhythm-result').innerText"),result);}
     assert.deepEqual(fixture.counts(),counter);
     check(`Existing ${profile.context_seconds}/${profile.stride_seconds} profile and original support retained across views`,{source:'synthetic software fixture',policy:profile.ref,support:{start:binding.start_tick,end:binding.end_tick,ticksPerSecond:binding.timebase.ticks_per_second},session:request.body.session_id});
    }
+   const windowRequests = fixture.requests.slice(profilesStart).filter(r => r.url === '/api/inference/windows');
+   assert.deepEqual(new Set(windowRequests.map(r => r.body.window.temporal_policy_ref)), expectedProfiles,
+     'Every declared profile must produce a window receipt');
+   for (const r of windowRequests) assert.equal(r.fixtureResponseValid, true, 'Invalid fixture receipt: ' + r.body.window.window_id);
+   check('Synthetic V3 receipts satisfy existing pure frontend contract validator', {windows: windowRequests.length, profiles: expectedProfiles.size});
   }
 
   if(phase==='archived'){
@@ -305,7 +336,6 @@ try{
   }
 
  }
- if(phase==='profiles'){assert.ok(fixture.requests.filter(r=>r.url==='/api/inference/windows').every(r=>r.fixtureResponseValid===true));check('Synthetic V3 receipts satisfy existing pure frontend contract validator');}
  }
  assert.deepEqual(evidence.exceptions,[]);check('No uncaught JavaScript exceptions');evidence.status='PASS';
 }catch(error){if(captureFailure)await captureFailure().catch(()=>{});evidence.status='FAIL';evidence.error=error.stack;console.error(error);process.exitCode=1;}

@@ -223,11 +223,30 @@ test('cache value returned to caller cannot poison next request', async () => {
 });
 test('ADC examples deterministic with missing clocks/gaps preserved', () => {
   for (const id of ['adc-clean', 'adc-gap', 'adc-no-clock', 'adc-pulse']) {
-    assert.deepEqual(adcExample(id), adcExample(id));
-    assert.equal(sha256(adcExample(id).csv), adcExample(id).manifest.csv_sha256);
+    const sample = adcExample(id);
+    assert.deepEqual(sample, adcExample(id), id);
+    assert.equal(sha256(sample.csv), sample.manifest.csv_sha256);
+    const [header, ...lines] = sample.csv.trimEnd().split('\n');
+    const fields = header.split(',');
+    const rows = lines.map(line => line.split(','));
+    const column = name => rows.map(row => row[fields.indexOf(name)]);
+    assert.equal(rows.length, id === 'adc-gap' ? 4990 : 5000);
+    assert.equal(sample.manifest.sample_count, rows.length);
+    const indices = column('sample_index').map(Number);
+    const times = column('time_ms');
+    for (let row = 0; row < rows.length; row += 1) {
+      const expectedIndex = id === 'adc-gap' && row >= 2000 ? row + 10 : row;
+      assert.equal(indices[row], expectedIndex);
+      assert.equal(times[row], id === 'adc-no-clock' ? '' : String(expectedIndex * 5));
+    }
+    const values = column('value').map(Number);
+    if (id === 'adc-pulse') {
+      // A 160-sample period at 200 Hz. Both peaks and the intervening trough must exist.
+      assert.deepEqual([values[60], values[140], values[220]], [700, 500, 700]);
+    } else {
+      assert.deepEqual([values[0], values[79], values[80]], [472, 551, 472]);
+    }
   }
-  assert.equal(adcExample('adc-gap').manifest.sample_count, 4990);
-  assert.match(adcExample('adc-no-clock').csv.split('\n')[1], /,0,,200,/);
 });
 test('ADC parser/consumer remains visual and service abstains', async () => {
   const { parseEcgCsv } = await import('../../frontend/src/lib/ecgCsv.js');
