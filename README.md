@@ -1,7 +1,6 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-lockup-dark.svg">
-  <img src="docs/brand/logo-lockup.svg" alt="ECG Research Monitor" width="420">
-</picture>
+<p align="center">
+  <img src="docs/brand/logo.svg" alt="ECG Research Monitor" width="112">
+</p>
 
 # ECG Research Monitor
 
