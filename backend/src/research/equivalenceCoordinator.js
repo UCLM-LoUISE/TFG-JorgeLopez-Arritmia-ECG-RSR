@@ -118,11 +118,12 @@ function createEquivalenceCoordinator({ repoRoot, realExecutor, realConfigPath =
     const manifest = { ...made.manifest, source_payloads_path: sourcePath, source_payloads_sha256: sourceHash,
       output_comparison: { fields: ['class_order', 'predicted_class', 'scores', 'logits', 'identities'], atol: 0, rtol: 0 } };
     const manifestPath = `${artificialDirectory}/manifest.json`, manifestHash = writeNew(repoRoot, manifestPath, manifest);
+    const issuedAt = now();
     const grant = { schema: 'issue142_bounded_inference/1.0.0', approved: true, operation: 'bounded_fcn_equivalence',
       author: 'ARTIFICIAL ENGINEERING FIXTURE — NOT SCIENTIFIC AUTHORITY', authorization_id: `artificial-${sha256(canonical(windows))}`,
       model_id: manifest.model_id, model_version: manifest.model_version, manifest_sha256: manifestHash,
       max_forwards: 8, routes: ['offline', 'web'], tolerances: { atol: 0, rtol: 0 }, windows,
-      created_at: new Date(now()).toISOString(), expires_at: new Date(now() + 86400000).toISOString() };
+      created_at: new Date(issuedAt).toISOString(), expires_at: new Date(issuedAt + 86400000).toISOString() };
     const authorizationPath = `${artificialDirectory}/authorization.json`;
     const authorizationHash = writeNew(repoRoot, authorizationPath, grant);
     writeNew(repoRoot, fixtureConfig, { schema: 'issue142_fcn_executor_config/1.0.0', manifest_path: manifestPath,
