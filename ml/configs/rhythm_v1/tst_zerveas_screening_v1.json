@@ -1,0 +1,246 @@
+{
+  "approval_policy": {
+    "execution": "INDIVIDUAL_GO_REQUIRED",
+    "gate": "GATE_PENDING_POLICY_DECISION",
+    "recipe": "EXTERNAL_CONTENT_BOUND_ACCEPTANCE_REQUIRED"
+  },
+  "architecture": {
+    "activation": "gelu",
+    "attention": {
+      "attn_mask": null,
+      "batch_first": true,
+      "dropout": 0.1,
+      "is_causal": false,
+      "key_padding_mask": null,
+      "need_weights": false
+    },
+    "batch_norm": {
+      "affine": true,
+      "axis": "B,D,L",
+      "eps": 1e-05,
+      "momentum": 0.1,
+      "track_running_stats": true
+    },
+    "channels": 1,
+    "d_ff": 128,
+    "d_model": 64,
+    "dtype": "float32",
+    "encoder_initialization": "deepcopy_of_one_initialized_block",
+    "expected_trainable_parameters": 758274,
+    "ffn_dropout": 0.1,
+    "flatten_features": 230400,
+    "head_dim": 16,
+    "heads": 4,
+    "layers": 2,
+    "length": 3600,
+    "normalization": "identity_no_amplitude_transform",
+    "output_logits": 2,
+    "positions": {
+      "dropout": 0.1,
+      "high": 0.02,
+      "initialization": "uniform",
+      "kind": "learnable",
+      "low": -0.02,
+      "shape": [
+        1,
+        3600,
+        64
+      ]
+    },
+    "post_encoder": [
+      "GELU",
+      "Dropout(0.1)",
+      "Flatten(B,L,D)",
+      "Linear"
+    ],
+    "post_encoder_dropout": 0.1,
+    "projection_bias": true,
+    "projection_scale": 8.0,
+    "residual_dropout": 0.1
+  },
+  "attempt_ids": {
+    "screening": "issue137_tst_screening_01"
+  },
+  "budget": {
+    "new_smokes": 0,
+    "qrs": 0,
+    "refinements": 0,
+    "retries": 0,
+    "screenings": 1
+  },
+  "config_hash": "eb42cd810f7744163310700eb561286ed6704fa54c501ee02af43ee335168e6c",
+  "configuration_id": "tst_zerveas_mitbih_10s_screening_v1",
+  "costs": {
+    "batch_size": 1,
+    "fixed_ids": 100,
+    "protocol": "#120",
+    "warmups": 10
+  },
+  "decisions": {
+    "frozen": {
+      "architecture": {
+        "source": "#126 configuration architecture; byte-pinned historical source",
+        "status": "FROZEN_BY_SOURCE"
+      },
+      "input": {
+        "source": "#92/#103/#104: MLII/mV/360Hz/10s and external identity",
+        "status": "FROZEN_BY_SOURCE"
+      },
+      "resources": {
+        "source": "S10-03: 4 threads/RAM>=4GiB/RSS<=10GiB/7200s; #135 section 11.3: free VRAM>=4GiB",
+        "status": "FROZEN_BY_SOURCE"
+      },
+      "seed": {
+        "source": "#95 section 9.2; seed 42",
+        "status": "FROZEN_BY_SOURCE"
+      },
+      "software_versions": {
+        "source": "#126 sealed Python/library/CUDA runtime profile, retained by #137; driver is checked live, not fixed to the repaired historical driver",
+        "status": "FROZEN_BY_SOURCE"
+      },
+      "stopping": {
+        "source": "#95 section 9.2: maximum 60, patience 8, first strict maximum",
+        "status": "FROZEN_BY_SOURCE"
+      }
+    },
+    "pending": {
+      "batch_size": {
+        "rationale": "1, preserving historical tensor footprint; prolonged training NOT_VERIFIED",
+        "status": "DECISION_PENDING_APPROVAL"
+      },
+      "loss_balance": {
+        "rationale": "Mean of per-example CE times train-only inverse-frequency weight; divide by sample count, not weight sum, so batch 1 does not cancel the weights",
+        "status": "DECISION_PENDING_APPROVAL"
+      },
+      "minibatch_order": {
+        "rationale": "Seeded shuffle, no dropped rows, no parallel loading workers",
+        "status": "DECISION_PENDING_APPROVAL"
+      },
+      "optimizer": {
+        "rationale": "Same numerical AdamW profile as #126, proposed for science; not inherited approval",
+        "status": "DECISION_PENDING_APPROVAL"
+      },
+      "precision_initialization": {
+        "rationale": "Historical FP32/Math/strict flags and fresh seed-42 initialization",
+        "status": "DECISION_PENDING_APPROVAL"
+      },
+      "reload": {
+        "rationale": "Strict model/BN reload for inference, no training resume; classes exact and AFIB scores atol=1e-6, rtol=0",
+        "status": "DECISION_PENDING_APPROVAL"
+      },
+      "scheduler_clipping": {
+        "rationale": "No scheduler, no gradient clipping, no automatic fallback",
+        "status": "DECISION_PENDING_APPROVAL"
+      }
+    }
+  },
+  "determinism": {
+    "algorithms": true,
+    "amp": false,
+    "cublas_workspace_config": ":4096:8",
+    "cudnn_benchmark": false,
+    "cudnn_deterministic": true,
+    "matmul_precision": "highest",
+    "mha_fastpath": false,
+    "sdpa": "MATH_ONLY",
+    "tf32": false,
+    "warn_only": false
+  },
+  "family": "TST_Zerveas",
+  "historical": {
+    "attempt_id": "issue126_tst_smoke_01",
+    "checkpoint_initialization": "FORBIDDEN_TECHNICAL_ONLY",
+    "configuration_hash": "f78457ef4e14827df4f744b1eea027a1052c4b531b6b86904b3c60a7cab19dfc",
+    "implementation_hash": "58bede99ab39a7dd9b04ae7a56c5239c622c346fd8581658565f895012073852"
+  },
+  "input": {
+    "channels": 1,
+    "dtype": "float32",
+    "metadata_inside_x": false,
+    "preparation": "identity",
+    "sampling_rate_hz": 360,
+    "source_unit": "mV",
+    "split_sha256": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "window_samples": 3600
+  },
+  "invalid_windows": {
+    "reader_integrity_failure": "STOP_NOT_A_SILENT_EXCLUSION",
+    "support_gate": {
+      "afib_groups_train": 3,
+      "afib_groups_validation": 2,
+      "minimum_afib_windows_per_group": 2
+    },
+    "train": "record_exclusions_and_train_effective_support_or_STOP",
+    "validation": "unavailable_with_reason_preserve_full_denominators"
+  },
+  "issue": 137,
+  "paths": {
+    "models": "ml/models/rhythm_v1/issue137_tst_zerveas_v1",
+    "reports": "ml/reports/rhythm_v1/issue137_tst_zerveas_v1"
+  },
+  "population": {
+    "train": {
+      "AFIB": 282,
+      "N": 3883,
+      "groups": 27,
+      "windows": 4165
+    },
+    "validation": {
+      "AFIB": 135,
+      "N": 1019,
+      "groups": 8,
+      "windows": 1154
+    }
+  },
+  "reload_tolerance": {
+    "atol": 1e-06,
+    "classes_exact": true,
+    "rtol": 0.0
+  },
+  "resources": {
+    "cpu_threads": 4,
+    "device": "cuda:0",
+    "maximum_process_rss_bytes": 10737418240,
+    "maximum_wall_seconds": 7200,
+    "minimum_available_ram_bytes": 4294967296,
+    "minimum_free_cuda_bytes": 4294967296
+  },
+  "schema": "rhythm_tst_screening_candidate/1.0.0",
+  "source_versions": {
+    "cuda_runtime_version": "12.8",
+    "libraries": {
+      "numpy": "2.4.4",
+      "psutil": "7.2.2",
+      "torch": "2.10.0+cu128"
+    },
+    "python_version": "3.12.3"
+  },
+  "status": "PROPOSED_PENDING_OPERATOR",
+  "training": {
+    "batch_size": 1,
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "checkpoint_metric": "validation_macro_f1",
+    "class_balance": "effective_train_balanced_weights",
+    "drop_last": false,
+    "epsilon": 1e-08,
+    "foreach": false,
+    "fused": false,
+    "gradient_clipping": null,
+    "learning_rate": 0.001,
+    "loss": "CrossEntropyLoss",
+    "loss_reduction": "sample_mean_weighted",
+    "max_epochs": 60,
+    "num_workers": 0,
+    "optimizer": "AdamW",
+    "patience": 8,
+    "scheduler": null,
+    "seed": 42,
+    "shuffle": true,
+    "tie_policy": "first_strict_maximum",
+    "weight_decay": 0.0,
+    "zero_grad_set_to_none": true
+  }
+}

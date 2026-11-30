@@ -1,0 +1,282 @@
+{
+  "decision_id": "issue85-2026-09-08T12:26:45.204552+00:00",
+  "model_spec": {
+    "family": "lightgbm",
+    "params": {
+      "boosting_type": "gbdt",
+      "colsample_bytree": 1.0,
+      "importance_type": "split",
+      "learning_rate": 0.14838915115846252,
+      "max_depth": -1,
+      "min_child_samples": 10,
+      "min_child_weight": 0.001,
+      "min_split_gain": 0.0,
+      "n_estimators": 400,
+      "num_leaves": 31,
+      "objective": "multiclass",
+      "reg_alpha": 0.0,
+      "reg_lambda": 1.0,
+      "subsample": 1.0,
+      "subsample_for_bin": 200000,
+      "subsample_freq": 0,
+      "verbose": -1
+    },
+    "representation": "original",
+    "scaling": "none",
+    "balance": "balanced",
+    "random_state": 42
+  },
+  "identity": {
+    "manifest": {
+      "path": "ml/data/manifests/mitbih_kaggle.json",
+      "sha256": "8e5ab56ba376eba5e0f3a136e278f8855d2bde4f202b54bbad957bcaa639cc34",
+      "size_bytes": 2115
+    },
+    "development": {
+      "path": "ml/data/raw/mitbih_train.csv",
+      "sha256": "ae4c80504ad1d0be5c3f1b3c6ef02851e4d1b05d05805fce2a73374f083a700e",
+      "size_bytes": 411503800
+    },
+    "split": {
+      "path": "ml/data/splits/mitbih_kaggle/ecg_v2_split_indices.npz",
+      "sha256": "05822b6fc6d89e46fde0251aa40c919ab8486269a2745b13e56e4911db9c77b2",
+      "size_bytes": 133975
+    },
+    "metadata": {
+      "path": "ml/data/splits/mitbih_kaggle/ecg_v2_split_metadata.json",
+      "sha256": "c8c8dbcdcf33dfd3e80ed5e062363900cf64eba0778d717421fcacb8352cc538",
+      "size_bytes": 6707
+    },
+    "index_array_sha256": {
+      "train_indices": "ff4d4839504c441e550ed2313a3a42725232ddafc045235b2640446f7e32fc12",
+      "validation_indices": "f2b91ea64577da894f98579354778b4bfd2fd1b18a56c8fb9aaa263d02f22ea7",
+      "excluded_indices": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "versions": {
+    "python": "3.12.3",
+    "numpy": "2.4.4",
+    "pandas": "3.0.2",
+    "scipy": "1.17.1",
+    "scikit-learn": "1.8.0",
+    "joblib": "1.5.3",
+    "xgboost": "3.2.0",
+    "lightgbm": "4.6.0",
+    "matplotlib": "3.10.9",
+    "nbconvert": "7.17.1",
+    "ipykernel": "7.2.0"
+  },
+  "classes": {
+    "0": "N",
+    "1": "S",
+    "2": "V",
+    "3": "F",
+    "4": "Q"
+  },
+  "train_indices": {
+    "archive": "ml/data/splits/mitbih_kaggle/ecg_v2_split_indices.npz",
+    "key": "train_indices",
+    "count": 70043,
+    "sha256": "ff4d4839504c441e550ed2313a3a42725232ddafc045235b2640446f7e32fc12"
+  },
+  "validation_indices": {
+    "archive": "ml/data/splits/mitbih_kaggle/ecg_v2_split_indices.npz",
+    "key": "validation_indices",
+    "count": 17511,
+    "sha256": "f2b91ea64577da894f98579354778b4bfd2fd1b18a56c8fb9aaa263d02f22ea7"
+  },
+  "excluded_indices": {
+    "key": "excluded_indices",
+    "count": 0
+  },
+  "selection": {
+    "criterion": [
+      "mean validation f1_macro",
+      "mean balanced_accuracy",
+      "worst-class mean F1",
+      "lower seed standard deviation",
+      "fit time"
+    ],
+    "tolerance": 0.001,
+    "validation_f1_macro_mean": 0.9158068745753871,
+    "validation_balanced_accuracy_mean": 0.8877723212340353,
+    "seed_42_metrics": {
+      "spec": {
+        "family": "lightgbm",
+        "params": {
+          "n_estimators": 400,
+          "learning_rate": 0.14838915115846252,
+          "num_leaves": 31,
+          "objective": "multiclass",
+          "verbose": -1,
+          "min_child_samples": 10,
+          "reg_lambda": 1.0
+        },
+        "representation": "original",
+        "scaling": "none",
+        "balance": "balanced",
+        "random_state": 42
+      },
+      "f1_macro": 0.9158068745753871,
+      "balanced_accuracy": 0.8877723212340353,
+      "accuracy": 0.9838387299411798,
+      "f1_weighted": 0.9834319191600477,
+      "per_class": {
+        "N": {
+          "precision": 0.9878115584771295,
+          "recall": 0.995308403477301,
+          "f1": 0.9915458107086398,
+          "support": 14494
+        },
+        "S": {
+          "precision": 0.9285714285714286,
+          "recall": 0.7887640449438202,
+          "f1": 0.8529769137302552,
+          "support": 445
+        },
+        "V": {
+          "precision": 0.9607329842931938,
+          "recall": 0.9507772020725389,
+          "f1": 0.9557291666666666,
+          "support": 1158
+        },
+        "F": {
+          "precision": 0.8857142857142857,
+          "recall": 0.7265625,
+          "f1": 0.7982832618025751,
+          "support": 128
+        },
+        "Q": {
+          "precision": 0.9835680751173709,
+          "recall": 0.9774494556765163,
+          "f1": 0.9804992199687987,
+          "support": 1286
+        }
+      },
+      "confusion_matrix": [
+        [
+          14426,
+          24,
+          25,
+          8,
+          11
+        ],
+        [
+          87,
+          351,
+          5,
+          0,
+          2
+        ],
+        [
+          44,
+          1,
+          1101,
+          4,
+          8
+        ],
+        [
+          24,
+          0,
+          11,
+          93,
+          0
+        ],
+        [
+          23,
+          2,
+          4,
+          0,
+          1257
+        ]
+      ],
+      "confusion_matrix_normalized": [
+        [
+          0.995308403477301,
+          0.0016558575962467227,
+          0.0017248516627570028,
+          0.0005519525320822409,
+          0.0007589347316130813
+        ],
+        [
+          0.19550561797752808,
+          0.7887640449438202,
+          0.011235955056179775,
+          0.0,
+          0.0044943820224719105
+        ],
+        [
+          0.037996545768566495,
+          0.0008635578583765112,
+          0.9507772020725389,
+          0.0034542314335060447,
+          0.0069084628670120895
+        ],
+        [
+          0.1875,
+          0.0,
+          0.0859375,
+          0.7265625,
+          0.0
+        ],
+        [
+          0.017884914463452566,
+          0.0015552099533437014,
+          0.003110419906687403,
+          0.0,
+          0.9774494556765163
+        ]
+      ],
+      "fit_seconds": 32.017879938997794,
+      "predict_seconds": 0.7092018109979108,
+      "warnings": [
+        "UserWarning: X does not have valid feature names, but LGBMClassifier was fitted with feature names"
+      ]
+    },
+    "stability_seeds": [
+      42,
+      123,
+      2026,
+      31415,
+      27182
+    ],
+    "development_summary_sha256": "34788fd907dc811adac8551953fe1f9010d51489067b7293095bf8152986b20e"
+  },
+  "padding_policy": {
+    "definition": "exact trailing zero suffix on float64, notebook05",
+    "decision": "original 187 features; resampling is a diagnostic ablation, not a candidate for the final benchmark",
+    "reason": "Time-normalising the useful segment removes explicit suffix position but alters duration and morphology timing; it does not recover the source signal or prove transferability."
+  },
+  "source_sha256": {
+    "ml/src/classic_experiment.py": "5f88c74e994b3dbe258188673e5116ab7aba7cbf3a13dbf7cc46727828a8a345",
+    "ml/src/classic_heartbeat.py": "d39756f2e94e65b397491ba2bddf6063cf6dbef02048f3fdbc33c59637217d88"
+  },
+  "resolved_estimator_parameters": {
+    "boosting_type": "gbdt",
+    "class_weight": null,
+    "colsample_bytree": 1.0,
+    "importance_type": "split",
+    "learning_rate": 0.14838915115846252,
+    "max_depth": -1,
+    "min_child_samples": 10,
+    "min_child_weight": 0.001,
+    "min_split_gain": 0.0,
+    "n_estimators": 400,
+    "n_jobs": 4,
+    "num_leaves": 31,
+    "objective": "multiclass",
+    "random_state": 42,
+    "reg_alpha": 0.0,
+    "reg_lambda": 1.0,
+    "subsample": 1.0,
+    "subsample_for_bin": 200000,
+    "subsample_freq": 0,
+    "verbose": -1
+  },
+  "final_random_state": 42,
+  "test_used_for_selection": false,
+  "test_history": "Inspected and used for selection during Sprint01; not globally blind.",
+  "status": "frozen",
+  "frozen_at_utc": "2026-09-08T12:26:45.217493+00:00",
+  "decision_sha256": "8504c7e9d2f5fd418075bc15bb80ab20447285bb281cb4a355f48ae33bc3f9fe"
+}

@@ -1,0 +1,39 @@
+{
+  "schema": "own_v3_context_contract/1.0.0",
+  "default_ref": "rhythm_nonoverlap_10s/1.0.0/sha256:00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731",
+  "adapter_revision": "own-v3-context-adapter-e4c2/1.0.0",
+  "policies": [
+    {
+      "ref": "rhythm_nonoverlap_10s/1.0.0/sha256:00180f34060389cfcbe3243b803bf1de63f49a80626803687960c61deaf4d731",
+      "context_seconds": 10,
+      "stride_seconds": 10,
+      "revision": "1.0.0",
+      "grid_origin_rule": "reference_zero_device_original_clock",
+      "alignment_rule": "end_original_grid"
+    },
+    {
+      "ref": "rhythm_overlap_10s_stride5s/1.0.0/sha256:a4ee48abdaedae3158d24b82f80cd0d887adcbfbec679f4ce82e7cd61e1ffd00",
+      "context_seconds": 10,
+      "stride_seconds": 5,
+      "revision": "1.0.0",
+      "grid_origin_rule": "reference_zero_device_original_clock",
+      "alignment_rule": "end_original_grid"
+    },
+    {
+      "ref": "rhythm_context_7s_stride5s_endgrid/1.0.0/sha256:f23aa789f47812bb85b9ccc1a71a0742480d553a61b9ee74d3eca0992b7833db",
+      "context_seconds": 7,
+      "stride_seconds": 5,
+      "revision": "1.0.0",
+      "grid_origin_rule": "reference_zero_device_original_clock",
+      "alignment_rule": "end_original_grid"
+    },
+    {
+      "ref": "rhythm_context_5s_stride5s_endgrid/1.0.0/sha256:5a59b37d0571fc0493aba23fd26f35a8d4b6366d00309174e43335e4e9d24e3c",
+      "context_seconds": 5,
+      "stride_seconds": 5,
+      "revision": "1.0.0",
+      "grid_origin_rule": "reference_zero_device_original_clock",
+      "alignment_rule": "end_original_grid"
+    }
+  ]
+}

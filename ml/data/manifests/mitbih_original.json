@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "mitbih_original",
+  "name": "MIT-BIH Arrhythmia Database",
+  "version": "1.0.0",
+  "provider": "PhysioNet",
+  "url": "https://physionet.org/content/mitdb/1.0.0/",
+  "doi": "10.13026/C2F305",
+  "license": {
+    "name": "Open Data Commons Attribution License v1.0",
+    "url": "https://physionet.org/content/mitdb/view-license/1.0.0/"
+  },
+  "raw_path": "ml/data/raw/mitbih_original/1.0.0",
+  "records_file": "RECORDS",
+  "records": [
+    "100", "101", "102", "103", "104", "105", "106", "107",
+    "108", "109", "111", "112", "113", "114", "115", "116",
+    "117", "118", "119", "121", "122", "123", "124", "200",
+    "201", "202", "203", "205", "207", "208", "209", "210",
+    "212", "213", "214", "215", "217", "219", "220", "221",
+    "222", "223", "228", "230", "231", "232", "233", "234"
+  ],
+  "used_extensions": ["dat", "hea", "atr"],
+  "expected_header": {
+    "fs_hz": 360,
+    "n_channels": 2,
+    "samples_per_channel": 650000,
+    "signal_format": "212"
+  },
+  "channels_note": "Leer sig_name por registro: no asumir MLII en el índice 0. 114 invierte el orden habitual; 102 y 104 carecen de MLII. No se selecciona canal en #86.",
+  "integrity": {
+    "algorithm": "sha256",
+    "checksums_file": "SHA256SUMS.txt",
+    "checksums_url": "https://physionet.org/files/mitdb/1.0.0/SHA256SUMS.txt",
+    "checksums_sha256": "b61158a96d5f2ca80edfb354a9a66a6324836c390a84e1966dcee2b907d6be43",
+    "records_sha256": "fcdca7ead9fc93f612f7e025029241cb6429ba2fcd05327b661bdc6b26fbcb57",
+    "reference_verified_on": "2026-09-08",
+    "reference_verification": "Lista local idéntica byte a byte a la descargada por HTTPS de checksums_url. Se fija su hash; las siguientes auditorías son locales y no actualizan esta referencia."
+  },
+  "subjects": {
+    "published_count": 47,
+    "source": "https://physionet.org/physiobank/database/html/mitdbdir/intro.htm",
+    "shared_records": [["201", "202"]],
+    "group_id_rule": "mitdb_subject_ seguido de los registros del sujeto ordenados y unidos por _. Cada registro restante define su propio grupo, conforme al recuento y la relación publicados; no son identificadores clínicos originales.",
+    "limitation": "La única relación compartida publicada en el directorio es 201/202. No se infieren identidades a partir de edad, sexo, medicación ni similitud de señal."
+  },
+  "reproducibility_notes": [
+    "Fuente activa: RAW extraído e inmutable. Kaggle y el experimento #85 conservan sus rutas y resultados.",
+    "Solo RECORDS de la raíz define registros; x_mitdb, mitdbdir, .xws, 102-0.atr y .at_/.at- son auxiliares o históricos, aunque se verifica su integridad.",
+    "La versión contiene correcciones históricas de anotaciones. No basta el nombre 1.0.0: se fija también la lista oficial de hashes.",
+    "Las etiquetas de ritmo proceden de RHYTHM (+) y aux_note; no se convierten en las clases de latidos N/S/V/F/Q.",
+    "Las estadísticas y episodios se regeneran en ml/reports/mitbih_original_audit.json, ignorado por Git. No hay ventanas ni splits de ritmos en #86."
+  ]
+}

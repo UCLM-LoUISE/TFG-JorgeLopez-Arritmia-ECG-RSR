@@ -1,0 +1,2832 @@
+{
+  "artifacts": {
+    "common_validation.jsonl": "8f59e82d40d94d75bcbfc4f867901debb194ba80002412b926d7501202c3b88c",
+    "coverage.json": "75bcedaff4f0ba9f97bf40d443c94640a899f8b81602358501c662d1b7048e6a",
+    "coverage_by_group.csv": "68e5878b4c22fa6edbfbe38918332d082368c2b03c21331f9e9e153fd504bbcf",
+    "intervals.jsonl": "a3220b88fa732e11827e46f763f972d42fb9d5c97a02f7ed84684f3c6fd0f1b0",
+    "main_index.jsonl": "9b3163298bca54c3d5c2479ea002604cdc99ebb64e045d1e2203083815a1c3d5",
+    "signals/100.npy": "a1148868e265a934f4a0f9d46a6f8f7611044de47907b8e715d3f50ed8173630",
+    "signals/103.npy": "d3950a184fac16124135e432cfa2f2d816d18394b782beccf0d227f80e68b300",
+    "signals/106.npy": "85a22e0948eb0d7b93bda2a6a461b47180048756908d6a28153fadca33167dcf",
+    "signals/108.npy": "9685312a03dd243edd5fa5cfd7e3a8c726cae53a8e07013dd20364a0bcbd5e3b",
+    "signals/109.npy": "9bdf66f2d19ed7f5538b987c528db88002c3ecd491a6c8fb1f6c4d6af5fccdc2",
+    "signals/112.npy": "bac975ce8d9cceb8e8f3dfef0725a81df7aec61d00a69d86e64dc6050545a143",
+    "signals/113.npy": "7eadce7fac3f637e833f7ad9081ae7d380c26379d95a0c45e698fad1d93cd503",
+    "signals/115.npy": "d477755abd7be791b2945e166eb096c8fde084522af86c5ac5c3cd4634f1d831",
+    "signals/116.npy": "3d9c6a82ca310f16e96885fbb52bdf8d8c7734fc546d3f3041e73e91243150c0",
+    "signals/117.npy": "3f709d05d4a412f257b209db33547a719126d097aec6cb9ad7424d7efb7eeb71",
+    "signals/118.npy": "10cb8ea7dfde9e006c7fc15a81fe7d02744ca3acbd45bdddf64397a26ebf1b6e",
+    "signals/119.npy": "63c245bcd1820cc2ddd58b2e0af664e9f6fa028c13c3ae274faabbc1173258e2",
+    "signals/121.npy": "7ae33bfd8bcf0f31a115a2731f2240108cc25d920ec6cb798c73c0a32c532b90",
+    "signals/122.npy": "e249f02c164e6886778f7e57ad35aa6f3c88f274ae03bc7fc1e8c176988fb0fd",
+    "signals/123.npy": "6404ee2a886ab0a6f3243b46eb8cd7ecef766847cbbdbd3b7d402dd1668a8b8e",
+    "signals/124.npy": "3797ef1122528f142d9942be8b129c1c8318222da9123a5bc9111e5d312c6fa3",
+    "signals/200.npy": "3fc8027ec8e5d06b6619b305598f58661fb1693af981332566d715f013f9b412",
+    "signals/201.npy": "1121813a735a3819b2f2d387809e72f1e2c4c3262e42f5be38bace987f8642f9",
+    "signals/202.npy": "dd6c0965c869c1b58c1850e7ff5f0ff65eb3e4fca3c66a35417bea0af503de71",
+    "signals/203.npy": "8bae8f3be121f2d4061aa455e4ecd1e3036fdbd4947bc9c87f08927126315507",
+    "signals/205.npy": "829f1c13a5dae1a25ff8191351bfdc1b3974afaf63af7768f5188a63ae6296fc",
+    "signals/207.npy": "a95aa5e4739ad5d4b19f0d2a076e300332e72558ccf360d8d65cc191499d3732",
+    "signals/208.npy": "65e75982b3e4762be83cd10072fe8dbf1358d253b91379cd435d866c134033b5",
+    "signals/209.npy": "49ddbb9624df0b4d40b512213a36705a2a450f0c94ca31ed5075ee36e97404e5",
+    "signals/210.npy": "38c2de0e400dac5c422665586b73193f13433f5b1b9f2bf4dad59db3ff1ff7d8",
+    "signals/212.npy": "daddd7035f65b141336a307f936e6b7d921259e9c822ec311ce3e6558d0bfdc3",
+    "signals/214.npy": "36afaf6fe55a6cf7767466f53df08988c55996334a487be0d2c182c5411e9aa7",
+    "signals/215.npy": "2b07ec7a1c39ffd0ad70b917f646c9af26c4c324749ec985bcfd4395f1df37e1",
+    "signals/217.npy": "aa492e7ef07ce3921ca49a038e17938ecc8cb50c546be42fe4d5f6256cf1493c",
+    "signals/220.npy": "65b78b3d43df9015c91e6fa91b2e5e28558ed465d758ae2a5c83e96be44e3690",
+    "signals/222.npy": "ab5a4afac88452de88438399a8f4c3a32c093107e09659bfce86c18b9654a3a9",
+    "signals/223.npy": "4dd727d17e18c979cad97572bba8d4297629a4db2cb5f5294f6b6e376056eb6a",
+    "signals/228.npy": "f593d7c5d8b085bb732e30e044bfbf10fbac2162c0e295a8b0d100a22ccd4545",
+    "signals/230.npy": "d1f17ce37c9dd2159e38633e543848d2ec60d8296a595fcdf07797269a2bce9a",
+    "signals/233.npy": "bc277ec097a691da4f6d4f157052add3fb8d418c9b17731ec96bb6a46da5d3ba",
+    "signals/234.npy": "37cca89c309e1b416eb46c2511cd272eefa9378371645f92fd43e92fe6287a27",
+    "windows.jsonl": "677f301569ad9ef3ba849153e5096ea5ff888e532dc4f63eb74f4bcb33c13e3f"
+  },
+  "base_commit": "19a67aab735951c9d040886bab3a274119f5b19d",
+  "build_id": "rhythm_development_build_v1",
+  "coverage_summary": {
+    "afib_gate": [
+      {
+        "duration_s": 5,
+        "eligible_by_expected_group": {
+          "mitdb_subject_201_202": 230,
+          "mitdb_subject_210": 346,
+          "mitdb_subject_222": 8
+        },
+        "minimum_groups": 3,
+        "minimum_windows_per_group": 2,
+        "pass": true,
+        "split": "train"
+      },
+      {
+        "duration_s": 5,
+        "eligible_by_expected_group": {
+          "mitdb_subject_203": 274,
+          "mitdb_subject_217": 29
+        },
+        "minimum_groups": 2,
+        "minimum_windows_per_group": 2,
+        "pass": true,
+        "split": "validation"
+      },
+      {
+        "duration_s": 10,
+        "eligible_by_expected_group": {
+          "mitdb_subject_201_202": 111,
+          "mitdb_subject_210": 169,
+          "mitdb_subject_222": 2
+        },
+        "minimum_groups": 3,
+        "minimum_windows_per_group": 2,
+        "pass": true,
+        "split": "train"
+      },
+      {
+        "duration_s": 10,
+        "eligible_by_expected_group": {
+          "mitdb_subject_203": 126,
+          "mitdb_subject_217": 9
+        },
+        "minimum_groups": 2,
+        "minimum_windows_per_group": 2,
+        "pass": true,
+        "split": "validation"
+      }
+    ],
+    "b_evidence": [
+      {
+        "accepted_main_class": false,
+        "duration_s": 5,
+        "groups_with_valid_windows": 7,
+        "minimum_groups": 2,
+        "passes_necessary_group_condition": true,
+        "split": "train",
+        "valid_by_annotated_group": {
+          "mitdb_subject_106": 69,
+          "mitdb_subject_119": 15,
+          "mitdb_subject_200": 105,
+          "mitdb_subject_207": 28,
+          "mitdb_subject_210": 1,
+          "mitdb_subject_223": 46,
+          "mitdb_subject_228": 50
+        }
+      },
+      {
+        "accepted_main_class": false,
+        "duration_s": 5,
+        "groups_with_valid_windows": 2,
+        "minimum_groups": 2,
+        "passes_necessary_group_condition": true,
+        "split": "validation",
+        "valid_by_annotated_group": {
+          "mitdb_subject_217": 1,
+          "mitdb_subject_233": 1
+        }
+      }
+    ],
+    "common_validation": {
+      "by_class": {
+        "0": 1019,
+        "1": 135
+      },
+      "by_group_class": {
+        "mitdb_subject_108": {
+          "0": 179,
+          "1": 0
+        },
+        "mitdb_subject_116": {
+          "0": 179,
+          "1": 0
+        },
+        "mitdb_subject_118": {
+          "0": 179,
+          "1": 0
+        },
+        "mitdb_subject_203": {
+          "0": 0,
+          "1": 126
+        },
+        "mitdb_subject_209": {
+          "0": 161,
+          "1": 0
+        },
+        "mitdb_subject_212": {
+          "0": 179,
+          "1": 0
+        },
+        "mitdb_subject_217": {
+          "0": 0,
+          "1": 9
+        },
+        "mitdb_subject_233": {
+          "0": 142,
+          "1": 0
+        }
+      },
+      "groups": [
+        "mitdb_subject_108",
+        "mitdb_subject_116",
+        "mitdb_subject_118",
+        "mitdb_subject_203",
+        "mitdb_subject_209",
+        "mitdb_subject_212",
+        "mitdb_subject_217",
+        "mitdb_subject_233"
+      ],
+      "pairs": 1154,
+      "represented_5s_union_s": 5770,
+      "represented_context_union_s": 11540
+    },
+    "native": [
+      {
+        "candidates": 10108,
+        "concentration_by_group": {
+          "duration_without_top_s": 38355,
+          "effective_count_by_duration": 24.644233729731706,
+          "top_3_share_pct": 13.566277045511066,
+          "top_id": "mitdb_subject_201_202",
+          "top_share_pct": 4.613280278537677
+        },
+        "duration_s": 5,
+        "eligible": 8042,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 770,
+          "other_rhythm": 1450,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_100",
+          "mitdb_subject_103",
+          "mitdb_subject_106",
+          "mitdb_subject_109",
+          "mitdb_subject_112",
+          "mitdb_subject_113",
+          "mitdb_subject_115",
+          "mitdb_subject_117",
+          "mitdb_subject_119",
+          "mitdb_subject_121",
+          "mitdb_subject_122",
+          "mitdb_subject_123",
+          "mitdb_subject_124",
+          "mitdb_subject_200",
+          "mitdb_subject_201_202",
+          "mitdb_subject_205",
+          "mitdb_subject_207",
+          "mitdb_subject_208",
+          "mitdb_subject_214",
+          "mitdb_subject_215",
+          "mitdb_subject_220",
+          "mitdb_subject_222",
+          "mitdb_subject_223",
+          "mitdb_subject_228",
+          "mitdb_subject_230",
+          "mitdb_subject_234"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 680,
+        "label_intersecting_candidates": 8722,
+        "label_reference_duration_s": 41980.73055555556,
+        "label_related_exclusions": {
+          "end_of_source": 24,
+          "incomplete_window": 24,
+          "mixed_rhythm": 680,
+          "other_rhythm": 648,
+          "unknown_rhythm": 23
+        },
+        "not_pure": 2066,
+        "potential_evidence_only": 0,
+        "pure": 8042,
+        "pure_quality_losses": 0,
+        "records": [
+          "100",
+          "103",
+          "106",
+          "109",
+          "112",
+          "113",
+          "115",
+          "117",
+          "119",
+          "121",
+          "122",
+          "123",
+          "124",
+          "200",
+          "201",
+          "202",
+          "205",
+          "207",
+          "208",
+          "214",
+          "215",
+          "220",
+          "222",
+          "223",
+          "228",
+          "230",
+          "234"
+        ],
+        "represented_duration_s": 40210,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 10108,
+        "valid_pure": 8042
+      },
+      {
+        "candidates": 10108,
+        "concentration_by_group": {
+          "duration_without_top_s": 1190,
+          "effective_count_by_duration": 1.9750752837618715,
+          "top_3_share_pct": 100.0,
+          "top_id": "mitdb_subject_210",
+          "top_share_pct": 59.24657534246575
+        },
+        "duration_s": 5,
+        "eligible": 584,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 770,
+          "other_rhythm": 1450,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_201_202",
+          "mitdb_subject_210",
+          "mitdb_subject_222"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 62,
+        "label_intersecting_candidates": 646,
+        "label_reference_duration_s": 3065.7305555555554,
+        "label_related_exclusions": {
+          "end_of_source": 2,
+          "incomplete_window": 2,
+          "mixed_rhythm": 62,
+          "other_rhythm": 50,
+          "unknown_rhythm": 2
+        },
+        "not_pure": 9524,
+        "potential_evidence_only": 0,
+        "pure": 584,
+        "pure_quality_losses": 0,
+        "records": [
+          "201",
+          "202",
+          "210",
+          "222"
+        ],
+        "represented_duration_s": 2920,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 10108,
+        "valid_pure": 584
+      },
+      {
+        "candidates": 10108,
+        "concentration_by_group": {
+          "duration_without_top_s": 1045,
+          "effective_count_by_duration": 4.604707640575379,
+          "top_3_share_pct": 71.3375796178344,
+          "top_id": "mitdb_subject_200",
+          "top_share_pct": 33.439490445859875
+        },
+        "duration_s": 5,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 770,
+          "other_rhythm": 1450,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_106",
+          "mitdb_subject_119",
+          "mitdb_subject_200",
+          "mitdb_subject_207",
+          "mitdb_subject_210",
+          "mitdb_subject_223",
+          "mitdb_subject_228"
+        ],
+        "label": "(B",
+        "label_impure_candidates": 293,
+        "label_intersecting_candidates": 607,
+        "label_reference_duration_s": 2290.2277777777776,
+        "label_related_exclusions": {
+          "mixed_rhythm": 293,
+          "other_rhythm": 607,
+          "unknown_rhythm": 2
+        },
+        "not_pure": 9794,
+        "potential_evidence_only": 314,
+        "pure": 314,
+        "pure_quality_losses": 0,
+        "records": [
+          "106",
+          "119",
+          "200",
+          "207",
+          "210",
+          "223",
+          "228"
+        ],
+        "represented_duration_s": 1570,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 10108,
+        "valid_pure": 314
+      },
+      {
+        "candidates": 2888,
+        "concentration_by_group": {
+          "duration_without_top_s": 8595,
+          "effective_count_by_duration": 5.978823529411765,
+          "top_3_share_pct": 51.94805194805195,
+          "top_id": "mitdb_subject_108",
+          "top_share_pct": 17.316017316017316
+        },
+        "duration_s": 5,
+        "eligible": 2079,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 160,
+          "other_rhythm": 500,
+          "unknown_rhythm": 8
+        },
+        "groups": [
+          "mitdb_subject_108",
+          "mitdb_subject_116",
+          "mitdb_subject_118",
+          "mitdb_subject_209",
+          "mitdb_subject_212",
+          "mitdb_subject_233"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 75,
+        "label_intersecting_candidates": 2154,
+        "label_reference_duration_s": 10607.31388888889,
+        "label_related_exclusions": {
+          "end_of_source": 6,
+          "incomplete_window": 6,
+          "mixed_rhythm": 75,
+          "other_rhythm": 69,
+          "unknown_rhythm": 6
+        },
+        "not_pure": 809,
+        "potential_evidence_only": 0,
+        "pure": 2079,
+        "pure_quality_losses": 0,
+        "records": [
+          "108",
+          "116",
+          "118",
+          "209",
+          "212",
+          "233"
+        ],
+        "represented_duration_s": 10395,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 2888,
+        "valid_pure": 2079
+      },
+      {
+        "candidates": 2888,
+        "concentration_by_group": {
+          "duration_without_top_s": 145,
+          "effective_count_by_duration": 1.209333877787584,
+          "top_3_share_pct": 100.0,
+          "top_id": "mitdb_subject_203",
+          "top_share_pct": 90.42904290429043
+        },
+        "duration_s": 5,
+        "eligible": 303,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 160,
+          "other_rhythm": 500,
+          "unknown_rhythm": 8
+        },
+        "groups": [
+          "mitdb_subject_203",
+          "mitdb_subject_217"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 66,
+        "label_intersecting_candidates": 369,
+        "label_reference_duration_s": 1707.4138888888888,
+        "label_related_exclusions": {
+          "end_of_source": 1,
+          "incomplete_window": 1,
+          "mixed_rhythm": 66,
+          "other_rhythm": 65,
+          "unknown_rhythm": 1
+        },
+        "not_pure": 2585,
+        "potential_evidence_only": 0,
+        "pure": 303,
+        "pure_quality_losses": 0,
+        "records": [
+          "203",
+          "217"
+        ],
+        "represented_duration_s": 1515,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 2888,
+        "valid_pure": 303
+      },
+      {
+        "candidates": 2888,
+        "concentration_by_group": {
+          "duration_without_top_s": 5,
+          "effective_count_by_duration": 2.0,
+          "top_3_share_pct": 100.0,
+          "top_id": "mitdb_subject_217",
+          "top_share_pct": 50.0
+        },
+        "duration_s": 5,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 160,
+          "other_rhythm": 500,
+          "unknown_rhythm": 8
+        },
+        "groups": [
+          "mitdb_subject_217",
+          "mitdb_subject_233"
+        ],
+        "label": "(B",
+        "label_impure_candidates": 62,
+        "label_intersecting_candidates": 64,
+        "label_reference_duration_s": 149.4138888888889,
+        "label_related_exclusions": {
+          "mixed_rhythm": 62,
+          "other_rhythm": 64
+        },
+        "not_pure": 2886,
+        "potential_evidence_only": 2,
+        "pure": 2,
+        "pure_quality_losses": 0,
+        "records": [
+          "217",
+          "233"
+        ],
+        "represented_duration_s": 10,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 2888,
+        "valid_pure": 2
+      },
+      {
+        "candidates": 12996,
+        "concentration_by_group": {
+          "duration_without_top_s": 48750,
+          "effective_count_by_duration": 30.602891473254978,
+          "top_3_share_pct": 10.779567236439087,
+          "top_id": "mitdb_subject_201_202",
+          "top_share_pct": 3.665645687185061
+        },
+        "duration_s": 5,
+        "eligible": 10121,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 930,
+          "other_rhythm": 1950,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_100",
+          "mitdb_subject_103",
+          "mitdb_subject_106",
+          "mitdb_subject_108",
+          "mitdb_subject_109",
+          "mitdb_subject_112",
+          "mitdb_subject_113",
+          "mitdb_subject_115",
+          "mitdb_subject_116",
+          "mitdb_subject_117",
+          "mitdb_subject_118",
+          "mitdb_subject_119",
+          "mitdb_subject_121",
+          "mitdb_subject_122",
+          "mitdb_subject_123",
+          "mitdb_subject_124",
+          "mitdb_subject_200",
+          "mitdb_subject_201_202",
+          "mitdb_subject_205",
+          "mitdb_subject_207",
+          "mitdb_subject_208",
+          "mitdb_subject_209",
+          "mitdb_subject_212",
+          "mitdb_subject_214",
+          "mitdb_subject_215",
+          "mitdb_subject_220",
+          "mitdb_subject_222",
+          "mitdb_subject_223",
+          "mitdb_subject_228",
+          "mitdb_subject_230",
+          "mitdb_subject_233",
+          "mitdb_subject_234"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 755,
+        "label_intersecting_candidates": 10876,
+        "label_reference_duration_s": 52588.044444444444,
+        "label_related_exclusions": {
+          "end_of_source": 30,
+          "incomplete_window": 30,
+          "mixed_rhythm": 755,
+          "other_rhythm": 717,
+          "unknown_rhythm": 29
+        },
+        "not_pure": 2875,
+        "potential_evidence_only": 0,
+        "pure": 10121,
+        "pure_quality_losses": 0,
+        "records": [
+          "100",
+          "103",
+          "106",
+          "108",
+          "109",
+          "112",
+          "113",
+          "115",
+          "116",
+          "117",
+          "118",
+          "119",
+          "121",
+          "122",
+          "123",
+          "124",
+          "200",
+          "201",
+          "202",
+          "205",
+          "207",
+          "208",
+          "209",
+          "212",
+          "214",
+          "215",
+          "220",
+          "222",
+          "223",
+          "228",
+          "230",
+          "233",
+          "234"
+        ],
+        "represented_duration_s": 50605,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 12996,
+        "valid_pure": 10121
+      },
+      {
+        "candidates": 12996,
+        "concentration_by_group": {
+          "duration_without_top_s": 2705,
+          "effective_count_by_duration": 3.1648370656122156,
+          "top_3_share_pct": 95.82863585118376,
+          "top_id": "mitdb_subject_210",
+          "top_share_pct": 39.00789177001128
+        },
+        "duration_s": 5,
+        "eligible": 887,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 930,
+          "other_rhythm": 1950,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_201_202",
+          "mitdb_subject_203",
+          "mitdb_subject_210",
+          "mitdb_subject_217",
+          "mitdb_subject_222"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 128,
+        "label_intersecting_candidates": 1015,
+        "label_reference_duration_s": 4773.144444444444,
+        "label_related_exclusions": {
+          "end_of_source": 3,
+          "incomplete_window": 3,
+          "mixed_rhythm": 128,
+          "other_rhythm": 115,
+          "unknown_rhythm": 3
+        },
+        "not_pure": 12109,
+        "potential_evidence_only": 0,
+        "pure": 887,
+        "pure_quality_losses": 0,
+        "records": [
+          "201",
+          "202",
+          "203",
+          "210",
+          "217",
+          "222"
+        ],
+        "represented_duration_s": 4435,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 12996,
+        "valid_pure": 887
+      },
+      {
+        "candidates": 12996,
+        "concentration_by_group": {
+          "duration_without_top_s": 1055,
+          "effective_count_by_duration": 4.663117586625572,
+          "top_3_share_pct": 70.88607594936708,
+          "top_id": "mitdb_subject_200",
+          "top_share_pct": 33.22784810126582
+        },
+        "duration_s": 5,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 930,
+          "other_rhythm": 1950,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_106",
+          "mitdb_subject_119",
+          "mitdb_subject_200",
+          "mitdb_subject_207",
+          "mitdb_subject_210",
+          "mitdb_subject_217",
+          "mitdb_subject_223",
+          "mitdb_subject_228",
+          "mitdb_subject_233"
+        ],
+        "label": "(B",
+        "label_impure_candidates": 355,
+        "label_intersecting_candidates": 671,
+        "label_reference_duration_s": 2439.641666666667,
+        "label_related_exclusions": {
+          "mixed_rhythm": 355,
+          "other_rhythm": 671,
+          "unknown_rhythm": 2
+        },
+        "not_pure": 12680,
+        "potential_evidence_only": 316,
+        "pure": 316,
+        "pure_quality_losses": 0,
+        "records": [
+          "106",
+          "119",
+          "200",
+          "207",
+          "210",
+          "217",
+          "223",
+          "228",
+          "233"
+        ],
+        "represented_duration_s": 1580,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 12996,
+        "valid_pure": 316
+      },
+      {
+        "candidates": 5040,
+        "concentration_by_group": {
+          "duration_without_top_s": 37040,
+          "effective_count_by_duration": 24.152938123439153,
+          "top_3_share_pct": 13.829513262941026,
+          "top_id": "mitdb_subject_100",
+          "top_share_pct": 4.609837754313675
+        },
+        "duration_s": 10,
+        "eligible": 3883,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 620,
+          "other_rhythm": 848,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_100",
+          "mitdb_subject_103",
+          "mitdb_subject_106",
+          "mitdb_subject_109",
+          "mitdb_subject_112",
+          "mitdb_subject_113",
+          "mitdb_subject_115",
+          "mitdb_subject_117",
+          "mitdb_subject_119",
+          "mitdb_subject_121",
+          "mitdb_subject_122",
+          "mitdb_subject_123",
+          "mitdb_subject_124",
+          "mitdb_subject_200",
+          "mitdb_subject_201_202",
+          "mitdb_subject_205",
+          "mitdb_subject_207",
+          "mitdb_subject_208",
+          "mitdb_subject_214",
+          "mitdb_subject_215",
+          "mitdb_subject_220",
+          "mitdb_subject_222",
+          "mitdb_subject_223",
+          "mitdb_subject_228",
+          "mitdb_subject_230",
+          "mitdb_subject_234"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 553,
+        "label_intersecting_candidates": 4436,
+        "label_reference_duration_s": 41980.73055555556,
+        "label_related_exclusions": {
+          "end_of_source": 24,
+          "incomplete_window": 24,
+          "mixed_rhythm": 555,
+          "other_rhythm": 526,
+          "unknown_rhythm": 23
+        },
+        "not_pure": 1157,
+        "potential_evidence_only": 0,
+        "pure": 3883,
+        "pure_quality_losses": 0,
+        "records": [
+          "100",
+          "103",
+          "106",
+          "109",
+          "112",
+          "113",
+          "115",
+          "117",
+          "119",
+          "121",
+          "122",
+          "123",
+          "124",
+          "200",
+          "201",
+          "202",
+          "205",
+          "207",
+          "208",
+          "214",
+          "215",
+          "220",
+          "222",
+          "223",
+          "228",
+          "230",
+          "234"
+        ],
+        "represented_duration_s": 38830,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 5040,
+        "valid_pure": 3883
+      },
+      {
+        "candidates": 5040,
+        "concentration_by_group": {
+          "duration_without_top_s": 1130,
+          "effective_count_by_duration": 1.94501785452233,
+          "top_3_share_pct": 100.0,
+          "top_id": "mitdb_subject_210",
+          "top_share_pct": 59.9290780141844
+        },
+        "duration_s": 10,
+        "eligible": 282,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 620,
+          "other_rhythm": 848,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_201_202",
+          "mitdb_subject_210",
+          "mitdb_subject_222"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 54,
+        "label_intersecting_candidates": 336,
+        "label_reference_duration_s": 3065.7305555555554,
+        "label_related_exclusions": {
+          "end_of_source": 2,
+          "incomplete_window": 2,
+          "mixed_rhythm": 54,
+          "other_rhythm": 45,
+          "unknown_rhythm": 2
+        },
+        "not_pure": 4758,
+        "potential_evidence_only": 0,
+        "pure": 282,
+        "pure_quality_losses": 0,
+        "records": [
+          "201",
+          "202",
+          "210",
+          "222"
+        ],
+        "represented_duration_s": 2820,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 5040,
+        "valid_pure": 282
+      },
+      {
+        "candidates": 5040,
+        "concentration_by_group": {
+          "duration_without_top_s": 870,
+          "effective_count_by_duration": 4.520501138952164,
+          "top_3_share_pct": 72.22222222222223,
+          "top_id": "mitdb_subject_200",
+          "top_share_pct": 30.952380952380953
+        },
+        "duration_s": 10,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 620,
+          "other_rhythm": 848,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_106",
+          "mitdb_subject_119",
+          "mitdb_subject_200",
+          "mitdb_subject_207",
+          "mitdb_subject_223",
+          "mitdb_subject_228"
+        ],
+        "label": "(B",
+        "label_impure_candidates": 233,
+        "label_intersecting_candidates": 359,
+        "label_reference_duration_s": 2290.2277777777776,
+        "label_related_exclusions": {
+          "mixed_rhythm": 233,
+          "other_rhythm": 359,
+          "unknown_rhythm": 2
+        },
+        "not_pure": 4914,
+        "potential_evidence_only": 126,
+        "pure": 126,
+        "pure_quality_losses": 0,
+        "records": [
+          "106",
+          "119",
+          "200",
+          "207",
+          "223",
+          "228"
+        ],
+        "represented_duration_s": 1260,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 5040,
+        "valid_pure": 126
+      },
+      {
+        "candidates": 1440,
+        "concentration_by_group": {
+          "duration_without_top_s": 8400,
+          "effective_count_by_duration": 5.95906432748538,
+          "top_3_share_pct": 52.69872423945044,
+          "top_id": "mitdb_subject_108",
+          "top_share_pct": 17.56624141315015
+        },
+        "duration_s": 10,
+        "eligible": 1019,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 127,
+          "other_rhythm": 280,
+          "unknown_rhythm": 8
+        },
+        "groups": [
+          "mitdb_subject_108",
+          "mitdb_subject_116",
+          "mitdb_subject_118",
+          "mitdb_subject_209",
+          "mitdb_subject_212",
+          "mitdb_subject_233"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 57,
+        "label_intersecting_candidates": 1076,
+        "label_reference_duration_s": 10607.31388888889,
+        "label_related_exclusions": {
+          "end_of_source": 6,
+          "incomplete_window": 6,
+          "mixed_rhythm": 57,
+          "other_rhythm": 51,
+          "unknown_rhythm": 6
+        },
+        "not_pure": 421,
+        "potential_evidence_only": 0,
+        "pure": 1019,
+        "pure_quality_losses": 0,
+        "records": [
+          "108",
+          "116",
+          "118",
+          "209",
+          "212",
+          "233"
+        ],
+        "represented_duration_s": 10190,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 1440,
+        "valid_pure": 1019
+      },
+      {
+        "candidates": 1440,
+        "concentration_by_group": {
+          "duration_without_top_s": 90,
+          "effective_count_by_duration": 1.1421319796954315,
+          "top_3_share_pct": 100.0,
+          "top_id": "mitdb_subject_203",
+          "top_share_pct": 93.33333333333333
+        },
+        "duration_s": 10,
+        "eligible": 135,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 127,
+          "other_rhythm": 280,
+          "unknown_rhythm": 8
+        },
+        "groups": [
+          "mitdb_subject_203",
+          "mitdb_subject_217"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 56,
+        "label_intersecting_candidates": 191,
+        "label_reference_duration_s": 1707.4138888888888,
+        "label_related_exclusions": {
+          "end_of_source": 1,
+          "incomplete_window": 1,
+          "mixed_rhythm": 56,
+          "other_rhythm": 55,
+          "unknown_rhythm": 1
+        },
+        "not_pure": 1305,
+        "potential_evidence_only": 0,
+        "pure": 135,
+        "pure_quality_losses": 0,
+        "records": [
+          "203",
+          "217"
+        ],
+        "represented_duration_s": 1350,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 1440,
+        "valid_pure": 135
+      },
+      {
+        "candidates": 1440,
+        "concentration_by_group": null,
+        "duration_s": 10,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 127,
+          "other_rhythm": 280,
+          "unknown_rhythm": 8
+        },
+        "groups": [],
+        "label": "(B",
+        "label_impure_candidates": 43,
+        "label_intersecting_candidates": 43,
+        "label_reference_duration_s": 149.4138888888889,
+        "label_related_exclusions": {
+          "mixed_rhythm": 43,
+          "other_rhythm": 43
+        },
+        "not_pure": 1440,
+        "potential_evidence_only": 0,
+        "pure": 0,
+        "pure_quality_losses": 0,
+        "records": [],
+        "represented_duration_s": 0,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 1440,
+        "valid_pure": 0
+      },
+      {
+        "candidates": 6480,
+        "concentration_by_group": {
+          "duration_without_top_s": 47230,
+          "effective_count_by_duration": 30.09312868499752,
+          "top_3_share_pct": 10.954712362301102,
+          "top_id": "mitdb_subject_100",
+          "top_share_pct": 3.6515707874337004
+        },
+        "duration_s": 10,
+        "eligible": 4902,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 747,
+          "other_rhythm": 1128,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_100",
+          "mitdb_subject_103",
+          "mitdb_subject_106",
+          "mitdb_subject_108",
+          "mitdb_subject_109",
+          "mitdb_subject_112",
+          "mitdb_subject_113",
+          "mitdb_subject_115",
+          "mitdb_subject_116",
+          "mitdb_subject_117",
+          "mitdb_subject_118",
+          "mitdb_subject_119",
+          "mitdb_subject_121",
+          "mitdb_subject_122",
+          "mitdb_subject_123",
+          "mitdb_subject_124",
+          "mitdb_subject_200",
+          "mitdb_subject_201_202",
+          "mitdb_subject_205",
+          "mitdb_subject_207",
+          "mitdb_subject_208",
+          "mitdb_subject_209",
+          "mitdb_subject_212",
+          "mitdb_subject_214",
+          "mitdb_subject_215",
+          "mitdb_subject_220",
+          "mitdb_subject_222",
+          "mitdb_subject_223",
+          "mitdb_subject_228",
+          "mitdb_subject_230",
+          "mitdb_subject_233",
+          "mitdb_subject_234"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 610,
+        "label_intersecting_candidates": 5512,
+        "label_reference_duration_s": 52588.044444444444,
+        "label_related_exclusions": {
+          "end_of_source": 30,
+          "incomplete_window": 30,
+          "mixed_rhythm": 612,
+          "other_rhythm": 577,
+          "unknown_rhythm": 29
+        },
+        "not_pure": 1578,
+        "potential_evidence_only": 0,
+        "pure": 4902,
+        "pure_quality_losses": 0,
+        "records": [
+          "100",
+          "103",
+          "106",
+          "108",
+          "109",
+          "112",
+          "113",
+          "115",
+          "116",
+          "117",
+          "118",
+          "119",
+          "121",
+          "122",
+          "123",
+          "124",
+          "200",
+          "201",
+          "202",
+          "205",
+          "207",
+          "208",
+          "209",
+          "212",
+          "214",
+          "215",
+          "220",
+          "222",
+          "223",
+          "228",
+          "230",
+          "233",
+          "234"
+        ],
+        "represented_duration_s": 49020,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 6480,
+        "valid_pure": 4902
+      },
+      {
+        "candidates": 6480,
+        "concentration_by_group": {
+          "duration_without_top_s": 2480,
+          "effective_count_by_duration": 3.059110180673082,
+          "top_3_share_pct": 97.3621103117506,
+          "top_id": "mitdb_subject_210",
+          "top_share_pct": 40.52757793764988
+        },
+        "duration_s": 10,
+        "eligible": 417,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 747,
+          "other_rhythm": 1128,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_201_202",
+          "mitdb_subject_203",
+          "mitdb_subject_210",
+          "mitdb_subject_217",
+          "mitdb_subject_222"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 110,
+        "label_intersecting_candidates": 527,
+        "label_reference_duration_s": 4773.144444444444,
+        "label_related_exclusions": {
+          "end_of_source": 3,
+          "incomplete_window": 3,
+          "mixed_rhythm": 110,
+          "other_rhythm": 100,
+          "unknown_rhythm": 3
+        },
+        "not_pure": 6063,
+        "potential_evidence_only": 0,
+        "pure": 417,
+        "pure_quality_losses": 0,
+        "records": [
+          "201",
+          "202",
+          "203",
+          "210",
+          "217",
+          "222"
+        ],
+        "represented_duration_s": 4170,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 6480,
+        "valid_pure": 417
+      },
+      {
+        "candidates": 6480,
+        "concentration_by_group": {
+          "duration_without_top_s": 870,
+          "effective_count_by_duration": 4.520501138952164,
+          "top_3_share_pct": 72.22222222222223,
+          "top_id": "mitdb_subject_200",
+          "top_share_pct": 30.952380952380953
+        },
+        "duration_s": 10,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 747,
+          "other_rhythm": 1128,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_106",
+          "mitdb_subject_119",
+          "mitdb_subject_200",
+          "mitdb_subject_207",
+          "mitdb_subject_223",
+          "mitdb_subject_228"
+        ],
+        "label": "(B",
+        "label_impure_candidates": 276,
+        "label_intersecting_candidates": 402,
+        "label_reference_duration_s": 2439.641666666667,
+        "label_related_exclusions": {
+          "mixed_rhythm": 276,
+          "other_rhythm": 402,
+          "unknown_rhythm": 2
+        },
+        "not_pure": 6354,
+        "potential_evidence_only": 126,
+        "pure": 126,
+        "pure_quality_losses": 0,
+        "records": [
+          "106",
+          "119",
+          "200",
+          "207",
+          "223",
+          "228"
+        ],
+        "represented_duration_s": 1260,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 6480,
+        "valid_pure": 126
+      },
+      {
+        "candidates": 1680,
+        "concentration_by_group": {
+          "duration_without_top_s": 33900,
+          "effective_count_by_duration": 23.013152968371017,
+          "top_3_share_pct": 14.88645920941968,
+          "top_id": "mitdb_subject_100",
+          "top_share_pct": 4.96215306980656
+        },
+        "duration_s": 30,
+        "eligible": 1189,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 358,
+          "other_rhythm": 383,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_100",
+          "mitdb_subject_103",
+          "mitdb_subject_106",
+          "mitdb_subject_109",
+          "mitdb_subject_112",
+          "mitdb_subject_113",
+          "mitdb_subject_115",
+          "mitdb_subject_117",
+          "mitdb_subject_119",
+          "mitdb_subject_121",
+          "mitdb_subject_122",
+          "mitdb_subject_123",
+          "mitdb_subject_124",
+          "mitdb_subject_200",
+          "mitdb_subject_201_202",
+          "mitdb_subject_205",
+          "mitdb_subject_207",
+          "mitdb_subject_208",
+          "mitdb_subject_214",
+          "mitdb_subject_215",
+          "mitdb_subject_220",
+          "mitdb_subject_222",
+          "mitdb_subject_223",
+          "mitdb_subject_228",
+          "mitdb_subject_230",
+          "mitdb_subject_234"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 331,
+        "label_intersecting_candidates": 1520,
+        "label_reference_duration_s": 41980.73055555556,
+        "label_related_exclusions": {
+          "end_of_source": 24,
+          "incomplete_window": 24,
+          "mixed_rhythm": 333,
+          "other_rhythm": 308,
+          "unknown_rhythm": 24
+        },
+        "not_pure": 491,
+        "potential_evidence_only": 0,
+        "pure": 1189,
+        "pure_quality_losses": 0,
+        "records": [
+          "100",
+          "103",
+          "106",
+          "109",
+          "112",
+          "113",
+          "115",
+          "117",
+          "119",
+          "121",
+          "122",
+          "123",
+          "124",
+          "200",
+          "201",
+          "202",
+          "205",
+          "207",
+          "208",
+          "214",
+          "215",
+          "220",
+          "222",
+          "223",
+          "228",
+          "230",
+          "234"
+        ],
+        "represented_duration_s": 35670,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 1680,
+        "valid_pure": 1189
+      },
+      {
+        "candidates": 1680,
+        "concentration_by_group": {
+          "duration_without_top_s": 990,
+          "effective_count_by_duration": 1.9048246770366464,
+          "top_3_share_pct": 100.0,
+          "top_id": "mitdb_subject_210",
+          "top_share_pct": 61.1764705882353
+        },
+        "duration_s": 30,
+        "eligible": 85,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 358,
+          "other_rhythm": 383,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_201_202",
+          "mitdb_subject_210"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 39,
+        "label_intersecting_candidates": 124,
+        "label_reference_duration_s": 3065.7305555555554,
+        "label_related_exclusions": {
+          "end_of_source": 2,
+          "incomplete_window": 2,
+          "mixed_rhythm": 39,
+          "other_rhythm": 32,
+          "unknown_rhythm": 2
+        },
+        "not_pure": 1595,
+        "potential_evidence_only": 0,
+        "pure": 85,
+        "pure_quality_losses": 0,
+        "records": [
+          "201",
+          "202",
+          "210"
+        ],
+        "represented_duration_s": 2550,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 1680,
+        "valid_pure": 85
+      },
+      {
+        "candidates": 1680,
+        "concentration_by_group": {
+          "duration_without_top_s": 510,
+          "effective_count_by_duration": 4.5,
+          "top_3_share_pct": 75.0,
+          "top_id": "mitdb_subject_200",
+          "top_share_pct": 29.166666666666668
+        },
+        "duration_s": 30,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 28,
+          "incomplete_window": 28,
+          "mixed_rhythm": 358,
+          "other_rhythm": 383,
+          "unknown_rhythm": 27
+        },
+        "groups": [
+          "mitdb_subject_106",
+          "mitdb_subject_200",
+          "mitdb_subject_207",
+          "mitdb_subject_223",
+          "mitdb_subject_228"
+        ],
+        "label": "(B",
+        "label_impure_candidates": 134,
+        "label_intersecting_candidates": 158,
+        "label_reference_duration_s": 2290.2277777777776,
+        "label_related_exclusions": {
+          "mixed_rhythm": 134,
+          "other_rhythm": 158,
+          "unknown_rhythm": 4
+        },
+        "not_pure": 1656,
+        "potential_evidence_only": 24,
+        "pure": 24,
+        "pure_quality_losses": 0,
+        "records": [
+          "106",
+          "200",
+          "207",
+          "223",
+          "228"
+        ],
+        "represented_duration_s": 720,
+        "split": "train",
+        "tail_events": 28,
+        "technically_valid_all_candidates": 1680,
+        "valid_pure": 24
+      },
+      {
+        "candidates": 480,
+        "concentration_by_group": {
+          "duration_without_top_s": 7860,
+          "effective_count_by_duration": 5.8476249929061925,
+          "top_3_share_pct": 55.14018691588785,
+          "top_id": "mitdb_subject_108",
+          "top_share_pct": 18.38006230529595
+        },
+        "duration_s": 30,
+        "eligible": 321,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 89,
+          "other_rhythm": 122,
+          "unknown_rhythm": 8
+        },
+        "groups": [
+          "mitdb_subject_108",
+          "mitdb_subject_116",
+          "mitdb_subject_118",
+          "mitdb_subject_209",
+          "mitdb_subject_212",
+          "mitdb_subject_233"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 39,
+        "label_intersecting_candidates": 360,
+        "label_reference_duration_s": 10607.31388888889,
+        "label_related_exclusions": {
+          "end_of_source": 6,
+          "incomplete_window": 6,
+          "mixed_rhythm": 39,
+          "other_rhythm": 34,
+          "unknown_rhythm": 6
+        },
+        "not_pure": 159,
+        "potential_evidence_only": 0,
+        "pure": 321,
+        "pure_quality_losses": 0,
+        "records": [
+          "108",
+          "116",
+          "118",
+          "209",
+          "212",
+          "233"
+        ],
+        "represented_duration_s": 9630,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 480,
+        "valid_pure": 321
+      },
+      {
+        "candidates": 480,
+        "concentration_by_group": {
+          "duration_without_top_s": 30,
+          "effective_count_by_duration": 1.0644490644490645,
+          "top_3_share_pct": 100.0,
+          "top_id": "mitdb_subject_203",
+          "top_share_pct": 96.875
+        },
+        "duration_s": 30,
+        "eligible": 32,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 89,
+          "other_rhythm": 122,
+          "unknown_rhythm": 8
+        },
+        "groups": [
+          "mitdb_subject_203",
+          "mitdb_subject_217"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 39,
+        "label_intersecting_candidates": 71,
+        "label_reference_duration_s": 1707.4138888888888,
+        "label_related_exclusions": {
+          "end_of_source": 1,
+          "incomplete_window": 1,
+          "mixed_rhythm": 39,
+          "other_rhythm": 38,
+          "unknown_rhythm": 1
+        },
+        "not_pure": 448,
+        "potential_evidence_only": 0,
+        "pure": 32,
+        "pure_quality_losses": 0,
+        "records": [
+          "203",
+          "217"
+        ],
+        "represented_duration_s": 960,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 480,
+        "valid_pure": 32
+      },
+      {
+        "candidates": 480,
+        "concentration_by_group": null,
+        "duration_s": 30,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 8,
+          "incomplete_window": 8,
+          "mixed_rhythm": 89,
+          "other_rhythm": 122,
+          "unknown_rhythm": 8
+        },
+        "groups": [],
+        "label": "(B",
+        "label_impure_candidates": 30,
+        "label_intersecting_candidates": 30,
+        "label_reference_duration_s": 149.4138888888889,
+        "label_related_exclusions": {
+          "mixed_rhythm": 30,
+          "other_rhythm": 30
+        },
+        "not_pure": 480,
+        "potential_evidence_only": 0,
+        "pure": 0,
+        "pure_quality_losses": 0,
+        "records": [],
+        "represented_duration_s": 0,
+        "split": "validation",
+        "tail_events": 8,
+        "technically_valid_all_candidates": 480,
+        "valid_pure": 0
+      },
+      {
+        "candidates": 2160,
+        "concentration_by_group": {
+          "duration_without_top_s": 43530,
+          "effective_count_by_duration": 28.843040024287813,
+          "top_3_share_pct": 11.721854304635762,
+          "top_id": "mitdb_subject_100",
+          "top_share_pct": 3.9072847682119205
+        },
+        "duration_s": 30,
+        "eligible": 1510,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 447,
+          "other_rhythm": 505,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_100",
+          "mitdb_subject_103",
+          "mitdb_subject_106",
+          "mitdb_subject_108",
+          "mitdb_subject_109",
+          "mitdb_subject_112",
+          "mitdb_subject_113",
+          "mitdb_subject_115",
+          "mitdb_subject_116",
+          "mitdb_subject_117",
+          "mitdb_subject_118",
+          "mitdb_subject_119",
+          "mitdb_subject_121",
+          "mitdb_subject_122",
+          "mitdb_subject_123",
+          "mitdb_subject_124",
+          "mitdb_subject_200",
+          "mitdb_subject_201_202",
+          "mitdb_subject_205",
+          "mitdb_subject_207",
+          "mitdb_subject_208",
+          "mitdb_subject_209",
+          "mitdb_subject_212",
+          "mitdb_subject_214",
+          "mitdb_subject_215",
+          "mitdb_subject_220",
+          "mitdb_subject_222",
+          "mitdb_subject_223",
+          "mitdb_subject_228",
+          "mitdb_subject_230",
+          "mitdb_subject_233",
+          "mitdb_subject_234"
+        ],
+        "label": "(N",
+        "label_impure_candidates": 370,
+        "label_intersecting_candidates": 1880,
+        "label_reference_duration_s": 52588.044444444444,
+        "label_related_exclusions": {
+          "end_of_source": 30,
+          "incomplete_window": 30,
+          "mixed_rhythm": 372,
+          "other_rhythm": 342,
+          "unknown_rhythm": 30
+        },
+        "not_pure": 650,
+        "potential_evidence_only": 0,
+        "pure": 1510,
+        "pure_quality_losses": 0,
+        "records": [
+          "100",
+          "103",
+          "106",
+          "108",
+          "109",
+          "112",
+          "113",
+          "115",
+          "116",
+          "117",
+          "118",
+          "119",
+          "121",
+          "122",
+          "123",
+          "124",
+          "200",
+          "201",
+          "202",
+          "205",
+          "207",
+          "208",
+          "209",
+          "212",
+          "214",
+          "215",
+          "220",
+          "222",
+          "223",
+          "228",
+          "230",
+          "233",
+          "234"
+        ],
+        "represented_duration_s": 45300,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 2160,
+        "valid_pure": 1510
+      },
+      {
+        "candidates": 2160,
+        "concentration_by_group": {
+          "duration_without_top_s": 1950,
+          "effective_count_by_duration": 2.8788643533123026,
+          "top_3_share_pct": 99.14529914529915,
+          "top_id": "mitdb_subject_210",
+          "top_share_pct": 44.44444444444444
+        },
+        "duration_s": 30,
+        "eligible": 117,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 447,
+          "other_rhythm": 505,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_201_202",
+          "mitdb_subject_203",
+          "mitdb_subject_210",
+          "mitdb_subject_217"
+        ],
+        "label": "(AFIB",
+        "label_impure_candidates": 78,
+        "label_intersecting_candidates": 195,
+        "label_reference_duration_s": 4773.144444444444,
+        "label_related_exclusions": {
+          "end_of_source": 3,
+          "incomplete_window": 3,
+          "mixed_rhythm": 78,
+          "other_rhythm": 70,
+          "unknown_rhythm": 3
+        },
+        "not_pure": 2043,
+        "potential_evidence_only": 0,
+        "pure": 117,
+        "pure_quality_losses": 0,
+        "records": [
+          "201",
+          "202",
+          "203",
+          "210",
+          "217"
+        ],
+        "represented_duration_s": 3510,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 2160,
+        "valid_pure": 117
+      },
+      {
+        "candidates": 2160,
+        "concentration_by_group": {
+          "duration_without_top_s": 510,
+          "effective_count_by_duration": 4.5,
+          "top_3_share_pct": 75.0,
+          "top_id": "mitdb_subject_200",
+          "top_share_pct": 29.166666666666668
+        },
+        "duration_s": 30,
+        "eligible": 0,
+        "exclusions": {
+          "end_of_source": 36,
+          "incomplete_window": 36,
+          "mixed_rhythm": 447,
+          "other_rhythm": 505,
+          "unknown_rhythm": 35
+        },
+        "groups": [
+          "mitdb_subject_106",
+          "mitdb_subject_200",
+          "mitdb_subject_207",
+          "mitdb_subject_223",
+          "mitdb_subject_228"
+        ],
+        "label": "(B",
+        "label_impure_candidates": 164,
+        "label_intersecting_candidates": 188,
+        "label_reference_duration_s": 2439.641666666667,
+        "label_related_exclusions": {
+          "mixed_rhythm": 164,
+          "other_rhythm": 188,
+          "unknown_rhythm": 4
+        },
+        "not_pure": 2136,
+        "potential_evidence_only": 24,
+        "pure": 24,
+        "pure_quality_losses": 0,
+        "records": [
+          "106",
+          "200",
+          "207",
+          "223",
+          "228"
+        ],
+        "represented_duration_s": 720,
+        "split": "development",
+        "tail_events": 36,
+        "technically_valid_all_candidates": 2160,
+        "valid_pure": 24
+      }
+    ]
+  },
+  "environment": {
+    "numpy": "2.4.4",
+    "python": "3.12.3",
+    "wfdb": "4.3.1"
+  },
+  "identity": {
+    "dataset_id": "mitbih_original",
+    "version": "1.0.0"
+  },
+  "phase": "A",
+  "phase_b": {
+    "adjustments_consumed_duration": 0,
+    "required": [
+      "final_scope_102",
+      "identified_initial_preparation",
+      "frozen_exact_G2"
+    ],
+    "status": "waiting_final_scope_102"
+  },
+  "policy": {
+    "durations_s": [
+      5,
+      10,
+      30
+    ],
+    "grid_origin_sample": 0,
+    "initial_reference": {
+      "channel": "MLII",
+      "conversion": "WFDB DAC (digital-baseline)/adc_gain, missing212=-2048->NaN",
+      "documentation": [
+        "docs/ml/issue_92_protocolo_ritmos_ecg.md",
+        "docs/ml/issue_95_candidatos_entorno_ritmos.md"
+      ],
+      "filter": null,
+      "fs_hz": 360,
+      "normalization": null,
+      "resampling": null,
+      "status": "documented_semantics_pending_recipe_identity_104",
+      "units": "mV"
+    },
+    "main_dataset_labels": {
+      "(AFIB": 1,
+      "(N": 0
+    },
+    "preparation_ref": null,
+    "pure_label_fraction": 1.0,
+    "stride_equals_duration": true
+  },
+  "population": {
+    "train": {
+      "groups": [
+        "mitdb_subject_100",
+        "mitdb_subject_103",
+        "mitdb_subject_106",
+        "mitdb_subject_109",
+        "mitdb_subject_112",
+        "mitdb_subject_113",
+        "mitdb_subject_115",
+        "mitdb_subject_117",
+        "mitdb_subject_119",
+        "mitdb_subject_121",
+        "mitdb_subject_122",
+        "mitdb_subject_123",
+        "mitdb_subject_124",
+        "mitdb_subject_200",
+        "mitdb_subject_201_202",
+        "mitdb_subject_205",
+        "mitdb_subject_207",
+        "mitdb_subject_208",
+        "mitdb_subject_210",
+        "mitdb_subject_214",
+        "mitdb_subject_215",
+        "mitdb_subject_220",
+        "mitdb_subject_222",
+        "mitdb_subject_223",
+        "mitdb_subject_228",
+        "mitdb_subject_230",
+        "mitdb_subject_234"
+      ],
+      "records": [
+        "100",
+        "103",
+        "106",
+        "109",
+        "112",
+        "113",
+        "115",
+        "117",
+        "119",
+        "121",
+        "122",
+        "123",
+        "124",
+        "200",
+        "201",
+        "202",
+        "205",
+        "207",
+        "208",
+        "210",
+        "214",
+        "215",
+        "220",
+        "222",
+        "223",
+        "228",
+        "230",
+        "234"
+      ]
+    },
+    "validation": {
+      "groups": [
+        "mitdb_subject_108",
+        "mitdb_subject_116",
+        "mitdb_subject_118",
+        "mitdb_subject_203",
+        "mitdb_subject_209",
+        "mitdb_subject_212",
+        "mitdb_subject_217",
+        "mitdb_subject_233"
+      ],
+      "records": [
+        "108",
+        "116",
+        "118",
+        "203",
+        "209",
+        "212",
+        "217",
+        "233"
+      ]
+    }
+  },
+  "provenance": {
+    "docs/architecture/decisiones_post_tutoria_2026-10-06.md": "50408840561f2fa74b6faa1086a953d4d415bc4a13a1619e9993261e024c3351",
+    "docs/architecture/issue_94_contrato_senal_procesamiento_inferencia.md": "3d1da81234562131df6228e6ca49e45b4699d469cc65872ad2c8e48155f25eb9",
+    "docs/ml/issue_102_auditoria_alcance_ritmos.md": "89da9debbf879dd8a086d1a90805c95f0163942692ea8626f7a049860b398a8d",
+    "docs/ml/issue_92_protocolo_ritmos_ecg.md": "9b0f71139a803c142e8826af538870274ec8393e011be799d1068a1efc093d63",
+    "docs/ml/issue_95_candidatos_entorno_ritmos.md": "ce788d032087b4ceb43ab65396a53e278a1b3a08d2c1759d5e2dd800c9e0eccb",
+    "docs/sprint/planSprint08_post_tutoria.md": "dee36325e520324a238bed0606de544490fff67cdf3a0efa6d0a99a13b5b0609",
+    "ml/configs/rhythm_v1/construccion_desarrollo_v1.json": "82eecfd19256a128d0e9a5b25fb2a86c2dfa9aa4fb66f489073f1500ea2e72a2",
+    "ml/configs/rhythm_v1/criterios_predeclarados_v1.json": "95ed5cd93ee01a64018535f92c9c9922aa22b3858ae1d1563dead49bdf9f675a",
+    "ml/data/manifests/mitbih_original.json": "fe305b3f1d7dbb752e7f5b47afec7d667639ce53349cab0bfb418c9bea00b0e9",
+    "ml/data/splits/mitbih_original/rhythm_protocol_v1.json": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "ml/src/data/audit_mitbih_original.py": "7fb50c79249175b52495736aacfb81bdf2a39a4d31255d61304044be3f51a032",
+    "ml/src/data/audit_rhythm_development.py": "a93fe135cfce54464d46a98e5ae3d7c9ed658b94519c7e2a80e335c9d6b13ab7",
+    "ml/src/data/build_rhythm_development.py": "e43672b731037d1167c5c5b51ad2e815eb174ad059752fc8c1ad62ed34f2f158",
+    "ml/src/data/prepare_rhythm_protocol.py": "faafd318fb1884d0c9cfb1a8e6ea1338e1e0ed189921290ad27590617bde25e3"
+  },
+  "records": [
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_100",
+      "record_id": "100",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "100.atr": "8d8a5349fb16638ebbf649f1779d12e96d91b736b2aafe59db43719ae583d471",
+        "100.dat": "b2ea3c250e56e48f4b7b90697832b8ecd1afa1e0bb31f2dcfea4ed6e1075a639",
+        "100.hea": "60ebc904c7bf3e04d142638d3fd5c903e8dc9f10f1ea3264e07926aa089ee75e"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_103",
+      "record_id": "103",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "103.atr": "392ce37fbc7e89b3f14998e197a844f23cce6a3db6edaa71b4b49bf3ca5b6596",
+        "103.dat": "f7994f0bd196730779998b4bddf26cb47f396599fb370a08b5cb29a3ac4d555d",
+        "103.hea": "3da9706fc27cc5d627a31b04b74b908ac0b6e061843a87cbd57801e5ea0fed7b"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_106",
+      "record_id": "106",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "106.atr": "585347e6d1bd3ad89cdb52cb80945878a5e51026d81f871a376bb6e13936f7fa",
+        "106.dat": "c017bc18b95b1f970bca143a044ee5d54168648b541e47aa656f2737a59c1202",
+        "106.hea": "ad5ed3ee5603926a07a09f0d0c9e2a7ff10a705dbafcde3d185317730a8839ab"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_108",
+      "record_id": "108",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "108.atr": "ea227008ac3bc4ada87807117909e77ae0643d5a8bc09f32b9096a35f140cbf3",
+        "108.dat": "229a4ef62679dc5c6ea781bfbaec2bd784151fc9f9517f4cdecd533a9431eb20",
+        "108.hea": "1c461d963db1883589a975daa80b4104eee6cabb2f5cfec3e0d63b78e7a6a405"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_109",
+      "record_id": "109",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "109.atr": "2eef456587bab17263a126063321c040affa29bc4ccfdf2a2bc7fe50709fa1b8",
+        "109.dat": "267afd6ced7a1fd5a8bcd21fcc2b83287e37e3ef57f32e8a0fe39a6e021951cd",
+        "109.hea": "3b21402a9a096acb6a2199b25681e40b0dd201494cb023ded514cd9726bb7fad"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_112",
+      "record_id": "112",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "112.atr": "69cf7ee24d65a5430162ae9b6452be9d4855c2af47f91976b7f02038ea115002",
+        "112.dat": "3c7af9758687314255b5d946a58d9509d53ecf2a300230684fa8ecf00b774bdb",
+        "112.hea": "a78dc4b0907b3db806395cff76b3a2e9a70e889b9dc3702c7de55aa8b41abd7d"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_113",
+      "record_id": "113",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "113.atr": "39527d597a246410d2c16f062600c73271a73a7503d49cafd1d17508af4cd432",
+        "113.dat": "f5509b71dabaaa11c53f687ee17aab0071bce3d471e2ab77c71a6434f5b7aacf",
+        "113.hea": "848ed5243adaf3b53c72b36b1a5a8b5b8cf585a1d78a02e7b25c1d38818d4343"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_115",
+      "record_id": "115",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "115.atr": "4980667b19b7a637729d40762f071b483d69f5431db818cbddc9a8ae64cc4da2",
+        "115.dat": "34185efe9889608c76ebfbf5a467d3457970c6d11b77a2bf81b94bcf46e07c41",
+        "115.hea": "3212847a692bf3bc5e1dde0343d272e7d56735983276031420060d51d0cdd41c"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_116",
+      "record_id": "116",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "116.atr": "abd31e2c878073e67319d5a6fa34923fe117cca02e5c80318378405c853ccbef",
+        "116.dat": "0ab38cfca76d816673213dcd570504bb3ab02ef76d51540fd7a6075bc580ad85",
+        "116.hea": "5553273cafa68c106468ddfaa3bd1d6a30daec53cff1642d3592a20110b2edad"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_117",
+      "record_id": "117",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "117.atr": "232beaacf4a4eb4b6d2f2242f01ecae3d2842be1dd0afe890037ae050f91ce63",
+        "117.dat": "2ce7de6f20baf4cfef0369f9a13fa53784d18e2da78c11afa1e4c55e8ad1900e",
+        "117.hea": "452e70b5eb3fe3ebc3fc61284f70b788dbf83bb98f951c2b0bb5f0b95156d06a"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_118",
+      "record_id": "118",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "118.atr": "77afd5400648d128223d5029a49c442f5abd65ba997f732489cb8eed39d71551",
+        "118.dat": "66ea4b70b7d64abd0f49089ae1b8f0f577664c46e5b29ac23b291934e063df15",
+        "118.hea": "48a3d0c4e7742ca0e39a2cbb3ea5142a4d41261adbd0bb25651e0fcd9c6aef2b"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_119",
+      "record_id": "119",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "119.atr": "fd919c8ea20eed4a22fb37984977f30ce48d382eefd2d90934bf947a88e0fd7b",
+        "119.dat": "02a286a28e69b441568add915f16a2856b22bab893bf8729ee9654411ed3a5aa",
+        "119.hea": "658f01382d7280a06e2f4c06363569d477394a6898c69ee788bb383f6092df63"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_121",
+      "record_id": "121",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "121.atr": "dbda472aa08eeb6bbbf775b8123e466a7ee57638caecd156407de3141c9fa71c",
+        "121.dat": "679f374a7b2557fed04a4bc5648301ce9bdd38e5a4f13b2e63ebbcf7cb3fb482",
+        "121.hea": "1838d38ff54fed9b831207761d7321682dad0b693f944e4c3a4e6388c46ca6ff"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_122",
+      "record_id": "122",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "122.atr": "34966d92a94c72126253c0297407cff78e53be1f72c6814e28676bcda8be90de",
+        "122.dat": "a700c794bfe23565603d75dc5706915f5436e522802d260e758683d11f5b9e13",
+        "122.hea": "b43ca64ed2c6e69d15def2c30f8cb2cbf25cb807f9530b1e7d5cfed2fd496f70"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_123",
+      "record_id": "123",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "123.atr": "061bfd2590fd9d6040d32741a19697491dedb65cbbc5b3865a5c50d49f52d709",
+        "123.dat": "8a685a846b82d72aac4dd86171ad0fe5b19c0bd9ce51ddc1e6f015f73b2d8c3a",
+        "123.hea": "aab5351e9da6f4beb22392f1a469df4a9e4b8017fea820432cf7d1846244d094"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_124",
+      "record_id": "124",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "124.atr": "f9c8cac368f1f6ba8895ae47f5771c82597374c1e6b030385ca2eb186454677c",
+        "124.dat": "296988e49d2653eb499ad0b17c46826b4296b7eaf94df3f76f1ba2dcdf6bc48b",
+        "124.hea": "2200f917fe7a1fa817b79069a274d3291a6fa66289521af5e7d38edeb3e82bce"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_200",
+      "record_id": "200",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "200.atr": "f9624a11696760427d75314a78c31f89ca3c446af855890c8f8b66cddd8b3a3f",
+        "200.dat": "a9e203b3807b9fcd3647cde03444437cb8eec7f5128a8eb413edafb394272e0f",
+        "200.hea": "9e0c2ff5b790cf624deab0ccb8a9f211a9e29a748d8197da3c1ee7c5b596b40c"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_201_202",
+      "record_id": "201",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "201.atr": "df1276b6c6952b177ec6eea2be3edc7a96888454107a3ee56be880b0afaf6f35",
+        "201.dat": "16610ae46eff900794597503d15af4572a8b1518f18dbed2843b7e68c81f3898",
+        "201.hea": "dba34d6252879af28c1d10cde200989a4f6507d98df4395f5cba5f81af5b7e5a"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_201_202",
+      "record_id": "202",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "202.atr": "16d59e44564844c39a648164580a69e71f1657e951e6ad121b64eb1a11db037d",
+        "202.dat": "0c990e4142de6be898de4b21bd6e6705cd567e5d97cb731a994dc5aee9c7142d",
+        "202.hea": "6822216d1bc51f7014637c53e543cdc3863fea4ee3fec3aa99fb0762aece0cba"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_203",
+      "record_id": "203",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "203.atr": "2573f948e54a538983a44bf946e3e61cdda60e898b4c65ca8559b57c4877c706",
+        "203.dat": "5ba7d2237fc838438efd8bb0a3baeffc5de2e70c76e3ab7e401e811ad82f43e0",
+        "203.hea": "25b3a3107dd00221b245ef5c23ffdfbd07caaf58e2cf377734f3a947361b26a5"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_205",
+      "record_id": "205",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "205.atr": "0ae55e31175b9ba36e09c3b556b15e3e70f254936a2634d5ff341dfb86a74ea9",
+        "205.dat": "8a513c39e6d9a1d732de0b3909a87aa1fcfd4bd55ab5f59a5b810967d252af36",
+        "205.hea": "739f76bbcbbfdad1f260a043a5f7106f6e912894065b15ea75bee42af0380a2a"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_207",
+      "record_id": "207",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "207.atr": "cceb64d68033a277d2d5669458d49258295102dd3e20614a0ca7d63b67009404",
+        "207.dat": "139f99250366fbf347cba4d8ea1fbe788f98cb1b93b70f50ccba70122d908605",
+        "207.hea": "7645d488d4c304760aae0a709193ffa13692c317b551bcbdcbb37011032178d8"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_208",
+      "record_id": "208",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "208.atr": "33878519ee34d00cb233fdb15b11c2b8da0b0aea2e643d31b07105cc3392edf4",
+        "208.dat": "22873623623c44ee413a5b60cacb15d4af2723734836fb3ae45d9ff96bdb36e7",
+        "208.hea": "5a27efda1bea972440a0b5f40a1c322898693e9602d5ce4722fe750b7dea46e9"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_209",
+      "record_id": "209",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "209.atr": "c0697b176e7caf49e34f93e28eaeeff7167e2de380a8698f6cb3fb3a5fcb1c84",
+        "209.dat": "e2516dd126ea85529d9a0e8442fef5d880a492d41f0692a76e648c8437f15c5f",
+        "209.hea": "9ac1abedc17f898bf6a1db9c64c38ccf4f065ebc3989ee7740f4c0796655e590"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_210",
+      "record_id": "210",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "210.atr": "5a46bef3d185c903b1ce099a988898fc829cea7e6c5bc1984532efd694fa8db6",
+        "210.dat": "76e971fba03c0ae2ab261c7446240987ecde82f45dad1d4f36e290b950eb464b",
+        "210.hea": "9d6a422834435fb8d267256f4fd01bfd8158b511f662c4b5dd8c60059944a322"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_212",
+      "record_id": "212",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "212.atr": "dc4d0bec7e3ced82f67ef9d5264bcdb3d167c2214125eb04891040fbbb340816",
+        "212.dat": "6b63d3e20c40073be852e8121196d5de2ede502168fcb6c10ca5af841418cc5c",
+        "212.hea": "f67d7c99a8ba055941e8aa98fd1f31dfd7dd1d957c85f40b488237eecba61aad"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_214",
+      "record_id": "214",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "214.atr": "09c588b0623f6dc6138928ce2006f294c4ef3da143eec2cdba6eddb9b1597214",
+        "214.dat": "a886b1ceb56e950858dedf5b56d3fdb5f26aef3667f8effcb880c1c000ee0cd3",
+        "214.hea": "beb6b379e93cbe94eb9f1461cccaa0131940e14322df4abbc07665b722ed9206"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_215",
+      "record_id": "215",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "215.atr": "94968307b89eb0be766cbb88617f08571ed41b3b25b294d19a72b7ffd2525aee",
+        "215.dat": "9e28799b5733a2d60470653e6f6ca26610143303233a1b7559cff54e2ad26ef9",
+        "215.hea": "a326c25698a0773a6be986f2cae499981224d3c61d8fdcddfbb3beaf3ff0bcbd"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_217",
+      "record_id": "217",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "217.atr": "196ad0989b837b5d51784e13bef1242549ca7266f0da21743f208302e3e3f5e1",
+        "217.dat": "de29975a2a476eaa1a3f07b90134cec70830b2d7932b213354ba175914a6040a",
+        "217.hea": "5320a16d3a7d1dea32cdf905b7f5140772a01bf6b11065e0ab937cc6775c5ce6"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_220",
+      "record_id": "220",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "220.atr": "9cf9f330823e2a9850d51a7fce1f8ecfe5bb84e80e89412bd9f4de6a67f9ccc7",
+        "220.dat": "c01ca1a76fb3a89e96134a08f2e5aa6e760eda59ea9086ba8aaa13ba0cca9cff",
+        "220.hea": "af40adc6deb9c0e942432e69a7153e41ac252eb6c15a24a715ef258469cda2e5"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_222",
+      "record_id": "222",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "222.atr": "a0206b778a9f073d451023e802e52059754648e83fe1dc669395b4884ccad356",
+        "222.dat": "0510bf39ed2925a83debd249492bdfe77c575148376aaabeba4c7b7a2451ac5d",
+        "222.hea": "a395bf5e58492e6724616532aae1cca7c50626fd66fe61f843a92adadc27293d"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_223",
+      "record_id": "223",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "223.atr": "beaa5cb3eb5fb64a5f9e1dfcac9297f9564b379c9c354cbf8f9f927d9b81ccf1",
+        "223.dat": "1d42aa9e13f7349287ae5f0f00b40078c01aadd39e2cad1001ab42d3b7484594",
+        "223.hea": "bbd414e57b6eafa53204fb7eeb1212c9d47f598f36e8838b103bfb68a316ca85"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_228",
+      "record_id": "228",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "228.atr": "7e08ee90f668800fb3e1a66193fb8f8b4b91c3ec2f52f384756bab826e019d1d",
+        "228.dat": "b2421f15447772bb7a38f5073e4e07d5d9be50d875441a4a0821c9e22b78fdac",
+        "228.hea": "b4a2796ca39816b32d5b24c2c1d0a2aa355d159aafd7ecbfb1cdf11a695a14d8"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_230",
+      "record_id": "230",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "230.atr": "403d0d4842ba7135b1e14b9e5c50cba214753a0e17bf979090b2c6a8018f7eae",
+        "230.dat": "fba09ea54d9caa342c54c46e0df247335345b02444f7d15162906adfef55d057",
+        "230.hea": "5738bb479316dcc324b27807bbbffd8878da6156707c6cfbc08dcd0fa4771671"
+      },
+      "split": "train"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_233",
+      "record_id": "233",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "233.atr": "c9ce42ecefa9a92e2ec69f9d237d8a53c67c60b31a25d579356ea8910bcc368a",
+        "233.dat": "6ccd6b1fa0cafc052369e7ec0a99cc6c3b56b3c12afff26db800c55a826211b4",
+        "233.hea": "d5ef73b3b4a98bec6e3d853db08ff18b0a1a9173c95327bcb15b2cfecee99b85"
+      },
+      "split": "validation"
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "baseline": 1024,
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "fs_hz": 360,
+      "group_id": "mitdb_subject_234",
+      "record_id": "234",
+      "samples_per_channel": 650000,
+      "source_sha256": {
+        "234.atr": "e829a3e4131fbe9420c1740bfb5000b3f4f64a2b40aa5f739ed6420f75be6785",
+        "234.dat": "89f826307bfc91a554021da87c17b88b843ed3d26aa9ea237fc6f7c8af00da6d",
+        "234.hea": "91c94c803d05f637cc29a3f353d88e1c25b20a25957c8cc25f7cbbf9fe2627c9"
+      },
+      "split": "train"
+    }
+  ],
+  "revision": "1.0.0",
+  "safeguards": {
+    "mapping_changed": false,
+    "raw_files_opened": [
+      "100.atr",
+      "100.dat",
+      "100.hea",
+      "103.atr",
+      "103.dat",
+      "103.hea",
+      "106.atr",
+      "106.dat",
+      "106.hea",
+      "108.atr",
+      "108.dat",
+      "108.hea",
+      "109.atr",
+      "109.dat",
+      "109.hea",
+      "112.atr",
+      "112.dat",
+      "112.hea",
+      "113.atr",
+      "113.dat",
+      "113.hea",
+      "115.atr",
+      "115.dat",
+      "115.hea",
+      "116.atr",
+      "116.dat",
+      "116.hea",
+      "117.atr",
+      "117.dat",
+      "117.hea",
+      "118.atr",
+      "118.dat",
+      "118.hea",
+      "119.atr",
+      "119.dat",
+      "119.hea",
+      "121.atr",
+      "121.dat",
+      "121.hea",
+      "122.atr",
+      "122.dat",
+      "122.hea",
+      "123.atr",
+      "123.dat",
+      "123.hea",
+      "124.atr",
+      "124.dat",
+      "124.hea",
+      "200.atr",
+      "200.dat",
+      "200.hea",
+      "201.atr",
+      "201.dat",
+      "201.hea",
+      "202.atr",
+      "202.dat",
+      "202.hea",
+      "203.atr",
+      "203.dat",
+      "203.hea",
+      "205.atr",
+      "205.dat",
+      "205.hea",
+      "207.atr",
+      "207.dat",
+      "207.hea",
+      "208.atr",
+      "208.dat",
+      "208.hea",
+      "209.atr",
+      "209.dat",
+      "209.hea",
+      "210.atr",
+      "210.dat",
+      "210.hea",
+      "212.atr",
+      "212.dat",
+      "212.hea",
+      "214.atr",
+      "214.dat",
+      "214.hea",
+      "215.atr",
+      "215.dat",
+      "215.hea",
+      "217.atr",
+      "217.dat",
+      "217.hea",
+      "220.atr",
+      "220.dat",
+      "220.hea",
+      "222.atr",
+      "222.dat",
+      "222.hea",
+      "223.atr",
+      "223.dat",
+      "223.hea",
+      "228.atr",
+      "228.dat",
+      "228.hea",
+      "230.atr",
+      "230.dat",
+      "230.hea",
+      "233.atr",
+      "233.dat",
+      "233.hea",
+      "234.atr",
+      "234.dat",
+      "234.hea",
+      "RECORDS",
+      "SHA256SUMS.txt"
+    ],
+    "records_opened": [
+      "100",
+      "103",
+      "106",
+      "108",
+      "109",
+      "112",
+      "113",
+      "115",
+      "116",
+      "117",
+      "118",
+      "119",
+      "121",
+      "122",
+      "123",
+      "124",
+      "200",
+      "201",
+      "202",
+      "203",
+      "205",
+      "207",
+      "208",
+      "209",
+      "210",
+      "212",
+      "214",
+      "215",
+      "217",
+      "220",
+      "222",
+      "223",
+      "228",
+      "230",
+      "233",
+      "234"
+    ],
+    "split_regenerated": false,
+    "test_records_opened": []
+  },
+  "scientific_identity_sha256": "345a1bc1730f6f1f847fae8e99fa1d51778b04358f295a49a608f7a84aed39cd"
+}

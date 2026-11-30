@@ -1,0 +1,82 @@
+{
+  "calculation_dtype": "float64",
+  "config_hash": "4b7f23370891be7ddf07db8aa3fbe090b1251b87be25543b9d7c983db63f96ee",
+  "definitions": {
+    "iqr": {
+      "formula": "q75 - q25",
+      "q25": 0.25,
+      "q75": 0.75,
+      "quantile_method": "linear"
+    },
+    "mean_abs_diff": {
+      "difference_order": 1,
+      "formula": "mean(abs(diff(x)))"
+    },
+    "median": {
+      "formula": "np.median(x)"
+    },
+    "rms": {
+      "formula": "sqrt(mean(x**2))"
+    },
+    "robust_range": {
+      "formula": "q95 - q05",
+      "q05": 0.05,
+      "q95": 0.95,
+      "quantile_method": "linear"
+    },
+    "std": {
+      "ddof": 0,
+      "formula": "np.std(x, ddof=0)"
+    }
+  },
+  "feature_order": [
+    "std",
+    "median",
+    "iqr",
+    "rms",
+    "robust_range",
+    "mean_abs_diff"
+  ],
+  "feature_units": {
+    "iqr": "mV",
+    "mean_abs_diff": "mV",
+    "median": "mV",
+    "rms": "mV",
+    "robust_range": "mV",
+    "std": "mV"
+  },
+  "freeze": {
+    "protocol_path": "docs/ml/issue_103_dataset_desarrollo_ritmos.md",
+    "reason": "definition_fixed_before_first_duration_rf_fit"
+  },
+  "hash_recipe": "sha256_canonical_json_utf8_excluding_only_config_hash",
+  "implementation": {
+    "path": "ml/src/rhythm/g2_features.py",
+    "sha256": "3fdb2228217ca89d95b6335f3ee6780b2666e93f09099a38712619cad2511aae"
+  },
+  "input": {
+    "complete_prepared_window": true,
+    "finite_only": true,
+    "minimum_samples": 2,
+    "model_preprocessing_ref": "mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+    "ndim": 1,
+    "numeric_type": "real",
+    "unit": "mV"
+  },
+  "output_dtype": "float64",
+  "schema_id": "g2_simple_ecg_v1",
+  "schema_version": "1.0.0",
+  "semantics": {
+    "feature_standardization": null,
+    "fit_artifact_ref": null,
+    "numeric_overflow_policy": "reject_without_repair",
+    "outside_window_samples": 0,
+    "qrs_detection": false,
+    "rr_features": false,
+    "stateful": false,
+    "uses_labels": false,
+    "window_normalization": null
+  },
+  "unit": "mV",
+  "version": "1.0.0"
+}

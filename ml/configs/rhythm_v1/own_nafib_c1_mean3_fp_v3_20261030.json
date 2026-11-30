@@ -1,0 +1,122 @@
+{
+  "schema": "own_nafib_mean3_campaign/3.0.0",
+  "campaign_id": "own-nafib-c1-mean3-fp-v3",
+  "base_commit": "376c2ff4b90547ecaa522594dced3d8592a9fd0e",
+  "model_id": "own-nafib-c1-mean3-fp-v3",
+  "service_revision": "own-nafib-mean3-service/3.0.0",
+  "members": [
+    {
+      "configuration": "C1",
+      "seed": 42,
+      "epoch": 6,
+      "checkpoint_path": "ml/models/rhythm_v1/own_nafib_20261030_v1/C1_seed42/checkpoint.pt",
+      "checkpoint_sha256": "a5e55fad1c6b50434151ea4959238b41848073fac2238652b148ca263f3eb182",
+      "selection_metadata": "ml/reports/rhythm_v1/own_nafib_20261030_v1/C1_seed42/result.json",
+      "selection_metadata_sha256": "1e2b908787b70c0adc35c886f972d66897a66aad9c5bcb58b3e08ef3ebc92542",
+      "cpu_predictions": "private/modelo-propio-v2-20261030/baseline-cpu-seed42.json",
+      "cpu_predictions_sha256": "85adf121c3e737f3e99fb2f193c7d6c39ed1cb9328c56d8aa7111ea1334b8fee"
+    },
+    {
+      "configuration": "C1",
+      "seed": 43,
+      "epoch": 5,
+      "checkpoint_path": "ml/models/rhythm_v1/own_nafib_20261030_v1/C1_seed43/checkpoint.pt",
+      "checkpoint_sha256": "67dd1104bb1bbbc58e1e0f090baaa98f7b3d00262b1f08dadff3f763ff9e80f5",
+      "selection_metadata": "ml/reports/rhythm_v1/own_nafib_20261030_v1/C1_seed43/result.json",
+      "selection_metadata_sha256": "ac75cf7e30ef0c97a70bf04c2ab8da635f7928d6897234e6ae58a72fdd578b0f",
+      "cpu_predictions": "private/modelo-propio-v2-20261030/baseline-cpu-seed43.json",
+      "cpu_predictions_sha256": "830082cb5c73a26bc199ca7b4412a9e1c76137c30c1df4ba1da919c87bd3c889"
+    },
+    {
+      "configuration": "C1",
+      "seed": 44,
+      "epoch": 13,
+      "checkpoint_path": "ml/models/rhythm_v1/own_nafib_20261030_v1/C1_seed44/checkpoint.pt",
+      "checkpoint_sha256": "c73eff41262ed98fd81bffb06e51cb2b24dd75b3654fd4f0dfe3d68a3af96ea8",
+      "selection_metadata": "ml/reports/rhythm_v1/own_nafib_20261030_v1/C1_seed44/result.json",
+      "selection_metadata_sha256": "b1ba847b11ae475acd8946805262db2e1c6babd68882fc5298903b30327ee482",
+      "cpu_predictions": "private/modelo-propio-v2-20261030/baseline-cpu-seed44.json",
+      "cpu_predictions_sha256": "98288b91b9a4d400a8fcd4cb8149115c1838d2de9a0d50448b76d0e9961d8b91"
+    }
+  ],
+  "formula": "math.fsum([float(s42), float(s43), float(s44)]) / 3.0",
+  "score_definition": "member original CPU AFIB softmax score",
+  "class_order": [
+    "N",
+    "AFIB"
+  ],
+  "precision": "IEEE754_binary64_fsum_division",
+  "rule": "AFIB iff score > tau; tie N",
+  "missing_member": "unavailable; no renormalization; denominator preserved",
+  "population": {
+    "partition": "validation",
+    "total": 1154,
+    "N": 1019,
+    "AFIB": 135,
+    "AFIB_203": 126,
+    "AFIB_217": 9,
+    "window_samples": 3600,
+    "sampling_rate": 360,
+    "duration_seconds": 10,
+    "stride_seconds": 10,
+    "purity": 1.0,
+    "test_access": false
+  },
+  "goals": {
+    "A_max_fp": 20,
+    "B_max_fn": 13,
+    "B_min_tp": 122,
+    "C_min_tp203": 114,
+    "C_min_tp217": 8,
+    "D_complete_coverage": true,
+    "D_min_macro_f1_fraction": [
+      17,
+      20
+    ]
+  },
+  "selection": "among B/C/D: min FP, max TP, max exact macro-F1, min abs(tau-0.5), max tau; success iff A also passes",
+  "budget": {
+    "new_fits": 0,
+    "new_member_forwards_max": 48,
+    "nominal_member_forwards": 30,
+    "discrepancy_only_reserve": 18,
+    "failed_attempts_consume": true,
+    "no_historical_balance": true,
+    "runtime_gate": "all A-D and traceability verified"
+  },
+  "real_checks": {
+    "cpu": true,
+    "precision": "float32",
+    "batch_size": 1,
+    "threads": 4,
+    "member_logits_atol": 1e-05,
+    "member_logits_rtol": 1e-05,
+    "scores_atol": 1e-05,
+    "scores_rtol": 1e-05,
+    "tensor_hash": "exact",
+    "decision": "exact; any discrepancy fails",
+    "mitbih_selection": [
+      "first_v2_FP_108_by_start_then_window_id",
+      "first_v2_FP_233_by_start_then_window_id",
+      "first_AFIB_203_by_start_then_window_id",
+      "first_AFIB_217_by_start_then_window_id",
+      "closest_score_at_or_below_tau_excluding_selected",
+      "closest_score_above_tau_excluding_selected"
+    ],
+    "missing_category": "fill unique supports by stable (record_id,start_tick,window_id) order",
+    "distance_tie": "record_id,start_tick,window_id",
+    "mitbih_reference": "persisted CPU three members; no offline new forwards",
+    "ADC": "first ready original window from archived session017 and019 projections; offline and HTTP; no clinical reference"
+  },
+  "limitations": [
+    "development reused; not independent evaluation",
+    "three correlated checkpoints, not three repetitions of ensemble",
+    "no calibrated clinical probability",
+    "no new human acquisition or MQTT subscription",
+    "no permanent demo or alarm"
+  ],
+  "preparation": {
+    "sha256": "058efc1de53b4a617f12548f9dd80be4f2aab70a7047f121834e3bb00d5d9138",
+    "version": "own_nafib_grid360_lowpass40_window_zscore/1.0.0"
+  }
+}

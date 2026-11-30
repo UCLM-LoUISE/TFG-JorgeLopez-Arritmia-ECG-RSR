@@ -1,0 +1,290 @@
+{
+  "analysis_splits": [
+    "train",
+    "validation"
+  ],
+  "common_validation_ref": {
+    "by_class": {
+      "0": 1019,
+      "1": 135
+    },
+    "groups": 8,
+    "pairs": 1154,
+    "path": "ml/data/processed/rhythm_v1/development_build_v1/common_validation.jsonl",
+    "sha256": "8f59e82d40d94d75bcbfc4f867901debb194ba80002412b926d7501202c3b88c"
+  },
+  "config_hash": "acb98efa7fb8d1582cf10d202e59393f618b9fe99419bf6f28f2868e63b1b2f3",
+  "cost_policy": {
+    "CPU_thread_limit": 4,
+    "batch_size": 1,
+    "clock": "perf_counter",
+    "excludes": [
+      "dataset_and_model_disk_IO_and_bundle_hashing",
+      "acquisition_wait_L_seconds",
+      "model_loading",
+      "training"
+    ],
+    "includes": [
+      "prepare_fragment_104_including_profile_validation",
+      "extract_g2_float64",
+      "CPU_feature_transfer_to_estimator",
+      "RandomForestClassifier.predict_batch_1",
+      "implementation_file_reads_and_hashing_inside_104_and_G2_validators"
+    ],
+    "measurement_pairs": 100,
+    "p95_method": "linear",
+    "pair_id_policy": "window_id_10s_identifies_common_record_end_sample_pair",
+    "pair_ids": [
+      "9048964b769c0444697db2165e9bcf3836edc92d038a8cdef9c5d764c216a990",
+      "9afbc1f6fffa6269703fd11a02a0f49d25bbdd5d64d41492f72fc3e329402eea",
+      "d0179137c1e06d71a8a9c2e2c2b95aad4dd990e2257b638029b5e29ab482ad46",
+      "5de052686c887991b0446237b11e4914e7d643019c8a54cc586828d9ce266018",
+      "df0621202b9602a880b5c3ecc82fcc85d46aad1299a8095a2c4565afac6805ba",
+      "f284237d3681dbd472f8f2d58bccd7d86e9f1d33be137a26ad5ecd6ab182af7e",
+      "f6a38555b25e07abfcab965038cc9e31c2e500b3290b952770c43277d08a4236",
+      "9f6d603844be11f87e5be5f5dfb76f2094f59fa48870e371097cfcc285b75375",
+      "2d40a9ec0db62176cba84a420ae31dff34c822256011205000ef88001e9c7c57",
+      "513b09a90eb3ff54f38203b1f40ecc9b8189e751351685a28930ac05d23bc812",
+      "d3724bfb4caf2f1b5949f8aeec1fb61c666a01e246e7d4b9c70c3f45d2a88c7e",
+      "37104c1056324b9a188b7f7bf833aa7a70e684a632cbfd10e7993d03398a9ade",
+      "77c4b960be4d3857a13a4618190b39febca9e78928dedfdbf020d171c7adffa4",
+      "3ab43c8f0335e979b56d2c6b7d7973a4006f3c1c7c0752daebe98fa5b1f5e269",
+      "cb8b77f17b2ef0d889cc2fa5ac32952702836056fed2c4ccf2ee7cd2a5d71e51",
+      "a2ae38a978c6a9781d7ab597d6f83567f220de98320a926b1565424745369de3",
+      "c2c1c9c17e190998716581e5195a97460da4c43924017aa2147eec1f34b3992e",
+      "cfd652cc53d060b520068a30e6584dce7f1e3bf384d6eb928fa83a4c76079e69",
+      "4911f0a0f4c810462156a0f6f7cecab3812067630f4d7c30b838e04cf0fe9f3c",
+      "fa4d925dcba469f4f1384e496161e02253e8862c69bc23f2f2f1a19309abbd7b",
+      "49250ccaf8df9131619c6e21f0f6c03160fcff2387d188d3daf6758311dd9aaf",
+      "b0380597afb6a38a519e3fe3477bddab9322e01f5326817130e6161a75079dd5",
+      "00eb7e27a0fe02f65cc1340543b81596462e0e9182e99eecbc66fbf79ee865b2",
+      "2dc87fbb0a1b9c453a66d9891c55dd9fee13abdd4ec320b50570908a32dfa808",
+      "f14b3dc68b3ec13c8f40dc7307125bf537679655f73481cbd1c36178cffd6b8b",
+      "8a38aaaa4b8332ed4f2ac0f5ed0521b1b7b9689da1dd48744bd2c8ec5e1c3f53",
+      "9c5c25850048ab8867c4d0612dc4d7e0eceaf6e2a9d08adb9fe32ba52e41ea28",
+      "ca3d237026aa5fa090f20242b0a80a6958b7362bc8d613922926d14629d3b03c",
+      "8da5a5af05135c26b5ee371520decd0573746f3c956467ed85d2e83484e33b67",
+      "cdb69d1e050db0c6629b230161a87e06f28ab84d8d7811ca1612d42ecaaab2af",
+      "249d2c469f3264b6f63dd91388240876cf0522af1e4742a70e96a6de3753027f",
+      "1aeaf0ba1e9f4e5863d62498b3d80660aa4dda0cf780d6490e1a9cb1cbd144b1",
+      "70bb7b61f63351719027be5dfb8b50978b4c1aca09f390042385d1d76dc4e74a",
+      "b8e0922d7e45358c6896befd0464e050c4dbc2b65c511985f68b2f74c282faee",
+      "7056e8d1a2b8ec4e53e1941f5c38f5b4abf3fba158858b71d274ace9346d6e53",
+      "40228c038f4563e4da32ff48054f615de37d30df380702535167ad022b8e2c81",
+      "debcafaded04e304a7097734e63a50e1b6903789b4b92076d5921d086a3a3a92",
+      "d4abcaea41249a1887aeda85b70f73a0584cad466f7f2641924bdf18309b088e",
+      "d5fdd9f84be7fe1ba14244ba358fa4b033839d6b33d9e1744a81925985e4554c",
+      "b0b1637e04805a5c4ff0635c7b711bd59bb0205ffac71838f648831951f86fef",
+      "d5edbb33fc0c498022d7968637c6fb4b49e2d3c7504be69358eca974a2d007be",
+      "9579f23bbf62b0aed9e946b9b62988c23b6ed44c8e356c6197fb4eb3be777368",
+      "f77f05afba577ea9f1b9c3b398736aeb830a78ee58445ffdd5729f693d4bda54",
+      "b41e9bb3fecd099aa8501fba947987afdcac2c9ff9ff0e6b9b4b0712a5e4c880",
+      "448c93f5b68f109a6415e2ae22267b57f5c77a088fa19a2636d05d4f8b22e070",
+      "ff1221a21ebb0e226372079d8ea7320b2bb600c18354cbca4af918f5220f1e71",
+      "7d906aab1d3c94aa50241248130bee0a6b0e614fd6013b8b1bc93cf929644f6d",
+      "3271d1383b3880828c243d06249a61d66249e621208e5f557b0a5f5c0c54a2f8",
+      "50eff37fa17adfe6cfce7db2200e26ab03bb1ec201f6ba83c85751f44db82b12",
+      "ff4cb38e33656c9a28d91fe3e7b34e051c7824dbfe7eede3e170242eabbb8b48",
+      "b07a6547be1e7aa54c414c3a65d0b00e1efe6e01a4cb39bc9f13002ad5c72623",
+      "016227f9968dd7e7f505dccc7b2fbf8da7bc1928fab15d295c7d0b305a3b71cf",
+      "69c5ea31c1a9c1d5d386ce3258084ed34dbf9f1d150737ad0f3d30522287f60d",
+      "7acc1685671e80ba9b39ff7fdd3e20c9b1ab126eb7dae6f2209ded3b2b258b33",
+      "2f582ce86f2a01b19bb3122a6369cfcdc8af623309eb4638d7e098e18b58ce8d",
+      "8b409044bd9c2cf12f356dd88cbb9ba8965a773458392c32f05f74fd534b5fd7",
+      "7beb75cdcee850e96d005254b457bab47ff29c72abf5055d19ea5e1a73f4fffe",
+      "9baa3fbe24d1008713df2feec7d22b960adb191ced914f9a21c32d7de12547d1",
+      "c43c444b099ecfebd7727cc658354a8eb962ce0953406ff419a97f1115dcd981",
+      "614f1534dc9e0c70ee80b5885ae5122a44cc5765e4403c0019d5eea8a6d18ad2",
+      "4e61a54c851b47e0c57dd6b4bffd73d66b6c98e99d727df56aba873c75b0f7c7",
+      "453a4ca1ba6b540801f9e0fbdea069c22990b94b80c2f7c9aa23af12c50d8a55",
+      "d261206e034fce40803bf7326a12330174cc5ebbe31326b607d261fe336e8aa3",
+      "af44262c16433c79be517606c9e5da2c89cc2efd966ea5123ec658ebf9c56732",
+      "6d0e1ba8575162eae80e6337f8e55505548d60ce04fe98a7d97f29e53dee44c0",
+      "32d29fc268fb7f778b689d5f1cbfa607e1ce8b89d5e94246bad263f225c46a88",
+      "3b380616507a18fb4d408aa9b23a170b909627cb80342228a64325e0b1f4d5ee",
+      "0fb884eefebd4194fa2f76e0fabbfd088a89c8e947ea54d1afd7abd90b0bfcd5",
+      "f398b6f298d59b8a649ea31a8e7fb7be90244a6f11a0b56ca1ffeb4fce655871",
+      "ab5410d541d61d7b965150929a3874ae7dbbba84cdf1b731642d83e7825bcb08",
+      "b987ecd910269bdecd4255a1b96e41a307083f855b0df94bff90b4a95e07aa17",
+      "c591dc4f5d4ad9dabbc5f686d1b94f764237a2c2cff119bbac3f06e70597b7ec",
+      "d19ae7f09588573ebdfed2b0ac0836edeb452dab78ce6b7d90fa16b39e7a75e7",
+      "11bc7c5e3903799ee8991a6fd42ac93d7d526571787b4e4e0bea342d4c4ae2c0",
+      "0c1a0c2935e7c82f65abb2c7904e255d62a1c4225273f09b1aa1ea734e14e4d9",
+      "1266f593b0a96a4841b62086a4b37eb62b5b1693ee67da97b75ab188460637ec",
+      "f86cdb93981f5437aea82237e707a85498308df7962f1d65541069ac7e95ad73",
+      "df443ea340fb92946ffda3511feaae3246cfc6961d4843596bd76969c679cb10",
+      "cc6e8c2405652b11103ad8c956f5562a26782f440c6e7a42537cdc334d49a614",
+      "6bd52debecf530fd0ecc5d78c959aa6067a78af5449d95c9fe285fb094bcaf8d",
+      "f815033aefc80511d5c4c5b7cf998afa6a4831fedf8cefeed348bff23a63cb1d",
+      "ded59c98347287710796ef0225513009f88c18bd054198fb8199fc8cfcbefc17",
+      "a5c638e9f3dc0fd7b577a8dcded4f3d9b66ca2db7e0406b0f4e4ab94b038ffde",
+      "59ad9d31414d562456554a01a4a8d31d58660a927a1a64ab063ba5212efac2c4",
+      "90fa9e9bf5dd36e4eae7868fe6ecebc86362eccd8e9b2fb3950a6013bbe1fa70",
+      "a290ba2ae524c206d7d09ff89d62b562b34f735da43673d9b1613d0c139b8973",
+      "433f7bba1f9420296872ad16f9cdabd781807da00379c6cf319782eedad1e620",
+      "71c74933ec5b06a5b754ed65625ed54d63a75706ff4dbb7081290a7b872806f6",
+      "1d05a3a80deb58e83e84f99d4a2ab84a2561d38ad422f205a5fa5065b11e8b9b",
+      "e5cce567271f1011719f20d7aca6c227b4320ab416c849cd60b4f071fe33b7e7",
+      "3b6d326d91556b430332812cb161069e0582eb798cd5a0a888b26a8b2ceafd69",
+      "8f6a28ff35bddea5601aa50ce3376fc87043974645b9321b22ef1170f0ca4bb6",
+      "f5dfe59976821342d097dde5f4c4a925e432065b97690c7d24152776956f49d9",
+      "ad5397774f63fd328eb25018cb6dda8b9a225ca4e721721e6871d6c2f1b51238",
+      "4c8a05f0cdf235b193a637a0d2ad94d65d003d67a61f81ef455eb77c20f702ea",
+      "72862664a6a7b8712f40f7bff788e8c6039e613fb30f7b5dc83522bd32940963",
+      "4fe85f9d90a71b83073d4a030725d59c3293bff5f98f6144b1defcd2281767ee",
+      "beb1ee909a3d786d337748586cd0f847db699a70daca1e87ba2f4a75b95a3956",
+      "a64d1d469503b5b51f4a0d7bc1cb36da225aeb047e82cd6ab632ea86163ad79a",
+      "4c97108cfac3cba09d5a7710631cb4805eed8739c1be365f9f25be63408a85c9"
+    ],
+    "pair_ids_sha256": "d74e71e847a920c00fda7e9d1b6985829d465414474dcf871721865aa422da3a",
+    "pair_selection": "round_robin_sorted_group_then_original_common_order",
+    "repetitions_per_window": 1,
+    "serialized_size_includes": [
+      "model_joblib",
+      "g2_schema",
+      "preparation_config",
+      "g2_implementation",
+      "preparation_implementation"
+    ],
+    "unit": "ms",
+    "warmups": 10
+  },
+  "evaluation_population_policy": "phase_a_common_pairs_immutable",
+  "experiment_id": "rhythm_duration_comparison_v1",
+  "extra_models": false,
+  "feature_scaling": null,
+  "freeze_status": "pre_fit_definition",
+  "g2_config_ref": {
+    "path": "ml/configs/rhythm_v1/g2_features_v1.json",
+    "sha256": "936dfebe2fe9d6948f2b69d11e28de73ef02d945644ab4612807f94c8d237b52"
+  },
+  "g2_ref": "g2_simple_ecg_v1/1.0.0/sha256:4b7f23370891be7ddf07db8aa3fbe090b1251b87be25543b9d7c983db63f96ee",
+  "implementation": {
+    "path": "ml/src/rhythm/compare_duration.py",
+    "sha256": "6d59f2af7be58016ea416560377a31623c384a7dcbaab9216fc2519fa567d04b"
+  },
+  "labels": {
+    "(AFIB": 1,
+    "(N": 0
+  },
+  "model_preprocessing_ref_104": "mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+  "output": {
+    "features_dir": "ml/data/processed/rhythm_v1/phase_b_duration_v1",
+    "models_dir": "ml/models/rhythm_v1/issue103_duration_v1",
+    "report_dir": "ml/reports/rhythm_v1/issue103_duration_v1",
+    "versioned_manifest": "ml/data/manifests/rhythm_duration_comparison_v1.json"
+  },
+  "overlap": false,
+  "phase": "B",
+  "phase_a_ref": {
+    "bundle_path": "ml/data/processed/rhythm_v1/development_build_v1",
+    "construction_path": "ml/configs/rhythm_v1/construccion_desarrollo_v1.json",
+    "construction_sha256": "82eecfd19256a128d0e9a5b25fb2a86c2dfa9aa4fb66f489073f1500ea2e72a2",
+    "historical_preparation_ref": null,
+    "manifest_path": "ml/data/manifests/rhythm_development_build_v1.json",
+    "manifest_sha256": "22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607"
+  },
+  "phase_a_scientific_identity": "345a1bc1730f6f1f847fae8e99fa1d51778b04358f295a49a608f7a84aed39cd",
+  "positive_class": 1,
+  "preparation_config_ref": {
+    "path": "ml/configs/rhythm_v1/preparacion_perfiles_v1.json",
+    "profile_key": "mitbih_predictor",
+    "sha256": "232c386e3f9a89d58c975d44553449789ee1e60183bf2ccc9edbbcf6e9da62e3"
+  },
+  "protected_sources": {
+    "docs/ml/issue_102_auditoria_alcance_ritmos.md": "879d7e84691d5390a2df00cc9c097e0ea62c375d2fd36a781ef4d8837f3a562f",
+    "docs/ml/issue_104_preparacion_perfiles_ecg.md": "b52b9945506476e9954001d5bc39e7c0717cb97d0b9bf27233a1e77649732f49",
+    "docs/ml/issue_92_protocolo_ritmos_ecg.md": "9b0f71139a803c142e8826af538870274ec8393e011be799d1068a1efc093d63",
+    "docs/ml/issue_95_candidatos_entorno_ritmos.md": "ce788d032087b4ceb43ab65396a53e278a1b3a08d2c1759d5e2dd800c9e0eccb",
+    "ml/configs/rhythm_v1/construccion_desarrollo_v1.json": "82eecfd19256a128d0e9a5b25fb2a86c2dfa9aa4fb66f489073f1500ea2e72a2",
+    "ml/configs/rhythm_v1/criterios_predeclarados_v1.json": "95ed5cd93ee01a64018535f92c9c9922aa22b3858ae1d1563dead49bdf9f675a",
+    "ml/configs/rhythm_v1/preparacion_perfiles_v1.json": "232c386e3f9a89d58c975d44553449789ee1e60183bf2ccc9edbbcf6e9da62e3",
+    "ml/data/manifests/mitbih_original.json": "fe305b3f1d7dbb752e7f5b47afec7d667639ce53349cab0bfb418c9bea00b0e9",
+    "ml/data/manifests/rhythm_development_build_v1.json": "22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607",
+    "ml/data/splits/mitbih_original/rhythm_protocol_v1.json": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+    "ml/notebooks/09_construccion_dataset_desarrollo_ritmos.ipynb": "298cf81c24f3842f4eeaef6b454fc070d9f490fd4a2e29eda20c88ec7a972f7b",
+    "ml/src/data/build_rhythm_development.py": "e43672b731037d1167c5c5b51ad2e815eb174ad059752fc8c1ad62ed34f2f158",
+    "ml/src/rhythm/signal_preparation.py": "a858df6cfde7d7d535acba7f6d503d58ea6dba23665b7144273f23ca1a94c0ba",
+    "ml/tests/test_build_rhythm_development.py": "3901715171d6000ba5ccaf7d000a1b2d40e2a5ece6e5bdcc9eb8c90da9e8b712",
+    "ml/tests/test_signal_preparation.py": "864cfd3564a2a26a92fb4eb54c934b74ca399f8e4fe66182f3640f68d2791df2"
+  },
+  "resource_guards": {
+    "maximum_RSS_bytes": 10737418240,
+    "maximum_fit_wall_seconds": 7200
+  },
+  "rf_protocol_ref": {
+    "configurations": [
+      {
+        "candidate_id": "rf_g2_5s",
+        "duration_s": 5
+      },
+      {
+        "candidate_id": "rf_g2_10s",
+        "duration_s": 10
+      }
+    ],
+    "maximum_fits": 2,
+    "parameters": {
+      "class_weight": "balanced",
+      "max_features": "sqrt",
+      "min_samples_leaf": 5,
+      "n_estimators": 200,
+      "n_jobs": 4,
+      "random_state": 42
+    },
+    "source_path": "docs/ml/issue_95_candidatos_entorno_ritmos.md",
+    "source_sha256": "ce788d032087b4ceb43ab65396a53e278a1b3a08d2c1759d5e2dd800c9e0eccb"
+  },
+  "schema_version": "1.0.0",
+  "scope_closure_102": {
+    "commit": "2d72a9b",
+    "main_labels": [
+      "(N",
+      "(AFIB"
+    ],
+    "path": "docs/ml/issue_102_auditoria_alcance_ritmos.md",
+    "sha256": "879d7e84691d5390a2df00cc9c097e0ea62c375d2fd36a781ef4d8837f3a562f"
+  },
+  "secondary_coverage_s": 30,
+  "selection_rule": {
+    "balanced_accuracy_tolerance": 0.005,
+    "macro_f1_tolerance": 0.005,
+    "order": [
+      "macro_f1",
+      "balanced_accuracy",
+      "median_full_latency",
+      "serialized_model_size",
+      "candidate_id"
+    ],
+    "source_refs": [
+      {
+        "path": "docs/ml/issue_92_protocolo_ritmos_ecg.md",
+        "section": "6.3",
+        "sha256": "9b0f71139a803c142e8826af538870274ec8393e011be799d1068a1efc093d63"
+      },
+      {
+        "path": "docs/ml/issue_95_candidatos_entorno_ritmos.md",
+        "section": "10",
+        "sha256": "ce788d032087b4ceb43ab65396a53e278a1b3a08d2c1759d5e2dd800c9e0eccb"
+      }
+    ]
+  },
+  "stride_equals_duration": true,
+  "support_gates": {
+    "minimum_afib_groups": {
+      "train": 3,
+      "validation": 2
+    },
+    "minimum_windows_per_group": 2,
+    "native_train_totals": {
+      "10": 4165,
+      "5": 8626
+    },
+    "native_validation_totals": {
+      "10": 1154,
+      "5": 2382
+    }
+  },
+  "training_population_policy": "native_eligible_by_duration",
+  "version": "1.0.0"
+}

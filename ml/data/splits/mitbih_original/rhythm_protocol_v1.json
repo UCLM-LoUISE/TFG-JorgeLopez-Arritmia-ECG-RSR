@@ -1,0 +1,4989 @@
+{
+  "assignment": {
+    "quotas_train_validation_test": {
+      "afib_30s": [
+        2,
+        2,
+        2
+      ],
+      "afib_short_only": [
+        1,
+        0,
+        0
+      ],
+      "without_afib": [
+        24,
+        6,
+        6
+      ]
+    },
+    "rank": "sha256(UTF8(seed + '|' + group_id)) ascending",
+    "seed": "42",
+    "strata": {
+      "afib_30s": [
+        "mitdb_subject_210",
+        "mitdb_subject_201_202",
+        "mitdb_subject_217",
+        "mitdb_subject_203",
+        "mitdb_subject_219",
+        "mitdb_subject_221"
+      ],
+      "afib_short_only": [
+        "mitdb_subject_222"
+      ],
+      "without_afib": [
+        "mitdb_subject_124",
+        "mitdb_subject_214",
+        "mitdb_subject_230",
+        "mitdb_subject_228",
+        "mitdb_subject_223",
+        "mitdb_subject_112",
+        "mitdb_subject_103",
+        "mitdb_subject_200",
+        "mitdb_subject_100",
+        "mitdb_subject_207",
+        "mitdb_subject_208",
+        "mitdb_subject_106",
+        "mitdb_subject_113",
+        "mitdb_subject_109",
+        "mitdb_subject_234",
+        "mitdb_subject_122",
+        "mitdb_subject_119",
+        "mitdb_subject_117",
+        "mitdb_subject_123",
+        "mitdb_subject_220",
+        "mitdb_subject_121",
+        "mitdb_subject_115",
+        "mitdb_subject_215",
+        "mitdb_subject_205",
+        "mitdb_subject_209",
+        "mitdb_subject_118",
+        "mitdb_subject_233",
+        "mitdb_subject_108",
+        "mitdb_subject_212",
+        "mitdb_subject_116",
+        "mitdb_subject_111",
+        "mitdb_subject_114",
+        "mitdb_subject_101",
+        "mitdb_subject_231",
+        "mitdb_subject_105",
+        "mitdb_subject_213"
+      ]
+    }
+  },
+  "excluded_records": [
+    {
+      "reason": "sin_MLII",
+      "record_id": "102"
+    },
+    {
+      "reason": "sin_MLII",
+      "record_id": "104"
+    },
+    {
+      "reason": "sin_N_ni_AFIB",
+      "record_id": "107"
+    },
+    {
+      "reason": "sin_N_ni_AFIB",
+      "record_id": "232"
+    }
+  ],
+  "identity": {
+    "dataset_id": "mitbih_original",
+    "version": "1.0.0"
+  },
+  "partitions": {
+    "test": {
+      "groups": [
+        "mitdb_subject_101",
+        "mitdb_subject_105",
+        "mitdb_subject_111",
+        "mitdb_subject_114",
+        "mitdb_subject_213",
+        "mitdb_subject_219",
+        "mitdb_subject_221",
+        "mitdb_subject_231"
+      ],
+      "records": [
+        "101",
+        "105",
+        "111",
+        "114",
+        "213",
+        "219",
+        "221",
+        "231"
+      ],
+      "support": {
+        "(AFIB": {
+          "episodes": 22,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 2,
+              "windows": 295
+            },
+            "w10_stride5": {
+              "groups": 2,
+              "windows": 594
+            },
+            "w30_stride15": {
+              "groups": 2,
+              "windows": 177
+            },
+            "w30_stride30": {
+              "groups": 2,
+              "windows": 88
+            },
+            "w5_stride2.5": {
+              "groups": 2,
+              "windows": 1231
+            },
+            "w5_stride5": {
+              "groups": 2,
+              "windows": 615
+            }
+          },
+          "groups": 2,
+          "records": 2,
+          "samples": 1145979,
+          "seconds": 3183.275
+        },
+        "(N": {
+          "episodes": 41,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 7,
+              "windows": 1001
+            },
+            "w10_stride5": {
+              "groups": 7,
+              "windows": 2009
+            },
+            "w30_stride15": {
+              "groups": 7,
+              "windows": 630
+            },
+            "w30_stride30": {
+              "groups": 7,
+              "windows": 316
+            },
+            "w5_stride2.5": {
+              "groups": 7,
+              "windows": 4090
+            },
+            "w5_stride5": {
+              "groups": 7,
+              "windows": 2043
+            }
+          },
+          "groups": 7,
+          "records": 7,
+          "samples": 3752909,
+          "seconds": 10424.747222
+        }
+      }
+    },
+    "train": {
+      "groups": [
+        "mitdb_subject_100",
+        "mitdb_subject_103",
+        "mitdb_subject_106",
+        "mitdb_subject_109",
+        "mitdb_subject_112",
+        "mitdb_subject_113",
+        "mitdb_subject_115",
+        "mitdb_subject_117",
+        "mitdb_subject_119",
+        "mitdb_subject_121",
+        "mitdb_subject_122",
+        "mitdb_subject_123",
+        "mitdb_subject_124",
+        "mitdb_subject_200",
+        "mitdb_subject_201_202",
+        "mitdb_subject_205",
+        "mitdb_subject_207",
+        "mitdb_subject_208",
+        "mitdb_subject_210",
+        "mitdb_subject_214",
+        "mitdb_subject_215",
+        "mitdb_subject_220",
+        "mitdb_subject_222",
+        "mitdb_subject_223",
+        "mitdb_subject_228",
+        "mitdb_subject_230",
+        "mitdb_subject_234"
+      ],
+      "records": [
+        "100",
+        "103",
+        "106",
+        "109",
+        "112",
+        "113",
+        "115",
+        "117",
+        "119",
+        "121",
+        "122",
+        "123",
+        "124",
+        "200",
+        "201",
+        "202",
+        "205",
+        "207",
+        "208",
+        "210",
+        "214",
+        "215",
+        "220",
+        "222",
+        "223",
+        "228",
+        "230",
+        "234"
+      ],
+      "support": {
+        "(AFIB": {
+          "episodes": 40,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 3,
+              "windows": 282
+            },
+            "w10_stride5": {
+              "groups": 3,
+              "windows": 566
+            },
+            "w30_stride15": {
+              "groups": 2,
+              "windows": 172
+            },
+            "w30_stride30": {
+              "groups": 2,
+              "windows": 85
+            },
+            "w5_stride2.5": {
+              "groups": 3,
+              "windows": 1168
+            },
+            "w5_stride5": {
+              "groups": 3,
+              "windows": 584
+            }
+          },
+          "groups": 3,
+          "records": 4,
+          "samples": 1103663,
+          "seconds": 3065.730556
+        },
+        "(N": {
+          "episodes": 414,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 26,
+              "windows": 3883
+            },
+            "w10_stride5": {
+              "groups": 26,
+              "windows": 7798
+            },
+            "w30_stride15": {
+              "groups": 26,
+              "windows": 2383
+            },
+            "w30_stride30": {
+              "groups": 26,
+              "windows": 1189
+            },
+            "w5_stride2.5": {
+              "groups": 26,
+              "windows": 16086
+            },
+            "w5_stride5": {
+              "groups": 26,
+              "windows": 8042
+            }
+          },
+          "groups": 26,
+          "records": 27,
+          "samples": 15113063,
+          "seconds": 41980.730556
+        }
+      }
+    },
+    "validation": {
+      "groups": [
+        "mitdb_subject_108",
+        "mitdb_subject_116",
+        "mitdb_subject_118",
+        "mitdb_subject_203",
+        "mitdb_subject_209",
+        "mitdb_subject_212",
+        "mitdb_subject_217",
+        "mitdb_subject_233"
+      ],
+      "records": [
+        "108",
+        "116",
+        "118",
+        "203",
+        "209",
+        "212",
+        "217",
+        "233"
+      ],
+      "support": {
+        "(AFIB": {
+          "episodes": 45,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 2,
+              "windows": 135
+            },
+            "w10_stride5": {
+              "groups": 2,
+              "windows": 273
+            },
+            "w30_stride15": {
+              "groups": 2,
+              "windows": 65
+            },
+            "w30_stride30": {
+              "groups": 2,
+              "windows": 32
+            },
+            "w5_stride2.5": {
+              "groups": 2,
+              "windows": 602
+            },
+            "w5_stride5": {
+              "groups": 2,
+              "windows": 303
+            }
+          },
+          "groups": 2,
+          "records": 2,
+          "samples": 614669,
+          "seconds": 1707.413889
+        },
+        "(N": {
+          "episodes": 51,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 6,
+              "windows": 1019
+            },
+            "w10_stride5": {
+              "groups": 6,
+              "windows": 2043
+            },
+            "w30_stride15": {
+              "groups": 6,
+              "windows": 639
+            },
+            "w30_stride30": {
+              "groups": 6,
+              "windows": 321
+            },
+            "w5_stride2.5": {
+              "groups": 6,
+              "windows": 4159
+            },
+            "w5_stride5": {
+              "groups": 6,
+              "windows": 2079
+            }
+          },
+          "groups": 6,
+          "records": 6,
+          "samples": 3818633,
+          "seconds": 10607.313889
+        }
+      }
+    }
+  },
+  "protocol_id": "mitbih_rhythm_v1",
+  "provenance": {
+    "audit_report_path": "ml/reports/mitbih_original_audit.json",
+    "audit_report_sha256": "b1c71848c18aae93ec668e058da13d94df8c6e95def9e07ef7c79cf1e4d21c8d",
+    "audit_script_sha256": "7fb50c79249175b52495736aacfb81bdf2a39a4d31255d61304044be3f51a032",
+    "manifest_path": "ml/data/manifests/mitbih_original.json",
+    "manifest_sha256": "fe305b3f1d7dbb752e7f5b47afec7d667639ce53349cab0bfb418c9bea00b0e9",
+    "protocol_script_sha256": "faafd318fb1884d0c9cfb1a8e6ea1338e1e0ed189921290ad27590617bde25e3",
+    "verified_now": "RECORDS, referencia SHA256SUMS, 48 .hea y 48 .atr; metadata contrastada con #86. Sin lectura .dat."
+  },
+  "record_support": [
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_100",
+      "record_id": "100",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649982,
+          "seconds": 1805.505556
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_101",
+      "record_id": "101",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649993,
+          "seconds": 1805.536111
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_103",
+      "record_id": "103",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649979,
+          "seconds": 1805.497222
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_105",
+      "record_id": "105",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649933,
+          "seconds": 1805.369444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_106",
+      "record_id": "106",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 21,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 119
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 238
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 66
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 32
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 503
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 253
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 487822,
+          "seconds": 1355.061111
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_108",
+      "record_id": "108",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649977,
+          "seconds": 1805.491667
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_109",
+      "record_id": "109",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649982,
+          "seconds": 1805.505556
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_111",
+      "record_id": "111",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649969,
+          "seconds": 1805.469444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_112",
+      "record_id": "112",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649985,
+          "seconds": 1805.513889
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_113",
+      "record_id": "113",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649978,
+          "seconds": 1805.494444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 1,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_114",
+      "record_id": "114",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 2,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 177
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 356
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 116
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 58
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 716
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 358
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 648228,
+          "seconds": 1800.633333
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_115",
+      "record_id": "115",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649956,
+          "seconds": 1805.433333
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_116",
+      "record_id": "116",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649826,
+          "seconds": 1805.072222
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_117",
+      "record_id": "117",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649928,
+          "seconds": 1805.355556
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_118",
+      "record_id": "118",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649987,
+          "seconds": 1805.519444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_119",
+      "record_id": "119",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 49,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 93
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 188
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 38
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 19
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 447
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 221
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 488157,
+          "seconds": 1355.991667
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_121",
+      "record_id": "121",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649964,
+          "seconds": 1805.455556
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_122",
+      "record_id": "122",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649983,
+          "seconds": 1805.508333
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_123",
+      "record_id": "123",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649975,
+          "seconds": 1805.486111
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_124",
+      "record_id": "124",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 6,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 166
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 332
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 103
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 50
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 674
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 337
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 617616,
+          "seconds": 1715.6
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_200",
+      "record_id": "200",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 70,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 48
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 101
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 17
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 9
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 271
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 131
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 345042,
+          "seconds": 958.45
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_201_202",
+      "record_id": "201",
+      "support": {
+        "(AFIB": {
+          "episodes": 3,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 57
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 114
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 35
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 17
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 236
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 117
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 218088,
+          "seconds": 605.8
+        },
+        "(N": {
+          "episodes": 16,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 65
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 128
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 30
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 15
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 280
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 140
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 279697,
+          "seconds": 776.936111
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_201_202",
+      "record_id": "202",
+      "support": {
+        "(AFIB": {
+          "episodes": 4,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 54
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 109
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 32
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 16
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 226
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 113
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 211073,
+          "seconds": 586.313889
+        },
+        "(N": {
+          "episodes": 3,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 114
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 228
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 74
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 37
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 462
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 231
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 421496,
+          "seconds": 1170.822222
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_203",
+      "record_id": "203",
+      "support": {
+        "(AFIB": {
+          "episodes": 21,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 126
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 255
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 63
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 31
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 542
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 274
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 523793,
+          "seconds": 1454.980556
+        },
+        "(N": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_205",
+      "record_id": "205",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 7,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 174
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 348
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 110
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 54
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 703
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 352
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 641750,
+          "seconds": 1782.638889
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_207",
+      "record_id": "207",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 10,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 129
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 257
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 83
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 42
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 522
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 260
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 482335,
+          "seconds": 1339.819444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_208",
+      "record_id": "208",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 27,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 121
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 247
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 56
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 28
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 537
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 272
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 534030,
+          "seconds": 1483.416667
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_209",
+      "record_id": "209",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 11,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 161
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 323
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 96
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 49
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 663
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 333
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 613074,
+          "seconds": 1702.983333
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_210",
+      "record_id": "210",
+      "support": {
+        "(AFIB": {
+          "episodes": 9,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 169
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 339
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 105
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 52
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 691
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 346
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 637171,
+          "seconds": 1769.919444
+        },
+        "(N": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_212",
+      "record_id": "212",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 1,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 179
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 359
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 118
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 59
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 720
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 360
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649875,
+          "seconds": 1805.208333
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_213",
+      "record_id": "213",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 22,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 154
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 309
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 86
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 43
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 654
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 324
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 626868,
+          "seconds": 1741.3
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_214",
+      "record_id": "214",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 13,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 162
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 324
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 94
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 47
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 668
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 335
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 623963,
+          "seconds": 1733.230556
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_215",
+      "record_id": "215",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 3,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 176
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 354
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 113
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 56
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 715
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 357
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 649142,
+          "seconds": 1803.172222
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_217",
+      "record_id": "217",
+      "support": {
+        "(AFIB": {
+          "episodes": 24,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 9
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 18
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 2
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 1
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 60
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 29
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 90876,
+          "seconds": 252.433333
+        },
+        "(N": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_219",
+      "record_id": "219",
+      "support": {
+        "(AFIB": {
+          "episodes": 10,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 133
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 267
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 81
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 40
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 553
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 276
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 513616,
+          "seconds": 1426.711111
+        },
+        "(N": {
+          "episodes": 8,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 29
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 58
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 11
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 5
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 129
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 66
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 129904,
+          "seconds": 360.844444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_220",
+      "record_id": "220",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 9,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 173
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 346
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 111
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 56
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 703
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 351
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 644329,
+          "seconds": 1789.802778
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_221",
+      "record_id": "221",
+      "support": {
+        "(AFIB": {
+          "episodes": 12,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 162
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 327
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 96
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 48
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 678
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 339
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 632363,
+          "seconds": 1756.563889
+        },
+        "(N": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_222",
+      "record_id": "222",
+      "support": {
+        "(AFIB": {
+          "episodes": 24,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 2
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 4
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 15
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 8
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 37331,
+          "seconds": 103.697222
+        },
+        "(N": {
+          "episodes": 32,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 70
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 142
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 37
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 18
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 325
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 163
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 344635,
+          "seconds": 957.319444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_223",
+      "record_id": "223",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 11,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 129
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 258
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 71
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 34
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 538
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 269
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 504805,
+          "seconds": 1402.236111
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_228",
+      "record_id": "228",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 21,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 123
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 251
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 65
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 34
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 540
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 271
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 524579,
+          "seconds": 1457.163889
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_230",
+      "record_id": "230",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 104,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 56
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 114
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 21
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 11
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 290
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 145
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 383352,
+          "seconds": 1064.866667
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_231",
+      "record_id": "231",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 6,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 104
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 209
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 63
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 33
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 431
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 215
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 398014,
+          "seconds": 1105.594444
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_233",
+      "record_id": "233",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 36,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 142
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 284
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 71
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 36
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 616
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 306
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 605894,
+          "seconds": 1683.038889
+        }
+      }
+    },
+    {
+      "channel": {
+        "adc_gain": 200.0,
+        "adc_resolution_bits": 11,
+        "baseline": 1024,
+        "format": "212",
+        "index": 0,
+        "name": "MLII",
+        "units": "mV"
+      },
+      "group_id": "mitdb_subject_234",
+      "record_id": "234",
+      "support": {
+        "(AFIB": {
+          "episodes": 0,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w10_stride5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride15": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w30_stride30": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride2.5": {
+              "groups": 0,
+              "windows": 0
+            },
+            "w5_stride5": {
+              "groups": 0,
+              "windows": 0
+            }
+          },
+          "groups": 0,
+          "records": 0,
+          "samples": 0,
+          "seconds": 0.0
+        },
+        "(N": {
+          "episodes": 2,
+          "grid_before_quality": {
+            "w10_stride10": {
+              "groups": 1,
+              "windows": 175
+            },
+            "w10_stride5": {
+              "groups": 1,
+              "windows": 352
+            },
+            "w30_stride15": {
+              "groups": 1,
+              "windows": 114
+            },
+            "w30_stride30": {
+              "groups": 1,
+              "windows": 57
+            },
+            "w5_stride2.5": {
+              "groups": 1,
+              "windows": 708
+            },
+            "w5_stride5": {
+              "groups": 1,
+              "windows": 354
+            }
+          },
+          "groups": 1,
+          "records": 1,
+          "samples": 640601,
+          "seconds": 1779.447222
+        }
+      }
+    }
+  ],
+  "revision": "1.0.0",
+  "selection": {
+    "channel": "MLII",
+    "fs_hz": 360,
+    "labels": [
+      "(N",
+      "(AFIB"
+    ],
+    "units": "mV"
+  },
+  "status": "propuesta_para_revision_test_reservado",
+  "support_all_corpus": {
+    "(AB": {
+      "episodes": 3,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 6
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 13
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 3
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 1
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 30
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 16
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 31784,
+      "seconds": 88.288889
+    },
+    "(AFIB": {
+      "episodes": 107,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 7,
+          "windows": 712
+        },
+        "w10_stride5": {
+          "groups": 7,
+          "windows": 1433
+        },
+        "w30_stride15": {
+          "groups": 6,
+          "windows": 414
+        },
+        "w30_stride30": {
+          "groups": 6,
+          "windows": 205
+        },
+        "w5_stride2.5": {
+          "groups": 7,
+          "windows": 3001
+        },
+        "w5_stride5": {
+          "groups": 7,
+          "windows": 1502
+        }
+      },
+      "groups": 7,
+      "records": 8,
+      "samples": 2864311,
+      "seconds": 7956.419444
+    },
+    "(AFL": {
+      "episodes": 45,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 3,
+          "windows": 50
+        },
+        "w10_stride5": {
+          "groups": 3,
+          "windows": 102
+        },
+        "w30_stride15": {
+          "groups": 3,
+          "windows": 27
+        },
+        "w30_stride30": {
+          "groups": 3,
+          "windows": 13
+        },
+        "w5_stride2.5": {
+          "groups": 3,
+          "windows": 239
+        },
+        "w5_stride5": {
+          "groups": 3,
+          "windows": 120
+        }
+      },
+      "groups": 3,
+      "records": 3,
+      "samples": 282665,
+      "seconds": 785.180556
+    },
+    "(B": {
+      "episodes": 221,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 6,
+          "windows": 126
+        },
+        "w10_stride5": {
+          "groups": 6,
+          "windows": 246
+        },
+        "w30_stride15": {
+          "groups": 5,
+          "windows": 49
+        },
+        "w30_stride30": {
+          "groups": 5,
+          "windows": 24
+        },
+        "w5_stride2.5": {
+          "groups": 10,
+          "windows": 617
+        },
+        "w5_stride5": {
+          "groups": 9,
+          "windows": 316
+        }
+      },
+      "groups": 12,
+      "records": 12,
+      "samples": 903935,
+      "seconds": 2510.930556
+    },
+    "(BII": {
+      "episodes": 5,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 65
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 130
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 36
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 16
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 269
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 135
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 251929,
+      "seconds": 699.802778
+    },
+    "(IVR": {
+      "episodes": 4,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 2,
+          "windows": 11
+        },
+        "w10_stride5": {
+          "groups": 2,
+          "windows": 22
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 5
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 3
+        },
+        "w5_stride2.5": {
+          "groups": 2,
+          "windows": 51
+        },
+        "w5_stride5": {
+          "groups": 2,
+          "windows": 26
+        }
+      },
+      "groups": 2,
+      "records": 2,
+      "samples": 52700,
+      "seconds": 146.388889
+    },
+    "(N": {
+      "episodes": 530,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 41,
+          "windows": 5919
+        },
+        "w10_stride5": {
+          "groups": 41,
+          "windows": 11882
+        },
+        "w30_stride15": {
+          "groups": 41,
+          "windows": 3658
+        },
+        "w30_stride30": {
+          "groups": 41,
+          "windows": 1828
+        },
+        "w5_stride2.5": {
+          "groups": 41,
+          "windows": 24417
+        },
+        "w5_stride5": {
+          "groups": 41,
+          "windows": 12204
+        }
+      },
+      "groups": 41,
+      "records": 42,
+      "samples": 22797619,
+      "seconds": 63326.719444
+    },
+    "(NOD": {
+      "episodes": 36,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 2,
+          "windows": 3
+        },
+        "w10_stride5": {
+          "groups": 2,
+          "windows": 5
+        },
+        "w30_stride15": {
+          "groups": 0,
+          "windows": 0
+        },
+        "w30_stride30": {
+          "groups": 0,
+          "windows": 0
+        },
+        "w5_stride2.5": {
+          "groups": 3,
+          "windows": 45
+        },
+        "w5_stride5": {
+          "groups": 3,
+          "windows": 21
+        }
+      },
+      "groups": 3,
+      "records": 3,
+      "samples": 100467,
+      "seconds": 279.075
+    },
+    "(P": {
+      "episodes": 60,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 4,
+          "windows": 610
+        },
+        "w10_stride5": {
+          "groups": 4,
+          "windows": 1223
+        },
+        "w30_stride15": {
+          "groups": 4,
+          "windows": 364
+        },
+        "w30_stride30": {
+          "groups": 4,
+          "windows": 183
+        },
+        "w5_stride2.5": {
+          "groups": 4,
+          "windows": 2528
+        },
+        "w5_stride5": {
+          "groups": 4,
+          "windows": 1267
+        }
+      },
+      "groups": 4,
+      "records": 4,
+      "samples": 2380258,
+      "seconds": 6611.827778
+    },
+    "(PREX": {
+      "episodes": 103,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 24
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 52
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 7
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 4
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 153
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 77
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 266618,
+      "seconds": 740.605556
+    },
+    "(SBR": {
+      "episodes": 1,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 179
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 359
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 118
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 59
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 720
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 360
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 649924,
+      "seconds": 1805.344444
+    },
+    "(SVTA": {
+      "episodes": 26,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 3,
+          "windows": 10
+        },
+        "w10_stride5": {
+          "groups": 3,
+          "windows": 19
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 2
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 1
+        },
+        "w5_stride2.5": {
+          "groups": 3,
+          "windows": 50
+        },
+        "w5_stride5": {
+          "groups": 3,
+          "windows": 25
+        }
+      },
+      "groups": 7,
+      "records": 7,
+      "samples": 75785,
+      "seconds": 210.513889
+    },
+    "(T": {
+      "episodes": 83,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 3,
+          "windows": 43
+        },
+        "w10_stride5": {
+          "groups": 6,
+          "windows": 96
+        },
+        "w30_stride15": {
+          "groups": 3,
+          "windows": 15
+        },
+        "w30_stride30": {
+          "groups": 3,
+          "windows": 8
+        },
+        "w5_stride2.5": {
+          "groups": 9,
+          "windows": 296
+        },
+        "w5_stride5": {
+          "groups": 8,
+          "windows": 145
+        }
+      },
+      "groups": 12,
+      "records": 12,
+      "samples": 410687,
+      "seconds": 1140.797222
+    },
+    "(VFL": {
+      "episodes": 6,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 10
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 19
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 5
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 2
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 46
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 24
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 51791,
+      "seconds": 143.863889
+    },
+    "(VT": {
+      "episodes": 61,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 8
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 15
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 3
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 2
+        },
+        "w5_stride2.5": {
+          "groups": 2,
+          "windows": 34
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 17
+        }
+      },
+      "groups": 13,
+      "records": 13,
+      "samples": 77058,
+      "seconds": 214.05
+    }
+  },
+  "support_mlii_corpus": {
+    "(AB": {
+      "episodes": 3,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 6
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 13
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 3
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 1
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 30
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 16
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 31784,
+      "seconds": 88.288889
+    },
+    "(AFIB": {
+      "episodes": 107,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 7,
+          "windows": 712
+        },
+        "w10_stride5": {
+          "groups": 7,
+          "windows": 1433
+        },
+        "w30_stride15": {
+          "groups": 6,
+          "windows": 414
+        },
+        "w30_stride30": {
+          "groups": 6,
+          "windows": 205
+        },
+        "w5_stride2.5": {
+          "groups": 7,
+          "windows": 3001
+        },
+        "w5_stride5": {
+          "groups": 7,
+          "windows": 1502
+        }
+      },
+      "groups": 7,
+      "records": 8,
+      "samples": 2864311,
+      "seconds": 7956.419444
+    },
+    "(AFL": {
+      "episodes": 45,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 3,
+          "windows": 50
+        },
+        "w10_stride5": {
+          "groups": 3,
+          "windows": 102
+        },
+        "w30_stride15": {
+          "groups": 3,
+          "windows": 27
+        },
+        "w30_stride30": {
+          "groups": 3,
+          "windows": 13
+        },
+        "w5_stride2.5": {
+          "groups": 3,
+          "windows": 239
+        },
+        "w5_stride5": {
+          "groups": 3,
+          "windows": 120
+        }
+      },
+      "groups": 3,
+      "records": 3,
+      "samples": 282665,
+      "seconds": 785.180556
+    },
+    "(B": {
+      "episodes": 221,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 6,
+          "windows": 126
+        },
+        "w10_stride5": {
+          "groups": 6,
+          "windows": 246
+        },
+        "w30_stride15": {
+          "groups": 5,
+          "windows": 49
+        },
+        "w30_stride30": {
+          "groups": 5,
+          "windows": 24
+        },
+        "w5_stride2.5": {
+          "groups": 10,
+          "windows": 617
+        },
+        "w5_stride5": {
+          "groups": 9,
+          "windows": 316
+        }
+      },
+      "groups": 12,
+      "records": 12,
+      "samples": 903935,
+      "seconds": 2510.930556
+    },
+    "(BII": {
+      "episodes": 5,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 65
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 130
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 36
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 16
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 269
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 135
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 251929,
+      "seconds": 699.802778
+    },
+    "(IVR": {
+      "episodes": 4,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 2,
+          "windows": 11
+        },
+        "w10_stride5": {
+          "groups": 2,
+          "windows": 22
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 5
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 3
+        },
+        "w5_stride2.5": {
+          "groups": 2,
+          "windows": 51
+        },
+        "w5_stride5": {
+          "groups": 2,
+          "windows": 26
+        }
+      },
+      "groups": 2,
+      "records": 2,
+      "samples": 52700,
+      "seconds": 146.388889
+    },
+    "(N": {
+      "episodes": 506,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 39,
+          "windows": 5903
+        },
+        "w10_stride5": {
+          "groups": 39,
+          "windows": 11850
+        },
+        "w30_stride15": {
+          "groups": 39,
+          "windows": 3652
+        },
+        "w30_stride30": {
+          "groups": 39,
+          "windows": 1826
+        },
+        "w5_stride2.5": {
+          "groups": 39,
+          "windows": 24335
+        },
+        "w5_stride5": {
+          "groups": 39,
+          "windows": 12164
+        }
+      },
+      "groups": 39,
+      "records": 40,
+      "samples": 22684605,
+      "seconds": 63012.791667
+    },
+    "(NOD": {
+      "episodes": 36,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 2,
+          "windows": 3
+        },
+        "w10_stride5": {
+          "groups": 2,
+          "windows": 5
+        },
+        "w30_stride15": {
+          "groups": 0,
+          "windows": 0
+        },
+        "w30_stride30": {
+          "groups": 0,
+          "windows": 0
+        },
+        "w5_stride2.5": {
+          "groups": 3,
+          "windows": 45
+        },
+        "w5_stride5": {
+          "groups": 3,
+          "windows": 21
+        }
+      },
+      "groups": 3,
+      "records": 3,
+      "samples": 100467,
+      "seconds": 279.075
+    },
+    "(P": {
+      "episodes": 34,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 2,
+          "windows": 304
+        },
+        "w10_stride5": {
+          "groups": 2,
+          "windows": 610
+        },
+        "w30_stride15": {
+          "groups": 2,
+          "windows": 178
+        },
+        "w30_stride30": {
+          "groups": 2,
+          "windows": 89
+        },
+        "w5_stride2.5": {
+          "groups": 2,
+          "windows": 1261
+        },
+        "w5_stride5": {
+          "groups": 2,
+          "windows": 632
+        }
+      },
+      "groups": 2,
+      "records": 2,
+      "samples": 1193376,
+      "seconds": 3314.933333
+    },
+    "(PREX": {
+      "episodes": 103,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 24
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 52
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 7
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 4
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 153
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 77
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 266618,
+      "seconds": 740.605556
+    },
+    "(SBR": {
+      "episodes": 1,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 179
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 359
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 118
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 59
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 720
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 360
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 649924,
+      "seconds": 1805.344444
+    },
+    "(SVTA": {
+      "episodes": 26,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 3,
+          "windows": 10
+        },
+        "w10_stride5": {
+          "groups": 3,
+          "windows": 19
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 2
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 1
+        },
+        "w5_stride2.5": {
+          "groups": 3,
+          "windows": 50
+        },
+        "w5_stride5": {
+          "groups": 3,
+          "windows": 25
+        }
+      },
+      "groups": 7,
+      "records": 7,
+      "samples": 75785,
+      "seconds": 210.513889
+    },
+    "(T": {
+      "episodes": 83,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 3,
+          "windows": 43
+        },
+        "w10_stride5": {
+          "groups": 6,
+          "windows": 96
+        },
+        "w30_stride15": {
+          "groups": 3,
+          "windows": 15
+        },
+        "w30_stride30": {
+          "groups": 3,
+          "windows": 8
+        },
+        "w5_stride2.5": {
+          "groups": 9,
+          "windows": 296
+        },
+        "w5_stride5": {
+          "groups": 8,
+          "windows": 145
+        }
+      },
+      "groups": 12,
+      "records": 12,
+      "samples": 410687,
+      "seconds": 1140.797222
+    },
+    "(VFL": {
+      "episodes": 6,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 10
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 19
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 5
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 2
+        },
+        "w5_stride2.5": {
+          "groups": 1,
+          "windows": 46
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 24
+        }
+      },
+      "groups": 1,
+      "records": 1,
+      "samples": 51791,
+      "seconds": 143.863889
+    },
+    "(VT": {
+      "episodes": 61,
+      "grid_before_quality": {
+        "w10_stride10": {
+          "groups": 1,
+          "windows": 8
+        },
+        "w10_stride5": {
+          "groups": 1,
+          "windows": 15
+        },
+        "w30_stride15": {
+          "groups": 1,
+          "windows": 3
+        },
+        "w30_stride30": {
+          "groups": 1,
+          "windows": 2
+        },
+        "w5_stride2.5": {
+          "groups": 2,
+          "windows": 34
+        },
+        "w5_stride5": {
+          "groups": 1,
+          "windows": 17
+        }
+      },
+      "groups": 13,
+      "records": 13,
+      "samples": 77058,
+      "seconds": 214.05
+    }
+  },
+  "support_scope": "Conteos aritméticos en rejilla desde muestra 0, pureza 100%, antes de calidad; no ventanas extraídas."
+}

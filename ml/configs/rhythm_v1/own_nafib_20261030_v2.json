@@ -1,0 +1,68 @@
+{
+  "schema": "own_nafib_campaign/2.0.0",
+  "campaign_id": "own-nafib-20261030-v2",
+  "model_id": "own-nafib-multiscale-v2",
+  "model_version": "20261030-v2",
+  "service_revision": "own-nafib-service/2.0.0",
+  "base_commit": "d4c980451196aa7bc729458867520bd7857bd227",
+  "data": {
+    "contract": "ml/configs/rhythm_v1/evaluacion_preregistro_v1.json",
+    "partitions": ["train", "validation"],
+    "test_access": false,
+    "train_windows": 4165,
+    "train_afib": 282,
+    "validation_windows": 1154,
+    "validation_afib": 135,
+    "class_order": ["N", "AFIB"],
+    "duration_seconds": 10,
+    "samples": 3600,
+    "stride_samples": 3600,
+    "channel": "MLII",
+    "units": "mV",
+    "subject_group_201_202": "unchanged"
+  },
+  "preparation": {
+    "name": "own_nafib_grid360_lowpass40_window_zscore/1.0.0",
+    "sha256": "058efc1de53b4a617f12548f9dd80be4f2aab70a7047f121834e3bb00d5d9138",
+    "scientific_implementation": "ml/src/rhythm/own_preparation.py",
+    "guard_revision": "window_policy_timebase_guard/2.0.0"
+  },
+  "baseline": {
+    "configuration": "C1",
+    "representative_seed": 42,
+    "seeds": [42, 43, 44],
+    "checkpoint_epoch": 6,
+    "checkpoint_sha256": "a5e55fad1c6b50434151ea4959238b41848073fac2238652b148ca263f3eb182",
+    "decision": "AFIB iff logit_AFIB > logit_N; tie N",
+    "cpu": {"threads": 4, "precision": "float32", "batch": 1},
+    "gpu_comparison": {"atol": 0.00001, "rtol": 0.00001, "class_disagreements": "report all; CPU is deployment reference"}
+  },
+  "decision_search": {
+    "variable": "float64(logit_AFIB) - float64(logit_N)",
+    "rule": "AFIB iff margin > delta; tie N",
+    "candidates": "distinct binary64 midpoints a,b checked a<=delta<b (fallback a), delta0, maximum margin, finite nextafter(minimum,-infinity)",
+    "coverage": "verify every possible partition of finite unique margins; deduplicate represented cuts",
+    "serialization": "JSON finite binary64 with roundtrip precision and exact delta.hex; canonical content SHA256",
+    "targets": {"macro_f1_min": 0.8, "afib_recall_min": 0.8, "operational_specificity_min": 0.95},
+    "desirable_macro_f1": 0.85,
+    "selection": ["eligible three targets", "max macro-F1", "max TN/N_total", "min abs(delta)", "max delta"],
+    "representative_seed": 42,
+    "stability": "same selected representative delta applied to seeds43/44; no per-subject/source/seed tuning",
+    "no_feasible_cut": "record complete sweep and fixed-target failure; only then assess admissible training hypotheses",
+    "abstention": "retain denominator; own-class FN; never N fallback",
+    "ranking": "AP is recall-increment weighted precision, not trapezoidal PR area"
+  },
+  "budget": {
+    "max_fits": 6,
+    "max_recipes": 2,
+    "seeds": [42, 43, 44],
+    "training_gate": "baseline integrity and reproduction pass, threshold fails joint goals, falsifiable admissible hypothesis; exact recipes and IDs separately preregistered before any fit",
+    "failures_consume": true,
+    "retry": false,
+    "max_evaluation_forwards": 6944,
+    "evaluation_stages": {"baseline_cpu": 3462, "gpu_reconstruction_if_missing": 1154, "candidate_offline": 1154, "validation_service": 1154, "archived_device": 12, "browser": 8}
+  },
+  "recipe_selection": ["all three seeds completed", "seed42 satisfies joint targets", "max mean macro-F1 at common recipe delta", "min sample SD", "min complexity"],
+  "resources": {"sequential": true, "cpu_threads_max": 4, "swap_bytes": 0, "cpu_memory_max_mib": 1280, "training_memory_max_mib": 2560, "reserve_ram_mib": 768},
+  "limitations": {"validation_reused": true, "clinical_validated": false, "device_efficacy": "NOT_EVALUABLE", "academic_D02": "PENDING_ACADEMIC_SCOPE_RESOLUTION", "scientific_freeze": "FREEZE_BLOCKED", "andreotti_used": false}
+}

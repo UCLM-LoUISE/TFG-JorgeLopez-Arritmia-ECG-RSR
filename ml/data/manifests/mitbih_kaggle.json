@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "dataset_id": "mitbih_kaggle",
+  "dataset_name": "ECG Heartbeat Categorization Dataset",
+  "source": {
+    "platform": "Kaggle",
+    "publisher": "Shayan Fazeli",
+    "url": "https://www.kaggle.com/datasets/shayanfazeli/heartbeat",
+    "relationship_to_mit_bih": "Derivación de terceros de MIT-BIH distribuida como latidos segmentados, preprocesados y rellenados."
+  },
+  "schema": {
+    "format": "csv",
+    "has_header": false,
+    "columns": 188,
+    "n_features": 187,
+    "feature_dtype": "float",
+    "feature_range": [
+      0.0,
+      1.0
+    ],
+    "label_column_index": 187,
+    "label_dtype": "integer",
+    "allowed_labels": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "class_mapping": {
+    "0": "N",
+    "1": "S",
+    "2": "V",
+    "3": "F",
+    "4": "Q"
+  },
+  "files": {
+    "development": {
+      "path": "ml/data/raw/mitbih_train.csv",
+      "role": "development",
+      "rows": 87554,
+      "columns": 188,
+      "n_features": 187,
+      "size_bytes": 411503800,
+      "sha256": "ae4c80504ad1d0be5c3f1b3c6ef02851e4d1b05d05805fce2a73374f083a700e"
+    },
+    "final_evaluation": {
+      "path": "ml/data/raw/mitbih_test.csv",
+      "role": "final_evaluation",
+      "rows": 21892,
+      "columns": 188,
+      "n_features": 187,
+      "size_bytes": 102892400,
+      "sha256": "f3fdb3fd318275e653fac082b617d8c1ef09fca619a0606dc22c863451c77333",
+      "reserved_for_final_evaluation": true,
+      "historically_inspected_in_sprint_01": true,
+      "not_completely_blind_at_project_level": true
+    }
+  },
+  "limitations": [
+    "Los CSV no incluyen identificadores de paciente ni de registro.",
+    "La derivación, la frecuencia de muestreo y las unidades físicas no son verificables a partir de los CSV.",
+    "Las filas son latidos segmentados, preprocesados y rellenados; no son registros ECG continuos ni crudos.",
+    "El conjunto de evaluación final fue inspeccionado históricamente en el Sprint 01 y no es completamente ciego a escala global del proyecto.",
+    "El dataset público no equivale a las capturas reales del dispositivo."
+  ]
+}

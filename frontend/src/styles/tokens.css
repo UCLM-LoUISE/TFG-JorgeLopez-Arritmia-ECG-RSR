@@ -1,0 +1,100 @@
+:root {
+  color-scheme: dark;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+
+  --color-bg: #081216;
+  --color-bg-deep: #050b0e;
+  --color-surface: #0d191d;
+  --color-surface-raised: #132328;
+  --color-surface-soft: #192b30;
+  --color-border: rgba(202, 219, 224, 0.18);
+  --color-border-strong: rgba(202, 219, 224, 0.31);
+  --color-text: #f2f7f8;
+  --color-text-soft: #c1d0d4;
+  --color-text-muted: #91a4aa;
+  --color-signal: #54e6a5;
+  --color-signal-soft: rgba(84, 230, 165, 0.1);
+  --color-info: #60c7e6;
+  --color-info-soft: rgba(96, 199, 230, 0.11);
+  --color-warning: #f0bf5a;
+  --color-warning-soft: rgba(240, 191, 90, 0.1);
+  --color-error: #ff7e8c;
+  --color-error-soft: rgba(255, 126, 140, 0.1);
+  --color-focus: #8cdef4;
+  --color-overlay: rgba(2, 8, 11, 0.78);
+
+  --monitor-background: #061014;
+  --monitor-grid-major: rgba(64, 190, 166, 0.16);
+  --monitor-grid-minor: rgba(64, 190, 166, 0.05);
+  --monitor-axis: rgba(194, 211, 216, 0.7);
+  --monitor-baseline: rgba(194, 211, 216, 0.14);
+  --monitor-signal: #54e6a5;
+  --monitor-glow: rgba(84, 230, 165, 0.26);
+  --monitor-peak: #f0bf5a;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+
+  --shadow-panel: 0 20px 60px rgba(0, 0, 0, 0.24);
+  --transition-fast: 140ms ease;
+}
+
+.light-theme {
+  color-scheme: light;
+  --color-bg: #edf2f5;
+  --color-bg-deep: #e2eaf0;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-surface-soft: #e3edf3;
+  --color-border: #728792;
+  --color-border-strong: #526b78;
+  --color-text: #14262e;
+  --color-text-soft: #273e49;
+  --color-text-muted: #354f5c;
+  --color-signal: #00533e;
+  --color-signal-hover: #003f2f;
+  --color-signal-soft: #e0f1e8;
+  --color-info: #004b67;
+  --color-info-hover: #00364b;
+  --color-info-soft: #dcebf4;
+  --color-warning: #663c00;
+  --color-warning-soft: #fff1d6;
+  --color-error: #94162d;
+  --color-error-soft: #fce6e9;
+  --color-focus: #004b67;
+  --color-on-accent: #ffffff;
+  /* FC: readable small text and brighter marks / large numerals on white. */
+  --color-fc-cyan-text: #0e7490;
+  --color-fc-cyan-mark: #0891b2;
+  --color-fc-green-text: #15803d;
+  --color-fc-green-mark: #16a04a;
+  --color-fc-orange-text: #c24e00;
+  --color-fc-orange-mark: #ea580c;
+  --color-fc-red-text: #c92a2a;
+  --color-fc-red-mark: #dc2626;
+  --color-fc-neutral-text: #475569;
+  --color-fc-neutral-mark: #64748b;
+  --color-disabled-text: #52616b;
+  --color-disabled-surface: #e2e8ec;
+  --color-disabled-border: #82939d;
+  --color-overlay: rgba(12, 28, 34, 0.48);
+  --monitor-background: #ffffff;
+  --monitor-grid-major: #c6d3db;
+  --monitor-grid-minor: #e6edf1;
+  --monitor-axis: #314b57;
+  --monitor-baseline: #84949e;
+  --monitor-signal: #00533e;
+  --monitor-glow: rgba(0, 83, 62, 0.06);
+  --monitor-peak: #744600;
+  --shadow-panel: 0 14px 32px rgba(27, 45, 54, 0.13);
+}

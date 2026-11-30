@@ -1,0 +1,117 @@
+{
+  "authorities": {
+    "evaluation_contract_config_hash": "87f5f14668a167211754f4be03ec0173afcca6598b47de5dc2d59840840e6e4c",
+    "frozen_source_refs": {
+      "docs/ml/issue_103_dataset_desarrollo_ritmos.md": "a1463eba4a099471f36814c484bfca990227191af7648842a102d5e23f4e6193",
+      "docs/ml/issue_104_preparacion_perfiles_ecg.md": "b52b9945506476e9954001d5bc39e7c0717cb97d0b9bf27233a1e77649732f49",
+      "docs/ml/issue_105_metodos_publicados_comparacion_propia.md": "05d2b05e8677e4bbbc9df776b6c62f7613584f3ca6d195063000caa10762ebe0",
+      "docs/ml/issue_109_referencias_iniciales_cierre.md": "4934fcdd811fa47d58f5d463fd2e63307301c642a0ad54a23523e8c5e0afa3d3",
+      "docs/ml/issue_92_protocolo_ritmos_ecg.md": "9b0f71139a803c142e8826af538870274ec8393e011be799d1068a1efc093d63",
+      "docs/ml/issue_95_candidatos_entorno_ritmos.md": "c03f248a2bb226fd53df7e27e72c752ae6fc7828cc571a89935a03fd8bfa2ebf",
+      "docs/sprint/cierreSprint08.md": "4becfeb59aa9f61c53163a5940c7695b771b0fa0a80d3d76d6802091871ff1df",
+      "ml/configs/rhythm_v1/comparacion_duracion_v1.json": "8ed06a5257f3b065c0e66e436425be321326e6fd4edd7962dfc50d2d4cb21e90",
+      "ml/configs/rhythm_v1/comparacion_publicada_v1.json": "a52a838f4b67967fcc4e71da84edd89e4aabd6c0741bc01eaaa5a9a673a3d166",
+      "ml/configs/rhythm_v1/criterios_predeclarados_v1.json": "95ed5cd93ee01a64018535f92c9c9922aa22b3858ae1d1563dead49bdf9f675a",
+      "ml/configs/rhythm_v1/g2_features_v1.json": "936dfebe2fe9d6948f2b69d11e28de73ef02d945644ab4612807f94c8d237b52",
+      "ml/configs/rhythm_v1/preparacion_perfiles_v1.json": "232c386e3f9a89d58c975d44553449789ee1e60183bf2ccc9edbbcf6e9da62e3",
+      "ml/configs/rhythm_v1/referencias_iniciales_v1.json": "3a0cbc647e8d0cc040ca87a5190ce473d69384590a5897ea1cc674ae6f5a20ed",
+      "ml/data/manifests/rhythm_development_build_v1.json": "22e5a08a7bcd01e95cb4ccd105bc4e886f749cab5c80f28a1a841f31e4841607",
+      "ml/data/manifests/rhythm_duration_comparison_v1.json": "9d424b44d20d46eef84ec25ee4938dce5e728cefe26cba1613e4a2cac33b78e5",
+      "ml/data/manifests/rhythm_initial_baselines_v1.json": "5d410b7e7438405abef3268d0b560be8f9a92dffa518f2621591b21c27513aeb",
+      "ml/data/splits/mitbih_original/rhythm_protocol_v1.json": "28459b8816b6fd50f7a2c4d0860001f6488f4273b93f7c99b9f814311807af6c",
+      "ml/src/rhythm/compare_duration.py": "6d59f2af7be58016ea416560377a31623c384a7dcbaab9216fc2519fa567d04b",
+      "ml/src/rhythm/g2_features.py": "3fdb2228217ca89d95b6335f3ee6780b2666e93f09099a38712619cad2511aae",
+      "ml/src/rhythm/initial_baselines.py": "e254f3003a6a3b8468bac68cfe07fe2b89485604069d688392499b744649493f",
+      "ml/src/rhythm/signal_preparation.py": "a858df6cfde7d7d535acba7f6d503d58ea6dba23665b7144273f23ca1a94c0ba"
+    },
+    "local_issue_authority": "sprint09_plan_aprobado_2026-10-13.md, S9-08",
+    "remote_issue_read": "NOT_AVAILABLE_404"
+  },
+  "authorization_contract": {
+    "authorized": false,
+    "create_only": true,
+    "schema": "strict nine fields; config/method maps with same family scope; exact attempt allowlist"
+  },
+  "config_hashes": {
+    "lightgbm": "8db7611fcca60993401be2cb39efefef488768df0051c3c6bb2d2723d2b4ebfb",
+    "svm": "f36046aa98400406c7667711b0243ce00dcd5f1c222433d9ff67328b39119f91"
+  },
+  "configs": {
+    "ml/configs/rhythm_v1/lightgbm_g2_v1.json": "b626476123a005dfee84a81d27144e815b1c18dd7caa7e0ff4e064a96001f094",
+    "ml/configs/rhythm_v1/svm_rbf_g2_v1.json": "d8fe36c05d9c27ea4d0f1a3e9b93162c60d416a30217ddc9b4c03b71979c1eea"
+  },
+  "engineering_validation": {
+    "baseline_unique_ids": 548,
+    "cuda_initialized": false,
+    "date": "2026-10-17",
+    "errors": 0,
+    "exit_code": 0,
+    "failures": 0,
+    "forbidden_operations": [],
+    "full_suite_log": "ml/reports/rhythm_v1/issue127_classical_v1/phase_b0_20261017/full_safe_suite.log",
+    "full_suite_log_sha256": "0be21a43b7fff7a398bfdf16d8f7a089f874cbf38d35e2d92329316cf2120bfa",
+    "guarded_python_children": 19,
+    "guarded_spawn_launches": 24,
+    "new_unique_ids": 38,
+    "scientific_execution": "NOT_PERFORMED",
+    "skips": 0,
+    "state": "PASS",
+    "tests": 586
+  },
+  "environment": {
+    "dependencies_sha256": "3c5d000c7395133f56b1f3c29d926908473cc8d8ad85786a88fac629aa4ef45c",
+    "libraries": {
+      "joblib": "1.5.3",
+      "lightgbm": "4.6.0",
+      "numpy": "2.4.4",
+      "psutil": "7.2.2",
+      "scikit-learn": "1.8.0",
+      "scipy": "1.17.1",
+      "threadpoolctl": "3.6.0"
+    },
+    "platform": "Linux-7.0.0-34-generic-x86_64-with-glibc2.39",
+    "python_version": "3.12.3"
+  },
+  "implementation": {
+    "ml/src/rhythm/classical_g2_authorization.py": "a3dc4757e662e9f4097b51e56b54fe1a0490f30ec4e7c01dba6b8237125fb031",
+    "ml/src/rhythm/classical_g2_data.py": "a17b54fde8f715485056d7f21358aed7ee46495c4e4a1709e3ddee0203ae63e3",
+    "ml/src/rhythm/classical_g2_experiment.py": "ececf50566ca83124483636927fb2fc2503ffc6d8be4e66e905d46e0b69bfc3f",
+    "ml/src/rhythm/classical_g2_integral_validation.py": "3f53aa1b3f493ea741d8dc202195356fa01d0853dd0f0041bceb8a688b2c0b86",
+    "ml/src/rhythm/classical_g2_models.py": "d5251b79e8388bead731938c21250a5c14804c295e8b42f2cafe0b98a7cf5a08",
+    "ml/src/rhythm/classical_g2_workflow.py": "6de4a790263b46254e9ac8be7a49618e9625eb7a250473d63e627e0d1bbff88c"
+  },
+  "integral_evidence_file": "integral_costs_v1.json",
+  "integral_evidence_schema": "issue127_integral_cost_observations/1.0.0",
+  "integral_methods": {
+    "lightgbm": "2aa9afe65745b95d9fec58ca5b0ed38511584d36691dce00affabdb26c1989e2",
+    "svm": "047af2156e848af78b4d40adc80721a730ac7f295bfe67e62c513f7b777c539f"
+  },
+  "issue": 127,
+  "ledger_before": {
+    "events": 12,
+    "sha256": "b3f7d27ed5123ef273aa6e153f85ecb4e99110871e49f6facc7fd0e08f52f4c5"
+  },
+  "manifest_hash": "066c0955755a0a42f5a22134d3c0a7ede99212c36129dc28e7084e97bed95a71",
+  "operator_go": false,
+  "phase": "B0",
+  "phase_a_predecessor": {
+    "commit": "1e838295c31ddda4d375189d1b11745ca48e7ec0",
+    "file": "ml/configs/rhythm_v1/classical_g2_phase_a_manifest_v1.json",
+    "file_sha256": "608737998b839b8d1e4966d074f657cd4812159442ce25bcb3987f077422dced",
+    "manifest_hash": "5e914a7d225d6dbdcca9fb13465aeab131d8b0c87b9964ed4b7ba12dd1d8cff4"
+  },
+  "real_scientific_execution": "NOT_PERFORMED",
+  "schema": "issue127_phase_b_implementation/1.0.0",
+  "sealed": false,
+  "status": "DRAFT",
+  "test_sources": {
+    "ml/tests/run_issue127_safe_tests.py": "5389a116c285955de9f9dec409ccb736c65c1aa8f3ef9125c51e727401dd7a42",
+    "ml/tests/test_classical_g2_authorization.py": "ded7bda9c7d632455d90a79b67f006626a8f679af91f54410b85cc0a36a75746",
+    "ml/tests/test_classical_g2_data.py": "6f9f1ef2b7b8d72a3072fac14c6c93673222ce775c00948734472a438e357eae",
+    "ml/tests/test_classical_g2_experiment.py": "1084d2a3600e0ed0d017ba5eff4819032cac419468b22ed7d68f74a447a07567",
+    "ml/tests/test_classical_g2_integral_validation.py": "912cdd97015b9d0ea18f38535456f2ad69f4fc396860825b801bd69fb011bb20",
+    "ml/tests/test_classical_g2_models.py": "6f1cfa5dc68e922d056711d5e0d45b6035890b6d851c29b66d9d9f493a7f50af",
+    "ml/tests/test_classical_g2_phase_b.py": "e73d8fc3a2d9d0ef2f4ce609aa20dafcf6e6a3e2e5e7c22c9eb03dc1441fd105",
+    "ml/tests/test_classical_g2_workflow.py": "43d16de4f0910607ea6f8f7059bf9b82df4e1ffd87322ea0d6f52f820ee02e64"
+  }
+}

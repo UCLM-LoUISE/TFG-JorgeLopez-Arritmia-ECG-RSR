@@ -1,0 +1,710 @@
+{
+  "base_training_plan": {
+    "batch_feasibility_verified": false,
+    "batch_selection": "technical_resources_only_before_fit_count_shared_smoke_retries_and_record_effective_run_config",
+    "betas": [
+      0.9,
+      0.999
+    ],
+    "checkpoint_tie_policy": "first_epoch",
+    "class_weight_fit_scope": "effective_train_of_each_run_or_subject_fold_only",
+    "class_weight_formula": "n_effective_train/(2*n_effective_train_class)",
+    "epsilon": 1e-08,
+    "hard_decision": "argmax_logits",
+    "initial_lr": 0.001,
+    "initialization": "from_scratch",
+    "loss": "weighted_cross_entropy",
+    "loss_balance_provenance": "adaptation_decision_no_balance_search",
+    "loss_reduction": "mean",
+    "max_epochs": 60,
+    "nominal_batch_size": 16,
+    "optimizer": "Adam",
+    "optimizer_provenance": "historical_Adam_and_Keras_2_0_2_defaults_adopted_no_checkpoint_LR_inference",
+    "origin": "declared_adaptation_with_issue95_caps_not_executed",
+    "patience": 8,
+    "resource_guards": {
+      "concurrent_gpu_training_processes": 1,
+      "initial_or_refined_fit_max_wall_seconds": 7200,
+      "process_rss_max_gib": 10
+    },
+    "scheduler": null,
+    "seed": 42,
+    "selection_metric": "macro_f1",
+    "stopping_provenance": "issue95_section_9_2",
+    "technical_smoke_batch_sequence": [
+      16,
+      8,
+      4
+    ],
+    "threshold_search": false,
+    "tie_class": 0,
+    "weight_decay": 0.0
+  },
+  "budget": {
+    "already_consumed": {
+      "duration_preparation_stride": 2,
+      "source": "issue103_RF_G2_5s_and_10s"
+    },
+    "andreotti": {
+      "additional_seed_fits_if_finalist": 2,
+      "default_refinement_fits": 0,
+      "fits_reserved_as_independent_extra_pool": 0,
+      "initial_seed": 42,
+      "maximum_prefreeze_fits_if_finalist": 8,
+      "postfreeze_refit_if_finalist": 1,
+      "promotion_policy": "issue95_section_10",
+      "screening_fits": 1,
+      "subject_control_fits_if_finalist": 5
+    },
+    "caps": {
+      "duration_preparation_stride": 6,
+      "finalist_seed_repetitions": 4,
+      "ideal_rr_control": 1,
+      "refinement": 6,
+      "screening": 9,
+      "subject_controls": 10
+    },
+    "conditional_rf_g2_common": {
+      "RF_refinement_cap": 2,
+      "category": "refinement",
+      "counts_toward_RF_refinement_cap": true,
+      "counts_toward_global_refinement_cap": true,
+      "family": "RF",
+      "global_promoted_family_cap": 3,
+      "independent_tuning_seeds_or_controls": false,
+      "maximum_additional_fits": 1,
+      "requires_RF_among_promoted_families": true
+    },
+    "finalist_configuration_cap": 2,
+    "fit_unit": "training_configuration_seed_including_failed_attempts",
+    "own_rf_g1g2": {
+      "initial_seed": 42,
+      "paired_g1g2_common_uses_same_screening_fit": true,
+      "screening_fits_if_qrs_gate_passes": 1,
+      "screening_slot": "existing_rf_principal"
+    },
+    "postfreeze_refit": "one_per_finalist_seed42_fixed_epoch_budget_no_test_stopping",
+    "postfreeze_train_validation_refit_cap": 2,
+    "prefreeze_scientific_fit_cap": 36,
+    "qrs_configuration_cap": 2,
+    "reassignment": {
+      "automatic_reactivation_prohibited": true,
+      "documented_in_issue95_section": "9.3",
+      "from": "patchtst_optional",
+      "patchtst_active": false,
+      "principal_tst_preserved": true,
+      "screening_slots": 1,
+      "smoke_slots": 1,
+      "to": "andreotti_resnet"
+    },
+    "refinement_limits": {
+      "additional_configurations_per_family": 2,
+      "promoted_families": 3,
+      "total_fits": 6
+    },
+    "remaining_is_unrestricted_pool": false,
+    "screening_candidates": [
+      "RF",
+      "SVM_RBF",
+      "LightGBM",
+      "FCN_1D",
+      "BiLSTM",
+      "TCN",
+      "TST_Zerveas",
+      "Dummy",
+      "Andreotti_ResNet"
+    ],
+    "subject_controls": "five_fixed_subject_folds_after_selection_no_early_stopping_on_evaluated_subject",
+    "technical_smoke": {
+      "global_retry_cap": 2,
+      "initial_cap": 9,
+      "scientific_fit_pool_separate": true,
+      "total_invocation_cap": 11
+    }
+  },
+  "common_evaluation": {
+    "analysis_splits": [
+      "train",
+      "validation"
+    ],
+    "best_seed_selection_prohibited": true,
+    "conditional_confusion_shape": [
+      2,
+      2
+    ],
+    "conditional_metrics_complementary_only": true,
+    "confusion_columns": [
+      "N",
+      "AFIB",
+      "unavailable"
+    ],
+    "confusion_complete_shape": [
+      2,
+      3
+    ],
+    "finalist_seed_aggregation": "mean_global_metrics_and_dispersion_reuse_seed42_no_ensemble",
+    "finalist_seeds": [
+      42,
+      43,
+      44
+    ],
+    "fixed_metric_classes": [
+      0,
+      1
+    ],
+    "known_limitation": "abstention_penalty_does_not_remove_every_macro_f1_advantage_of_avoiding_false_positives",
+    "minimum_afib_groups": {
+      "train": 3,
+      "validation": 2
+    },
+    "minimum_windows_per_afib_group": 2,
+    "no_claim_of_independent_windows_clinical_generalization_or_superiority": true,
+    "per_group_nonapplicable_metrics": null,
+    "ranking_population": "all_1154_eligible_validation_windows",
+    "selection_rule": {
+      "balanced_accuracy_tolerance": 0.005,
+      "macro_f1_tolerance": 0.005,
+      "order": [
+        "macro_f1",
+        "balanced_accuracy",
+        "median_full_latency",
+        "serialized_model_size",
+        "candidate_id"
+      ],
+      "source": "issue95_section_10_and_issue92_section_6_3",
+      "tolerances_relative_to_stage_maximum_not_pairwise": true
+    },
+    "unavailable_policy": "FN_for_true_class_no_FP_other_class_keep_all_target_denominators",
+    "unavailable_prediction": {
+      "class": null,
+      "reason_required": true,
+      "scores": null
+    },
+    "validation_population_ref": {
+      "afib_group203_windows": 126,
+      "by_class": {
+        "0": 1019,
+        "1": 135
+      },
+      "groups": 8,
+      "path": "ml/data/processed/rhythm_v1/development_build_v1/common_validation.jsonl",
+      "sha256": "8f59e82d40d94d75bcbfc4f867901debb194ba80002412b926d7501202c3b88c",
+      "windows": 1154
+    }
+  },
+  "config_hash": "9334d59f22cf3dd82614d0ef527857204f3f4087b472eee81b571bfde908ccde",
+  "cost_metrics": {
+    "FLOPs": "optional_only_if_useful_and_reproducible",
+    "clock": "perf_counter",
+    "gpu_synchronization": true,
+    "includes": [
+      "issue104_preparation_validation",
+      "method_specific_normalization_or_QRS_features",
+      "transfers",
+      "model_inference"
+    ],
+    "inference_batch_size": 1,
+    "max_fixed_development_windows": 100,
+    "measure": [
+      "training_wall_seconds",
+      "full_inference_median_ms",
+      "full_inference_p95_ms",
+      "serialized_artifact_and_required_transforms_bytes",
+      "peak_process_RSS",
+      "peak_CUDA_allocated",
+      "peak_CUDA_reserved",
+      "trainable_and_total_parameters"
+    ],
+    "measured_in_issue105": false,
+    "record": [
+      "hardware",
+      "versions",
+      "driver",
+      "device",
+      "threads",
+      "effective_batch",
+      "seeds",
+      "determinism"
+    ],
+    "same_hardware_and_population": true,
+    "separately_reported_excluded_from_inference": [
+      "model_and_dataset_loading",
+      "acquisition_wait_10s",
+      "training"
+    ],
+    "warmups": 10,
+    "windows_selected_without_prediction_success": true
+  },
+  "date": "2026-10-10",
+  "execution_allowed_in_issue105": false,
+  "experiment_id": "published_method_comparison_v1",
+  "hash_recipe": {
+    "algorithm": "sha256",
+    "encoding": "utf-8",
+    "ensure_ascii": false,
+    "exclude_fields": [
+      "config_hash"
+    ],
+    "serialization": "sorted_keys_compact_json"
+  },
+  "input_contract": {
+    "channel_name": "MLII",
+    "channel_selected_by_name": true,
+    "complete_windows_only": true,
+    "dataset": "MIT-BIH Arrhythmia Database",
+    "dataset_version": "1.0.0",
+    "device_adc_transfer_authorized": false,
+    "device_captures_have_clinical_ground_truth": false,
+    "duration_s": 10,
+    "future_context_samples": 0,
+    "group_201_202_preserved": true,
+    "interval_convention": "half_open",
+    "labels": {
+      "AFIB": 1,
+      "N": 0
+    },
+    "past_context_samples": 0,
+    "positive_class": 1,
+    "preparation_config": {
+      "path": "ml/configs/rhythm_v1/preparacion_perfiles_v1.json",
+      "sha256": "232c386e3f9a89d58c975d44553449789ee1e60183bf2ccc9edbbcf6e9da62e3"
+    },
+    "preparation_ref": "mitbih_mlii_identity_v1/1.0.0/sha256:46785b2f414c9c9403fd3bddf559a496b80d4aeeb5ad1e3e61957780232cda5e",
+    "pure_fraction_required": 1.0,
+    "raw_preserved": true,
+    "records_and_clocks_not_concatenated": true,
+    "reference_annotation_type": "RHYTHM",
+    "reference_symbols": {
+      "(AFIB": 1,
+      "(N": 0
+    },
+    "samples": 3600,
+    "sampling_rate_hz": 360,
+    "split_ref": "ml/data/splits/mitbih_original/rhythm_protocol_v1.json",
+    "stateful_between_windows": false,
+    "unit": "mV"
+  },
+  "issue": 105,
+  "legal_and_attribution_notes": {
+    "GPL_compatibility_does_not_authorize_GPL_to_MIT_relicensing": true,
+    "architecture_attributed_to_original_authors": true,
+    "before_distribution": "review_actual_implementation_and_project_license_compatibility",
+    "cite_paper_repo_snapshot_and_adaptation": true,
+    "clean_room_or_guaranteed_legal_independence_claim": false,
+    "if_source_is_copied_or_ported": "reclassify_as_port_or_direct_reuse_preserve_attribution_license_change_notices_and_comply_with_corresponding_source_distribution",
+    "line_by_line_translation_allowed_under_independent_label": false,
+    "new_source_from_own_operations_specification": true,
+    "not_a_definitive_legal_opinion": true,
+    "open_access_implies_code_permission": false,
+    "own_implementation_may_remain_MIT_only_if_no_GPL_protected_expression": true,
+    "project_license": "MIT",
+    "project_license_ref": {
+      "path": "LICENSE",
+      "sha256": "4b17c544e47730752a03b383834d8ab6b6defcd2de24657b89626d4c5a6a9714"
+    },
+    "public_code_implies_no_restrictions": false,
+    "repo_used_to_verify_details": true,
+    "selected_strategy": "reimplementation_from_method_description",
+    "stop_integration_if_GPL_code_copied_ported_or_translated": true,
+    "third_party_source_copied_in_issue105": false,
+    "weights_reuse": false
+  },
+  "method_specific_preprocessing": {
+    "augmentation": null,
+    "common_preparation_changed": false,
+    "ddof": 0,
+    "external_filter": null,
+    "external_temporal_padding": false,
+    "g2_changed": false,
+    "invalid_action": "unavailable_with_reason_keep_operational_denominator_no_imputation",
+    "invalid_if": [
+      "input_nonfinite",
+      "sigma_zero",
+      "normalized_or_cast_output_nonfinite"
+    ],
+    "learned_population_statistics": false,
+    "mean_formula": "mean(x)",
+    "method_id": "andreotti_window_zscore_10s_v1",
+    "model_input_dtype": "float32",
+    "origin": "adaptation_decision",
+    "output_formula": "(x-mean(x))/std(x)",
+    "output_unit": "dimensionless",
+    "position": "after_unchanged_issue104_identity",
+    "resampling": null,
+    "same_train_and_inference": true,
+    "statistics_dtype": "float64",
+    "statistics_samples": 3600,
+    "std_formula": "sqrt(mean((x-mean(x))^2))",
+    "type": "per_window_zscore"
+  },
+  "metrics": {
+    "complete_specificity_N_uses_all_true_N": true,
+    "primary": "macro_f1",
+    "secondary": [
+      "balanced_accuracy",
+      "precision_N",
+      "recall_N",
+      "f1_N",
+      "precision_AFIB",
+      "recall_AFIB",
+      "f1_AFIB",
+      "confusion_absolute",
+      "confusion_row_normalized",
+      "support",
+      "coverage",
+      "unavailability",
+      "per_group_metrics_when_applicable"
+    ],
+    "sensitivity_AFIB_equals_recall_AFIB": true
+  },
+  "models_generated_in_issue105": 0,
+  "open_conditions": [
+    {
+      "blocks_documentary_closure": false,
+      "id": "implementation_and_smoke",
+      "owner": "Jorge Lopez Gomez",
+      "required": "own_implementation_architecture_serialization_finiteness_resource_checks_and_effective_batch_manifest",
+      "stage": "before_reference_fit"
+    },
+    {
+      "blocks_documentary_closure": false,
+      "id": "qrs_and_g1",
+      "owner": "Jorge Lopez Gomez",
+      "required": "preregister_QRS_configuration_mapping_G1_schema_population_acceptance_and_availability_evaluator",
+      "stage": "Sprint09_before_QRS_confirmatory_gate_and_RR_fit"
+    },
+    {
+      "blocks_documentary_closure": false,
+      "id": "paired_ablation_capacity",
+      "required": "execute_extra_fit_only_with_RF_promotion_and_shared_refinement_capacity_otherwise_report_not_executed",
+      "stage": "after_RF_promotion"
+    },
+    {
+      "blocks_documentary_closure": false,
+      "id": "attribution_review",
+      "required": "review_actual_source_provenance_and_license_conditions_reclassify_any_port",
+      "stage": "before_source_distribution"
+    },
+    {
+      "blocks_documentary_closure": false,
+      "id": "device_domain",
+      "required": "no_automatic_MLII_mv_to_A0_ADC_transfer_no_clinical_ground_truth_claim",
+      "stage": "separate_future_study"
+    }
+  ],
+  "own_pipeline": {
+    "claim": "reproducible_pipeline_not_new_algorithm",
+    "classifier_fallback_to_g2_per_window": false,
+    "comparators": [
+      "RF-G2_10s_historical",
+      "RF-G1G2_10s_automatic"
+    ],
+    "effective_train": "train_eligible_windows_with_automatic_G1_available_fixed_before_predictions",
+    "effective_train_exclusions_logged": true,
+    "g1_preexisting_source": "issue95_section_6_1_before_issue103_results",
+    "g1_schema_status": "pending_before_QRS_gate_and_RR_training",
+    "g2_is_clinically_validated_morphology": false,
+    "g2_ref": {
+      "config_hash": "4b7f23370891be7ddf07db8aa3fbe090b1251b87be25543b9d7c983db63f96ee",
+      "path": "ml/configs/rhythm_v1/g2_features_v1.json",
+      "sha256": "936dfebe2fe9d6948f2b69d11e28de73ef02d945644ab4612807f94c8d237b52"
+    },
+    "hypothesis": "incremental_operational_value_of_automatic_RR_irregularity_with_QRS_errors_coverage_unavailability_and_full_cost",
+    "if_support_gate_fails": "do_not_fit_G1_suspend_it_no_subject_moves",
+    "operational_validation_windows": 1154,
+    "r_reference_input_prohibited": true,
+    "rf_base": {
+      "class_weight": "balanced",
+      "max_features": "sqrt",
+      "min_samples_leaf": 5,
+      "n_estimators": 200,
+      "n_jobs": 4,
+      "random_state": 42
+    }
+  },
+  "paired_ablation_condition": {
+    "common_id_lists_and_hashes_required_before_training": true,
+    "conditional_ablation_does_not_replace_ranking": true,
+    "identical_controls": [
+      "train_ids",
+      "validation_ids",
+      "RF_hyperparameters",
+      "train_derived_class_weights",
+      "seed42",
+      "classifier"
+    ],
+    "if_rf_not_promoted": "paired_ablation_not_executed_under_current_budget",
+    "if_train_equals_historical_4165_and_config_and_provenance_match": "reuse_historical_RF_G2_10s_zero_extra_fits",
+    "if_train_reduced": "one_new_RF_G2_common_only_if_RF_promoted_and_refinement_capacity_available",
+    "only_representation_changes": true,
+    "operational_full_population_preserved": true,
+    "purpose": "conditional_representation_ablation_separate_from_operational_pipeline_comparison",
+    "refined_configurations_do_not_silently_replace_initial_pair": true,
+    "rf_g1g2_common_reuses_initial_rf_screening_fit": true,
+    "rf_g2_common_independent_tuning_or_seeds": false,
+    "train_common": "train_eligible_automatic_G1_available_ids_fixed_before_any_predictions",
+    "validation_common": "validation_eligible_automatic_G1_available_ids_fixed_before_predictions_not_labels_or_reference_QRS_error"
+  },
+  "plan_decisions_frozen": true,
+  "project_evidence": {
+    "base_commit": "8b497115a0002b14543291b699d85f37d7f5ec8a",
+    "historical_issue103_sources": "historical_hashes_preserved_verify_against_their_git_revision_not_current_issue95_addendum",
+    "source_documents": [
+      {
+        "path": "docs/ml/issue_92_protocolo_ritmos_ecg.md",
+        "sha256": "9b0f71139a803c142e8826af538870274ec8393e011be799d1068a1efc093d63"
+      },
+      {
+        "path": "docs/ml/issue_95_candidatos_entorno_ritmos.md",
+        "sha256": "c03f248a2bb226fd53df7e27e72c752ae6fc7828cc571a89935a03fd8bfa2ebf"
+      },
+      {
+        "path": "docs/ml/issue_102_auditoria_alcance_ritmos.md",
+        "sha256": "879d7e84691d5390a2df00cc9c097e0ea62c375d2fd36a781ef4d8837f3a562f"
+      },
+      {
+        "path": "docs/ml/issue_103_dataset_desarrollo_ritmos.md",
+        "sha256": "a1463eba4a099471f36814c484bfca990227191af7648842a102d5e23f4e6193"
+      },
+      {
+        "path": "docs/ml/issue_104_preparacion_perfiles_ecg.md",
+        "sha256": "b52b9945506476e9954001d5bc39e7c0717cb97d0b9bf27233a1e77649732f49"
+      }
+    ]
+  },
+  "qrs_gate": {
+    "acceptance_status": "threshold_pending_pre_registration",
+    "acceptance_threshold": null,
+    "before_execution_preregister": [
+      "detector_parameters_and_hash",
+      "exact_beat_symbol_mapping",
+      "window_ids_and_border_rules",
+      "G1_formulas_units_ddof",
+      "acceptance_rule_and_support_policy"
+    ],
+    "detector": "XQRS",
+    "fallback_to_default_detector_parameters_logged": true,
+    "future_context_samples": 0,
+    "gate_executed": false,
+    "ideal_RR_control": "separate_descriptive_single_classical_finalist_within_one_existing_fit_cap_not_main_ranking",
+    "if_gate_fails": "suspend_G1_continue_non_RR_methods_document_reason_no_subject_moves",
+    "internal_filter_is_not_issue104_filter": true,
+    "matching": {
+      "comparison": "absolute_difference_strictly_less_than_window_width",
+      "one_to_one": true,
+      "window_width_samples": 36
+    },
+    "metrics": [
+      "TP",
+      "FP",
+      "FN",
+      "Se",
+      "PPV",
+      "F1",
+      "matched_peak_time_errors",
+      "RR_errors_on_consecutive_matched_pairs",
+      "split_and_merged_RR_counts",
+      "availability_by_group_and_class",
+      "fallback_counts"
+    ],
+    "new_detector_per_window": true,
+    "operational_min_is_not_physiological_threshold": true,
+    "operational_min_positive_finite_rr": 3,
+    "owner": "Jorge Lopez Gomez",
+    "package": "wfdb",
+    "past_context_samples": 0,
+    "pilot_if_needed": "declared_exploratory_authorized_development_only_not_independent_validation",
+    "reference": "beat_annotations_for_gate_only_including_ectopics_excluding_nonbeat_marks",
+    "resolution_stage": "Sprint09_QRS_task_before_confirmatory_gate_and_any_RR_fit",
+    "sampling_rate_hz": 360,
+    "status": "GATE_QRS_CONDICIONAL",
+    "version": "4.3.1",
+    "window_samples": 3600
+  },
+  "reference_method": {
+    "adaptation_changes": [
+      "dataset",
+      "classes",
+      "sampling_rate",
+      "duration",
+      "binary_head",
+      "evaluation",
+      "window_local_normalization_domain",
+      "training_policy"
+    ],
+    "architecture": {
+      "batch_norm_affine": true,
+      "batch_norm_epsilon": 0.001,
+      "channel_levels": [
+        16,
+        32,
+        48,
+        64
+      ],
+      "conv_bias": true,
+      "conv_padding": "same_asymmetric_for_even_kernel",
+      "conv_stride": 1,
+      "dropout_rate": 0.5,
+      "final_order": [
+        "BatchNorm",
+        "ReLU",
+        "Flatten",
+        "Dense_2_logits"
+      ],
+      "final_temporal_jump_samples": 256,
+      "flatten_features": 896,
+      "head_logits": 2,
+      "initial_block_order": "Conv_ReLU_BatchNorm",
+      "initial_filters": 16,
+      "initialization": "glorot_uniform",
+      "input_shape": [
+        3600,
+        1
+      ],
+      "keras_batch_norm_momentum": 0.99,
+      "kernel_duration_ms_at_300_hz": 53.333333333333336,
+      "kernel_duration_ms_at_360_hz": 44.44444444444444,
+      "kernel_size": 16,
+      "later_blocks": "historical_preactivation_residual_order",
+      "main_conv_count": 33,
+      "max_convolutional_receptive_field_samples": 23221,
+      "original_flatten_features": 2240,
+      "parameter_count_not_runtime_measurement": true,
+      "pool_count": 8,
+      "pool_lengths_3600": [
+        1800,
+        900,
+        450,
+        225,
+        112,
+        56,
+        28,
+        14
+      ],
+      "pool_lengths_9000": [
+        4500,
+        2250,
+        1125,
+        562,
+        281,
+        140,
+        70,
+        35
+      ],
+      "pool_padding": "valid",
+      "pool_size": 2,
+      "pool_stride": 2,
+      "projection_conv_count": 3,
+      "projection_kernel_size": 1,
+      "pytorch_batch_norm_update_weight": 0.01,
+      "residual_blocks": 16,
+      "source": "historical_snapshot_and_prior_2026_10_09_metadata_audit",
+      "static_expected_trainable_parameters": 834210
+    },
+    "checkpoint_evidence": {
+      "downloaded_in_issue105_closure": false,
+      "exact_paper_result_row_mapping": "not_demonstrated",
+      "metadata_observation_date": "2026-10-09",
+      "name": "ResNet_30s_34lay_16conv.hdf5",
+      "previously_observed_sha256": "fc500a0dca24994bfcb82af62afedffe6894c03e36e776e10bf330391c65d190",
+      "used_in_issue105_closure": false
+    },
+    "future_implementation_strategy": "reimplementation_from_method_description",
+    "historical_training_source_sha256": "1ce599ae6a6c16820757e9eb934b472672584629c7c07ea02569287ca328f5d8",
+    "license": {
+      "license_file": "GPL-3.0",
+      "source_headers": "GPL-3.0-or-later",
+      "verified_on": "2026-10-10"
+    },
+    "method_id": "andreotti_resnet_mitbih_10s_v1",
+    "official_relationship_evidence": "paper_section_6_links_repository_and_historical_README_cites_same_authors_and_paper",
+    "official_repo": "https://github.com/fernandoandreotti/cinc-challenge2017",
+    "original_conditions": {
+      "classes": [
+        "A",
+        "N",
+        "O",
+        "noise"
+      ],
+      "dataset": "CinC_2017",
+      "framework": "Keras_2.0.2_TensorFlow_1.0.0",
+      "inference_order": "truncate_30s_then_zscore_then_pad",
+      "normalization_domains_differ": true,
+      "preparation_order": "record_zscore_then_truncate_and_pad_60s_training_crops_30s",
+      "published_augmentation_not_transferred": true,
+      "release_duration_s": 30,
+      "release_samples": 9000,
+      "sampling_rate_hz": 300
+    },
+    "paper": {
+      "authors": [
+        "Fernando Andreotti",
+        "Oliver Carr",
+        "Marco A. F. Pimentel",
+        "Adam Mahdi",
+        "Maarten De Vos"
+      ],
+      "doi": "10.22489/CinC.2017.360-239",
+      "primary_url": "https://physionet.org/files/challenge-2017/1.0.0/papers/360-239.pdf",
+      "title": "Comparing Feature-Based Classifiers and Convolutional Neural Networks to Detect Arrhythmia from Short Segments of ECG",
+      "year": 2017
+    },
+    "pretrained_weights_policy": "pretrained_weights_prohibited",
+    "reference_variant": "Andreotti_official_release_30s_34lay_16CF",
+    "repo_snapshot": "db7a0c08a5a7196febf698cd98839768416704fb",
+    "reproduction_type": {
+      "adaptation_degree": "moderate",
+      "architecture_only_candidate": false,
+      "controlled_adaptation": true,
+      "faithful_reproduction": false
+    },
+    "scientific_role": "single_published_method_adapted_from_official_release_not_new_architecture_or_clinical_system",
+    "selected": true,
+    "sources": {
+      "inference": "https://github.com/fernandoandreotti/cinc-challenge2017/blob/db7a0c08a5a7196febf698cd98839768416704fb/deeplearn-approach/predict.py",
+      "later_variant_change": "https://github.com/fernandoandreotti/cinc-challenge2017/commit/5c903904c93174b37bbfdc90cdc20d403c669e02",
+      "license": "https://github.com/fernandoandreotti/cinc-challenge2017/blob/db7a0c08a5a7196febf698cd98839768416704fb/LICENSE",
+      "model_readme": "https://github.com/fernandoandreotti/cinc-challenge2017/blob/db7a0c08a5a7196febf698cd98839768416704fb/deeplearn-approach/README.md",
+      "preparation": "https://github.com/fernandoandreotti/cinc-challenge2017/blob/db7a0c08a5a7196febf698cd98839768416704fb/deeplearn-approach/cincset_files2matrix.py",
+      "root_readme": "https://github.com/fernandoandreotti/cinc-challenge2017/blob/db7a0c08a5a7196febf698cd98839768416704fb/README.md",
+      "training": "https://github.com/fernandoandreotti/cinc-challenge2017/blob/db7a0c08a5a7196febf698cd98839768416704fb/deeplearn-approach/train_model.py"
+    }
+  },
+  "schema_id": "rhythm_published_comparison_plan",
+  "schema_version": "1.0.0",
+  "scientific_fits_in_issue105": 0,
+  "scope_exclusions": [
+    "memory_LaTeX_bibliography_edits",
+    "firmware_FIFO_concurrency_changes",
+    "web_inference_integration",
+    "consignas_FN_HF_LF_200_25",
+    "new_datasets",
+    "test_access",
+    "weights_download",
+    "training_or_smoke_execution_in_issue105"
+  ],
+  "second_reference": {
+    "decision": "SEGUNDA_REFERENCIA_NO_NECESARIA",
+    "reason": "one_verified_adaptation_sufficient_no_indispensable_new_question_from_second_residual_reference",
+    "selected_count": 1,
+    "xiong_2017": {
+      "archive_contents_license_and_exact_paper_mapping": "not_audited",
+      "archive_downloaded": false,
+      "code_index_url": "https://moody-challenge.physionet.org/2017/results/",
+      "doi": "10.22489/CinC.2017.066-138",
+      "entry_archive": "zhaohan-xiong-282.zip",
+      "official_entry_code_located": true,
+      "reason": "5s_segment_aggregation_extra_adaptation_and_redundant_residual_family_not_code_absence",
+      "selection_status": "not_selected"
+    }
+  },
+  "status": "documentary_ready_for_human_review",
+  "test_policy": {
+    "future_evaluation": "separate_predeclared_postfreeze_step_not_executed_or_authorized_by_this_plan",
+    "opened_in_issue105": false,
+    "reserved": true,
+    "selection_or_tuning_allowed": false,
+    "subject_moves_allowed": false
+  },
+  "version": "1.0.0"
+}
